@@ -1,0 +1,294 @@
+.admin-shell .evt-entry {
+  display: grid;
+  gap: 20px;
+  padding-block: 20px;
+  border-top: 1px solid var(--adm-border);
+  min-width: 0;
+}
+.admin-shell .evt-entry:first-child {
+  border-top: 0;
+  padding-block-start: 0;
+}
+.admin-shell .evt-inline-actions,
+.admin-shell .evt-image-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.admin-shell .evt-inline-actions {
+  margin-block-start: 16px;
+}
+.admin-shell .evt-image-preview {
+  max-width: 480px;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+.admin-shell .evt-image-preview img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.admin-shell .evt-editor #evt-section-basics .adm-form-grid {
+  align-items: start;
+}
+.admin-shell .evt-readonly-address {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-shell .evt-image-upload {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.admin-shell .evt-image-upload > .admin-kit-field {
+  width: 100%;
+}
+
+.admin-shell .evt-image-upload .admin-kit-field__hint {
+  grid-row: 2;
+}
+
+.admin-shell .evt-image-upload input[type="file"]::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--adm-control-border);
+  border-radius: var(--adm-control-radius);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-shell .evt-editor > .project-editor-lock-notice {
+  margin-block-end: 16px;
+}
+
+.admin-shell .evt-editor .evt-jump-publish {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
+  padding-inline: 2px;
+  color: var(--adm-link);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  .admin-shell .evt-editor .evt-jump-publish {
+    margin-block: 0;
+  }
+}
+
+.admin-shell .evt-editor #evt-section-publish {
+  border-top: 1px solid var(--adm-border);
+  padding-block-start: 24px;
+}
+
+.admin-shell .evt-editor #evt-section-publish .project-editor-section__body {
+  gap: 12px;
+  justify-items: start;
+}
+
+.admin-shell .evt-unpublish-impact {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--adm-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.admin-shell .evt-editor #evt-section-publish .admin-kit-button {
+  margin-block-start: 8px;
+}
+
+.admin-shell .evt-editor :is(.evt-unpublish-action, .evt-delete-action) {
+  border-color: var(--adm-danger);
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .project-editor-savebar {
+  position: static;
+}
+
+.admin-shell .evt-editor-identity {
+  display: none;
+}
+
+:root:has(.admin-shell .evt-correction-form) {
+  scroll-padding-block-end: 7.5rem;
+}
+
+.admin-shell .evt-correction-form :is(label, input, select, textarea, button, .evt-image-upload) {
+  scroll-margin-block-end: 16px;
+}
+
+.admin-shell .evt-correction-form > .project-editor-layout {
+  padding-block-end: 7.5rem;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor-identity {
+  display: block;
+  margin: 0 0 4px;
+  color: var(--adm-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .project-editor-toprow {
+  gap: 4px 8px;
+  margin-block-end: 8px;
+}
+
+.admin-shell[data-zoom-compact="true"]
+  .evt-editor
+  :is(.project-editor-lock-notice, .project-editor-notice--info) {
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .project-editor-savebar > .evt-editor-identity {
+  flex: 0 0 100%;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .project-editor-lock-notice svg {
+  display: none;
+}
+
+.admin-shell .evt-save-prerequisite {
+  margin: 0;
+  color: var(--adm-ink-muted);
+  font-size: 13px;
+}
+
+.admin-shell .evt-editor {
+  --evt-scroll-topbar: var(--adm-topbar-h);
+  --evt-scroll-gap: 16px;
+}
+
+.admin-shell .evt-editor :is(.project-editor-section, .evt-add-image) {
+  scroll-margin-top: calc(var(--evt-scroll-topbar) + var(--evt-scroll-gap));
+}
+
+.admin-shell .evt-save-notice p {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--adm-success);
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-success-bg);
+  color: var(--adm-ink);
+}
+
+.admin-shell .evt-editor .project-editor-toprow .evt-delete-action {
+  justify-content: center;
+  padding-inline: 12px;
+}
+
+@media (max-width: 1023.98px) {
+  .admin-shell .evt-editor {
+    --evt-scroll-gap: 60px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell .evt-editor {
+    /* The phone shell already reserves the topbar in root scroll padding. */
+    --evt-scroll-topbar: 0px;
+  }
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .project-editor-nav {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.admin-shell[data-zoom-compact="true"]
+  .evt-editor
+  .project-editor-nav
+  > :is(ul, .project-editor-nav__scroll) {
+  display: none;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor .adm-editor-section-picker {
+  display: block;
+}
+
+.admin-shell[data-zoom-compact="true"] .evt-editor {
+  --evt-scroll-gap: 12px;
+}
+
+:root:has(.admin-shell[data-zoom-compact="true"] .evt-correction-form) {
+  scroll-padding-block-end: 16px;
+}
+
+.admin-shell[data-compact-dock] .evt-editor :is(.project-editor-sidebar, .project-editor-nav) {
+  position: static;
+}
+
+@media (max-height: 520px) {
+  .admin-shell .evt-editor {
+    --evt-scroll-gap: 12px;
+  }
+
+  .admin-shell .evt-editor :is(.project-editor-sidebar, .project-editor-nav) {
+    position: static;
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-shell .evt-editor .project-editor-layout {
+    padding-block-end: 24px;
+  }
+
+  .admin-shell .evt-editor .project-editor-savebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .evt-editor .project-editor-savebar__status {
+    white-space: normal;
+  }
+
+  .admin-shell .evt-editor .project-editor-savebar__buttons {
+    flex-wrap: wrap;
+  }
+
+  .admin-shell .evt-save-prerequisite {
+    flex: 1 0 100%;
+    grid-column: 1 / -1;
+  }
+
+  :root:has(.admin-shell .evt-correction-form) {
+    scroll-padding-block-end: calc(10rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .admin-shell .evt-correction-form .evt-image-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-shell .evt-correction-form .evt-image-actions > button {
+    min-width: 0;
+    padding-inline: 6px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 360px) {
+  .admin-shell .evt-editor .project-editor-savebar {
+    position: static;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell .evt-correction-form > .project-editor-layout {
+    padding-block-end: calc(var(--adm-tabbar-h, 68px) + 6rem);
+  }
+}

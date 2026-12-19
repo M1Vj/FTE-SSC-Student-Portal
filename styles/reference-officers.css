@@ -1,0 +1,1635 @@
+.public-officers-section {
+  --officers-blue: #094bc9;
+  --officers-blue-bright: #1d66ec;
+  --officers-ink: #08112d;
+  --officers-muted: #61708d;
+  --officers-paper: #f7faff;
+  --officers-line: #dce7fb;
+  --officers-ease: cubic-bezier(0.2, 0.75, 0.15, 1);
+  --officer-card-height: min(clamp(460px, 46vw, 600px), calc(100svh - 150px));
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  color: var(--officers-ink);
+}
+
+.public-officers-section,
+.public-officers-section * {
+  box-sizing: border-box;
+}
+
+.public-officers-section button {
+  font: inherit;
+}
+
+.public-officers-section .section-head {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: min(100%, 1580px);
+  margin: 0 auto;
+  padding: clamp(36px, 5vw, 72px) clamp(22px, 5vw, 78px) 0;
+}
+
+.public-officers-section #officers-title {
+  max-width: 7ch;
+  margin: 0;
+  color: var(--officers-ink);
+  font-size: clamp(54px, 8vw, 118px);
+  font-weight: 650;
+  letter-spacing: -0.07em;
+  line-height: 0.84;
+  text-wrap: balance;
+}
+
+.public-officers-section .carousel-wrap {
+  position: relative;
+  width: 100%;
+  height: calc(var(--officer-card-height) + 96px);
+  display: block;
+  overflow: visible;
+  margin: 0 auto;
+  padding: 0;
+  perspective: 1500px;
+  transform-style: preserve-3d;
+}
+
+.public-officers-section .officers-rail {
+  position: absolute;
+  inset: 0 0 64px;
+  height: auto;
+  display: block;
+  overflow: visible;
+  perspective: 1500px;
+  transform-style: preserve-3d;
+  outline: none;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+
+.public-officers-section .officers-rail.is-dragging {
+  cursor: grabbing;
+}
+
+.public-officers-section .officers-controls {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  left: 0;
+  z-index: 1200;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.public-officers-section .officers-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #c9d8f1;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  color: var(--officers-blue);
+  box-shadow: 0 8px 22px rgb(9 43 110 / 8%);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform 0.25s var(--officers-ease),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.public-officers-section .officers-arrow svg {
+  width: 18px;
+  height: 18px;
+}
+
+.public-officers-section .officers-arrow:hover:not(:disabled) {
+  border-color: var(--officers-blue);
+  transform: translateY(-2px);
+}
+
+.public-officers-section .officers-arrow:focus-visible {
+  outline: 3px solid rgb(9 75 201 / 40%);
+  outline-offset: 2px;
+}
+
+.public-officers-section .officers-arrow:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+[data-theme="dark"] .public-officers-section .officers-arrow {
+  border-color: rgb(141 191 255 / 26%);
+  background: rgb(13 27 48 / 88%);
+  color: #cfe0ff;
+  box-shadow: none;
+}
+
+.public-officers-section .officers-rail:focus-visible {
+  outline: 3px solid rgb(9 75 201 / 34%);
+  outline-offset: -8px;
+  border-radius: 24px;
+}
+
+.public-officers-section .officer-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(310px, 30vw, 424px);
+  height: var(--officer-card-height);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgb(255 255 255 / 95%);
+  border-radius: 34px;
+  outline: none;
+  background: #0b2a66;
+  box-shadow:
+    0 18px 42px rgb(25 55 110 / 10%),
+    0 2px 0 rgb(255 255 255 / 70%) inset;
+  transform: var(--deck-transform, translate3d(-50%, -50%, 0));
+  transform-style: preserve-3d;
+  transform-origin: center;
+  transition:
+    box-shadow 0.5s var(--officers-ease),
+    border-color 0.35s var(--officers-ease);
+  will-change: transform, opacity;
+  cursor: pointer;
+}
+
+.public-officers-section .officer-card::after {
+  position: absolute;
+  z-index: 6;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 9px rgb(255 255 255 / 90%);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+}
+
+.public-officers-section .officer-card.is-active {
+  border-color: rgb(9 75 201 / 25%);
+  box-shadow:
+    0 34px 90px rgb(14 50 118 / 19%),
+    0 2px 0 rgb(255 255 255 / 75%) inset;
+}
+
+.public-officers-section .officer-card:focus-visible {
+  box-shadow:
+    0 0 0 4px rgb(9 75 201 / 22%),
+    0 34px 90px rgb(14 50 118 / 18%);
+}
+
+.public-officers-section .officer-card.is-far {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.public-officers-section .portrait-wrap {
+  position: absolute;
+  overflow: hidden;
+  background: #103a82;
+  inset: 0;
+}
+
+.public-officers-section .portrait-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  filter: saturate(0.94) contrast(1.02);
+  transform: scale(1.02);
+  transition: transform 0.8s var(--officers-ease);
+  user-select: none;
+}
+
+.public-officers-section .officer-card.is-active .portrait-wrap img {
+  filter: saturate(1) contrast(1.03);
+  transform: scale(1.055);
+}
+
+.public-officers-section .portrait-wrap::after {
+  position: absolute;
+  background: linear-gradient(
+    180deg,
+    rgb(1 16 45 / 3%) 0%,
+    rgb(2 14 40 / 3%) 42%,
+    rgb(2 14 40 / 32%) 58%,
+    rgb(3 15 43 / 96%) 100%
+  );
+  content: "";
+  inset: 0;
+  pointer-events: none;
+}
+
+.public-officers-section .officer-initials,
+.public-officers-section .dialog-photo-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  background:
+    radial-gradient(circle at 28% 25%, rgb(129 181 255 / 38%), transparent 32%),
+    linear-gradient(140deg, #3d6ca8, #102e67 70%);
+  color: white;
+  font-size: clamp(72px, 11vw, 150px);
+  font-weight: 700;
+  letter-spacing: -0.09em;
+}
+
+.public-officers-section .card-glow {
+  position: absolute;
+  z-index: 2;
+  top: var(--my, 35%);
+  left: var(--mx, 50%);
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 255 255 / 20%), transparent 68%);
+  mix-blend-mode: soft-light;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.public-officers-section .officer-card.is-active:hover .card-glow {
+  opacity: 0.7;
+}
+
+.public-officers-section .card-copy {
+  position: absolute;
+  z-index: 5;
+  right: 24px;
+  bottom: 18px;
+  left: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  color: white;
+  text-align: center;
+}
+
+.public-officers-section .identity {
+  transform: translateY(calc((1 - var(--identity-engage, 0)) * 48px))
+    scale(calc(0.72 + var(--identity-engage, 0) * 0.28));
+  transform-origin: center bottom;
+  transition: none;
+}
+
+.public-officers-section .role {
+  margin: 0 0 7px;
+  color: #b9d1ff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.public-officers-section .card-copy h3 {
+  margin: 0;
+  color: white;
+  font-size: clamp(31px, 3vw, 42px);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.public-officers-section .attendance-row {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 0 0;
+  border-top: 1px solid rgb(255 255 255 / 20%);
+  opacity: var(--attendance-opacity, 0);
+  transform: translate3d(0, var(--attendance-y, 8px), 0);
+  transition: none;
+}
+
+.public-officers-section {
+  --attendance-present: #4ade80;
+  --attendance-excused: #fbbf24;
+  --attendance-unexcused: #fb7185;
+  --attendance-unrecorded: #cbd5e1;
+}
+
+.public-officers-section #officersRail .officer-card .attendance-row {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  display: grid;
+  justify-items: stretch;
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 9px;
+  min-height: 0;
+  text-align: center;
+}
+
+.public-officers-section #officersRail .officer-card .identity {
+  position: relative;
+  bottom: auto;
+  transform: translateY(calc((1 - var(--identity-engage, 0)) * 48px))
+    scale(calc(0.72 + var(--identity-engage, 0) * 0.28));
+}
+
+.public-officers-section .attendance-breakdown {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.public-officers-section .attendance-stacked-bar {
+  display: flex;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+}
+
+.public-officers-section .attendance-stacked-bar > span {
+  height: 100%;
+  flex: none;
+  background: var(--attendance-category-color);
+}
+
+.public-officers-section .officer-card .attendance-stacked-bar {
+  transform: scaleX(var(--attendance-fill, 0));
+  transform-origin: left;
+}
+
+.public-officers-section [data-attendance-category="present"] {
+  --attendance-category-color: var(--attendance-present);
+}
+
+.public-officers-section [data-attendance-category="excused"] {
+  --attendance-category-color: var(--attendance-excused);
+}
+
+.public-officers-section [data-attendance-category="unexcused"] {
+  --attendance-category-color: var(--attendance-unexcused);
+}
+
+.public-officers-section [data-attendance-category="unrecorded"] {
+  --attendance-category-color: var(--attendance-unrecorded);
+}
+
+.public-officers-section .attendance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.public-officers-section .attendance-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.public-officers-section .attendance-legend i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--attendance-category-color);
+}
+
+.public-officers-section .officer-profile-dialog {
+  --attendance-present: #15803d;
+  --attendance-excused: #a16207;
+  --attendance-unexcused: #be123c;
+  --attendance-unrecorded: #64748b;
+}
+
+[data-theme="dark"] .public-officers-section .officer-profile-dialog {
+  --attendance-present: #4ade80;
+  --attendance-excused: #fbbf24;
+  --attendance-unexcused: #fb7185;
+  --attendance-unrecorded: #cbd5e1;
+}
+
+.public-officers-section #dialogBreakdown {
+  margin-top: 12px;
+}
+
+.public-officers-section #dialogBreakdown .attendance-legend {
+  justify-content: flex-start;
+}
+
+.public-officers-section .attendance-row[aria-hidden="true"] {
+  border-top-color: transparent;
+}
+
+.public-officers-section .attendance-label {
+  color: rgb(255 255 255 / 70%);
+  font-size: 12px;
+}
+
+.public-officers-section .officer-empty {
+  width: min(100% - 44px, 1424px);
+  margin: 48px auto;
+  color: var(--officers-muted);
+}
+
+.public-officers-section .officer-profile-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(960px, calc(100vw - 34px));
+  height: min(680px, calc(100svh - 36px));
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgb(221 231 249 / 95%);
+  border-radius: 32px;
+  background: #fff;
+  box-shadow: 0 32px 110px rgb(12 39 91 / 24%);
+  color: var(--officers-ink);
+  opacity: 1;
+}
+
+.public-officers-section .officer-profile-dialog::backdrop {
+  background: rgb(4 18 47 / 44%);
+  backdrop-filter: blur(8px);
+}
+
+dialog.officer-profile-dialog[open]::backdrop {
+  animation: officer-backdrop-in 320ms ease-out both;
+}
+
+dialog.officer-profile-dialog.is-closing::backdrop {
+  opacity: 0;
+  transition: opacity 380ms ease-in;
+}
+
+@keyframes officer-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.officer-profile-dialog[open]::backdrop {
+    animation: none;
+  }
+  dialog.officer-profile-dialog.is-closing::backdrop {
+    transition: none !important;
+  }
+}
+
+.public-officers-section .dialog-grid {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: 360px minmax(0, 1fr);
+}
+
+.public-officers-section .dialog-photo {
+  position: relative;
+  width: 360px;
+  min-height: 0;
+  overflow: hidden;
+  background: #103a82;
+  border-radius: 30px 0 0 30px;
+}
+
+.public-officers-section .dialog-photo > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  transition: opacity 0.01ms linear;
+}
+
+.public-officers-section .dialog-photo > img[hidden] {
+  display: none !important;
+}
+
+.public-officers-section .dialog-photo-fallback {
+  position: absolute;
+  inset: 0;
+  font-size: 112px;
+}
+
+.public-officers-section .dialog-close {
+  position: absolute;
+  z-index: 20;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid rgb(9 75 201 / 12%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 8px 26px rgb(14 51 119 / 12%);
+  color: var(--officers-ink);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--officers-ease),
+    background-color 0.2s ease;
+}
+
+.public-officers-section .dialog-close:hover {
+  background: #fff;
+}
+
+.public-officers-section .dialog-close:focus-visible,
+.public-officers-section .metric-toggle:focus-visible {
+  outline: 3px solid rgb(9 75 201 / 34%);
+  outline-offset: 2px;
+}
+
+.public-officers-section .dialog-close svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+
+.public-officers-section .dialog-panel {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 44px 42px 38px;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.public-officers-section .dialog-panel::-webkit-scrollbar {
+  width: 10px;
+}
+
+.public-officers-section .dialog-panel::-webkit-scrollbar-thumb {
+  border: 2px solid #f9fbff;
+  border-radius: 999px;
+  background: #d7e4f8;
+}
+
+.public-officers-section .dialog-kicker {
+  margin: 0 0 14px;
+  color: var(--officers-blue);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.public-officers-section .dialog-panel h2 {
+  margin: 0;
+  color: var(--officers-ink);
+  font-size: clamp(40px, 5vw, 66px);
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 0.94;
+}
+
+.public-officers-section .dialog-role {
+  margin: 10px 0 0;
+  color: #66748d;
+  font-size: 18px;
+}
+
+.public-officers-section .profile-details {
+  margin-top: 30px;
+  border-top: 1px solid #dbe6f7;
+}
+
+.public-officers-section .detail-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 18px;
+  align-items: baseline;
+  padding: 15px 0;
+  border-bottom: 1px solid #dbe6f7;
+}
+
+.public-officers-section .detail-row dt,
+.public-officers-section .detail-row dd {
+  margin: 0;
+}
+
+.public-officers-section .detail-label {
+  color: #71809a;
+  font-size: 12px;
+}
+
+.public-officers-section .detail-value {
+  color: var(--officers-ink);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.public-officers-section a.detail-value,
+.public-officers-section .dialog-email {
+  border-radius: 6px;
+  color: var(--officers-blue);
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.public-officers-section .dialog-email:hover {
+  text-decoration: underline;
+}
+
+.public-officers-section .dialog-foot {
+  display: flex;
+  justify-content: flex-start;
+  gap: 16px;
+  margin: 22px 0 0;
+  color: #6d7a91;
+  font-size: 11px;
+}
+
+.public-officers-section .dialog-foot strong {
+  color: var(--officers-ink);
+}
+
+.public-officers-section .attendance-disclosure {
+  overflow: hidden;
+  margin-top: 16px;
+  border: 1px solid #dbe6f7;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fff 0%, #f8fbff 100%);
+  box-shadow: 0 14px 38px rgb(9 45 117 / 7%);
+  transition:
+    border-color 0.32s var(--officers-ease),
+    box-shadow 0.42s var(--officers-ease),
+    transform 0.42s var(--officers-ease);
+}
+
+.public-officers-section .attendance-disclosure.is-open {
+  border-color: #c8daf8;
+  box-shadow: 0 22px 56px rgb(9 45 117 / 11%);
+  transform: translateY(-1px);
+}
+
+.public-officers-section .metric-toggle {
+  display: block;
+  width: 100%;
+  padding: 22px 24px 18px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: none;
+}
+
+.public-officers-section .metric-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.public-officers-section .metric-head small {
+  /* #5b6a84 keeps 12px text at 5.4:1 on the light card; do not lighten. */
+  color: #5b6a84;
+  font-size: 12px;
+}
+
+.public-officers-section .metric-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4569aa;
+  font-size: 12px;
+  font-weight: 760;
+  white-space: nowrap;
+}
+
+.public-officers-section .metric-cta svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: transform 0.42s var(--officers-ease);
+}
+
+.public-officers-section .attendance-disclosure.is-open .metric-cta svg {
+  transform: rotate(90deg);
+}
+
+.public-officers-section .metric-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: end;
+}
+
+.public-officers-section .meeting-count-pill {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #edf3fe;
+  color: #35599a;
+  font-size: 12px;
+  font-weight: 760;
+  letter-spacing: 0.01em;
+}
+
+.public-officers-section .attendance-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  border-top: 1px solid transparent;
+  transition:
+    grid-template-rows 0.58s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.32s ease;
+}
+
+.public-officers-section .attendance-panel[hidden] {
+  display: none;
+}
+
+.public-officers-section .attendance-disclosure.is-open .attendance-panel {
+  grid-template-rows: 1fr;
+  border-top-color: #dbe6f7;
+}
+
+.public-officers-section .attendance-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 24px;
+  opacity: 0;
+  transform: translateY(-10px);
+  transition:
+    padding 0.5s var(--officers-ease),
+    opacity 0.26s ease,
+    transform 0.46s var(--officers-ease);
+}
+
+.public-officers-section .attendance-disclosure.is-open .attendance-panel-inner {
+  padding: 16px 24px 22px;
+  opacity: 1;
+  transform: none;
+  transition-delay: 20ms, 80ms, 80ms;
+}
+
+.public-officers-section .attendance-list-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  padding: 2px 0 12px;
+  border-top: 0;
+  border-bottom: 1px solid #e1e9f7;
+}
+
+.public-officers-section .attendance-list-head h3 {
+  margin: 0;
+  color: var(--officers-ink);
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.public-officers-section .attendance-list-head p {
+  margin: 5px 0 0;
+  color: var(--officers-muted);
+  font-size: 12px;
+}
+
+.public-officers-section .attendance-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-officers-section .attendance-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #e8eef9;
+  font-size: 12px;
+}
+
+.public-officers-section .attendance-item-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.public-officers-section .attendance-item-meta strong {
+  overflow: hidden;
+  color: var(--officers-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public-officers-section .attendance-item-meta span,
+.public-officers-section .attendance-item-date {
+  color: var(--officers-muted);
+  font-size: 11px;
+}
+
+.public-officers-section .attendance-item-date {
+  justify-self: end;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.public-officers-section .status-pill {
+  display: inline-flex;
+  min-width: 82px;
+  justify-content: center;
+  padding: 6px 9px;
+  border: 1px solid #dce7f8;
+  border-radius: 999px;
+  background: #f7faff;
+  color: #3c5b94;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.public-officers-section .status-pill.present {
+  border-color: #cbe9d8;
+  background: #f0fbf5;
+  color: #126b43;
+}
+
+.public-officers-section .status-pill.late {
+  border-color: #f2dfb4;
+  background: #fff9eb;
+  color: #805800;
+}
+
+.public-officers-section .status-pill.unexcused {
+  border-color: #f2cccc;
+  background: #fff5f5;
+  color: #923333;
+}
+
+.public-officers-section .officer-card.is-morph-source .portrait-wrap,
+.public-officers-section .officer-card.is-morph-source .card-copy,
+.public-officers-section .officer-card.is-morph-source .officer-name-link {
+  visibility: hidden;
+}
+.public-officers-section .dialog-photo-fallback[hidden] {
+  display: none;
+}
+
+.public-officers-section .officer-profile-dialog[open] {
+  display: block;
+}
+
+html.profile-scroll-locked {
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .public-officers-section {
+    --officer-card-height: min(540px, calc(100svh - 150px));
+  }
+}
+
+@media (max-width: 700px) {
+  .public-officers-section {
+    --officer-card-height: min(500px, calc(100svh - 190px));
+  }
+}
+
+.public-officers-section .profile-scroll-locked .carousel-wrap,
+.profile-scroll-locked .public-officers-section .carousel-wrap,
+.profile-scroll-locked .public-officers-section .officers-rail,
+.profile-scroll-locked .public-officers-section .officer-card {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 900px) {
+  .public-officers-section .section-head {
+    padding-right: clamp(22px, 5vw, 78px);
+    padding-left: clamp(22px, 5vw, 78px);
+  }
+
+  .public-officers-section .officer-card {
+    width: clamp(290px, 42vw, 380px);
+    height: var(--officer-card-height);
+  }
+
+  .public-officers-section .dialog-grid {
+    grid-template-columns: minmax(290px, 0.78fr) minmax(0, 1.22fr);
+  }
+
+  .public-officers-section .dialog-photo {
+    width: auto;
+  }
+
+  .public-officers-section .dialog-panel {
+    padding: 40px 30px 30px;
+  }
+}
+
+@media (max-width: 700px) {
+  .public-officers-section .section-head {
+    padding-top: 34px;
+    padding-bottom: 18px;
+  }
+
+  .public-officers-section #officers-title {
+    font-size: clamp(54px, 13vw, 82px);
+  }
+
+  .public-officers-section .officer-card {
+    width: min(calc(100vw - 52px), 360px);
+    height: var(--officer-card-height);
+  }
+
+  .public-officers-section .card-copy {
+    right: 22px;
+    bottom: 16px;
+    left: 22px;
+  }
+
+  .public-officers-section .attendance-row {
+    right: auto;
+    left: auto;
+    bottom: auto;
+  }
+
+  .public-officers-section .officer-profile-dialog {
+    inset: 0;
+    margin: auto;
+    width: min(680px, calc(100vw - 24px));
+    height: min(820px, calc(100dvh - 32px));
+    max-height: calc(100dvh - 32px);
+    border-radius: 26px;
+  }
+
+  .public-officers-section .dialog-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: min(32svh, 230px) minmax(0, 1fr);
+  }
+
+  .public-officers-section .dialog-photo {
+    width: 100%;
+    min-height: 0;
+    border-radius: 0;
+  }
+
+  .public-officers-section .dialog-panel {
+    padding: 28px 22px 24px;
+  }
+
+  .public-officers-section .dialog-kicker {
+    margin-bottom: 10px;
+  }
+
+  .public-officers-section .dialog-panel h2 {
+    font-size: clamp(38px, 10vw, 54px);
+  }
+
+  .public-officers-section .profile-details {
+    margin-top: 20px;
+  }
+
+  .public-officers-section .detail-row {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  .public-officers-section .metric-toggle {
+    padding: 18px 16px 16px;
+  }
+
+  .public-officers-section .metric-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .public-officers-section .meeting-count-pill {
+    justify-self: start;
+  }
+
+  .public-officers-section .attendance-panel-inner {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .public-officers-section .attendance-disclosure.is-open .attendance-panel-inner {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .public-officers-section .attendance-item {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px 10px;
+  }
+
+  .public-officers-section .attendance-item-date {
+    grid-column: auto;
+    justify-self: end;
+    white-space: nowrap;
+  }
+
+  .public-officers-section .status-pill {
+    grid-column: auto;
+    grid-row: auto;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 520px) {
+  .public-officers-section .attendance-item {
+    gap: 6px 8px;
+  }
+
+  .public-officers-section .status-pill {
+    min-width: 0;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 380px) {
+  .public-officers-section .dialog-panel {
+    padding: 24px 16px 20px;
+  }
+
+  .public-officers-section .attendance-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+
+  .public-officers-section .attendance-item-meta {
+    grid-column: 1 / -1;
+  }
+
+  .public-officers-section .attendance-item-date {
+    grid-column: 1;
+    justify-self: end;
+  }
+
+  .public-officers-section .status-pill {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-officers-section *,
+  .public-officers-section *::before,
+  .public-officers-section *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* E-BG lane: toned officers washes (9%->6%, 8%->5%, bloom 62%->38%) + full
+   dark variants. Brand #03038A accents stay. */
+[data-theme="dark"] .public-officers-section {
+  background:
+    radial-gradient(900px 440px at 15% 0%, rgb(29 102 236 / 8%), transparent 62%),
+    radial-gradient(760px 420px at 86% 95%, rgb(29 102 236 / 6%), transparent 66%),
+    linear-gradient(180deg, #0a1729, #0d1f36);
+  color: #edf3fb;
+}
+
+[data-theme="dark"]
+  :where(
+    .public-officers-section .officer-card,
+    .public-officers-section .officer-dialog,
+    .public-officers-section .dialog-card,
+    .public-officers-section .panel-card,
+    .public-officers-section .info-card,
+    .public-officers-section .stat-card
+  ) {
+  background: #0f2038;
+  border-color: var(--ds-border-subtle);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 40%);
+}
+
+[data-theme="dark"]
+  :where(
+    .public-officers-section .progress-line,
+    .public-officers-section .meter-track,
+    .public-officers-section .filter-track
+  ) {
+  background: #274264;
+}
+
+[data-theme="dark"] .public-officers-section .officer-initials,
+[data-theme="dark"] .public-officers-section .dialog-photo-fallback {
+  background:
+    radial-gradient(circle at 28% 25%, rgb(129 181 255 / 22%), transparent 32%),
+    linear-gradient(140deg, #24467a, #0b1e3d 70%);
+}
+
+.public-officers-section {
+  --officers-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --officer-card-width: clamp(310px, 30vw, 424px);
+}
+
+.public-officers-section #officersRail .officer-card {
+  --officer-card-w: var(--officer-card-width);
+  --officer-card-h: var(--officer-card-height);
+}
+
+.public-officers-section #officersRail .officer-card .card-copy h3 {
+  font-weight: 800;
+}
+
+.reference-shell.reference-shell #officers .section-head {
+  padding-bottom: clamp(24px, 4vw, 48px);
+}
+
+.reference-shell.reference-shell #officers .carousel-wrap {
+  height: calc(var(--officer-card-height) + 104px);
+}
+
+.reference-shell.reference-shell #officers .officers-rail {
+  inset: 0 0 74px;
+}
+
+.reference-shell.reference-shell #officers {
+  /* Clip outside the perspective stage so the cards keep their 3D geometry.
+     Vertical paint remains visible, including attendance and card shadows. */
+  overflow-x: clip;
+  min-height: 0;
+}
+
+.reference-shell.reference-shell #officers .officers-controls {
+  bottom: 0;
+  justify-content: center;
+  padding: 0;
+}
+
+.public-officers-section .officers-arrow,
+.public-officers-section .dialog-close,
+.public-officers-section .meeting-count-pill {
+  border-radius: var(--control-radius, 12px);
+}
+
+.public-officers-section .officer-profile-dialog .dialog-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  left: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--control-radius, 12px);
+  color: #081a46;
+}
+
+.public-officers-section .officer-profile-dialog .dialog-close:hover {
+  transform: none;
+  background: #e7efff;
+}
+
+.public-officers-section .officer-card:focus-visible {
+  outline: 3px solid #8bb8ff;
+  outline-offset: 3px;
+}
+
+.public-officers-section .officer-card:not(.is-active) {
+  filter: saturate(0.76) brightness(0.84);
+  box-shadow: 0 22px 54px rgb(8 28 72 / 17%);
+}
+
+.public-officers-section .officer-card.is-active {
+  box-shadow: 0 30px 76px rgb(8 28 72 / 25%);
+}
+
+.public-officers-section #officersRail .officer-card .attendance-label {
+  color: #d5e2ff;
+  font-size: 11px;
+}
+
+.public-officers-section .attendance-label {
+  color: #d5e2ff;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.public-officers-section .officer-profile-dialog.is-morphing {
+  overflow: visible;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.public-officers-section .officer-profile-dialog.is-morphing .dialog-grid {
+  opacity: 0;
+}
+
+.public-officers-section .officer-profile-dialog.is-morphing .dialog-close {
+  visibility: hidden;
+}
+
+.public-officers-section .officer-card.is-morph-source {
+  visibility: hidden;
+}
+
+.public-officers-section .officer-morph-card {
+  display: block;
+  overflow: hidden;
+  filter: none !important;
+  transform-style: flat;
+}
+
+.public-officers-section .officer-morph-card .officer-name-link {
+  pointer-events: none;
+}
+
+dialog.officer-profile-dialog.is-closing::backdrop {
+  animation: officer-backdrop-out 520ms linear both;
+}
+
+@keyframes officer-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+[data-theme="dark"] .public-officers-section {
+  --officers-ink: #f1f5ff;
+  --officers-muted: #b7c9e2;
+  --officers-blue: #9cc4ff;
+  --officers-line: #38516f;
+}
+
+[data-theme="dark"] .public-officers-section .officer-profile-dialog {
+  border-color: #334e70;
+  background: #14263e;
+  color: #f1f5ff;
+  box-shadow: 0 32px 110px rgb(0 0 0 / 55%);
+}
+
+[data-theme="dark"] .public-officers-section .officer-profile-dialog.is-morphing {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme="dark"] .public-officers-section :is(.dialog-close, .attendance-disclosure) {
+  border-color: #3a5578;
+  background: #1b314f;
+  color: #f1f5ff;
+}
+
+[data-theme="dark"] .public-officers-section .dialog-close svg {
+  stroke: #f1f5ff;
+}
+
+[data-theme="dark"]
+  .public-officers-section
+  :is(.detail-row, .attendance-list-head, .attendance-list, .attendance-item) {
+  border-color: #38516f;
+}
+
+[data-theme="dark"]
+  .public-officers-section
+  :is(
+    .dialog-role,
+    .detail-label,
+    .dialog-foot,
+    .metric-head small,
+    .attendance-list-head p,
+    .attendance-item-date,
+    .attendance-item-meta span
+  ) {
+  color: #b7c9e2;
+}
+
+[data-theme="dark"]
+  .public-officers-section
+  :is(.detail-value, .dialog-foot strong, .attendance-item-meta strong, .attendance-list-head h3) {
+  color: #f1f5ff;
+}
+
+[data-theme="dark"]
+  .public-officers-section
+  :is(.dialog-email, .metric-cta, .dialog-kicker, .dialog-metric strong) {
+  color: #9cc4ff;
+}
+
+[data-theme="dark"] .public-officers-section .meeting-count-pill {
+  background: #294567;
+  color: #e4efff;
+}
+
+[data-theme="dark"] .public-officers-section .attendance-disclosure.is-open .attendance-panel {
+  border-top-color: #38516f;
+}
+
+@media (max-width: 900px) {
+  .public-officers-section {
+    --officer-card-height: min(520px, calc(100svh - 260px));
+    --officer-card-width: min(52vw, 380px);
+  }
+
+  .reference-shell.reference-shell #officers .section-head {
+    padding-bottom: 26px;
+  }
+}
+
+@media (max-width: 700px) {
+  .public-officers-section {
+    --officer-card-height: min(470px, calc(100svh - 292px));
+    --officer-card-width: min(calc(100vw - 44px), 340px);
+  }
+
+  .reference-shell.reference-shell #officers .section-head {
+    padding-bottom: 18px;
+  }
+
+  .public-officers-section .officer-card {
+    width: min(calc(100vw - 44px), 340px);
+  }
+
+  .public-officers-section .card-copy h3 {
+    font-size: clamp(27px, 8vw, 36px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-officers-section .officer-card:not(.is-active) {
+    filter: none;
+  }
+
+  dialog.officer-profile-dialog.is-closing::backdrop {
+    animation: none;
+  }
+}
+
+.public-officers-section .officer-name-link {
+  display: inline-flex;
+  min-height: 44px;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+  margin: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--control-radius, 12px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: center;
+  text-wrap: balance;
+  cursor: pointer;
+  transition:
+    background-color 220ms var(--officers-ease),
+    transform 160ms var(--officers-ease);
+}
+
+.public-officers-section .officer-name-link:hover:not(:disabled) {
+  background: rgb(255 255 255 / 12%);
+}
+
+.public-officers-section .officer-name-link:disabled {
+  cursor: default;
+}
+
+.public-officers-section .officer-name-arrow {
+  display: inline-block;
+  flex: 0 0 auto;
+  font-size: 0.65em;
+  line-height: 1;
+  transform: translateY(-0.08em);
+  transition: transform 280ms var(--officers-ease);
+}
+
+.public-officers-section .officer-name-link:hover:not(:disabled) .officer-name-arrow,
+.public-officers-section .officer-name-link:focus-visible .officer-name-arrow {
+  transform: translate(3px, -4px);
+}
+
+.public-officers-section .officer-name-link:focus-visible {
+  outline: 3px solid #1d4fb8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgb(255 255 255 / 92%);
+}
+
+[data-theme="dark"] .public-officers-section .officer-name-link:focus-visible {
+  outline-color: #a9c9ff;
+  box-shadow: 0 0 0 5px rgb(6 17 33 / 92%);
+}
+
+[data-theme="dark"] .public-officers-section .officer-name-link:hover:not(:disabled) {
+  background: rgb(214 229 255 / 16%);
+}
+
+@media (max-width: 900px) and (min-width: 701px) {
+  .reference-shell.reference-shell #officers .section-head {
+    padding-bottom: 34px;
+  }
+}
+
+@media (max-width: 900px) {
+  .reference-shell.reference-shell #officers .carousel-wrap {
+    height: calc(var(--officer-card-height) + 104px);
+  }
+
+  .reference-shell.reference-shell #officers .officers-rail {
+    inset: 0 0 74px;
+  }
+
+  .reference-shell.reference-shell #officers .officers-controls {
+    bottom: 0;
+  }
+}
+
+@media (min-width: 901px) {
+  .public-officers-section {
+    --officer-card-height: min(520px, calc(100svh - 240px));
+  }
+
+  .reference-shell.reference-shell #officers {
+    padding-top: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-officers-section .officer-name-arrow,
+  .public-officers-section .officer-name-link:hover:not(:disabled) .officer-name-arrow,
+  .public-officers-section .officer-name-link:focus-visible .officer-name-arrow {
+    transform: none;
+  }
+
+  .public-officers-section :is(.officers-arrow, .officer-name-link, .dialog-close):active {
+    transform: none;
+  }
+}
+
+.public-officers-section
+  :is(
+    .officers-arrow,
+    .officer-name-link,
+    .metric-toggle,
+    .dialog-close,
+    .dialog-email,
+    a.detail-value
+  ) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.public-officers-section
+  :is(
+    .officers-arrow,
+    .officer-name-link,
+    .metric-toggle,
+    .dialog-close,
+    .dialog-email,
+    a.detail-value
+  ):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.public-officers-section .officers-arrow:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+}
+
+.public-officers-section .officer-name-link:active:not(:disabled) {
+  transform: scale(0.97);
+  filter: brightness(0.95);
+}
+
+.public-officers-section .dialog-close:active {
+  transform: scale(0.94);
+}
+
+.public-officers-section .metric-toggle:active {
+  filter: brightness(0.96);
+}
+
+.public-officers-section :is(.dialog-email, a.detail-value):active {
+  filter: brightness(0.88);
+}
+
+.public-officers-section .dialog-email:focus-visible,
+.public-officers-section a.detail-value:focus-visible {
+  outline: 3px solid rgb(9 75 201 / 40%);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .public-officers-section :is(.dialog-email, a.detail-value):focus-visible {
+  outline-color: #a9c9ff;
+}
+
+[data-theme="dark"] #officersRail .officer-card {
+  border-color: rgb(177 205 244 / 32%);
+  box-shadow:
+    0 30px 70px -18px rgb(0 0 0 / 60%),
+    0 0 44px -12px rgb(93 156 255 / 25%),
+    0 2px 0 rgb(255 255 255 / 10%) inset;
+}
+
+[data-theme="dark"] #officersRail .officer-card::after {
+  box-shadow: inset 0 0 0 9px rgb(8 22 44 / 55%);
+}
+
+[data-theme="dark"] #officersRail .officer-card.is-active {
+  border-color: rgb(177 205 244 / 48%);
+  box-shadow:
+    0 38px 96px -18px rgb(0 0 0 / 65%),
+    0 0 60px -10px rgb(93 156 255 / 32%),
+    0 2px 0 rgb(255 255 255 / 14%) inset;
+}
+
+[data-theme="dark"] #officersRail .officer-card:not(.is-active) {
+  box-shadow:
+    0 22px 54px -14px rgb(0 0 0 / 55%),
+    0 0 36px -14px rgb(93 156 255 / 18%);
+}
+
+[data-theme="dark"] .public-officers-section .officer-morph-card,
+[data-theme="dark"] .public-officers-section .officer-morph-card.is-active {
+  border-color: rgb(177 205 244 / 48%);
+  background: #0b2a66;
+  box-shadow:
+    0 38px 96px -18px rgb(0 0 0 / 65%),
+    0 0 60px -10px rgb(93 156 255 / 32%),
+    0 2px 0 rgb(255 255 255 / 14%) inset;
+}
+
+[data-theme="dark"] .public-officers-section .officer-morph-card::after {
+  box-shadow: inset 0 0 0 9px rgb(8 22 44 / 55%);
+}
+
+/* Independent surface and uniformly scaled portrait, both in the modal top layer. */
+.public-officers-section .officer-profile-dialog.is-morphing {
+  overflow: visible;
+}
+.public-officers-section .officer-profile-dialog.is-morphing .dialog-grid {
+  opacity: 1;
+}
+.public-officers-section .officer-profile-dialog.is-morphing .dialog-photo {
+  visibility: hidden;
+}
+.public-officers-section .officer-profile-dialog.is-morphing .dialog-close {
+  visibility: visible;
+}
+.public-officers-section .officer-profile-dialog .dialog-panel {
+  position: relative;
+  z-index: 2;
+}
+.public-officers-section .officer-morph-surface,
+.public-officers-section .officer-morph-photo {
+  contain: layout paint style;
+}
+dialog.officer-profile-dialog[data-morph-phase]::backdrop {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1;
+  backdrop-filter: none;
+}
+
+[data-theme="light"] .public-officers-section .officer-profile-dialog .detail-label {
+  color: #63738d;
+}

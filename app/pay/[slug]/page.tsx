@@ -1,0 +1,81 @@
+import { notFound } from "next/navigation";
+import { getPayable, remainingVariantStock } from "@/server/payments/store";
+import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
+import { payableAvailability, payablePrice } from "@/components/payments/format";
+import { PaymentForm } from "@/components/payments/payment-form";
+
+export default async function PayablePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) notFound();
+  let data;
+  try {
+    const [payable, settings] = await Promise.all([
+      getPayable(slug, true),
+      getRenderedSiteSettings(),
+    ]);
+    if (payable && payable.status !== "draft" && payable.status !== "archived") {
+      const availability = payableAvailability(payable);
+      const stock =
+        availability.state === "open" ? await remainingVariantStock(payable) : undefined;
+      data = {
+        payable,
+        availability,
+        stock,
+        studentPlaceholders: settings.studentDetailPlaceholders,
+      };
+    }
+  } catch {
+    return (
+      <section className="pay-panel">
+        <h1>Payments are unavailable</h1>
+        <p>Please contact the council or try again later.</p>
+      </section>
+    );
+  }
+  if (!data) notFound();
+  const { payable: p, availability, stock, studentPlaceholders } = data;
+  const open = availability.state === "open";
+  const online = p.methods.some((method) => method.kind !== "cash");
+  return (
+    <>
+      <header className="pay-intro pay-payable-header event-index-heading">
+        <h1>{p.title}</h1>
+        <div className="pay-payable-meta">
+          <strong>{payablePrice(p)}</strong>
+          <span className="pay-status-chip" data-state={availability.state}>
+            {availability.label}
+          </span>
+        </div>
+        {p.description && <p className="pay-payable-description">{p.description}</p>}
+        {open && online && (
+          <p className="pay-payable-hint">Enter your details, then send and report your payment.</p>
+        )}
+      </header>
+      {open ? (
+        <PaymentForm payable={p} stock={stock} studentPlaceholders={studentPlaceholders} />
+      ) : (
+        <section className="pay-panel">
+          <h2>
+            {availability.state === "upcoming"
+              ? "Submissions are not open yet"
+              : "Submissions are closed"}
+          </h2>
+          {p.privacyContact && <p>For payment questions or corrections: {p.privacyContact}</p>}
+        </section>
+      )}
+      {(((!open || !online) && p.instructions) || p.coverUrl) && (
+        <section className="pay-panel pay-collection-details" aria-label="Collection details">
+          {p.coverUrl && (
+            <div
+              className="pay-cover"
+              style={{ backgroundImage: `url(${JSON.stringify(p.coverUrl)})` }}
+            />
+          )}
+          {(!open || !online) && p.instructions && (
+            <p className="pay-instructions">{p.instructions}</p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

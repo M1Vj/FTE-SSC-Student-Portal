@@ -1,0 +1,410 @@
+:root {
+  --ds-brand-royal: #03038a;
+  --ds-brand-electric: #005ad4;
+  --ds-brand-navy: #061b38;
+  --ds-brand-white: #ffffff;
+  --ds-brand-paper: #fbfaf7;
+
+  --ds-ink-strong: #0a102d;
+  --ds-ink-default: #334155;
+  --ds-ink-muted: #64748b;
+  --ds-ink-subtle: #475569;
+  --ds-ink-inverse: var(--ds-brand-white);
+  --ds-ink-inverse-muted: #c3cfdf;
+  --ds-ink-inverse-accent: #b9d9ff;
+  --ds-chart-on-brand: #8dbfff;
+  --ds-border-inverse: rgb(255 255 255 / 22%);
+  --ds-radius-image: 14px;
+
+  --ds-surface-page: var(--ds-brand-paper);
+  --ds-surface-base: var(--ds-brand-white);
+  --ds-surface-subtle: #f6f9fc;
+  --ds-surface-muted: #f1f5f9;
+  --ds-surface-inverse: var(--ds-brand-navy);
+  --ds-surface-brand: var(--ds-brand-royal);
+  --ds-surface-action: var(--ds-brand-electric);
+
+  --ds-border-default: #e2e8f0;
+  --ds-border-subtle: #f1f5f9;
+  --ds-border-quiet: #e5edf5;
+  --ds-border-strong: #cbd5e1;
+  --ds-border-accent: var(--ds-brand-electric);
+  --ds-focus-color: var(--ds-brand-electric);
+  --ds-focus-color-on-dark: var(--ds-brand-white);
+  --ds-focus-width: 3px;
+  --ds-focus-offset: 3px;
+
+  --ds-action-primary-bg: var(--ds-brand-royal);
+  --ds-action-primary-bg-hover: var(--ds-brand-electric);
+  --ds-action-primary-bg-active: var(--ds-brand-navy);
+  --ds-action-primary-ink: var(--ds-brand-white);
+  --ds-action-secondary-ink: var(--ds-brand-royal);
+  --ds-action-secondary-border: var(--ds-brand-electric);
+  --ds-action-secondary-bg-hover: #e9f1ff;
+  --ds-action-link-ink: var(--ds-brand-electric);
+  --ds-action-link-ink-hover: var(--ds-brand-royal);
+  --ds-action-disabled-ink: var(--ds-ink-muted);
+  --ds-action-disabled-bg: var(--ds-surface-muted);
+  --ds-action-target-min: 44px;
+  --ds-action-target-prominent: 48px;
+  --ds-filter-count-ink: #475569;
+  --ds-filter-count-bg: #e2e8f0;
+  --ds-filter-count-active-ink: #003c8f;
+  --ds-filter-count-active-bg: #dbeafe;
+
+  --ds-status-published-ink: #087847;
+  --ds-status-published-bg: #e9fbf2;
+  --ds-status-published-border: #bcebd1;
+  --ds-status-completed-ink: #087847;
+  --ds-status-completed-bg: #e9fbf2;
+  --ds-status-completed-border: #bcebd1;
+  --ds-status-archived-ink: #854d0e;
+  --ds-status-archived-bg: #fef9c3;
+  --ds-status-proposed-ink: #6837d5;
+  --ds-status-proposed-bg: #f2edff;
+  --ds-status-proposed-border: #dbccff;
+  --ds-status-ongoing-ink: #a45d00;
+  --ds-status-ongoing-bg: #fff5dc;
+  --ds-status-ongoing-border: #f4d291;
+  --ds-status-late-ink: #9a6200;
+  --ds-status-late-bg: #fff4dd;
+  --ds-status-late-border: #c98a04;
+  --ds-status-excused-ink: #31448f;
+  --ds-status-excused-bg: #e8eefc;
+  --ds-status-excused-border: #c3d2f5;
+  --ds-status-unexcused-ink: #b42318;
+  --ds-status-unexcused-bg: #fde8e8;
+  --ds-status-unexcused-border: #ffc6cc;
+  /* Round 17: Absent rebound to neutral — zero production emitters (only
+     reserved tests/primitives.test.ts renders StatusText status="Absent"), so
+     the red recorded-negative trio aliases the unrecorded neutral trio.
+     .pill.absent/.status.absent block below is KEPT (test-locked, not deleted);
+     it resolves neutral through these aliases. Unexcused red kept. */
+  --ds-status-absent-ink: var(--ds-status-unrecorded-ink);
+  --ds-status-absent-bg: var(--ds-status-unrecorded-bg);
+  --ds-status-absent-border: var(--ds-status-unrecorded-border);
+  /* Unrecorded (not-recorded) neutral gray trio: ink passes 4.5:1 on white.
+     Distinct from recorded-negative Unexcused red; ends Absent/Unexcused collision. */
+  --ds-status-unrecorded-ink: #475569;
+  --ds-status-unrecorded-bg: #f1f5f9;
+  --ds-status-unrecorded-border: #cbd5e1;
+
+  --ds-space-0: 0px;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-7: 32px;
+  --ds-space-8: 40px;
+  --ds-space-9: 48px;
+  --ds-space-10: 64px;
+  --ds-space-11: 80px;
+  --ds-space-12: 96px;
+  --ds-space-hairline: 1px;
+  --ds-space-edge: 6px;
+  --ds-layout-gutter: clamp(1rem, 3vw, 1.5rem);
+  --ds-layout-max: 1160px;
+  --ds-layout-section-space: clamp(2.5rem, 4vw, 4rem);
+  --ds-layout-section-space-compact: clamp(1.75rem, 3vw, 2.5rem);
+  --ds-layout-header-height: 72px;
+  --ds-layout-header-height-scrolled: 58px;
+
+  --ds-type-family-sans:
+    var(--font-jakarta, "Plus Jakarta Sans"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --ds-type-family-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --ds-type-weight-light: 300;
+  --ds-type-weight-regular: 400;
+  --ds-type-weight-medium: 500;
+  --ds-type-weight-semibold: 600;
+  --ds-type-weight-bold: 700;
+  /* Type truth scale: hero display renders at 760 (reference-hero-handoff.css),
+     small/feedback roles at 650, emphasis at 800. --ds-type-weight-display
+     stays 850 scoped to display-only roles; never body/nav. */
+  --ds-type-weight-display: 850;
+  --ds-type-weight-nav: 650;
+  --ds-type-display-size: clamp(2.5rem, 7vw, 5.25rem);
+  --ds-type-display-leading: 0.96;
+  --ds-type-display-tracking: -0.055em;
+  --ds-type-heading-xl-size: clamp(2rem, 4.5vw, 3.5rem);
+  --ds-type-heading-xl-leading: 1.02;
+  --ds-type-heading-xl-tracking: -0.045em;
+  --ds-type-heading-lg-size: clamp(1.625rem, 3vw, 2.25rem);
+  --ds-type-heading-lg-leading: 1.08;
+  --ds-type-heading-lg-tracking: -0.03em;
+  --ds-type-heading-md-size: 1.5rem;
+  --ds-type-heading-md-leading: 1.14;
+  --ds-type-heading-md-tracking: -0.02em;
+  --ds-type-heading-sm-size: 1.125rem;
+  --ds-type-heading-sm-leading: 1.25;
+  --ds-type-heading-sm-tracking: -0.01em;
+  --ds-type-body-lg-size: 1.125rem;
+  --ds-type-body-lg-leading: 1.5;
+  --ds-type-body-md-size: 1rem;
+  --ds-type-body-md-leading: 1.5;
+  --ds-type-body-sm-size: 0.875rem;
+  --ds-type-body-sm-leading: 1.45;
+  --ds-type-label-size: 0.75rem;
+  --ds-type-label-leading: 1.3;
+  --ds-type-label-tracking: 0.02em;
+
+  --ds-radius-none: 0px;
+  --ds-radius-control: 12px;
+  --control-radius: 12px;
+  --control-chip-radius: 10px;
+  --ds-radius-media: 16px;
+  --ds-radius-card: 22px;
+  --ds-radius-panel: 24px;
+  --ds-radius-hero: 28px;
+  --ds-radius-pill: 9999px;
+  --ds-border-width-thin: 1px;
+  --ds-border-width-strong: 2px;
+  --ds-border-width-brand: 6px;
+
+  --ds-shadow-none: none;
+  --ds-shadow-subtle: 0 1px 3px rgb(6 27 56 / 6%);
+  --ds-shadow-card: 0 8px 28px rgba(19, 66, 145, 0.09);
+  --ds-shadow-floating: 0 20px 60px rgba(19, 66, 145, 0.12);
+
+  --ds-public-panel-background: rgb(255 255 255 / 76%);
+  --ds-public-panel-border: rgb(205 219 241 / 86%);
+  --ds-public-panel-radius: 32px;
+  --ds-public-panel-shadow: 0 18px 58px rgb(7 42 117 / 8.5%);
+  --ds-public-panel-glow: linear-gradient(
+    135deg,
+    rgb(9 75 201 / 5%),
+    transparent 26%,
+    transparent 72%,
+    rgb(9 75 201 / 3.5%)
+  );
+
+  --ds-motion-ease-linear: linear;
+  --ds-motion-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ds-motion-ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-motion-ease-decelerate: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-motion-duration-instant: 0ms;
+  --ds-motion-duration-fast: 150ms;
+  --ds-motion-duration-base: 220ms;
+  --ds-motion-duration-emphasis: 360ms;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --ds-public-panel-background: rgb(255 255 255 / 78%);
+    --ds-public-panel-radius: var(--ds-radius-panel);
+  }
+}
+
+/* Pill canonical — SOLE authority (Round 15): every pill radius binds
+   var(--ds-radius-pill) (9999px; visually identical to 999px, no visual
+   change) and every status variant binds var(--ds-status-*). Do not fork
+   pill rules into other stylesheets. `.status` stays ONLY as a thin
+   var-bound alias because StatusText dual-binds
+   `status status-<slug> pill <slug>` (src/components/ui/primitives.tsx:31-33)
+   — never delete selectors StatusText emits. */
+.pill,
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--ds-radius-pill);
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1px solid #d6e2f5;
+  background: #f9fbff;
+}
+
+.pill.proposed,
+.status.proposed,
+.status-proposed {
+  background: var(--ds-status-proposed-bg);
+  color: var(--ds-status-proposed-ink);
+  border: 1px solid var(--ds-status-proposed-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.completed,
+.status.completed,
+.status-completed {
+  background: var(--ds-status-completed-bg);
+  color: var(--ds-status-completed-ink);
+  border: 1px solid var(--ds-status-completed-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.ongoing,
+.status.ongoing,
+.status-ongoing {
+  background: var(--ds-status-ongoing-bg);
+  color: var(--ds-status-ongoing-ink);
+  border: 1px solid var(--ds-status-ongoing-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.published,
+.status.published,
+.status-published {
+  background: var(--ds-status-published-bg);
+  color: var(--ds-status-published-ink);
+  border: 1px solid var(--ds-status-published-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+/* Round 16 mapping — recorded-negative ONLY: .pill.absent/.status.absent
+   (red) applies solely to an explicitly recorded negative attendance mark.
+   Round 17: --ds-status-absent-* now aliases the unrecorded neutral trio
+   (zero production emitters; test-locked block kept, resolves neutral).
+   Undefined / not-recorded and the generic "Absent" fallback MUST resolve to
+   neutral .pill.unrecorded/.status.unrecorded below (never absent red); see
+   AttendanceStatus fallback (src/components/public/officer-directory.tsx)
+   and .public-officer-status-unrecorded (src/design-system/patterns.css). */
+.pill.absent,
+.status.absent {
+  background: var(--ds-status-absent-bg);
+  color: var(--ds-status-absent-ink);
+  border: 1px solid var(--ds-status-absent-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.present,
+.status.present {
+  background: var(--ds-status-completed-bg);
+  color: var(--ds-status-completed-ink);
+  border: 1px solid var(--ds-status-completed-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.late,
+.status.late,
+.status-late {
+  background: var(--ds-status-late-bg);
+  color: var(--ds-status-late-ink);
+  border: 1px solid var(--ds-status-late-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.excused,
+.status.excused,
+.status-excused {
+  background: var(--ds-status-excused-bg);
+  color: var(--ds-status-excused-ink);
+  border: 1px solid var(--ds-status-excused-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+.pill.unexcused,
+.status.unexcused,
+.status-unexcused {
+  background: var(--ds-status-unexcused-bg);
+  color: var(--ds-status-unexcused-ink);
+  border: 1px solid var(--ds-status-unexcused-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+/* Round 16 canonical unrecorded (not-recorded) neutral — SINGLE block bound
+   to --ds-status-unrecorded-* (ink keeps 4.5:1 on white). Undefined/Absent
+   fallback resolves here, never to absent red above. */
+.pill.unrecorded,
+.status.unrecorded,
+.status-unrecorded {
+  background: var(--ds-status-unrecorded-bg);
+  color: var(--ds-status-unrecorded-ink);
+  border: 1px solid var(--ds-status-unrecorded-border);
+  border-radius: var(--ds-radius-pill);
+}
+
+/* Public dark theme: full remap re-solving every contrast pair for dark
+   surfaces (each ink keeps >= 4.5:1 on its dark background). Applied via
+   documentElement.dataset.theme by PublicThemeProvider; the no-flash inline
+   script in app/layout.tsx sets it before first paint. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ds-brand-royal: #2f5fe0;
+  --ds-brand-electric: #5b93f5;
+  --ds-brand-navy: #0a1729;
+  --ds-brand-white: #ffffff;
+  --ds-brand-paper: #0a1729;
+
+  --ds-ink-strong: #f1f6fd;
+  --ds-ink-default: #d5e0ef;
+  --ds-ink-muted: #aebfd4;
+  --ds-ink-subtle: #9db1c7;
+  --ds-ink-inverse: #0a1729;
+  --ds-ink-inverse-muted: #3d5a80;
+  --ds-ink-inverse-accent: #0b3b8f;
+  --ds-chart-on-brand: #cfe3ff;
+
+  --ds-surface-page: #0a1729;
+  --ds-surface-base: #102540;
+  --ds-surface-subtle: #15304f;
+  --ds-surface-muted: #1a3a5c;
+  --ds-surface-inverse: #e9f1fa;
+  --ds-surface-brand: #123a9e;
+  --ds-surface-overlay: rgb(4 10 20 / 72%);
+
+  --ds-border-default: #2b4567;
+  --ds-border-subtle: #1d3550;
+  --ds-border-quiet: #162942;
+  --ds-border-strong: #41608a;
+  --ds-border-accent: #4a82f2;
+
+  --ds-focus-color: #9cc2ff;
+
+  --ds-action-primary-bg: #2f6fed;
+  --ds-action-primary-bg-hover: #4a82f2;
+  --ds-action-primary-bg-active: #2559c4;
+  --ds-action-primary-ink: #ffffff;
+  --ds-action-secondary-ink: #dbe7ff;
+  --ds-action-secondary-border: #41608a;
+  --ds-action-secondary-bg-hover: rgb(91 147 245 / 14%);
+  --ds-action-link-ink: #9cc2ff;
+  --ds-action-link-ink-hover: #c0d9ff;
+  --ds-action-disabled-bg: #1c2f47;
+  --ds-action-disabled-ink: #7d90a9;
+
+  --ds-filter-count-bg: #1a3a5c;
+  --ds-filter-count-ink: #cfe0f4;
+  --ds-filter-count-active-bg: #123a9e;
+  --ds-filter-count-active-ink: #dbe7ff;
+
+  --ds-status-completed-bg: #0e3a26;
+  --ds-status-completed-ink: #7fe0ac;
+  --ds-status-completed-border: #1d5c3d;
+  --ds-status-ongoing-bg: #0f2f5e;
+  --ds-status-ongoing-ink: #a9c8ff;
+  --ds-status-ongoing-border: #274f8f;
+  --ds-status-proposed-bg: #3a2c10;
+  --ds-status-proposed-ink: #f0c979;
+  --ds-status-proposed-border: #6b5320;
+  --ds-status-published-bg: #123a4d;
+  --ds-status-published-ink: #8fd8f2;
+  --ds-status-published-border: #1f5a75;
+  --ds-status-late-bg: #3f1d1d;
+  --ds-status-late-ink: #f2a8a8;
+  --ds-status-late-border: #6e3030;
+  --ds-status-excused-bg: #3c2a10;
+  --ds-status-excused-ink: #eec27a;
+  --ds-status-excused-border: #6b5320;
+  --ds-status-unexcused-bg: #3d1a1a;
+  --ds-status-unexcused-ink: #f29b9b;
+  --ds-status-unexcused-border: #722e2e;
+  --ds-status-archived-bg: #232c3d;
+  --ds-status-archived-ink: #b9c4d6;
+  --ds-status-archived-border: #3a465c;
+  --ds-status-unrecorded-bg: #2a3345;
+  --ds-status-unrecorded-ink: #c3cedf;
+  --ds-status-unrecorded-border: #43506a;
+
+  --ds-shadow-soft: 0 1px 2px rgb(0 0 0 / 45%), 0 8px 24px -12px rgb(0 0 0 / 60%);
+  --ds-shadow-lift: 0 2px 4px rgb(0 0 0 / 50%), 0 16px 40px -16px rgb(0 0 0 / 70%);
+  --ds-shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 75%);
+
+  --ds-public-panel-background: rgb(12 26 52 / 92%);
+  --ds-public-panel-border: rgb(130 160 210 / 22%);
+  --ds-public-panel-shadow: 0 18px 58px rgb(0 0 0 / 45%);
+}

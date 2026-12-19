@@ -1,0 +1,13 @@
+# Event attendance research
+
+Researched 23 October 2026. This feature records participation; it does not impose fines or decide sanctions.
+
+- [VSU's VAMS announcement, 19 September 2023](https://amaranth.vsu.edu.ph/news/9-campus-news/582-ussc-unveils-vams-a-new-digitized-attendance-system-for-viscans) describes individual student QR IDs presented to officers for scanning. Provide a scanner-friendly officer kiosk and an alternate typed entry path.
+- [FEU HOOF](https://www.feu.edu.ph/hoof/) describes registration followed by a QR pass for event check-in. Separate the expected roster from actual presence, and use a stable student ID rather than names as the uniqueness key.
+- [USTP research, Fabro and Anuncio, 2024](https://mjst.ustp.edu.ph/index.php/mjst/article/download/2211/306/6493) discusses paper attendance and proxy signatures, including remotely shared QR codes. A rotating PIN reduces the usefulness of old shared links, but live PIN forwarding and borrowed IDs remain possible. Officers should check student IDs where assurance matters.
+- [VSU: Donations, not fines](https://www.vsu.edu.ph/home/students/896-coe-ssc-notebookmo) documents alternatives to non-participation fines. [SLSU's student manual, section 1.4.11](https://sis.southernleytestateu.edu.ph/download/student-manual) prohibits student-organization absence fines and describes community service instead. Institutional policies vary: export factual attendance for authorized review; never automatically charge or sanction students.
+- [RA 10173, National Privacy Commission](https://privacy.gov.ph/DATA-PRIVACY-ACT/) requires specified purposes, proportional collection and limited retention. Collect event-selected identity fields, display a consent notice before submission, keep rosters and records behind admin access, and return only masked confirmation details. The operator must establish an appropriate lawful basis and retention schedule before production use.
+
+The requested AM In / AM Out / PM In / PM Out arrangement is an owner-selected requirement. These sources establish QR, paper and policy practices; they do not establish that every Philippine university uses four sessions. Make session names and Manila time windows configurable. Student ID is always required; name, college, program, year and section are configurable. Keep a reasoned manual correction trail for forgotten scans and paper reconciliation. No biometrics, GPS, public student directory or automatic penalties.
+
+Research transport: the configured agent-reach Exa call failed with `Unknown MCP server 'exa'`; web search supplied the linked evidence. Search snippets and university publications support design context, not a claim of institutional policy approval.

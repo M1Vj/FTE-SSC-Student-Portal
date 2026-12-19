@@ -1,0 +1,35 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+import type { CouncilEvent } from "@/domain/events";
+
+export function EventPhoto({
+  event,
+  priority = false,
+  sizes = "100vw",
+}: {
+  event: CouncilEvent;
+  priority?: boolean;
+  sizes?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  return failed || !event.cover ? (
+    <div
+      className="event-photo-fallback"
+      role="img"
+      aria-label={`Photograph unavailable for ${event.title}`}
+    />
+  ) : (
+    <Image
+      unoptimized={!event.cover.startsWith("/")}
+      src={event.cover}
+      alt={event.imageDescription}
+      fill
+      sizes={sizes}
+      priority={priority}
+      fetchPriority={priority ? "high" : undefined}
+      onError={() => setFailed(true)}
+    />
+  );
+}

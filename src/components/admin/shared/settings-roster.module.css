@@ -1,0 +1,135 @@
+.choice,
+.fallback,
+.csv,
+.preview {
+  min-width: 0;
+}
+
+.choice :global(.adm-surface__body),
+.csv,
+.preview {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.choice :global(.adm-surface__body) > .muted,
+.preview p,
+.csv p {
+  margin: 0;
+}
+
+.muted,
+.divider {
+  color: var(--adm-muted);
+}
+
+.choice :is(button, a):global(.admin-kit-button),
+.fallback button:global(.admin-kit-button),
+.fallback summary,
+.skipped summary {
+  min-height: 44px;
+}
+
+.choice :global(.adm-surface__body) > :is(button, a) {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.preview {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--adm-border);
+}
+
+.summary {
+  font-weight: 650;
+}
+
+.preview table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.choice .preview :is(th, td) {
+  padding: 0.375rem 0.5rem;
+  border-block-end: 1px solid var(--adm-border);
+  text-align: start;
+  vertical-align: top;
+  white-space: normal;
+}
+
+.preview th:first-child {
+  width: 40%;
+}
+
+.choice .preview td.id {
+  font-family: var(--adm-font-mono, monospace);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actions,
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.actions {
+  justify-content: flex-end;
+}
+
+.error {
+  color: var(--adm-danger);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 0.5rem;
+}
+
+.divider::before,
+.divider::after {
+  flex: 1;
+  border-block-start: 1px solid var(--adm-border);
+  content: "";
+}
+
+.fallback summary,
+.skipped summary {
+  padding: 0.75rem 0.5rem;
+  cursor: pointer;
+}
+
+.skipped ul {
+  max-height: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.csv {
+  padding-block: 0.5rem;
+}
+
+.csv code {
+  min-width: 0;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-md);
+  font-family: var(--adm-font-mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.header code {
+  flex: 1 1 14rem;
+}
+
+.copyStatus:empty {
+  display: none;
+}

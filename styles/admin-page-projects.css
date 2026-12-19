@@ -1,0 +1,186 @@
+.admin-shell .admin-projects-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.admin-shell .admin-projects-page :is(th, td):last-child {
+  min-width: 104px;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .admin-shell .admin-projects-page {
+    gap: 16px;
+  }
+}
+
+.admin-shell .admin-projects-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.admin-shell .admin-projects-name__title {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell [data-projects-register] :is(.admin-projects-name__title, .adm-scroll-list__primary) {
+  /* Keep ordinary words intact in both presentations of the register. */
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.admin-shell .admin-projects-name__slug {
+  display: block;
+  color: var(--adm-ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-projects-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-shell .admin-projects-budget__text {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .admin-projects-budget__bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--adm-radius-chip);
+  /* The track must read against the surface: surface-sunken measured
+     1.05:1 and was invisible; border-strong is the strongest existing
+     token. A true 3:1 track still needs a new token (reported). The fill
+     carries the value; an over-budget row tints the fill, never the track. */
+  background: var(--adm-border-strong);
+  overflow: hidden;
+}
+
+.admin-shell .admin-projects-budget__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--adm-primary);
+}
+
+.admin-shell .admin-projects-budget__fill.is-over {
+  background: var(--adm-warning);
+}
+
+.admin-shell .admin-projects-budget__none {
+  color: var(--adm-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.admin-shell .admin-projects-new-form {
+  display: grid;
+  gap: 20px;
+}
+
+.admin-shell .admin-projects-slug {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.admin-shell .admin-projects-slug__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.admin-shell .admin-projects-slug__row .admin-projects-slug__preview {
+  min-width: 0;
+}
+
+.admin-shell .admin-projects-slug__change {
+  flex: none;
+  padding-inline: 0;
+  color: var(--adm-link);
+}
+
+.admin-shell .admin-projects-slug__change:not(:disabled):hover {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.admin-shell .admin-projects-slug__preview {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-projects-slug__preview span {
+  font-weight: 600;
+}
+
+.admin-shell .admin-projects-error-anchor {
+  outline: none;
+}
+
+.admin-shell .admin-projects-error-anchor:focus {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: 2px;
+}
+.admin-shell .admin-projects-page .adm-scroll-table table {
+  min-width: 800px;
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .admin-shell .admin-projects-page .adm-scroll-table table {
+    min-width: 0;
+  }
+
+  .admin-shell .admin-projects-page .adm-scroll-table :is(th, td) {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .admin-shell [data-projects-register] .adm-scroll-table:not(.adm-scroll-table--state) {
+    display: none;
+  }
+
+  .admin-shell [data-projects-register] .adm-scroll-list {
+    display: grid;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-shell .admin-projects-page .adm-scroll-list__button {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .admin-shell .admin-projects-page .adm-scroll-list__text {
+    flex-basis: auto;
+  }
+
+  .admin-shell .admin-projects-page .adm-scroll-list__trailing {
+    align-self: flex-start;
+    margin-inline-start: 0;
+  }
+}
+.admin-shell .admin-projects-visibility .adm-status-chip[data-tone="neutral"]::before {
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  background: transparent;
+}

@@ -1,0 +1,464 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+const auth = vi.hoisted(() => ({
+  actor: null as { actor: string } | null,
+  officer: null as { email: string; sections: string[] } | null,
+}));
+const scheduled = vi.hoisted(() => [] as (() => Promise<void>)[]);
+vi.mock("next/server", () => ({ after: (fn: () => Promise<void>) => scheduled.push(fn) }));
+vi.mock("../src/server/admin/actor", () => ({ getAdminActor: async () => auth.actor }));
+vi.mock("../src/server/admin/primary-accounts", () => ({
+  resolvePrimaryAccounts: async () => [{ username: "officer", email: "admin@example.invalid" }],
+}));
+vi.mock("../src/server/admin/admin-accounts", () => ({
+  resolveOfficerSession: async () => auth.officer,
+  readOfficerSessionCookie: async () => null,
+}));
+vi.mock("../src/lib/auth/local-auth", () => ({
+  trustedClientThrottleKey: () => "direct",
+  consumeWriteAttempt: () => true,
+  readAdminAccounts: () => [{ username: "officer", email: "admin@example.invalid" }],
+  allowedRequestOriginForAccount: (_a: unknown, origin: string) =>
+    origin === "http://localhost:3002",
+}));
+vi.mock("../src/lib/supabase/env", () => ({
+  getSupabaseEnv: () => null,
+  hasAnySupabaseConfiguration: () => false,
+}));
+vi.mock("../src/lib/supabase/service-role", () => ({ readServiceRoleKey: () => null }));
+import { GET as reportGET, POST as reportPOST } from "../app/api/admin/payments/upgrade/route";
+import { GET as smtpGET, POST as smtpPOST } from "../app/api/admin/settings/smtp/route";
+import { POST as receiptPOST } from "../app/api/pay/receipt/route";
+import { POST as paymentPOST } from "../app/api/admin/payments/route";
+import { paymentFixtures } from "../src/domain/payments-fixture";
+import {
+  submitPayment,
+  savePayable,
+  getSubmission,
+  updateSubmission,
+} from "../src/server/payments/store";
+import {
+  upgradeSandbox,
+  readSmtp,
+  writeSmtp,
+  changeCollection,
+} from "../src/server/payments/upgrade-store";
+const origin = "http://localhost:3002",
+  id = paymentFixtures()[0].id;
+const request = (path: string, body?: unknown, from = origin) =>
+  new Request(origin + path, {
+    method: body ? "POST" : "GET",
+    headers: { origin: from, host: "localhost:3002", "Content-Type": "application/json" },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+beforeEach(() => {
+  auth.actor = null;
+  auth.officer = null;
+  scheduled.length = 0;
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("SETTINGS_ENCRYPTION_KEY", "11".repeat(32));
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", origin);
+  delete (globalThis as Record<string, unknown>).__ftePaymentsSandbox;
+  delete (globalThis as Record<string, unknown>).__ftePaymentRates;
+});
+describe("PAY UP1 route acceptance", () => {
+  it("Scenario: a successful SMTP test names the authenticated recipient", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    delete (globalThis as Record<string, unknown>).__ftePaymentsUpgrade;
+    const result = await smtpPOST(
+      request("/api/admin/settings/smtp", { action: "test", to: "ignored@example.invalid" }),
+    );
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({
+      status: "sent",
+      recipient: "admin@example.invalid",
+    });
+  });
+  it("Scenario: Given a TSV roster, When POST imports it, Then names survive and a malformed replacement persists nothing", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const header = "studentId\tname\tprogram\tyear\n";
+    const imported = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "roster",
+        payableId: id,
+        version: 1,
+        roster: header + "S1\tCruz, Ana\tBSIT\t2",
+      }),
+    );
+    expect(imported.status).toBe(200);
+    const saved = (await imported.json()).records;
+    expect(saved.roster).toEqual([
+      { studentId: "S1", name: "Cruz, Ana", program: "BSIT", year: "2" },
+    ]);
+    const before = structuredClone(upgradeSandbox().collections);
+    const rejected = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "roster",
+        payableId: id,
+        version: saved.version,
+        roster: header + "S2\tValid Student\tBSIT\t2\nS3\tCruz, Ana\tBSIT",
+      }),
+    );
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({ error: "Row 3: year is missing" });
+    expect(upgradeSandbox().collections).toEqual(before);
+  });
+  it("Scenario: closed-collection refund rejects an empty correction and saves the supplied reason", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const p = paymentFixtures()[0];
+    const submitted = await submitPayment(
+      id,
+      {
+        identity: {
+          studentId: "CORRECT-1",
+          name: "Synthetic",
+          program: "BSIT",
+          year: "3",
+          section: "A",
+        },
+        lines: [{ variantId: "L-Polo", quantity: 1 }],
+        methodId: "gcash",
+        transactionReference: "SYNTHETIC-CORRECTION",
+        paidCents: 45000,
+        consent: true,
+      },
+      "synthetic-proof",
+    );
+    const s = await updateSubmission(
+      submitted.id,
+      { version: 1, action: "verified", historyChecked: true },
+      "officer",
+    );
+    const transfer = await changeCollection(
+      id,
+      "remittance",
+      {
+        version: p.version,
+        remittance: {
+          from: "Synthetic treasurer",
+          to: "Synthetic council",
+          amountCents: 45000,
+          at: "2026-10-01T08:00:00Z",
+          notes: "Synthetic count",
+        },
+      },
+      "officer",
+    );
+    await changeCollection(
+      id,
+      "close",
+      { version: transfer.records.version, reason: "Collection completed" },
+      "officer",
+    );
+    const change = { version: s.version, action: "refunded", reason: "Returned to payer" };
+    expect(
+      (await paymentPOST(request("/api/admin/payments", { action: "update", id: s.id, change })))
+        .status,
+    ).toBe(400);
+    expect(await getSubmission(s.id)).toEqual(s);
+    const correctionReason = "Treasurer approved refund after close";
+    const accepted = await paymentPOST(
+      request("/api/admin/payments", {
+        action: "update",
+        id: s.id,
+        change: { ...change, correctionReason },
+      }),
+    );
+    expect(accepted.status).toBe(200);
+    const saved = (await accepted.json()).submission;
+    expect(saved.paymentStatus).toBe("refunded");
+    expect(saved.audit.at(-1)).toMatchObject({ action: "correction", reason: correctionReason });
+  });
+  it("Scenario: test recipient is the signed-in council admin and the shared cooldown survives fresh modules, changed IPs and settings saves", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const test = () =>
+      request("/api/admin/settings/smtp", { action: "test", to: "victim@example.invalid" });
+    expect((await smtpPOST(test())).status).toBe(200);
+    expect(upgradeSandbox().messages).toMatchObject([{ to: auth.actor.actor }]);
+    vi.resetModules();
+    const fresh = await import("../app/api/admin/settings/smtp/route");
+    const second = test();
+    second.headers.set("x-forwarded-for", "198.51.100.2");
+    const blocked = await fresh.POST(second);
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual({ error: "Wait a minute before sending another test." });
+    expect(upgradeSandbox().messages).toHaveLength(1);
+    await writeSmtp(
+      {
+        version: 1,
+        config: {
+          host: "smtp.example.invalid",
+          port: 465,
+          security: "tls",
+          username: "synthetic",
+          fromName: "Council",
+          fromAddress: "sender@example.invalid",
+          replyTo: "",
+        },
+        passwordCiphertext: "v1.synthetic",
+      },
+      auth.actor.actor,
+    );
+    expect((await fresh.POST(test())).status).toBe(429);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 60_001);
+    try {
+      expect((await fresh.POST(test())).status).toBe(200);
+      expect(upgradeSandbox().messages).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+  it("Scenario: an admin sends only to that account's own email", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    expect(
+      (
+        await smtpPOST(
+          request("/api/admin/settings/smtp", { action: "test", to: "victim@example.invalid" }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(upgradeSandbox().messages[0].to).toBe("admin@example.invalid");
+  });
+  it("Scenario: a council admin changes host without a password, then test returns the re-entry reason", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const input = {
+      action: "save",
+      version: 0,
+      host: "smtp.original.invalid",
+      port: 465,
+      security: "tls",
+      username: "synthetic",
+      password: "synthetic-original-password",
+      fromName: "Council",
+      fromAddress: "sender@example.invalid",
+      replyTo: "",
+    };
+    expect((await smtpPOST(request("/api/admin/settings/smtp", input))).status).toBe(200);
+    const rejected = await smtpPOST(
+      request("/api/admin/settings/smtp", {
+        ...input,
+        version: 1,
+        host: "smtp.attacker.invalid",
+        password: undefined,
+      }),
+    );
+    const message = "Re-enter the password because the server or username changed.";
+    expect(rejected.status).toBe(400);
+    const revoked = await rejected.json();
+    // #103: a confirmed revocation carries a stable code and the refreshed masked state.
+    expect(revoked).toMatchObject({
+      error: message,
+      code: "password_revoked",
+      settings: { version: 2, passwordSaved: false },
+    });
+    expect(JSON.stringify(revoked)).not.toContain(input.password);
+    expect((await readSmtp())!.passwordCiphertext).toBe("");
+    const result = await smtpPOST(
+      request("/api/admin/settings/smtp", { action: "test", to: "test@example.invalid" }),
+    );
+    expect(await result.json()).toEqual({ status: "failed", reason: message });
+    expect(upgradeSandbox().messages).toHaveLength(0);
+    const current = await (await smtpGET(request("/api/admin/settings/smtp"))).json();
+    expect(current).toMatchObject({ version: 2, passwordSaved: false });
+    expect(JSON.stringify(current)).not.toContain(input.password);
+    expect(
+      (
+        await smtpPOST(
+          request("/api/admin/settings/smtp", {
+            ...input,
+            version: current.version,
+            host: "smtp.attacker.invalid",
+            password: "synthetic-replacement",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+  });
+  it("rejects malformed, non-object and overlarge JSON as input errors", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    for (const body of [
+      "{",
+      "[]",
+      '"text"',
+      JSON.stringify({ action: "test", to: "x".repeat(20000) }),
+    ]) {
+      const r = await smtpPOST(
+        new Request(origin + "/api/admin/settings/smtp", {
+          method: "POST",
+          headers: { origin, host: "localhost:3002", "Content-Type": "application/json" },
+          body,
+        }),
+      );
+      expect(r.status).toBe(400);
+    }
+  });
+  it("checks section permissions and origin before reading or changing data", async () => {
+    expect((await reportGET(request(`/api/admin/payments/upgrade?payableId=${id}`))).status).toBe(
+      401,
+    );
+    auth.officer = { email: "settings@example.invalid", sections: ["settings"] };
+    expect((await reportGET(request(`/api/admin/payments/upgrade?payableId=${id}`))).status).toBe(
+      403,
+    );
+    const smtpPath = "/api/admin/settings/smtp";
+    const settingsOnly = await smtpGET(request(smtpPath));
+    expect(settingsOnly.status).toBe(403);
+    expect(await settingsOnly.json()).toEqual({ error: "Only a council admin can manage SMTP." });
+    expect((await smtpPOST(request(smtpPath, { action: "test" }))).status).toBe(403);
+    expect((await smtpPOST(request(smtpPath, { action: "save" }))).status).toBe(403);
+    auth.actor = { actor: "admin@example.invalid" };
+    expect((await smtpGET(request(smtpPath))).status).toBe(200);
+    expect(
+      (
+        await smtpPOST(
+          request(
+            "/api/admin/settings/smtp",
+            { action: "test", to: "test@example.invalid" },
+            "https://evil.invalid",
+          ),
+        )
+      ).status,
+    ).toBe(403);
+    auth.actor = null;
+    auth.officer.sections = ["payments"];
+    expect((await smtpGET(request("/api/admin/settings/smtp"))).status).toBe(403);
+    expect(
+      (
+        await reportPOST(
+          request(
+            "/api/admin/payments/upgrade",
+            { action: "roster", payableId: id, version: 1, roster: [] },
+            "https://evil.invalid",
+          ),
+        )
+      ).status,
+    ).toBe(403);
+  });
+  it("Scenario: SMTP responses expose only saved state and never ciphertext or plaintext", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const password = "synthetic-settings-password";
+    const saved = await smtpPOST(
+      request("/api/admin/settings/smtp", {
+        action: "save",
+        version: 0,
+        host: "smtp.example.invalid",
+        port: 465,
+        security: "tls",
+        username: "synthetic",
+        password,
+        fromName: "Council",
+        fromAddress: "council@example.invalid",
+        replyTo: "",
+      }),
+    );
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(password);
+    const output = await (await smtpGET(request("/api/admin/settings/smtp"))).text();
+    expect(output).not.toContain(password);
+    expect(output).not.toContain((await readSmtp())!.passwordCiphertext);
+    expect(output).toContain('"passwordSaved":true');
+  });
+  it("Scenario: verification responds before deferred email; failures preserve verification; masked lookup shares generic 404", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const p = paymentFixtures()[0];
+    await savePayable(
+      { ...p, identityFields: [...p.identityFields, { key: "email", required: true }] },
+      "officer",
+    );
+    const s = await submitPayment(
+      id,
+      {
+        identity: {
+          studentId: "S-123",
+          name: "Synthetic Payer",
+          email: "payer@example.invalid",
+          program: "BSIT",
+          year: "3",
+          section: "A",
+        },
+        lines: [{ variantId: "L-Polo", quantity: 1 }],
+        methodId: "gcash",
+        transactionReference: "UNIQUE",
+        paidCents: 45000,
+        consent: true,
+      },
+      "proof",
+    );
+    upgradeSandbox().failMail = true;
+    for (const historyChecked of [undefined, false, "true", 1]) {
+      const rejected = await paymentPOST(
+        request("/api/admin/payments", {
+          action: "update",
+          id: s.id,
+          change: { action: "verified", version: 1, historyChecked },
+        }),
+      );
+      expect(rejected.status).toBe(400);
+      expect(await rejected.json()).toMatchObject({
+        code: "invalid_input",
+        fieldErrors: { historyChecked: expect.any(String) },
+      });
+    }
+    expect(await getSubmission(s.id)).toMatchObject({
+      paymentStatus: "pending",
+      version: 1,
+      audit: s.audit,
+    });
+    expect(scheduled).toHaveLength(0);
+    const verified = await paymentPOST(
+      request("/api/admin/payments", {
+        action: "update",
+        id: s.id,
+        change: { action: "verified", version: 1, historyChecked: true },
+      }),
+    );
+    expect(verified.status).toBe(200);
+    expect(scheduled).toHaveLength(1);
+    expect(upgradeSandbox().messages).toHaveLength(0);
+    await scheduled[0]();
+    const saved = await getSubmission(s.id);
+    expect(saved!.paymentStatus).toBe("verified");
+    expect(saved!.audit.at(-1)).toMatchObject({
+      action: "verified",
+      actor: "admin@example.invalid",
+      reason: "Officer confirmed the payment in the GCash / bank history.",
+    });
+    const lookup = () =>
+      receiptPOST(request("/api/pay/receipt", { reference: s.reference, studentId: "S-123" }));
+    const valid = await lookup();
+    expect(valid.headers.get("Cache-Control")).toContain("no-store");
+    expect(valid.headers.get("X-Robots-Tag")).toContain("noindex");
+    const data = await valid.json();
+    expect(data.receipt.validity).toBe("VALID");
+    expect(JSON.stringify(data)).not.toMatch(/S-123|Synthetic Payer|payer@example|proof|"actor"/);
+    const wrong = await receiptPOST(
+      request("/api/pay/receipt", { reference: s.reference, studentId: "WRONG" }),
+    );
+    const absent = await receiptPOST(
+      request("/api/pay/receipt", { reference: "PAY-0000-0000", studentId: "WRONG" }),
+    );
+    expect(wrong.status).toBe(404);
+    expect(await wrong.json()).toEqual(await absent.json());
+    upgradeSandbox().failMail = false;
+    expect(
+      (
+        await reportPOST(
+          request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(upgradeSandbox().messages).toHaveLength(1);
+    await paymentPOST(
+      request("/api/admin/payments", {
+        action: "update",
+        id: s.id,
+        change: { action: "refunded", version: 2, reason: "Returned payment" },
+      }),
+    );
+    expect((await (await lookup()).json()).receipt).toMatchObject({
+      validity: "NOT VALID",
+      verifiedAt: null,
+    });
+  });
+});

@@ -1,0 +1,1260 @@
+"use client";
+
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  IDENTITY_FIELDS,
+  halfPaymentCents,
+  money,
+  pesosToCents,
+  paymentPrivacyNotice,
+  privacySummary,
+  MAX_PROOF_BYTES,
+  type Payable,
+  type PaymentPlan,
+  type publicSubmission,
+} from "@/domain/payments";
+import { MAX_COMPRESSED_IMAGE_BYTES, isCompressibleImageFile } from "@/lib/images/compress-image";
+import { MAX_RAW_UPLOAD_BYTES, compressUploadFile } from "@/lib/files/compress-upload";
+import {
+  validateStudentDetailAgainstPlaceholder,
+  type StudentDetailPlaceholders,
+} from "@/domain/student-detail-placeholders";
+import { PrivacyDisclosure } from "@/components/public/privacy-disclosure";
+import { PaymentErrorNotice } from "./payment-error";
+import { PayTo, paymentReferenceLabel } from "./pay-to";
+import {
+  PAYMENT_CONNECTION_ERROR,
+  PAYMENT_UPLOAD_TIMEOUT,
+  UploadNetworkError,
+  clearDraft,
+  isPublicConfirmation,
+  copyText,
+  formFields,
+  formatBytes,
+  postWithProgress,
+  readDraft,
+  rememberReference,
+  writeDraft,
+  type PaymentDraft,
+} from "./form-helpers";
+
+export type PublicPaymentResult = ReturnType<typeof publicSubmission> & {
+  receiptEmail?: string | null;
+};
+
+export function PaymentSteps({
+  status,
+  goods,
+  fulfilment = null,
+}: {
+  status: string;
+  goods: boolean;
+  fulfilment?: string | null;
+}) {
+  if (status !== "Pending verification" && status !== "Verified") return null;
+  const steps = ["Submitted", "Officer checks your payment", "Verified"];
+  if (goods) steps.push("Ready to claim");
+  const released = fulfilment === "Ready to claim" || fulfilment === "Claimed";
+  const done = status === "Verified" ? (released ? steps.length : 3) : 1;
+  const current = status === "Pending verification" ? 1 : -1;
+  return (
+    <ol className="pay-steps" aria-label="Payment progress">
+      {steps.map((step, index) => (
+        <li
+          key={step}
+          className={index < done ? "is-done" : index === current ? "is-current" : undefined}
+          aria-current={index === current ? "step" : undefined}
+        >
+          {step}
+          {index < done ? <span aria-hidden="true"> ✓</span> : null}
+          {index < done ? <span className="pay-sr-only"> (done)</span> : null}
+          {index === current ? " (now)" : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function verifyPromise(days: number | null | undefined) {
+  if (!days) return null;
+  return `Officers usually check payments within ${days} ${days === 1 ? "day" : "days"}.`;
+}
+
+export function PaymentResult({
+  submission,
+  recovered = false,
+  goods = false,
+}: {
+  submission: PublicPaymentResult;
+  recovered?: boolean;
+  goods?: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [copyNotice, setCopyNotice] = useState("");
+  useEffect(() => heading.current?.focus(), []);
+  const promise = verifyPromise(submission.verifyWithinDays);
+  return (
+    <section className="pay-panel pay-result" aria-label="Payment submission">
+      <p className="pay-eyebrow">{submission.paymentStatus}</p>
+      <h2 tabIndex={-1} ref={heading}>
+        Save your council PAY code
+      </h2>
+      {recovered && <p role="status">This payment was already submitted. Here is your PAY code.</p>}
+      <output aria-label="Reference code" className="pay-reference">
+        {submission.reference}
+      </output>
+      <p>
+        {submission.payableTitle} · {money(submission.totalCents)}
+        {submission.paymentPlan === "half"
+          ? submission.fullTotalCents
+            ? ` · Half payment (50% of ${money(submission.fullTotalCents)})`
+            : " · Half payment (50%)"
+          : ""}
+      </p>
+      <p>
+        We received your submission. An officer will check it against the council&apos;s GCash or
+        bank records. <strong>You don&apos;t need to pay again.</strong>
+        {promise ? ` ${promise}` : ""}
+      </p>
+      {submission.receiptEmail && (
+        <p>
+          We&apos;ll email your receipt to {submission.receiptEmail} after an officer verifies your
+          payment. Check your spam folder if it doesn&apos;t arrive.
+        </p>
+      )}
+      <PaymentSteps status={submission.paymentStatus} goods={goods} />
+      <p>
+        Save this code or take a private screenshot. You&apos;ll need it with your student ID to
+        check your status. Keep it private.
+      </p>
+      <div className="pay-actions">
+        <button
+          className="pay-button"
+          type="button"
+          onClick={async () => {
+            setCopyNotice(
+              (await copyText(submission.reference))
+                ? "Reference copied. Paste it on the status page and enter your student ID."
+                : "Select and copy the PAY code above, or take a private screenshot before opening the status page.",
+            );
+          }}
+        >
+          Copy reference code
+        </button>
+        <Link
+          className="pay-button pay-button--secondary"
+          href="/pay/status"
+          onClick={() => rememberReference(submission.reference)}
+        >
+          Check payment status
+        </Link>
+      </div>
+      {copyNotice && <p role="status">{copyNotice}</p>}
+    </section>
+  );
+}
+
+function inlineFieldError(id: string) {
+  return /^(?:identity|extra)-/.test(id) || id === "transactionReference" || id === "proof";
+}
+
+function proofPrecheckError(file: File | null | undefined) {
+  if (!file || !file.size) return "";
+  const mime = file.type.trim().toLowerCase();
+  const isPdf =
+    mime === "application/pdf" ||
+    ((!mime || mime === "application/octet-stream") && /\.pdf$/i.test(file.name.trim()));
+  if (!isPdf && !isCompressibleImageFile(file)) {
+    return "Choose an image or PDF receipt (SVG files are not allowed).";
+  }
+  if (file.size > MAX_RAW_UPLOAD_BYTES) {
+    return "This file is over 25 MB. Choose a smaller screenshot or PDF.";
+  }
+  return "";
+}
+
+export function PaymentForm({
+  payable: p,
+  cash = false,
+  onSaved,
+  stock,
+  studentPlaceholders,
+}: {
+  payable: Payable;
+  cash?: boolean;
+  onSaved?: (submission: PublicPaymentResult) => void;
+  stock?: Record<string, number>;
+  studentPlaceholders?: Partial<StudentDetailPlaceholders>;
+}) {
+  const methods = p.methods.filter((m) => (cash ? m.kind === "cash" : m.kind !== "cash"));
+  const [methodId, setMethodId] = useState(methods[0]?.id ?? "");
+  const [options, setOptions] = useState(p.optionGroups.map((g) => g.values[0]));
+  const showQuantity = p.maxQuantity > 1;
+  const [quantityText, setQuantity] = useState("1");
+  const quantity = showQuantity ? Number(quantityText) : 1;
+  const [quantityEdited, setQuantityEdited] = useState(false);
+  const [stockRejection, setStockRejection] = useState("");
+  const [contribution, setContribution] = useState((p.minimumCents / 100).toFixed(2));
+  const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>("full");
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [result, setResult] = useState<PublicPaymentResult | null>(null);
+  const [recovered, setRecovered] = useState(false);
+  const [amountErrors, setAmountErrors] = useState({ contribution: "", paid: "" });
+  const [emailError, setEmailError] = useState("");
+  const emailInput = useRef<HTMLInputElement>(null);
+  const [proofError, setProofError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [fieldError, setFieldError] = useState<{ id: string; message: string } | null>(null);
+  const [upload, setUpload] = useState<number | null>(null);
+  const [compressing, setCompressing] = useState(false);
+  const [shrinkNotice, setShrinkNotice] = useState("");
+  const [draft, setDraft] = useState<PaymentDraft | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const [restored, setRestored] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contributionInput = useRef<HTMLInputElement>(null),
+    paidInput = useRef<HTMLInputElement>(null);
+  const privacy = paymentPrivacyNotice(p, cash);
+  const selected = p.variants.find(
+    (v) => v.options.every((o, i) => o === options[i]) && v.options.length === options.length,
+  );
+  const method = methods.find((m) => m.id === methodId);
+  const remaining =
+    p.pricing === "variants" && selected ? (stock?.[selected.id] ?? selected.stock) : null;
+  const selectionUnavailable = p.pricing === "variants" && (!selected || remaining === 0);
+  const maxQuantity = Math.min(
+    p.maxQuantity,
+    !cash && remaining !== null ? remaining : p.maxQuantity,
+  );
+  const quantityError = cash
+    ? ""
+    : stockRejection ||
+      (selectionUnavailable
+        ? "This combination is unavailable or sold out. Choose an available combination before paying."
+        : quantity > maxQuantity
+          ? remaining !== null && remaining < p.maxQuantity
+            ? `Only ${remaining} left. Choose a smaller quantity before paying.`
+            : `You can order up to ${maxQuantity} at a time.`
+          : !Number.isInteger(quantity) || quantity < 1
+            ? "Enter a whole quantity of at least 1."
+            : "");
+  const recoveringStock =
+    restored &&
+    !quantityEdited &&
+    !stockRejection &&
+    !!draft?.clientKey &&
+    !!selected &&
+    quantity >= 1 &&
+    quantity <= p.maxQuantity &&
+    Number.isInteger(quantity) &&
+    !!quantityError;
+  let unitCents = p.priceCents;
+  let contributionValid = p.pricing !== "contribution";
+  if (p.pricing === "variants") unitCents = selected?.priceCents ?? 0;
+  if (p.pricing === "contribution") {
+    if (cash) {
+      try {
+        unitCents = pesosToCents(contribution);
+        contributionValid = unitCents >= p.minimumCents;
+      } catch {
+        unitCents = 0;
+      }
+    } else {
+      unitCents = p.minimumCents;
+      contributionValid = true;
+    }
+  }
+  const effectivePlan: PaymentPlan = p.allowHalfPayment === true ? paymentPlan : "full";
+  const fullDueCents = unitCents * quantity;
+  const halfDueCents = halfPaymentCents(fullDueCents);
+  const dueCents = effectivePlan === "half" ? halfDueCents : fullDueCents;
+  const invalidContribution = !contributionValid;
+  const paymentCorrection = invalidContribution
+    ? `Minimum contribution is ${money(p.minimumCents)} per item. Enter a valid contribution before paying.`
+    : cash && selectionUnavailable
+      ? "This combination is unavailable or sold out. Choose an available combination before paying."
+      : quantityError;
+  const amountDue = (dueCents / 100).toFixed(2);
+  const legacyPaidKey = `${unitCents}-${quantity}-${effectivePlan}-${invalidContribution || (!selected && p.pricing === "variants")}`;
+  const paidKey = `reported:${legacyPaidKey}`;
+  const draftPaid =
+    draft?.paidKey === paidKey ||
+    (draft?.paidKey === legacyPaidKey && (draft.clientKey || draft.paid !== amountDue))
+      ? draft.paid
+      : undefined;
+
+  // Restore a draft kept from before an app switch (online payers only).
+  useEffect(() => {
+    if (cash) return;
+    const saved = readDraft(p.slug);
+    if (!saved) return;
+    const timer = setTimeout(() => {
+      if (saved.options?.length === p.optionGroups.length)
+        setOptions(
+          saved.options.map((value, i) =>
+            p.optionGroups[i]?.values.includes(value) ? value : p.optionGroups[i]!.values[0]!,
+          ),
+        );
+      if (saved.quantity && saved.quantity >= 1 && saved.quantity <= p.maxQuantity)
+        setQuantity(String(saved.quantity));
+      if (saved.contribution) setContribution(saved.contribution);
+      if (
+        p.allowHalfPayment === true &&
+        (saved.paymentPlan === "full" || saved.paymentPlan === "half")
+      )
+        setPaymentPlan(saved.paymentPlan);
+      if (saved.methodId && methods.some((m) => m.id === saved.methodId))
+        setMethodId(saved.methodId);
+      setDraft(saved);
+      setFormKey((k) => k + 1);
+      setRestored(
+        Object.values(saved.fields).some((value) => value.trim() !== "") ||
+          (saved.quantity ?? 1) > 1 ||
+          (p.allowHalfPayment === true && saved.paymentPlan === "half"),
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+    // Restore once per payable; methods derive from the same payable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cash, p.slug]);
+
+  function saveDraftSoon() {
+    if (cash) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      const form = formRef.current;
+      if (!form) return;
+      const paid = (form.elements.namedItem("paid") as HTMLInputElement | null)?.value;
+      setDraft((old) => {
+        const next: PaymentDraft = {
+          v: 1,
+          clientKey: old?.clientKey,
+          options,
+          quantity,
+          contribution,
+          paymentPlan: effectivePlan,
+          methodId,
+          fields: formFields(form),
+          paid,
+          paidKey,
+        };
+        writeDraft(p.slug, next);
+        return next;
+      });
+    }, 400);
+  }
+  useEffect(() => {
+    if (saveTimer.current || draft || restored) saveDraftSoon();
+    // Refresh pending saves after controlled choices update, including the first edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, quantity, contribution, paymentPlan, methodId]);
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    },
+    [],
+  );
+
+  function startOver() {
+    clearDraft(p.slug);
+    setDraft(null);
+    setRestored(false);
+    setOptions(p.optionGroups.map((g) => g.values[0]));
+    setQuantity("1");
+    setQuantityEdited(false);
+    setStockRejection("");
+    setConsent(false);
+    setFieldError(null);
+    setAmountErrors({ contribution: "", paid: "" });
+    setProofError("");
+    setShrinkNotice("");
+    setError("");
+    setContribution((p.minimumCents / 100).toFixed(2));
+    setPaymentPlan("full");
+    setMethodId(methods[0]?.id ?? "");
+    setFormKey((k) => k + 1);
+  }
+
+  function inlineError(id: string) {
+    return fieldError?.id === id ? (
+      <PaymentErrorNotice id="pay-field-error" inline focus={false}>
+        {fieldError.message}
+      </PaymentErrorNotice>
+    ) : null;
+  }
+
+  function describedField(id: string, helper?: string) {
+    const invalid = fieldError?.id === id;
+    return {
+      "aria-invalid": invalid || undefined,
+      "aria-describedby":
+        [helper, invalid ? "pay-field-error" : ""].filter(Boolean).join(" ") || undefined,
+    };
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || ((selectionUnavailable || quantityError) && !recoveringStock)) return;
+    const source = event.currentTarget;
+    const data = new FormData(source);
+    setError("");
+    setFieldError(null);
+    let proof = data.get("proof");
+    if (!cash && proof instanceof File) {
+      const precheck = proofPrecheckError(proof);
+      if (precheck) {
+        setProofError(precheck);
+        if (proofError) document.getElementById("pay-proof-error")?.focus();
+        return;
+      }
+    }
+    if (!cash) {
+      const invalid = Array.from(
+        source.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+          "input:invalid, select:invalid",
+        ),
+      ).find(
+        (input) =>
+          input.id !== "pay-quantity" && input.id !== "pay-contribution" && input.name !== "paid",
+      );
+      if (invalid) {
+        const fieldLabel =
+          invalid.getAttribute("aria-label") ??
+          invalid.labels?.[0]?.firstChild?.textContent?.trim();
+        const message =
+          invalid.name === "consent"
+            ? "Agree to the privacy notice to continue."
+            : invalid.validity.typeMismatch
+              ? "Enter a valid email address."
+              : fieldLabel
+                ? `Complete the ${fieldLabel} field.`
+                : "Complete this field.";
+        setFieldError({ id: invalid.id || invalid.name, message });
+        if (inlineFieldError(invalid.id || invalid.name)) {
+          invalid.focus({ preventScroll: true });
+          invalid.scrollIntoView({ block: "center" });
+        }
+        return;
+      }
+      for (const f of p.identityFields) {
+        const value = String(data.get(`identity-${f.key}`) ?? "");
+        const mismatch = validateStudentDetailAgainstPlaceholder(
+          f.key,
+          value,
+          studentPlaceholders?.[f.key] ?? "",
+        );
+        if (mismatch) {
+          const id = `identity-${f.key}`;
+          setFieldError({ id, message: mismatch });
+          const input = source.elements.namedItem(id);
+          if (input instanceof HTMLInputElement) {
+            input.focus({ preventScroll: true });
+            input.scrollIntoView({ block: "center" });
+          }
+          return;
+        }
+      }
+    }
+    let paidCents = 0;
+    if (!cash) {
+      paidCents = dueCents;
+    } else {
+      try {
+        paidCents = pesosToCents(String(data.get("paid")));
+      } catch {
+        /* handled with field help below */
+      }
+    }
+    const contributionError = invalidContribution
+      ? `Minimum contribution is ${money(p.minimumCents)} per item.`
+      : "";
+    const paidError =
+      paidCents < dueCents || (!cash && paidCents === 0)
+        ? `Amount paid must cover ${money(dueCents)}.`
+        : "";
+    const receiptError =
+      cash &&
+      data.get("receiptEmailConsent") === "on" &&
+      !String(data.get("identity-email") ?? "").trim()
+        ? "Enter the payer’s email address or untick the receipt box."
+        : "";
+    setAmountErrors({ contribution: contributionError, paid: paidError });
+    setEmailError(receiptError);
+    if (contributionError || receiptError || paidError) {
+      if (cash)
+        (contributionError
+          ? contributionInput
+          : receiptError
+            ? emailInput
+            : paidInput
+        ).current?.focus();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const identity = Object.fromEntries(
+        p.identityFields.map((f) => [f.key, String(data.get(`identity-${f.key}`) ?? "")]),
+      );
+      const extras = Object.fromEntries(
+        p.extraFields.map((f) => [
+          f.id,
+          f.type === "checkbox"
+            ? data.get(`extra-${f.id}`) === "on"
+            : String(data.get(`extra-${f.id}`) ?? ""),
+        ]),
+      );
+      let clientKey: string | undefined;
+      if (!cash) {
+        if (saveTimer.current) {
+          clearTimeout(saveTimer.current);
+          saveTimer.current = null;
+        }
+        clientKey = draft?.clientKey ?? crypto.randomUUID();
+        const next: PaymentDraft = {
+          v: 1,
+          clientKey,
+          options,
+          quantity,
+          contribution,
+          paymentPlan: effectivePlan,
+          methodId,
+          fields: formFields(source),
+          paid: String(data.get("paid") ?? ""),
+          paidKey,
+        };
+        // Persist the key before sending, so a retry after a lost response is recognised.
+        writeDraft(p.slug, next);
+        setDraft(next);
+      }
+      const details = {
+        payableId: p.id,
+        payableVersion: p.version,
+        identity,
+        extras,
+        lines: [{ variantId: selected?.id ?? "base", quantity, unitCents }],
+        methodId,
+        paymentPlan: effectivePlan,
+        paidCents,
+        transactionReference: String(data.get("transactionReference")),
+        consent: data.get("consent") === "on",
+        ...(cash ? { receiptEmailConsent: data.get("receiptEmailConsent") === "on" } : {}),
+        website: String(data.get("website") ?? ""),
+        ...(clientKey ? { clientKey } : {}),
+      };
+      if (cash) {
+        const response = await fetch("/api/admin/payments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "cash", payableId: p.id, details }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Could not record the cash payment.");
+        onSaved?.(payload.submission);
+        return;
+      }
+      if (proof instanceof File) {
+        setCompressing(true);
+        const {
+          file: processed,
+          compressed,
+          kind,
+        } = await compressUploadFile(proof, {
+          maxImageBytes: MAX_COMPRESSED_IMAGE_BYTES,
+          maxOutputBytes: MAX_PROOF_BYTES,
+        });
+        setCompressing(false);
+        if (compressed) {
+          if (kind === "image") {
+            const label = processed.type === "image/webp" ? "WebP" : "JPEG";
+            setShrinkNotice(
+              `Your screenshot was compressed to ${formatBytes(processed.size)} (${label}).`,
+            );
+          } else if (kind === "pdf") {
+            setShrinkNotice(`Your PDF was compressed to ${formatBytes(processed.size)}.`);
+          }
+        }
+        proof = processed;
+        if (proof.type.startsWith("image/") && proof.size > MAX_COMPRESSED_IMAGE_BYTES) {
+          setProofError(
+            "This screenshot is still over 1 MB after compression. Choose a smaller image.",
+          );
+          return;
+        }
+        if (proof.size > MAX_PROOF_BYTES) {
+          setProofError("This file is over 4 MB. Choose a smaller screenshot or PDF.");
+          return;
+        }
+      }
+      const form = new FormData();
+      form.set("details", JSON.stringify(details));
+      if (proof instanceof File) form.set("proof", proof);
+      setUpload(0);
+      const { status, payload } = await postWithProgress("/api/pay/submit", form, (percent) =>
+        setUpload(percent),
+      );
+      if (status < 200 || status >= 300) {
+        const message =
+          typeof payload.error === "string" ? payload.error : "Could not submit payment.";
+        if (
+          message.startsWith("There is not enough stock for your selected option and quantity.")
+        ) {
+          setQuantityEdited(true);
+          setStockRejection(message);
+          return;
+        }
+        throw new Error(message);
+      }
+      // Keep the draft (and its recovery key) until a usable PAY confirmation arrives.
+      if (!isPublicConfirmation(payload.submission)) throw new UploadNetworkError("unconfirmed");
+      clearDraft(p.slug);
+      setRecovered(payload.recovered === true);
+      setResult(payload.submission as PublicPaymentResult);
+    } catch (e) {
+      if (e instanceof UploadNetworkError)
+        setError(
+          e.message === "timeout"
+            ? PAYMENT_UPLOAD_TIMEOUT
+            : "We couldn't confirm your submission. Don't pay again. Press Submit payment once more. If it went through, we'll show your PAY code.",
+        );
+      else if (e instanceof TypeError && !cash) setError(PAYMENT_CONNECTION_ERROR);
+      else
+        setError(
+          `${e instanceof Error ? e.message : "Could not submit payment. Please try again."}`,
+        );
+    } finally {
+      setBusy(false);
+      setCompressing(false);
+      setUpload(null);
+    }
+  }
+  if (result) return <PaymentResult submission={result} recovered={recovered} goods={p.goods} />;
+  if (!methods.length)
+    return (
+      <div className="pay-panel">
+        <h2>{cash ? "Cash is not enabled" : "Pay at the council office"}</h2>
+        <p>
+          {cash
+            ? "Enable Cash in the payable editor first."
+            : "An officer records cash payments and gives you a receipt. Online submissions are not enabled for this payable."}
+        </p>
+      </div>
+    );
+  const fields = draft?.fields ?? {};
+  const referenceLabel = cash ? "OR / receipt number" : paymentReferenceLabel(method?.kind);
+  const paidLabel = cash ? "Amount received (PHP)" : "Amount you sent";
+  const timeout = error === PAYMENT_UPLOAD_TIMEOUT;
+  const verificationWindow = verifyPromise(p.verifyWithinDays);
+  const hasSelectionGrid = p.pricing === "variants" || p.pricing === "contribution" || showQuantity;
+  const hasStockTracking = p.pricing === "variants" || p.goods;
+  const selectionFields = (
+    <fieldset className="pay-panel" disabled={busy}>
+      <legend>{cash ? "Your selection" : "Items"}</legend>
+      {hasSelectionGrid && (
+        <div className="pay-grid">
+          {p.pricing === "variants" &&
+            p.optionGroups.map((g, i) => (
+              <label key={g.name}>
+                {g.name}
+                <select
+                  value={options[i]}
+                  onChange={(e) => {
+                    setQuantityEdited(true);
+                    setStockRejection("");
+                    setOptions(options.map((v, j) => (i === j ? e.target.value : v)));
+                    setAmountErrors((old) => ({ ...old, paid: "" }));
+                  }}
+                >
+                  {g.values.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          {p.pricing === "contribution" &&
+            (cash ? (
+              <label>
+                {showQuantity ? "Contribution per item (PHP)" : "Contribution (PHP)"}
+                <input
+                  id="pay-contribution"
+                  ref={contributionInput}
+                  aria-label={showQuantity ? "Contribution per item (PHP)" : "Contribution (PHP)"}
+                  inputMode="decimal"
+                  aria-invalid={invalidContribution || !!amountErrors.contribution}
+                  aria-describedby="pay-contribution-help"
+                  required
+                  value={contribution}
+                  onChange={(e) => {
+                    setContribution(e.target.value);
+                    setAmountErrors((old) => ({ ...old, contribution: "" }));
+                  }}
+                />
+                <small id="pay-contribution-help">
+                  {amountErrors.contribution ||
+                    (showQuantity
+                      ? `Minimum contribution is ${money(p.minimumCents)} per item.`
+                      : `Minimum contribution is ${money(p.minimumCents)}.`)}
+                </small>
+              </label>
+            ) : (
+              <div className="pay-static-field">
+                <span className="pay-static-label" id="pay-contribution-label">
+                  {showQuantity ? "Contribution per item (PHP)" : "Contribution (PHP)"}
+                </span>
+                <output
+                  id="pay-contribution"
+                  className="pay-static-value"
+                  aria-labelledby="pay-contribution-label"
+                  aria-describedby="pay-contribution-help"
+                >
+                  {money(p.minimumCents)}
+                </output>
+                <small id="pay-contribution-help">
+                  {showQuantity
+                    ? `Fixed contribution of ${money(p.minimumCents)} per item.`
+                    : `Fixed contribution of ${money(p.minimumCents)}.`}
+                </small>
+              </div>
+            ))}
+          {showQuantity && (
+            <label>
+              <span>
+                Quantity{" "}
+                {remaining !== null && !cash && (
+                  <small className="pay-stock" id="pay-stock">
+                    {remaining} left
+                  </small>
+                )}
+              </span>
+              <input
+                id="pay-quantity"
+                type="number"
+                aria-label="Quantity"
+                aria-invalid={!!quantityError || undefined}
+                aria-describedby={
+                  [
+                    remaining !== null && !cash ? "pay-stock" : "",
+                    quantityError ? "pay-quantity-error" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                min="1"
+                max={maxQuantity}
+                required
+                value={quantityText}
+                onChange={(e) => {
+                  setQuantityEdited(true);
+                  setStockRejection("");
+                  setQuantity(e.target.value);
+                  setAmountErrors((old) => ({ ...old, paid: "" }));
+                }}
+              />
+              {quantityError && (
+                <PaymentErrorNotice
+                  id="pay-quantity-error"
+                  key={quantityError}
+                  inline
+                  focus={quantityEdited && quantity >= 1 && !recoveringStock}
+                >
+                  {quantityError}
+                </PaymentErrorNotice>
+              )}
+            </label>
+          )}
+        </div>
+      )}
+      {cash && selectionUnavailable && <p role="alert">{paymentCorrection}</p>}
+      {p.allowHalfPayment === true && (
+        <div className="pay-plan-group">
+          <span className="pay-plan-heading" id="pay-plan-label">
+            Payment option
+          </span>
+          <div className="pay-plan-options" role="radiogroup" aria-label="Payment option">
+            <label className="pay-plan-option">
+              <input
+                type="radio"
+                name="paymentPlan"
+                value="full"
+                checked={effectivePlan === "full"}
+                onChange={() => {
+                  setPaymentPlan("full");
+                  setAmountErrors((old) => ({ ...old, paid: "" }));
+                }}
+              />
+              <span className="pay-plan-copy">
+                <span className="pay-plan-title">Full payment (100%)</span>
+                <strong className="pay-plan-amount">
+                  {!paymentCorrection && Number.isFinite(fullDueCents) ? money(fullDueCents) : "—"}
+                </strong>
+              </span>
+            </label>
+            <label className="pay-plan-option">
+              <input
+                type="radio"
+                name="paymentPlan"
+                value="half"
+                checked={effectivePlan === "half"}
+                onChange={() => {
+                  setPaymentPlan("half");
+                  setAmountErrors((old) => ({ ...old, paid: "" }));
+                }}
+              />
+              <span className="pay-plan-copy">
+                <span className="pay-plan-title">Half payment (50%)</span>
+                <strong className="pay-plan-amount">
+                  {!paymentCorrection && Number.isFinite(halfDueCents) ? money(halfDueCents) : "—"}
+                </strong>
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+      <p className="pay-total">
+        <span>{effectivePlan === "half" ? "Amount due (50% half payment)" : "Total"}</span>
+        <strong>
+          {invalidContribution
+            ? "Enter a valid contribution"
+            : selectionUnavailable || quantityError
+              ? "Unavailable"
+              : money(dueCents)}
+        </strong>
+      </p>
+      <small>
+        {showQuantity
+          ? `You can order up to ${p.maxQuantity} at a time, and ${p.perPayerLimit} in total.`
+          : p.perPayerLimit === 1
+            ? "Limited to 1 payment per student."
+            : `Up to ${p.perPayerLimit} submissions per student.`}
+        {hasStockTracking
+          ? cash
+            ? " We confirm stock when you submit."
+            : " Stock can change before you submit; we'll tell you if an item runs out."
+          : ""}
+      </small>
+    </fieldset>
+  );
+  const identityFields = (
+    <fieldset className="pay-panel" disabled={busy}>
+      <legend>{cash ? "Payer details" : "Your details"}</legend>
+      <div className="pay-grid">
+        {p.identityFields.map((f) => (
+          <Fragment key={f.key}>
+            <label>
+              {IDENTITY_FIELDS[f.key]}
+              {f.required ? " *" : " (optional)"}
+              <input
+                name={`identity-${f.key}`}
+                type={f.key === "email" ? "email" : f.key === "mobile" ? "tel" : "text"}
+                placeholder={studentPlaceholders?.[f.key]?.trim() || undefined}
+                required={f.required}
+                maxLength={f.key === "studentId" ? 40 : 160}
+                autoComplete={f.key === "name" ? "name" : f.key === "email" ? "email" : "off"}
+                defaultValue={fields[`identity-${f.key}`]}
+                {...(f.key === "email" && cash
+                  ? {
+                      ref: emailInput,
+                      "aria-invalid": emailError ? true : undefined,
+                      "aria-describedby": emailError ? "pay-email-error" : undefined,
+                      onChange: () => setEmailError(""),
+                    }
+                  : describedField(
+                      `identity-${f.key}`,
+                      f.key === "email" && f.required ? "pay-receipt-email-help" : undefined,
+                    ))}
+              />
+              {inlineError(`identity-${f.key}`)}
+              {f.key === "email" && cash && emailError && (
+                <small id="pay-email-error" className="pay-error">
+                  {emailError}
+                </small>
+              )}
+              {!cash && f.key === "email" && f.required && (
+                <small id="pay-receipt-email-help">
+                  We’ll email your receipt after an officer verifies your payment. The email doesn’t
+                  include your payment proof.
+                </small>
+              )}
+            </label>
+            {cash && f.key === "email" && (
+              <label className="pay-check">
+                <input
+                  name="receiptEmailConsent"
+                  type="checkbox"
+                  disabled={busy}
+                  onChange={() => setEmailError("")}
+                  aria-describedby="pay-receipt-email-help"
+                />
+                <span>
+                  Email the payer a receipt (the payer agreed)
+                  <small id="pay-receipt-email-help">
+                    We only use your email for this receipt. It won&apos;t include your proof of
+                    payment.
+                  </small>
+                </span>
+              </label>
+            )}
+          </Fragment>
+        ))}
+        {p.extraFields.map((f) => (
+          <label key={f.id} className={f.type === "checkbox" ? "pay-check" : ""}>
+            {f.type === "checkbox" ? (
+              <>
+                <input
+                  name={`extra-${f.id}`}
+                  {...describedField(`extra-${f.id}`)}
+                  type="checkbox"
+                  required={f.required}
+                  defaultChecked={fields[`extra-${f.id}`] === "on"}
+                />
+                {f.label}
+                {f.required ? " *" : ""}
+                {inlineError(`extra-${f.id}`)}
+              </>
+            ) : (
+              <>
+                {f.label}
+                {f.required ? " *" : " (optional)"}
+                {f.type === "select" ? (
+                  <select
+                    name={`extra-${f.id}`}
+                    {...describedField(`extra-${f.id}`)}
+                    required={f.required}
+                    defaultValue={fields[`extra-${f.id}`] ?? ""}
+                  >
+                    <option value="">Choose…</option>
+                    {f.options.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    name={`extra-${f.id}`}
+                    {...describedField(`extra-${f.id}`)}
+                    maxLength={500}
+                    required={f.required}
+                    defaultValue={fields[`extra-${f.id}`]}
+                  />
+                )}
+                {inlineError(`extra-${f.id}`)}
+              </>
+            )}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+  return (
+    <form
+      className="pay-form"
+      method="post"
+      onSubmit={submit}
+      onInput={saveDraftSoon}
+      onChange={(event) => {
+        const field: EventTarget = event.target;
+        if (
+          (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) &&
+          fieldError?.id === (field.id || field.name)
+        )
+          setFieldError(null);
+        saveDraftSoon();
+      }}
+      noValidate={!cash}
+      ref={formRef}
+      key={formKey}
+    >
+      {restored && !cash && (
+        <div className="pay-panel pay-restored" role="status">
+          <p>We kept what you typed before you left this page. Check it, then continue.</p>
+          <button type="button" className="pay-button pay-button--secondary" onClick={startOver}>
+            Start over
+          </button>
+        </div>
+      )}
+      {!cash && (
+        <p className="pay-draft-note">
+          This tab may keep unfinished details, even if you reload. On a shared device, check that
+          the details are yours before continuing.
+        </p>
+      )}
+      {cash && selectionFields}
+      {identityFields}
+      {!cash && selectionFields}
+      <fieldset className="pay-panel" disabled={busy}>
+        <legend>{cash ? "Cash receipt" : "Send your payment"}</legend>
+        {cash ? (
+          <>
+            {paymentCorrection && <p role="status">{paymentCorrection}</p>}
+            <label>
+              Payment method
+              <select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                {methods.map((m) => (
+                  <option value={m.id} key={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {method && !paymentCorrection && (
+              <div className="pay-instructions">
+                <strong>{method.accountName}</strong>
+                {method.accountNumber && (
+                  <span className="pay-reference">{method.accountNumber}</span>
+                )}
+                <p>{method.instructions}</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {methods.length === 1 ? (
+              <p className="pay-method-single">
+                Pay with <strong>{methods[0].label}</strong>
+              </p>
+            ) : (
+              <div className="pay-methods" role="radiogroup" aria-label="Payment method">
+                {methods.map((m) => (
+                  <label key={m.id}>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={m.id}
+                      checked={m.id === methodId}
+                      onChange={() => setMethodId(m.id)}
+                    />
+                    {m.label}
+                  </label>
+                ))}
+              </div>
+            )}
+            {method && !paymentCorrection && (
+              <PayTo key={method.id} method={method} dueCents={dueCents} />
+            )}
+            {p.instructions && <p className="pay-collection-instructions">{p.instructions}</p>}
+          </>
+        )}
+      </fieldset>
+      <fieldset className="pay-panel" disabled={busy}>
+        {!cash && <legend>Report your payment</legend>}
+        <div className={cash ? "pay-grid" : "pay-grid pay-report-fields"}>
+          <label>
+            <span>{referenceLabel}</span>
+            <input
+              name="transactionReference"
+              aria-label={referenceLabel}
+              required
+              maxLength={100}
+              autoComplete="off"
+              {...describedField("transactionReference", cash ? undefined : "pay-transaction-help")}
+              defaultValue={fields.transactionReference}
+            />
+            {inlineError("transactionReference")}
+            {!cash && (
+              <small id="pay-transaction-help">
+                {method?.kind === "gcash"
+                  ? "Use the 13-digit Ref No. on your GCash receipt."
+                  : method?.kind === "maya"
+                    ? "Use the Reference ID on your Maya receipt."
+                    : "Use the transaction or reference number on your bank receipt."}
+              </small>
+            )}
+          </label>
+          {cash ? (
+            <label>
+              <span>{paidLabel}</span>
+              <input
+                name="paid"
+                aria-label={paidLabel}
+                ref={paidInput}
+                aria-invalid={!!amountErrors.paid}
+                aria-describedby="pay-paid-help"
+                inputMode="decimal"
+                required
+                defaultValue={draftPaid ?? (!paymentCorrection ? amountDue : "")}
+                key={paidKey}
+                onChange={() => setAmountErrors((old) => ({ ...old, paid: "" }))}
+              />
+              <small id="pay-paid-help">
+                {(paymentCorrection && !recoveringStock ? "Check your selection above." : "") ||
+                  amountErrors.paid ||
+                  `Enter the cash you received from the payer. The amount due is ${money(dueCents)}.`}
+              </small>
+            </label>
+          ) : (
+            <div className="pay-static-field">
+              <span className="pay-static-label" id="pay-paid-label">
+                {effectivePlan === "half" ? "Amount to pay (50% half)" : "Amount to pay"}
+              </span>
+              <output
+                id="pay-paid-display"
+                className="pay-static-value"
+                aria-labelledby="pay-paid-label"
+                aria-describedby="pay-paid-help"
+              >
+                {!paymentCorrection || recoveringStock ? money(dueCents) : "—"}
+              </output>
+              <small id="pay-paid-help">
+                {paymentCorrection && !recoveringStock
+                  ? "Check your selection above."
+                  : effectivePlan === "half"
+                    ? `Half payment (50% of ${money(fullDueCents)}). Calculated automatically.`
+                    : `Full payment (${money(dueCents)}). Calculated automatically.`}
+              </small>
+            </div>
+          )}
+        </div>
+        {!cash && (
+          <input
+            type="hidden"
+            name="paid"
+            value={!paymentCorrection || recoveringStock ? amountDue : ""}
+          />
+        )}
+        {!cash && (
+          <label>
+            Screenshot of your receipt (images auto-compressed under 1 MB WebP; PDFs up to 4 MB
+            after compression)
+            <input
+              name="proof"
+              aria-label="Screenshot of your receipt (images auto-compressed under 1 MB WebP; PDFs up to 4 MB after compression)"
+              aria-invalid={!!proofError || fieldError?.id === "proof" || undefined}
+              aria-describedby={`pay-proof-help ${
+                proofError ? "pay-proof-error" : fieldError?.id === "proof" ? "pay-field-error" : ""
+              }`.trim()}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                setShrinkNotice("");
+                setProofError(proofPrecheckError(file));
+              }}
+              type="file"
+              accept="image/*,application/pdf"
+              required
+            />
+            <small id="pay-proof-help">
+              Keep the amount, reference number, date and receiving account visible. Crop out
+              unrelated balances and transactions. Never upload passwords, PINs or one-time
+              passwords (OTPs).
+            </small>
+            {inlineError("proof")}
+            {proofError && (
+              <PaymentErrorNotice id="pay-proof-error" inline>
+                {proofError}
+              </PaymentErrorNotice>
+            )}
+            {shrinkNotice && <small role="status">{shrinkNotice}</small>}
+          </label>
+        )}
+      </fieldset>
+      <section className="pay-panel" aria-labelledby="payment-privacy-heading">
+        <h2 id="payment-privacy-heading">Data privacy notice</h2>
+        {cash ? (
+          <>
+            <p>{privacySummary(p)}</p>
+            <details className="pay-privacy-full">
+              <summary>Read the full privacy notice</summary>
+              {privacy.paragraphs.map((paragraph, i) => (
+                <p key={i}>{paragraph}</p>
+              ))}
+              {p.privacyNoticeUrl && (
+                <a href={p.privacyNoticeUrl} target="_blank" rel="noreferrer">
+                  Open the council&apos;s full privacy notice
+                </a>
+              )}
+            </details>
+            <label className="pay-check">
+              <input name="consent" type="checkbox" required disabled={busy} />
+              {privacy.statement}
+            </label>
+          </>
+        ) : (
+          <PrivacyDisclosure
+            summary={
+              p.privacySummary?.trim() ||
+              "The FTE SSC uses your details and receipt to check this payment and contact you about it."
+            }
+            fields={[
+              { label: "Who collects", value: "FTE SSC" },
+              {
+                label: "Why",
+                value: [privacy.paragraphs[0], p.privacyBasisNotice].filter(Boolean).join(" "),
+              },
+              { label: "How long we keep it", value: p.retentionNotice },
+              { label: "Who receives it", value: privacy.paragraphs[2] },
+              {
+                label: "Your rights and contact",
+                value: [p.privacyContact, privacy.paragraphs[5]].filter(Boolean).join(" "),
+              },
+              { label: "Version", value: String(p.version) },
+            ]}
+            consentLabel={
+              p.privacyBasis === "notice" ? "I acknowledge the privacy notice above." : undefined
+            }
+            consentId="pay-consent"
+            describedById="pay-privacy-description"
+            checked={consent}
+            onChange={setConsent}
+            disabled={busy}
+            invalid={fieldError?.id === "pay-consent"}
+            errorId={fieldError?.id === "pay-consent" ? "pay-field-error" : undefined}
+          >
+            {p.privacyNoticeUrl && (
+              <a href={p.privacyNoticeUrl} target="_blank" rel="noreferrer">
+                Open the council&apos;s full privacy notice
+              </a>
+            )}
+          </PrivacyDisclosure>
+        )}
+      </section>
+      <label className="pay-honeypot" aria-hidden="true">
+        Website
+        <input name="website" tabIndex={-1} autoComplete="off" />
+      </label>
+      {!cash && (
+        <p className="pay-draft-note" id="pay-submit-note">
+          An officer will check your proof. Use your PAY code to track the review. Submitting won’t
+          charge you.
+          {verificationWindow ? ` ${verificationWindow}` : ""}
+        </p>
+      )}
+      {(compressing || upload !== null) && (
+        <div className="pay-upload" role="status">
+          <progress max={100} value={upload ?? undefined} aria-label="Upload progress" />
+          <span>
+            {upload === null
+              ? "Compressing file…"
+              : upload < 100
+                ? `Uploading ${Math.floor(upload / 25) * 25}%…`
+                : "Checking your submission…"}
+          </span>
+        </div>
+      )}
+      {fieldError && !inlineFieldError(fieldError.id) && (
+        <PaymentErrorNotice id="pay-field-error">{fieldError.message}</PaymentErrorNotice>
+      )}
+      {error && (
+        <PaymentErrorNotice key={error}>
+          {error}
+          {!timeout && error !== PAYMENT_CONNECTION_ERROR && (
+            <>
+              {" "}
+              For payment questions or corrections: {p.privacyContact}{" "}
+              <Link href="/pay/status">Check payment status</Link>.
+            </>
+          )}
+        </PaymentErrorNotice>
+      )}
+      <button
+        className="pay-button"
+        type="submit"
+        aria-describedby={!cash ? "pay-submit-note" : undefined}
+        disabled={busy || ((selectionUnavailable || !!quantityError) && !recoveringStock)}
+      >
+        {busy ? "Submitting…" : cash ? "Record cash payment" : "Submit payment"}
+      </button>
+    </form>
+  );
+}

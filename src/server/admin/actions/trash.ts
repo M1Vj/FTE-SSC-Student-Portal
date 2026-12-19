@@ -1,0 +1,119 @@
+"use server";
+
+import "server-only";
+
+import { DOCUMENT_ID } from "@/domain/document-uploads";
+import { getDataMode } from "@/server/admin/data-mode";
+import { guardMutation } from "@/server/admin/guard";
+import { requireSuperAdmin } from "@/server/admin/permissions";
+import { revalidateAfterTrashRestore, revalidateTrashList } from "@/server/admin/revalidate";
+import { fail, ok, type AdminResult } from "@/server/admin/result";
+import {
+  listSandboxTrash,
+  purgeSandboxTrash,
+  restoreSandboxTrash,
+  sandboxTrashKind,
+} from "@/server/admin/sandbox-trash";
+import { listLiveTrash, TrashRpcError, trashRpc } from "@/server/admin/trash-rpc";
+import { processTrashStorage, purgeLiveTrash } from "@/server/admin/trash-storage";
+import type {
+  TrashFilters,
+  TrashItem,
+  TrashPurgeResult,
+  TrashRestoreResult,
+} from "@/server/admin/trash-types";
+
+export type {
+  TrashItem,
+  TrashFilters,
+  TrashRestoreResult,
+  TrashPurgeResult,
+} from "@/server/admin/trash-types";
+
+export async function listTrash(filters: TrashFilters = {}): Promise<TrashItem[]> {
+  await requireSuperAdmin();
+  const bounded = {
+    ...filters,
+    limit: integerBetween(filters.limit, 50, 0, 200),
+    offset: integerBetween(filters.offset, 0, 0, 2_147_483_647),
+    search: typeof filters.search === "string" ? filters.search.slice(0, 500) : undefined,
+  };
+  const mode = getDataMode();
+  if (mode === "sandbox") return listSandboxTrash(bounded);
+  if (mode === "unavailable") throw new Error("Trash is unavailable.");
+  return listLiveTrash(bounded);
+}
+
+function integerBetween(input: unknown, fallback: number, min: number, max: number) {
+  return typeof input === "number" && Number.isInteger(input)
+    ? Math.max(min, Math.min(max, input))
+    : fallback;
+}
+
+export async function restoreTrashAction(id: string): Promise<AdminResult<TrashRestoreResult>> {
+  if (typeof id !== "string" || !DOCUMENT_ID.test(id))
+    return fail("invalid_input", "Choose a trash item.");
+  const guard = await guardMutation("admin-hard-delete");
+  if (!guard.ok) return guard;
+  if (getDataMode() !== guard.mode) return fail("upstream_error", "Trash is unavailable.");
+  if (guard.mode === "sandbox") {
+    const kind = sandboxTrashKind(id);
+    const result = await restoreSandboxTrash(id, guard.data.actor);
+    if (result.ok && kind) revalidateAfterTrashRestore(kind);
+    return result;
+  }
+  try {
+    const data = await trashRpc("admin_trash_restore", { p_id: id, p_actor: guard.data.actor });
+    let storage = { incomplete: false, unavailableFiles: 0 };
+    if (data.objects.length)
+      storage = await processTrashStorage(id, "restored", data.kind).catch(() => ({
+        incomplete: true,
+        unavailableFiles: 0,
+      }));
+    revalidateAfterTrashRestore(data.kind);
+    return ok("live", {
+      trashId: data.trashId,
+      skippedLinks: data.skippedLinks,
+      unavailableFiles: storage.unavailableFiles,
+      ...(storage.incomplete ? { storageCleanupIncomplete: true } : {}),
+    });
+  } catch (error) {
+    if (error instanceof TrashRpcError) return fail(error.code, error.message);
+    return fail("upstream_error", "The restore could not be verified. Reload and review Trash.");
+  }
+}
+
+async function purge(id: string | null): Promise<AdminResult<TrashPurgeResult>> {
+  const guard = await guardMutation("admin-hard-delete");
+  if (!guard.ok) return guard;
+  if (getDataMode() !== guard.mode) return fail("upstream_error", "Trash is unavailable.");
+  try {
+    const result =
+      guard.mode === "sandbox"
+        ? { purgedIds: purgeSandboxTrash(id), keptPaths: [], incomplete: false }
+        : await purgeLiveTrash(id, id === null);
+    if (result.incomplete)
+      return fail(
+        "upstream_error",
+        "Some files could not be removed. Try again to finish emptying Trash.",
+      );
+    if (id && !result.purgedIds.includes(id))
+      return fail("not_found", "This trash item is no longer available to delete.");
+    return ok(guard.mode, { purgedIds: result.purgedIds, keptPaths: result.keptPaths });
+  } catch (error) {
+    if (error instanceof TrashRpcError) return fail(error.code, error.message);
+    return fail("upstream_error", "Trash could not be cleared. Reload and try again.");
+  } finally {
+    revalidateTrashList();
+  }
+}
+
+export async function purgeTrashAction(id: string): Promise<AdminResult<TrashPurgeResult>> {
+  if (typeof id !== "string" || !DOCUMENT_ID.test(id))
+    return fail("invalid_input", "Choose a trash item.");
+  return purge(id);
+}
+
+export async function emptyTrashAction(): Promise<AdminResult<TrashPurgeResult>> {
+  return purge(null);
+}

@@ -1,0 +1,107 @@
+/* Phones and touch-only devices paint ambient art once, without full-page
+   offscreen composites. Desktop keeps every original rendering rule. */
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell
+    :is(
+      .brand-backdrop-glow,
+      .brand-backdrop-grain,
+      .public-site-header,
+      .public-header-surface,
+      .public-mobile-menu,
+      .public-project-showcase-slot,
+      .home-hero-eyebrow,
+      .home-hero-cta,
+      .hero .line,
+      .event-hero-image,
+      .event-hero-footer,
+      .event-hero-all-events,
+      .event-hero-previous,
+      .event-hero-next,
+      .edge-arrow,
+      .event-index-feature-link,
+      .event-index-feature-tag,
+      .event-index-title-link,
+      .event-article-related a,
+      .event-crumb a,
+      .event-article-cover figcaption,
+      .project-card-status,
+      .project-card-soon,
+      .card-details,
+      .project-showcase-card img,
+      .all-projects-card img,
+      .funds-overview-panel,
+      .finance-panel,
+      .metric-popover,
+      .commit-popover,
+      .connector-path,
+      .seg,
+      .public-documents-panel,
+      .documents,
+      .sort-popover,
+      .officer-card,
+      .portrait-wrap img,
+      .card-glow,
+      .officer-name-link,
+      .metric-toggle,
+      .dialog-email,
+      a.detail-value,
+      .dialog-close,
+      .morph-photo,
+      .morph-photo img,
+      .morph-photo-shade,
+      .public-loader,
+      .to-top,
+      .feedback-submit,
+      .council-person
+    ),
+  .reference-shell .officers-section .carousel-wrap::before,
+  .reference-shell .officer-card .card-copy::before,
+  .reference-shell dialog::backdrop,
+  .public-documents-sort-menu {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+    mix-blend-mode: normal !important;
+    will-change: auto !important;
+  }
+
+  .reference-shell #fluid-bg {
+    display: none;
+  }
+
+  .reference-shell .brand-backdrop-glow {
+    animation: none;
+    /* The original radial gradients already feather to transparent. */
+  }
+
+  .reference-shell .brand-backdrop-glow--a {
+    background: radial-gradient(circle closest-side, rgb(91 140 255 / 55%), transparent 98%);
+  }
+
+  .reference-shell .brand-backdrop-glow--b {
+    background: radial-gradient(circle closest-side, rgb(26 31 148 / 32%), transparent 98%);
+  }
+
+  .reference-shell .brand-backdrop-glow--c {
+    background: radial-gradient(circle closest-side, rgb(9 75 201 / 30%), transparent 98%);
+  }
+
+  .reference-shell .project-showcase-card[data-details-public="false"] img,
+  .reference-shell .all-projects-card[data-details-public="false"] img {
+    /* Let the existing dark photo scrim carry the muted unavailable state. */
+    opacity: 0.72;
+  }
+
+  .reference-shell :is(.carousel-wrap, .officers-rail, .officer-card) {
+    perspective: none;
+    transform-style: flat;
+  }
+
+  .reference-shell #officersRail .officer-card.is-far {
+    visibility: hidden;
+  }
+
+  .reference-shell.reference-shell #documents #docTable > .record-row {
+    animation: none !important;
+  }
+}

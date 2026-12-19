@@ -1,0 +1,636 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test, expect } from "@playwright/test";
+import { testTempPath } from "../fixtures/temporary-directory";
+
+/**
+ * supabase/seed-demo.sql - the demo dataset the hosted project needs.
+ *
+ * Run with playwright.seed.config.ts (testDir ./tests/e2e-live has no global
+ * setup, no dev server and no network dependency; it needs only the local
+ * postgres container, plus a PostgREST for the REST matrix). Requires a fresh
+ * database: migrations, then supabase/seed.sql, then supabase/seed-demo.sql.
+ *   SUPABASE_URL=http://127.0.0.1:54321 \
+ *   SEED_REST_URL=http://127.0.0.1:3999 SEED_ANON_JWT=<local test jwt> \
+ *   npx playwright test --config=playwright.seed.config.ts
+ *
+ * The suite owns its database: "the seed builds the board from an empty
+ * database" truncates the content tables, applies the seed and restores the
+ * starting state in finally, so the tests do not depend on a human having
+ * applied the seed in the right order first.
+ *
+ * The idempotency gate compares a per-table CONTENT HASH, not only row counts,
+ * so a seed that rewrites identical values is still caught. admin_audit_log is
+ * in that snapshot because it is append-only: any extra row means a trigger
+ * fired.
+ */
+
+const REPO = resolve(dirname(new URL(import.meta.url).pathname), "..", "..");
+const COUNCIL = "fte-ssc";
+const CURRENT_TERM = "TERM-2026-2027-FIRST";
+
+/**
+ * The file under test. SEED_SQL_PATH exists so a mutation harness can point
+ * this spec at a deliberately broken COPY of the seed and prove the guards
+ * actually fail; the default is always the committed seed.
+ */
+const SEED_SQL = process.env.SEED_SQL_PATH
+  ? resolve(process.env.SEED_SQL_PATH)
+  : resolve(REPO, "supabase", "seed-demo.sql");
+
+/** Rows the seed writes per table, counted from the fixtures the sandbox shows. */
+const FIXTURE_COUNTS: Readonly<Record<string, number>> = Object.freeze({
+  term_funds: 3,
+  councils: 1,
+  academic_terms: 3,
+  officers: 13,
+  projects: 16,
+  events: 4,
+  meetings: 25,
+  meeting_attendance: 105,
+  expenses: 22,
+  finance_documents: 19,
+  official_records: 33,
+  reports: 16,
+  messages: 3,
+  event_images: 12,
+  site_settings: 1,
+  admin_settings: 1,
+});
+
+/**
+ * Tables the seed empties for the from-empty test. councils, academic_terms
+ * and site_settings are excluded on purpose: those three rows belong to
+ * supabase/seed.sql, and the seed refuses to run without the site_settings row
+ * rather than inventing one.
+ */
+const SEEDED_CONTENT_TABLES = Object.keys(FIXTURE_COUNTS).filter(
+  (table) => !["councils", "academic_terms", "site_settings"].includes(table),
+);
+
+/** Rows anon may read: the published slice of the seeded content. */
+const ANON_PUBLIC_COUNTS: Readonly<Record<string, number>> = Object.freeze({
+  councils: 1,
+  // 2, not 1: 20261004000101_terms_management.sql makes the anon policy on
+  // academic_terms require publication_status = 'published', so the Midyear
+  // archive is not public. The owner decision of 2026-10-04, recorded in
+  // tests/seed-demo-term-decision.test.ts, keeps the Second Semester published
+  // so the demo can switch between two terms.
+  academic_terms: 2,
+  projects: 11,
+  expenses: 17,
+  events: 4,
+  officers: 8,
+  term_funds: 2,
+  finance_documents: 8,
+  official_records: 10,
+  reports: 6,
+  site_settings: 1,
+  event_images: 12,
+});
+
+/** Tables no unauthenticated caller may touch at all. */
+const PRIVATE_TABLES = [
+  "meetings",
+  "messages",
+  "meeting_attendance",
+  "admin_settings",
+  "admin_accounts",
+  "admin_secrets",
+  "admin_audit_log",
+] as const;
+
+/**
+ * Columns an anon PostgREST caller receives for these tables. Officers email
+ * and office_hours ARE public today: 20260928000001 grants SELECT on officers
+ * with no column restriction, so anon can read them. This records the fact
+ * rather than asserting an aspiration, and fails loudly if the grant is
+ * narrowed later, which would be a privacy IMPROVEMENT that still needs
+ * telling the stakeholders about.
+ */
+const ANON_EXPOSED_COLUMNS: Readonly<Record<string, string[]>> = Object.freeze({
+  officers: [
+    "active",
+    "committee",
+    "council_id",
+    "created_at",
+    "email",
+    "id",
+    "name",
+    "office_hours",
+    "position",
+    "portrait_path",
+    "sort_order",
+    "term_id",
+  ],
+});
+
+function container(): string {
+  return process.env.LIVE_PG_CONTAINER ?? "supabase_db_fte-ssc-student-portal";
+}
+
+function dockerEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    NODE_ENV: process.env.NODE_ENV ?? "test",
+  };
+  env.DOCKER_CONFIG = process.env.DOCKER_CONFIG ?? testTempPath("fte-orc/docker-cfg");
+  env.DOCKER_HOST =
+    process.env.DOCKER_HOST ?? `unix://${join(homedir(), ".colima/fte-ssc/docker.sock")}`;
+  return env;
+}
+
+/** Run SQL against the LOCAL postgres container. Never touches any remote. */
+function psql(query: string): string {
+  try {
+    return execFileSync(
+      "docker",
+      [
+        "exec",
+        container(),
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-tA",
+        "-q",
+        "-c",
+        query,
+      ],
+      { env: dockerEnv(), encoding: "utf8", timeout: 60_000 },
+    ).trim();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/ENOENT|no such file|cannot connect|connection refused|not running/i.test(message)) {
+      throw new Error(`local postgres unavailable: ${message}`);
+    }
+    throw error;
+  }
+}
+
+/** Quote a JS string as a Postgres literal. */
+function literal(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/** Apply a SQL file exactly as an operator would: piped into psql. */
+function applySqlFile(path: string): void {
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      container(),
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "postgres",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-q",
+      "-f",
+      "-",
+    ],
+    {
+      env: { ...dockerEnv(), PGPASSWORD: "postgres" },
+      input: readFileSync(path, "utf8"),
+      stdio: ["pipe", "pipe", "pipe"],
+      encoding: "utf8",
+      timeout: 120_000,
+    },
+  );
+}
+
+function applySeed(): void {
+  applySqlFile(SEED_SQL);
+}
+
+/** Run SQL expecting it to fail, and return the combined error text. */
+function psqlFails(sql: string): boolean {
+  try {
+    execFileSync(
+      "docker",
+      [
+        "exec",
+        "-i",
+        container(),
+        "psql",
+        "-U",
+        "postgres",
+        "-d",
+        "postgres",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-tA",
+        "-q",
+        "-f",
+        "-",
+      ],
+      {
+        env: dockerEnv(),
+        input: sql,
+        encoding: "utf8",
+        timeout: 60_000,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+/** Apply the seed expecting the refusal guards to abort it. */
+function applySeedFails(): boolean {
+  return psqlFails(readFileSync(SEED_SQL, "utf8"));
+}
+
+function tableCounts(): Record<string, number> {
+  const tables = Object.keys(FIXTURE_COUNTS).sort();
+  const union = tables
+    .map((t) => `select ${literal(t)} as name, (select count(*) from public.${t}) as n`)
+    .join(" union all ");
+  return JSON.parse(psql(`select jsonb_object_agg(name, n)::text from (${union}) s;`)) as Record<
+    string,
+    number
+  >;
+}
+
+/**
+ * A per-table content hash. Row counts alone cannot tell "wrote nothing" from
+ * "rewrote every row with identical values", which is exactly the regression
+ * the idempotency gate exists to catch.
+ */
+function contentSnapshot(): Record<string, string> {
+  const tables = [...Object.keys(FIXTURE_COUNTS), "admin_audit_log"].sort();
+  const out = psql(
+    `select jsonb_object_agg(name, h)::text from (` +
+      tables
+        .map(
+          (t) =>
+            `select ${literal(t)} as name, coalesce(md5(string_agg(row_to_json(s)::text, '|' order by row_to_json(s)::text)), 'empty') as h ` +
+            `from (select * from public.${t}) s`,
+        )
+        .join(" union all ") +
+      `) s;`,
+  );
+  return JSON.parse(out) as Record<string, string>;
+}
+
+/** Count rows as anon, inside one transaction so RLS applies to every statement. */
+function anonCount(table: string, where = ""): number {
+  return Number(
+    psql(
+      `begin; set local role anon; select count(*) from public.${table}${where ? ` where ${where}` : ""}; rollback;`,
+    ),
+  );
+}
+
+/** True when anon is refused by a privilege error rather than by an empty result. */
+function anonRefused(statement: string): boolean {
+  try {
+    psql(`begin; set local role anon; ${statement}; rollback;`);
+    return false;
+  } catch (error) {
+    return /permission denied|row-level security/i.test(
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+const restBase = process.env.SEED_REST_URL;
+const anonJwt = process.env.SEED_ANON_JWT;
+
+async function restGet(path: string, jwt: string): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`${restBase}${path}`, {
+    headers: { apikey: jwt, Authorization: `Bearer ${jwt}` },
+  });
+  const text = await response.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* PostgREST error bodies are JSON; a non-JSON body stays a string. */
+  }
+  return { status: response.status, body };
+}
+
+/** Assert a public read succeeded, with the PostgREST body in the failure message. */
+function expectOk(
+  response: { status: number; body: unknown },
+  label: string,
+): asserts response is { status: number; body: unknown[] } {
+  if (response.status !== 200) {
+    throw new Error(
+      `${label} expected 200 but got ${response.status}: ${JSON.stringify(response.body).slice(0, 240)}. ` +
+        `A 401/403 here almost always means an expired or wrongly signed SEED_ANON_JWT.`,
+    );
+  }
+  if (!Array.isArray(response.body)) {
+    throw new Error(
+      `${label} expected a JSON array, got ${JSON.stringify(response.body).slice(0, 240)}`,
+    );
+  }
+}
+
+test.beforeAll(() => {
+  // Probe once so a missing stack skips with one clear message.
+  try {
+    psql("select 1;");
+  } catch {
+    test.skip(true, "local postgres unavailable - start the lane's local stack first");
+  }
+  if (!existsSync(SEED_SQL)) {
+    test.skip(true, `${SEED_SQL} is missing`);
+  }
+});
+
+test.describe.serial("seed-demo", () => {
+  test("the seed targets exactly the council the fixtures use", () => {
+    expect(psql(`select id from public.councils;`)).toBe(COUNCIL);
+  });
+
+  test("applying the seed a second time changes no row and no value", () => {
+    const before = contentSnapshot();
+    applySeed();
+    const after = contentSnapshot();
+    const changed = Object.keys(before).filter((t) => before[t] !== after[t]);
+    expect(changed, `tables changed on re-apply: ${changed.join(", ")}`).toEqual([]);
+    // Named separately because it is the specific regression a naive
+    // on-conflict-do-update seed would introduce.
+    expect(before["admin_audit_log"], "a re-apply must not add an audit row").toBe(
+      after["admin_audit_log"],
+    );
+  });
+
+  test("every table holds exactly the fixture row count", () => {
+    const counts = tableCounts();
+    for (const [table, expected] of Object.entries(FIXTURE_COUNTS)) {
+      expect(counts[table], `${table} row count`).toBe(expected);
+    }
+  });
+
+  test("the seed is current: one current term, fixture opening balance", () => {
+    expect(Number(psql(`select count(*) from public.academic_terms where is_current;`))).toBe(1);
+    expect(
+      Number(
+        psql(
+          `select count(*) from public.academic_terms where is_current and id = ${literal(CURRENT_TERM)};`,
+        ),
+      ),
+    ).toBe(1);
+    expect(Number(psql(`select opening_cents from public.academic_terms where is_current;`))).toBe(
+      12_000_000,
+    );
+    expect(
+      Number(
+        psql(
+          `select count(*) from public.academic_terms where publication_status not in ('published','archived');`,
+        ),
+      ),
+    ).toBe(0);
+  });
+
+  test("anon reads every published entity", () => {
+    for (const [table, expected] of Object.entries(ANON_PUBLIC_COUNTS)) {
+      expect(anonCount(table), `anon rows in ${table}`).toBe(expected);
+    }
+    // Every admin-side state the demo queues need actually exists, so "anon
+    // cannot see the draft" is a filter rather than an empty table.
+    expect(
+      Number(psql(`select count(*) from public.official_records where status = 'Draft';`)),
+    ).toBe(1);
+    expect(
+      Number(psql(`select count(*) from public.finance_documents where status = 'Archived';`)),
+    ).toBe(11);
+    expect(Number(psql(`select count(*) from public.expenses where status <> 'Published';`))).toBe(
+      0,
+    );
+    expect(Number(psql(`select count(*) from public.projects where published is not true;`))).toBe(
+      0,
+    );
+    expect(Number(psql(`select count(*) from public.officers where active is not true;`))).toBe(0);
+  });
+
+  test("anon cannot read the private tables", () => {
+    for (const table of PRIVATE_TABLES) {
+      // has_table_privilege first: three of these tables are empty, so a bare
+      // count probe would pass even with the grant in place.
+      expect(
+        Number(
+          psql(
+            `select case when has_table_privilege('anon', ${literal(`public.${table}`)}, 'SELECT') then 1 else 0 end;`,
+          ),
+        ),
+        `anon SELECT grant on ${table}`,
+      ).toBe(0);
+      expect(anonRefused(`select count(*) from public.${table}`), `anon read of ${table}`).toBe(
+        true,
+      );
+    }
+  });
+
+  test("anon cannot read a single draft, archived or unpublished row", () => {
+    expect(anonCount("official_records", "status <> 'Published'")).toBe(0);
+    expect(anonCount("finance_documents", "status <> 'Published'")).toBe(0);
+    expect(anonCount("expenses", "status <> 'Published'")).toBe(0);
+    expect(anonCount("projects", "published is not true")).toBe(0);
+  });
+
+  test("the seed carries no real personal data", () => {
+    // Every address the seed writes must sit on the reserved .example domain.
+    // A positive check (every row ends in .example) is stronger than a block
+    // list of real TLDs, which would pass on an address at an unlisted one.
+    expect(
+      Number(
+        psql(`select count(*) from public.officers where email <> '' and email !~ '\\.example$';`),
+      ),
+    ).toBe(0);
+    expect(
+      Number(psql(`select count(*) from public.messages where message ~ '@' or sender ~ '@';`)),
+    ).toBe(0);
+    expect(
+      Number(
+        psql(
+          `select count(*) from (select jsonb_array_elements_text(details -> 'documents') as d from public.projects) s
+             where d ~ '@[A-Za-z0-9.-]+';`,
+        ),
+      ),
+    ).toBe(0);
+    expect(
+      Number(
+        psql(
+          `select count(*) from (select cast(details as text) as j from public.projects) s
+             where j ~ '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'
+               and j !~ '@[A-Za-z0-9.-]*\\.example';`,
+        ),
+      ),
+    ).toBe(0);
+    expect(
+      Number(
+        psql(
+          `select count(*) from public.site_settings where cast(sections as text) ~ '@[A-Za-z0-9.-]+\\.(com|net|org|ph)';`,
+        ),
+      ),
+    ).toBe(0);
+  });
+
+  test("every seeded document path and event cover is a real asset in public/", () => {
+    const documentTables = ["official_records", "reports", "finance_documents", "expenses"];
+    for (const table of documentTables) {
+      const bad = psql(
+        `select coalesce(string_agg(file_path, ' '), '') from public.${table} where file_path is not null and file_path !~ '^/documents/[A-Za-z0-9._-]+\\.pdf$';`,
+      );
+      expect(bad, `${table} paths failing the app validator`).toBe("");
+      const paths = psql(
+        `select coalesce(string_agg(file_path, ' '), '') from public.${table} where file_path is not null;`,
+      );
+      for (const path of paths.split(" ").filter(Boolean)) {
+        expect(existsSync(join(REPO, "public", path)), `${table} asset ${path}`).toBe(true);
+      }
+    }
+    const covers = psql(`select coalesce(string_agg(cover, ' '), '') from public.events;`);
+    for (const cover of covers.split(" ").filter(Boolean)) {
+      expect(cover.startsWith("/images/"), `event cover ${cover} prefix`).toBe(true);
+      expect(cover.includes(".."), `event cover ${cover} traversal`).toBe(false);
+      expect(existsSync(join(REPO, "public", cover)), `event cover asset ${cover}`).toBe(true);
+    }
+    // details.photos is a caption list, not a path list: the fixtures hold
+    // labels such as "Cart assembly" and the app renders them as alt text. What
+    // must hold is that every entry is a non-empty string (ProjectDetails.photos
+    // is string[]) and that none is blank.
+    const photoCaptions = psql(
+      `select coalesce(string_agg(photo, '|'), '') from (select jsonb_array_elements_text(details -> 'photos') as photo from public.projects) s;`,
+    );
+    expect(photoCaptions.length, "the seed has no project photo captions at all").toBeGreaterThan(
+      0,
+    );
+    for (const caption of photoCaptions.split("|").filter((value) => value.length > 0)) {
+      expect(caption.trim(), "blank project photo caption").not.toBe("");
+    }
+    expect(
+      Number(
+        psql(
+          `select count(*) from public.projects where details -> 'photos' is not null and jsonb_typeof(details -> 'photos') <> 'array';`,
+        ),
+      ),
+      "details.photos must be a json array",
+    ).toBe(0);
+  });
+
+  test("anon PostgREST receives exactly the documented column set", async () => {
+    test.skip(!restBase || !anonJwt, "SEED_REST_URL / SEED_ANON_JWT not set");
+    for (const [table, expected] of Object.entries(ANON_EXPOSED_COLUMNS)) {
+      const response = await restGet(`/${table}?select=*&limit=1`, anonJwt as string);
+      expectOk(response, `REST ${table}`);
+      const rows = response.body as Record<string, unknown>[];
+      expect(Object.keys(rows[0] ?? {}).sort(), `anon columns of ${table}`).toEqual(
+        [...expected].sort(),
+      );
+    }
+  });
+
+  test("anon REST reads the published board and refuses the private inbox", async () => {
+    test.skip(!restBase || !anonJwt, "SEED_REST_URL / SEED_ANON_JWT not set");
+    const jwt = anonJwt as string;
+    const head = await restGet("/projects?select=id&limit=1", jwt);
+    expectOk(head, "REST projects");
+    expect(head.body.length).toBe(1);
+
+    for (const [table, expected] of Object.entries(ANON_PUBLIC_COUNTS)) {
+      const response = await restGet(`/${table}?select=*&limit=1000`, jwt);
+      expectOk(response, `REST ${table}`);
+      expect(response.body.length, `REST ${table} rows`).toBe(expected);
+    }
+
+    for (const table of PRIVATE_TABLES) {
+      const { status, body } = await restGet(`/${table}?select=*&limit=1`, jwt);
+      // PostgREST answers 401 for a role it may not read (the role came from the
+      // presented token), 403 when authenticated-but-forbidden, and 404 when the
+      // schema cache hides the relation. Any of those is a refusal; 200 is a
+      // leak, and a 200 carrying an empty array would also be a leak.
+      expect(status, `REST anon read of ${table} must not succeed`).not.toBe(200);
+      expect([401, 403, 404], `REST anon read of ${table} must be refused`).toContain(status);
+      // The refusal must be a privilege decision, not an accident: PostgREST
+      // reports SQLSTATE 42501 for a missing table grant.
+      expect(JSON.stringify(body), `REST refusal reason for ${table}`).toMatch(
+        /42501|permission denied|PGRST/,
+      );
+    }
+  });
+  test("the seed refuses a target it does not own", () => {
+    try {
+      // Two loud guards, and each is proved to bite by breaking its own
+      // precondition and reading the raised error, then restoring the state.
+      // psql() throws when a statement fails, so an empty result proves the
+      // delete succeeded; psqlFails() returns true only when the server refused.
+      const withoutSettings = psql(
+        `delete from public.site_settings where council_id = 'fte-ssc';`,
+      );
+      expect(withoutSettings).toBe("");
+      expect(applySeedFails(), "the seed must refuse to run with no site_settings row").toBe(true);
+      applySqlFile(resolve(REPO, "supabase", "seed.sql"));
+      expect(
+        Number(psql(`select count(*) from public.site_settings;`)),
+        "the precondition row is restored",
+      ).toBe(1);
+
+      expect(
+        psql(
+          `insert into public.projects (id, term_id, council_id, slug, name, status, summary, details, published)
+             values ('ZZ-FOREIGN-1', 'TERM-2026-2027-FIRST', 'fte-ssc', 'zz-foreign-1', 'Foreign project',
+                     'Proposed', 'A row the demo does not own', '{}'::jsonb, false);`,
+        ),
+      ).toBe("");
+      expect(
+        applySeedFails(),
+        "the seed must refuse to seed over a project from another term",
+      ).toBe(true);
+      psql(`delete from public.projects where id = 'ZZ-FOREIGN-1';`);
+      applySeed();
+      expect(
+        Number(psql(`select count(*) from public.projects;`)),
+        "the foreign row is gone and the board is whole again",
+      ).toBe(FIXTURE_COUNTS.projects);
+    } finally {
+      // Never leave the shared local demo board without its precondition row.
+      applySqlFile(resolve(REPO, "supabase", "seed.sql"));
+      psql(`delete from public.projects where id = 'ZZ-FOREIGN-1';`);
+      applySeed();
+    }
+  });
+
+  test("the seed builds the board from an empty database", () => {
+    // The state the seed is supposed to produce, proved from nothing: every
+    // other test in this file reads a database a human may have prepared, so
+    // only this one can fail when the seed itself stops writing rows.
+    //
+    // This test truncates, so it is deliberately the LAST one in the file. Run
+    // earlier it would rebuild the board underneath the tests after it and
+    // silently undo any data mutation a fault-injection harness had applied.
+    try {
+      psql(
+        `truncate ${SEEDED_CONTENT_TABLES.map((t) => `public.${t}`).join(", ")} restart identity cascade;`,
+      );
+      const empty = tableCounts();
+      for (const table of SEEDED_CONTENT_TABLES) {
+        expect(empty[table], `${table} after truncate`).toBe(0);
+      }
+      applySeed();
+      const seeded = tableCounts();
+      for (const [table, expected] of Object.entries(FIXTURE_COUNTS)) {
+        expect(seeded[table], `${table} rebuilt from empty`).toBe(expected);
+      }
+    } finally {
+      // Restore the exact starting state even when the seed is broken, so a
+      // failure here cannot leave the shared local demo board empty.
+      applySeed();
+    }
+  });
+});

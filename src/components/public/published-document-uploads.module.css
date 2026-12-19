@@ -1,0 +1,35 @@
+.panel {
+  margin-block: var(--ds-space-5) 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  border-block-start: 1px solid var(--ds-border-default);
+  padding-block: var(--ds-space-2);
+}
+
+.row > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.row p {
+  margin: 0;
+  color: var(--ds-text-secondary);
+  font-size: 0.875rem;
+}
+
+.row a {
+  min-height: 44px;
+}

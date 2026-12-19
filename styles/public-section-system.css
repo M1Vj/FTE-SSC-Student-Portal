@@ -1,0 +1,314 @@
+/* Public section system — loaded last.
+ * One heading scale, one gutter, one content edge for every home section,
+ * so Projects, Public Finance, Documents and Officers read as one document.
+ */
+
+.reference-shell {
+  --section-title-size: clamp(2.75rem, 1.9rem + 3.4vw, 4.75rem);
+  --section-title-tracking: -0.058em;
+  --section-gutter: clamp(12px, 3.2vw, 32px);
+  --section-edge: 4px;
+  --section-space: clamp(72px, 9vw, 120px);
+  --section-title-gap: clamp(20px, 2.4vw, 32px);
+}
+
+.reference-shell .public-sections > :is(#services, #projects, #funds, #documents, #officers) {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: var(--section-space);
+  padding-bottom: 0;
+}
+
+.reference-shell .public-sections > .public-announcement {
+  margin-top: var(--section-space);
+  margin-bottom: 0;
+}
+
+.reference-shell .student-services-content {
+  padding-inline: var(--section-edge);
+}
+
+.reference-shell .student-services .public-section-heading {
+  text-align: left;
+}
+
+.reference-shell .student-services-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-3);
+  margin-top: var(--ds-space-6);
+}
+
+@media (max-width: 767px) {
+  .reference-shell .student-services-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .reference-shell .student-services-actions > .ds-button {
+    width: 100%;
+  }
+}
+
+.reference-shell > .public-footer {
+  width: min(var(--reference-shell-width, 1160px), 100% - 2 * var(--section-gutter));
+  min-height: 0;
+  margin-top: 72px;
+  margin-bottom: var(--section-gutter);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell > .public-footer {
+    margin-top: 0;
+  }
+}
+
+.reference-shell .public-footer-signature > p {
+  max-width: 820px;
+}
+
+.reference-shell > [data-public-main] {
+  width: min(var(--reference-shell-width, 1160px), 100% - 2 * var(--section-gutter));
+}
+
+@media (min-width: 1121px) {
+  .reference-shell .public-site-header .public-header-inner {
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  }
+}
+
+.reference-shell :is(.public-access-link, .public-access-placeholder) {
+  white-space: nowrap;
+}
+
+:root .reference-shell .council-opening.hero,
+:root .reference-shell .council-opening.hero .event-hero {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.reference-shell .council-opening.hero::before,
+.reference-shell .council-opening.hero::after,
+.reference-shell .council-opening.hero .event-hero::before,
+.reference-shell .council-opening.hero .event-hero::after {
+  content: none;
+}
+
+.reference-shell .council-opening.hero .event-hero-orbits {
+  display: none;
+}
+
+.reference-shell .council-opening.hero .event-hero .event-hero-content {
+  padding-left: var(--section-edge);
+}
+
+@media (max-width: 820px) {
+  .reference-shell .council-opening.hero .event-hero .event-hero-content {
+    padding: 56px var(--section-edge) 28px;
+  }
+}
+
+.reference-shell .event-hero .event-hero-all-events {
+  top: 22px;
+  right: 22px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 999px;
+  background: rgb(8 26 70 / 72%);
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  text-shadow: none;
+  backdrop-filter: blur(8px);
+  transition: background-color 0.2s ease;
+}
+
+.reference-shell .event-hero .event-hero-all-events::after {
+  content: none;
+}
+
+.reference-shell .event-hero .event-hero-all-events:hover {
+  background: rgb(4 18 40 / 72%);
+  color: #fff;
+}
+
+@media (max-width: 820px) {
+  .reference-shell .event-hero .event-hero-all-events {
+    top: 16px;
+    right: 16px;
+  }
+}
+
+:root[data-theme="dark"] .reference-shell :is(.term-selector-trigger, .term-selector-placeholder) {
+  border-color: rgb(141 191 255 / 22%);
+  background: rgb(13 27 48 / 82%);
+  color: #cfe0ff;
+}
+
+:root[data-theme="dark"]
+  .reference-shell
+  :is(.term-selector-trigger, .term-selector-placeholder):is(:hover, [aria-expanded="true"]) {
+  border-color: rgb(141 191 255 / 42%);
+  background: rgb(19 38 66 / 92%);
+}
+
+:root[data-theme="dark"]
+  .reference-shell
+  :is(
+    :is(.public-access-link, .public-access-placeholder),
+    :is(.public-menu-trigger, .public-menu-placeholder)
+  ) {
+  border-color: rgb(141 191 255 / 26%);
+  color: #cfe0ff;
+}
+
+.reference-shell.reference-shell
+  :is(#services-title, #projects-heading, #funds-title, #documents-title, #officers-title) {
+  margin: 0;
+  color: var(--reference-navy, #081a46);
+  font-size: var(--section-title-size);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: var(--section-title-tracking);
+  text-wrap: balance;
+}
+
+:root[data-theme="dark"]
+  .reference-shell.reference-shell
+  :is(#services-title, #projects-heading, #funds-title, #documents-title, #officers-title) {
+  color: #f1f5ff;
+}
+
+.reference-shell.reference-shell
+  :is(
+    #services .student-services-lede,
+    #projects .project-showcase-heading > .hero-copy,
+    #funds .funds-section-heading > p,
+    #documents .docs-section-head > div > p,
+    #officers .section-head > p
+  ) {
+  display: block;
+  max-width: 58ch;
+  margin: 14px 0 0;
+  color: #4a5a78;
+  font-size: clamp(15px, 0.9rem + 0.25vw, 18px);
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+}
+
+:root[data-theme="dark"]
+  .reference-shell.reference-shell
+  :is(
+    #services .student-services-lede,
+    #projects .project-showcase-heading > .hero-copy,
+    #funds .funds-section-heading > p,
+    #documents .docs-section-head > div > p,
+    #officers .section-head > p
+  ) {
+  color: #a9b8cc;
+}
+
+.reference-shell .project-showcase-heading.hero {
+  min-height: 0;
+  height: auto;
+  padding: 0 var(--section-edge);
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.reference-shell .project-showcase-heading.hero::before,
+.reference-shell .project-showcase-heading.hero::after {
+  content: none;
+}
+
+.reference-shell #funds .funds-section-heading {
+  margin-bottom: var(--section-title-gap);
+  padding-inline: var(--section-edge);
+}
+
+.reference-shell #documents.public-documents-section {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.reference-shell #documents .docs-section-head {
+  padding: 0 var(--section-edge) 18px;
+}
+
+.reference-shell #officers {
+  min-height: 0;
+}
+
+.reference-shell #officers .section-head--solo {
+  width: 100%;
+  margin-bottom: var(--section-title-gap);
+  padding: 0 var(--section-edge);
+}
+
+.reference-shell #officersRail .officer-card .card-copy {
+  bottom: 18px;
+}
+
+.reference-shell #officersRail .officer-card .attendance-row {
+  position: relative;
+  bottom: auto;
+  min-height: 0;
+  padding-top: 9px;
+}
+
+.reference-shell #officersRail .officer-card .attendance-label {
+  margin: 0;
+}
+
+.reference-shell .public-announcement {
+  display: grid;
+  gap: 6px;
+  width: min(var(--content-max, 1160px), calc(100% - 2 * var(--section-gutter)));
+  margin: 18px auto;
+  padding: 18px 22px 18px 24px;
+  border: 1px solid rgb(9 75 201 / 14%);
+  border-left: 4px solid #094bc9;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 86%);
+  box-shadow: 0 10px 30px rgb(7 31 87 / 7%);
+}
+
+.reference-shell .public-announcement h2 {
+  margin: 0;
+  color: var(--reference-navy, #081a46);
+  font-size: 17px;
+  font-weight: 760;
+  letter-spacing: -0.015em;
+}
+
+.reference-shell .public-announcement p {
+  margin: 0;
+  max-width: 72ch;
+  color: #475569;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+:root[data-theme="dark"] .reference-shell .public-announcement {
+  border-color: rgb(141 191 255 / 18%);
+  border-left-color: #8dbfff;
+  background: rgb(13 27 48 / 88%);
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .reference-shell .public-announcement h2 {
+  color: #edf3fb;
+}
+
+:root[data-theme="dark"] .reference-shell .public-announcement p {
+  color: #a9b8cc;
+}

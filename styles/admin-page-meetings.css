@@ -1,0 +1,769 @@
+.meetings-page {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-shell .meetings-page .adm-page-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.meetings-primary-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.meetings-primary-cell__title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+/* The phone card has no Attendance column, so the tally rides the meta line
+   there. Hidden from 768px up, where the column already shows it. */
+.meetings-primary-cell__attendance {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .meetings-primary-cell__attendance {
+    display: inline;
+  }
+}
+
+/* Dates and time ranges never wrap: a date broken across two lines reads as
+   two different meetings in the scannable column. */
+.meetings-time-cell,
+.meetings-date-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.meetings-primary-cell__meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--adm-ink-muted);
+}
+
+.meetings-attendance {
+  font-variant-numeric: tabular-nums;
+}
+
+.meetings-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.meetings-footer-actions {
+  width: 100%;
+}
+
+.meetings-time-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+
+.meetings-form-error {
+  font-size: 14px;
+  line-height: 20px;
+  margin: 0;
+}
+
+.meetings-form-hint,
+.meetings-field-warning,
+.meetings-save-status {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--adm-ink-muted);
+  margin: 0;
+}
+
+.meetings-saved-mark {
+  font-size: 12px;
+  line-height: 16px;
+  margin: 0;
+}
+
+.meetings-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.meetings-view[data-ready="false"] {
+  visibility: hidden;
+}
+
+.meetings-view-toggle {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.admin-shell .meetings-view-toggle .admin-kit-button {
+  border: 0;
+  border-radius: 0;
+}
+
+.admin-shell .meetings-view-toggle [aria-pressed="true"] {
+  color: var(--adm-link);
+  background: var(--adm-primary-soft);
+}
+
+.meetings-calendar {
+  --meetings-calendar-line: #718096;
+  --meetings-calendar-adjacent: #e8edf4;
+  padding: 16px;
+}
+
+:is([data-theme="dark"] .meetings-calendar, .admin-shell[data-theme="dark"] .meetings-calendar) {
+  --meetings-calendar-line: #6d7e99;
+  --meetings-calendar-adjacent: #1b2a41;
+}
+
+.meetings-calendar-no-matches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block-end: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink);
+}
+
+.meetings-calendar-no-matches p {
+  margin: 0;
+}
+
+.meetings-calendar-header,
+.meetings-calendar-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meetings-calendar-header {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.meetings-calendar-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.meetings-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.meetings-calendar-weekday {
+  padding: 8px 4px;
+  text-align: center;
+  color: var(--adm-ink-muted);
+  font-size: 12px;
+}
+
+.meetings-calendar-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 96px;
+  padding: 4px;
+  border-top: 1px solid var(--meetings-calendar-line);
+  border-left: 1px solid var(--meetings-calendar-line);
+}
+
+.meetings-calendar-cell:last-child {
+  border-right: 1px solid var(--meetings-calendar-line);
+}
+
+.meetings-calendar-week:last-child .meetings-calendar-cell {
+  border-bottom: 1px solid var(--meetings-calendar-line);
+}
+
+.meetings-calendar-cell[data-today="true"] {
+  background: var(--adm-primary-soft);
+}
+
+.meetings-calendar-cell[data-outside="true"] {
+  background: var(--meetings-calendar-adjacent);
+}
+
+.meetings-calendar-cell[data-outside="true"] .meetings-calendar-date {
+  color: var(--adm-ink-muted);
+  cursor: default;
+}
+
+@media (min-width: 768px) {
+  .meetings-calendar-date[aria-current="date"] .meetings-calendar-day-number {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    min-height: 24px;
+    border-radius: 50%;
+    background: var(--adm-primary);
+    color: var(--adm-primary-ink);
+    font-weight: 700;
+  }
+}
+
+.meetings-toolbar-actions,
+.meetings-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meetings-empty-actions {
+  justify-content: center;
+}
+
+.meetings-calendar-cell[data-outside="true"] .meetings-calendar-date:hover {
+  background: transparent;
+}
+
+.meetings-calendar-cell[data-outside="true"] .meetings-calendar-date::after {
+  content: none;
+}
+
+.meetings-calendar-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meetings-calendar-date:focus-visible,
+.meetings-calendar-chip:focus-visible,
+.meetings-calendar-more:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: -2px;
+}
+
+.meetings-calendar-date::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.meetings-calendar-date[data-past-empty="true"] {
+  cursor: default;
+}
+
+.meetings-calendar-chips,
+.meetings-calendar-day-list {
+  display: grid;
+  gap: 4px;
+}
+
+.meetings-calendar-chips {
+  position: relative;
+  z-index: 1;
+}
+
+.meetings-calendar-chip {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #4a73bd;
+  border-radius: 8px;
+  color: var(--adm-ink);
+  background: var(--adm-surface-muted, var(--adm-primary-soft));
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.meetings-calendar-chip__label {
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+[data-theme="dark"] .meetings-calendar-chip {
+  border-color: #5c82b8;
+}
+
+[data-theme="dark"] .meetings-calendar-cell[data-outside="true"] .meetings-calendar-chip {
+  background: #122038;
+}
+
+.meetings-calendar-chip__time {
+  color: var(--adm-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.meetings-calendar-chips .meetings-calendar-chip__time {
+  display: block;
+}
+
+.meetings-calendar-chips .meetings-calendar-chip__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.meetings-calendar-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--adm-primary);
+}
+
+.meetings-calendar-dot[data-status="Held"] {
+  background: var(--adm-success);
+}
+
+.meetings-calendar-dot[data-status="Today"] {
+  background: var(--adm-warning);
+}
+
+.meetings-calendar-more {
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--adm-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.meetings-calendar-selected {
+  margin-top: 16px;
+}
+
+.meetings-calendar-selected h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.meetings-calendar--compact .meetings-calendar-cell {
+  min-height: 52px;
+  padding: 0;
+}
+
+.meetings-calendar--compact .meetings-calendar-date {
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+}
+
+.meetings-calendar--compact .meetings-calendar-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.meetings-calendar--compact [aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px var(--adm-primary);
+}
+
+.meetings-calendar--compact .meetings-calendar-chip {
+  min-height: 44px;
+}
+
+@media (max-width: 767px) {
+  .meetings-calendar {
+    padding: 8px;
+  }
+  .meetings-page .meetings-view-toggle {
+    margin-inline-start: auto;
+  }
+  .admin-shell .meetings-page .adm-page-toolbar__primary:has(.meetings-toolbar-actions) {
+    width: 100%;
+  }
+  .meetings-toolbar-actions > button {
+    flex: 1 0 auto;
+  }
+  .meetings-calendar-header {
+    gap: 4px;
+  }
+  .meetings-calendar-header h2 {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  /* Fit the five List controls at 320 px without shrinking tap targets.
+     Wrap defensively if user text sizing or a future control needs more space. */
+  .admin-shell .meetings-page .adm-page-toolbar-wrap .adm-page-toolbar__controls {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .admin-shell .meetings-page .meetings-view-toggle .admin-kit-button {
+    gap: 4px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 8px;
+  }
+
+  .admin-shell .meetings-page .adm-page-toolbar__controls .adm-filter-button {
+    width: auto;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  .admin-shell .meetings-page .adm-page-toolbar__controls .adm-filter-button__label {
+    display: inline;
+  }
+}
+
+.admin-shell .adm-dialog__body:has(> div > .meetings-detail) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 420px) {
+  .admin-shell .meetings-detail .admin-ui-tabs [role="tablist"] {
+    gap: 2px;
+  }
+
+  .admin-shell .meetings-detail .admin-ui-tabs [role="tab"] {
+    min-width: 44px;
+    padding-inline: 3px;
+  }
+}
+
+@media (max-width: 360px) {
+  .admin-shell
+    .adm-dialog:has(.adm-dialog__body > div:not([hidden]) > .meetings-detail)
+    > .adm-dialog__head:has(> .adm-permanent-delete-trigger) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .admin-shell
+    .adm-dialog:has(.adm-dialog__body > div:not([hidden]) > .meetings-detail)
+    > .adm-dialog__head:has(> .adm-permanent-delete-trigger)
+    > h2 {
+    flex-basis: 100%;
+  }
+
+  .admin-shell .meetings-detail .admin-ui-tabs [role="tablist"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.meet-readonly {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Term and definition on one aligned line pair (the read-only dialog view). */
+.meet-readonly dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.meet-readonly dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.meet-readonly dt {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--adm-ink-muted);
+}
+
+.meet-readonly dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: break-word;
+}
+
+.meet-locked-note {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--adm-ink-muted);
+  margin: 0;
+}
+
+.meet-agenda-scroll,
+.meet-attendance-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.meet-agenda-list,
+.meetings-agenda-list,
+.meetings-attendance-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meet-agenda-row,
+.meetings-agenda-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.meetings-agenda-add {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  margin-top: 12px;
+  margin-bottom: 8px;
+}
+
+/* Topic first, time second: an officer reads the topic before the clock. */
+.meetings-agenda-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+
+.meetings-agenda-index {
+  font-variant-numeric: tabular-nums;
+}
+
+.meetings-agenda-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.meet-agenda-empty {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--adm-ink-muted);
+  margin: 0;
+}
+
+.meetings-attendance-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.meetings-attendance-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.meetings-attendance-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  margin: 0;
+  min-width: 0;
+}
+
+.meetings-attendance-lock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.meetings-attendance-lock p {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--adm-ink-muted);
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.meetings-attendance-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 4px;
+  border-top: 1px solid var(--adm-border);
+}
+
+.meetings-attendance-row:first-child {
+  border-top: 0;
+}
+
+.meetings-attendance-person {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.meetings-attendance-person span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--adm-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meetings-segmented {
+  display: flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--adm-border);
+}
+
+.meetings-segmented__option {
+  min-height: 32px;
+  min-width: 44px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--adm-ink-2);
+  background: transparent;
+  border: 0;
+  border-inline-start: 1px solid var(--adm-border);
+  cursor: pointer;
+}
+
+.meetings-segmented__option:first-child {
+  border-inline-start: 0;
+}
+
+.meetings-segmented__option[aria-checked="true"] {
+  background: var(--adm-primary-soft);
+  /* Token --adm-link on --adm-primary-soft measures 4.46:1 in dark, which
+     misses 4.5:1 for 12px text. Use the full-strength ink token instead. */
+  color: var(--adm-ink);
+  font-weight: 600;
+}
+
+/* A staged correction is marked by more than hue: an inset primary rule plus
+   the inline "· staged" text the panel renders, so the state survives a
+   greyscale or a colour-vision difference. */
+.meetings-segmented__option[data-staged="true"] {
+  box-shadow: inset 0 0 0 2px var(--adm-primary);
+}
+
+.meetings-segmented__staged {
+  font-weight: 600;
+}
+
+.meetings-segmented__option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Touch devices need a 44px row target; a pointer device keeps the compact
+   32px control so the roster does not double in height. */
+@media (pointer: coarse), (max-width: 767px) {
+  .meetings-segmented__option {
+    min-height: 44px;
+  }
+}
+
+.meetings-attendance-feedback {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--adm-ink-muted);
+  margin: 0;
+}
+
+.meetings-correction-actions,
+.meetings-review-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Kit renders each change as a grid row, which strands the "→" arrow on its
+   own line. Layout-only override so the summary reads "Excused → Present". */
+.meetings-attendance-panel .adm-review-correction__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.meet-correction-confirm {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.meet-unlock-summary {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--adm-ink-muted);
+  margin: 0 0 12px;
+}
+
+@media (max-width: 767px) {
+  .meetings-agenda-add {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .meetings-agenda-fields {
+    grid-template-columns: 1fr;
+  }
+  .meetings-time-fields {
+    grid-template-columns: 1fr;
+  }
+  /* One full-width primary per step on a phone: the staged summary reads
+     left-aligned above the button instead of right-aligned beside it. */
+  .meetings-review-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

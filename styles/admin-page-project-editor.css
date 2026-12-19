@@ -1,0 +1,1087 @@
+.admin-shell .project-editor,
+.admin-shell .project-editor-layout,
+.admin-shell .project-editor-main {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin-shell .project-editor {
+  container-name: project-editor;
+  container-type: inline-size;
+}
+
+.admin-shell .project-editor-toprow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 16px;
+  min-width: 0;
+}
+
+/* Flush left edge: every KIT ghost control in the row starts at the rail's
+   edge, like the zeroed section-body ghosts. Padding belongs between
+   controls (the row gap), not before them. Zeroing only :first-child left
+   the wrapped second line's icon 16px right of the first row's at 320, so
+   the rule covers every control and every wrapped line stays flush.
+   History uses the separate .adm-history-button touch target. */
+.admin-shell .project-editor-toprow .admin-kit-button {
+  padding-inline-start: 0;
+}
+
+.admin-shell .project-editor-toprow dialog .admin-kit-button {
+  padding-inline-start: 16px;
+}
+
+.admin-shell .project-editor-lock-notice {
+  align-items: start;
+  background: var(--adm-info-bg);
+  border: 1px solid var(--adm-border-strong);
+  border-radius: var(--adm-radius-surface);
+  color: var(--adm-ink-2);
+  display: flex;
+  font-size: 14px;
+  gap: 12px;
+  line-height: 20px;
+  padding: 12px;
+}
+.admin-shell .project-editor-lock-notice svg {
+  flex-shrink: 0;
+}
+.admin-shell .project-editor-lock-notice p {
+  margin: 0;
+}
+.admin-shell .project-editor-layout {
+  align-items: start;
+  display: grid;
+  gap: 32px;
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+
+.admin-shell .project-editor-sidebar {
+  /* The rail is sticky through the sidebar, which stays content-sized:
+     stretching the column changed its height by a pixel whenever the active
+     section changed, which re-triggered the scroll spy and made the page
+     jitter by 1px forever (measured in tests/e2e editor hangs). */
+  align-self: start;
+  min-width: 0;
+  position: sticky;
+  top: calc(var(--adm-topbar-h) + 16px);
+}
+
+.admin-shell .project-editor-main {
+  max-width: 880px;
+  width: 100%;
+}
+
+.admin-shell .project-editor-section-list {
+  display: grid;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-section-list > .project-editor-fieldset + .project-editor-fieldset {
+  border-top: 1px solid var(--adm-border);
+  padding-block-start: 24px;
+}
+
+.admin-shell .project-editor-section-list > #section-documents {
+  margin-block: 24px;
+}
+
+.admin-shell .project-editor-section {
+  padding-block: 24px;
+}
+
+.admin-shell .project-editor-section:first-child {
+  padding-block-start: 0;
+}
+
+.admin-shell .project-editor-section:last-child {
+  padding-block-end: 0;
+}
+
+.admin-shell .project-editor-section + .project-editor-section {
+  border-top: 1px solid var(--adm-border);
+}
+
+.admin-shell .project-editor-section__title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 16px;
+  font-weight: 600;
+  gap: 8px;
+  line-height: 24px;
+  margin-block: 0 20px;
+}
+
+.admin-shell .project-editor-section__body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* A lone action in a section is an action, not a full-width band: stretching
+   it turned "Add milestone" into a centred 838px ghost row. */
+.admin-shell .project-editor-section__body > .admin-kit-button {
+  justify-self: start;
+}
+
+/* ...and its label shares the section's left edge with the field labels. */
+.admin-shell .project-editor-section__body > .admin-kit-button--ghost {
+  padding-inline: 0;
+}
+
+.admin-shell .project-editor-stack,
+.admin-shell .project-editor-switch-list {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-public-sections-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 540px) {
+  .admin-shell .project-editor-public-sections-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-shell .project-editor-public-sections-grid > .admin-kit-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-surface);
+}
+
+.admin-shell .project-editor-public-sections-grid > .admin-kit-field > .admin-kit-field__label-row {
+  min-width: 0;
+}
+
+.admin-shell
+  .project-editor-public-sections-grid
+  > .admin-kit-field
+  > .admin-kit-field__toggle-target {
+  justify-self: end;
+}
+
+.admin-shell .project-editor-public-sections-grid > .admin-kit-field > .admin-kit-field__error {
+  grid-column: 1 / -1;
+}
+
+.admin-shell .project-editor-nav {
+  position: sticky;
+  top: calc(var(--adm-topbar-h) + 16px);
+}
+
+.admin-shell .project-editor-nav__scroll,
+.admin-shell .project-editor-mobile-title {
+  display: none;
+}
+
+.admin-shell .project-editor .project-editor-basics-grid {
+  align-items: start;
+}
+
+.admin-shell .project-editor .admin-kit-field__money:has(input:disabled) {
+  background: var(--adm-disabled-surface);
+  border-color: var(--adm-disabled-border);
+}
+
+.admin-shell .project-editor .admin-kit-field__money input.admin-kit-field__control:disabled {
+  background: transparent;
+  border: 0;
+}
+
+.admin-shell .project-editor-nav > ul {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .project-editor-nav a {
+  align-items: center;
+  color: var(--adm-ink-2);
+  display: flex;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  min-height: 40px;
+  padding: 8px 12px;
+  text-decoration: none;
+}
+
+.admin-shell .project-editor-nav a[aria-current="true"] {
+  background: var(--adm-primary-soft);
+  /* Primary-coloured text would be on-brand, but brand blue on the soft tint
+     is 4.46:1 in dark mode. Ink text plus the primary indicator bar marks the
+     current section with no contrast loss. Weight is deliberately NOT part of
+     the active style: a metric change moves the rail by a pixel, which feeds
+     the scroll spy and makes the page oscillate. */
+  color: var(--adm-ink);
+}
+
+@media (min-width: 1024px) {
+  /* The current section carries the rail's primary indicator bar, like the
+     shell's own section rail. */
+  .admin-shell .project-editor-nav a[aria-current="true"] {
+    position: relative;
+  }
+
+  .admin-shell .project-editor-nav a[aria-current="true"]::before {
+    background: var(--adm-primary);
+    border-radius: var(--adm-radius-chip);
+    content: "";
+    height: 20px;
+    inset-inline-start: 0;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+  }
+}
+
+.admin-shell .project-editor-savebar {
+  align-items: center;
+  background: var(--adm-surface);
+  border-top: 1px solid var(--adm-border);
+  bottom: 0;
+  display: flex;
+  gap: 12px;
+  padding: 12px 20px;
+  position: sticky;
+  /* Above sticky section nav (30) and page content, below topbar (55), tour (90), and toasts (1100). */
+  z-index: 40;
+}
+
+.admin-shell .project-editor-savebar:has(.project-editor-savebar__error) {
+  flex-wrap: wrap;
+}
+
+@container (max-width: 220px) {
+  .admin-shell .project-editor .project-editor-photo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-shell .project-editor-savebar__status {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  margin: 0;
+  margin-inline-end: auto;
+  /* One row, not two: the status never wraps the bar onto two lines. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell .project-editor-savebar__error {
+  align-items: center;
+  color: var(--adm-danger);
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px 12px;
+  line-height: 18px;
+  margin: 0;
+  min-width: 0;
+  order: -1;
+}
+
+.admin-shell .project-editor-savebar__error > p {
+  flex: 1 1 220px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .project-editor-savebar__error > button {
+  flex: 0 0 auto;
+}
+
+.admin-shell .project-editor-savebar__status.is-clean {
+  color: var(--adm-ink-muted);
+  font-weight: 400;
+}
+
+.admin-shell .project-editor-address {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+/* Locked project details remain readable with the editor's disabled fill. */
+.admin-shell .project-editor .project-editor-locked-text {
+  --adm-disabled-primary-ink: var(--adm-ink-2);
+}
+
+.admin-shell .project-editor .project-editor-locked-text .admin-kit-field__control {
+  field-sizing: content;
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+  color: var(--adm-ink-2);
+}
+
+[data-theme="dark"] .admin-shell .project-editor,
+.admin-shell[data-theme="dark"] .project-editor {
+  --adm-disabled-surface: var(--adm-panel-surface);
+}
+
+.admin-shell .project-editor-empty,
+.admin-shell .project-editor-discard-copy,
+.admin-shell .project-editor-budget-line {
+  color: var(--adm-ink-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  margin: 0;
+}
+
+.admin-shell .project-editor-receipts {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-receipts > p {
+  margin: 0;
+}
+
+.admin-shell .project-editor-receipt-chips,
+.admin-shell .project-editor-receipt-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .project-editor-receipt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-shell .project-editor-receipt-chips li {
+  align-items: center;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-chip);
+  display: flex;
+  font-size: 13px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding-inline-start: 8px;
+}
+
+.admin-shell .project-editor-receipt-chips li:has(> span:last-child) {
+  padding: 4px 8px;
+}
+
+.admin-shell .project-editor-receipt-chips button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 18px;
+  min-height: 36px;
+  min-width: 36px;
+}
+
+.admin-shell .project-editor-receipt-options {
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  max-height: 17rem;
+  overflow: auto;
+}
+
+.admin-shell .project-editor-receipt-options li + li {
+  border-top: 1px solid var(--adm-border);
+}
+
+.admin-shell .project-editor-receipt-options label {
+  align-items: start;
+  cursor: pointer;
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+
+.admin-shell .project-editor-receipt-options label > span:first-of-type {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-shell .project-editor-sdg-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.admin-shell .project-editor-sdg-row {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The goal rows read label-then-checkbox on their own; the row puts the
+   checkbox first and the label beside it so no orphaned control wraps. */
+.admin-shell .project-editor-sdg-row .admin-kit-field {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-sdg-row .admin-kit-field__check {
+  margin: 0;
+  order: -1;
+}
+
+@media (forced-colors: none) {
+  .admin-shell .project-editor-sdg-row input[type="checkbox"]:not(:checked) {
+    appearance: none;
+    background: var(--adm-surface);
+    border: 1px solid var(--adm-control-border);
+    border-radius: var(--adm-radius-checkbox);
+    flex: none;
+  }
+}
+
+.admin-shell .project-editor-sdg-dot {
+  flex: 0 0 auto;
+  height: 12px;
+  width: 12px;
+}
+
+.admin-shell .project-editor-sdg-row .admin-kit-field {
+  min-width: 0;
+}
+
+.admin-shell .project-editor-sdg-row .admin-kit-field__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .project-editor-sdg-count {
+  color: var(--adm-ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  margin: 0;
+}
+
+.admin-shell .project-editor-inline-error,
+.admin-shell .project-editor-notice {
+  color: var(--adm-danger);
+  font-size: 14px;
+  line-height: 20px;
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .project-editor-notice--caution {
+  color: var(--adm-warning);
+}
+
+.admin-shell .project-editor-notice--info {
+  color: var(--adm-ink-muted);
+}
+
+.admin-shell .project-editor-tag-list,
+.admin-shell .project-editor-objective-list,
+.admin-shell .project-editor-milestone-list,
+.admin-shell .project-editor-photo-grid {
+  list-style: none;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin-shell .project-editor-tag-list {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-shell .project-editor-tag {
+  align-items: center;
+  border-top: 1px solid var(--adm-border);
+  display: flex;
+  gap: 8px;
+  min-height: 44px;
+  padding-block: 8px;
+}
+
+.admin-shell .project-editor-tag-list .project-editor-tag:first-child {
+  border-top: 0;
+  padding-block-start: 0;
+}
+
+.admin-shell .project-editor-tag span {
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .project-editor-tag .admin-kit-icon-button {
+  flex: 0 0 44px;
+  height: 44px;
+  width: 44px;
+}
+
+.admin-shell .project-editor-objective-list,
+.admin-shell .project-editor-milestone-list {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-shell .project-editor-objective-row {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-objective-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.admin-shell .project-editor-objective-actions .admin-kit-icon-button,
+.admin-shell .project-editor-row-remove {
+  flex: 0 0 44px;
+  height: 44px;
+  width: 44px;
+}
+
+.admin-shell .project-editor-subhead {
+  color: var(--adm-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  margin: 0;
+}
+
+.admin-shell .project-editor-milestone-row {
+  align-items: end;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 200px) 44px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-grid-2 {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.admin-shell .project-editor-progress-row {
+  align-items: end;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 220px) auto;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-percent {
+  /* Bottom-anchored to the row so it tracks the input without hardcoding
+     the kit label height; 8px lifts it to the input's optical center. */
+  align-self: end;
+  padding-bottom: 8px;
+  color: var(--adm-ink-2);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.admin-shell .project-editor-bar {
+  /* Same track-visibility lesson as the list: surface-sunken measured 1.05:1
+     and was invisible, so the track uses the strongest existing token. A
+     true 3:1 track still needs a new token (reported). */
+  background: var(--adm-border-strong);
+  border-radius: var(--adm-radius-chip);
+  height: 8px;
+  margin-block: 12px 20px;
+  overflow: hidden;
+  /* Track the Progress field rather than ruling a line across the whole
+     editor, where a filled bar competes with the primary action. */
+  max-width: 320px;
+  width: 100%;
+}
+
+.admin-shell .project-editor-bar span {
+  background: var(--adm-primary);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+}
+
+.admin-shell .project-editor-bar.is-over span {
+  background: var(--adm-warning);
+}
+
+.admin-shell .project-editor-cover {
+  aspect-ratio: 16 / 7;
+  margin-block-end: 16px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.admin-shell .project-editor-cover img,
+.admin-shell .project-editor-photo-thumb img {
+  object-fit: cover;
+}
+
+.admin-shell .project-editor-photo-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block-end: 16px;
+}
+
+.admin-shell .project-editor-photo-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-photo-thumb {
+  aspect-ratio: 4 / 3;
+  background: var(--adm-surface-sunken);
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.admin-shell .project-editor-photo-card p {
+  margin: 0;
+}
+
+.admin-shell .project-editor-fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin-shell .project-editor-switch-list .admin-kit-field__label {
+  line-height: 1.4;
+}
+
+.admin-shell
+  .project-editor-public-fields:disabled
+  .admin-kit-field
+  .admin-kit-field__control:disabled,
+.admin-shell .project-editor-readonly > p {
+  background: var(--adm-disabled-surface);
+  border: 1px solid var(--adm-disabled-border);
+  color: var(--adm-ink-2);
+  opacity: 1;
+}
+
+.admin-shell .project-editor-public-fields:disabled textarea {
+  resize: none;
+}
+
+.admin-shell .project-editor-readonly {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-shell .project-editor-readonly > p {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--adm-radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .project-editor-sdg-row input[type="checkbox"]:checked:disabled {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  background: var(--adm-ink);
+  border: 1px solid var(--adm-ink);
+  border-radius: var(--adm-radius-checkbox);
+  color: var(--adm-surface);
+  opacity: 1;
+}
+
+.admin-shell .project-editor-sdg-row input[type="checkbox"]:checked:disabled::after {
+  content: "";
+  width: 0.55em;
+  height: 0.3em;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-0.07em) rotate(-45deg);
+}
+
+/* Keep both actions on one line when their labels fit. */
+.admin-shell .project-editor-savebar__buttons {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.admin-shell .project-editor-savebar__buttons button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.admin-shell .project-editor .admin-kit-file__input {
+  max-width: 1px;
+  min-width: 1px;
+}
+
+.admin-shell .project-editor [id^="section-"],
+.admin-shell .project-editor [id^="edit-"] {
+  scroll-margin-top: calc(var(--adm-topbar-h) + 16px);
+}
+
+@media (min-width: 768px) {
+  .admin-shell .project-editor-toprow {
+    margin-block-end: 24px;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .admin-shell .project-editor [id^="section-"],
+  .admin-shell .project-editor [id^="edit-"] {
+    scroll-margin-top: calc(var(--adm-topbar-h) + 64px);
+  }
+
+  .admin-shell .project-editor-layout {
+    display: block;
+  }
+
+  .admin-shell .project-editor-sidebar {
+    /* Stretch so the sticky nav travels the full form instead of stranding
+       the lower sections without their index. */
+    align-self: stretch;
+    margin-block-end: 16px;
+    min-width: 0;
+    top: var(--admin-topbar-height);
+    z-index: 30;
+  }
+
+  .admin-shell .project-editor-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--adm-surface);
+    /* One rule only: the top bar already draws the divider above this strip. */
+    border-bottom: 1px solid var(--adm-border);
+    padding: 0 4px;
+    position: static;
+  }
+
+  .admin-shell .project-editor-nav > ul {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .admin-shell .project-editor-nav li {
+    flex: 0 0 auto;
+  }
+
+  .admin-shell .project-editor-nav a {
+    min-height: 44px;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  .admin-shell .project-editor-nav a[aria-current="true"] {
+    background: transparent;
+    box-shadow: inset 0 -2px var(--adm-primary);
+    color: var(--adm-ink);
+  }
+
+  .admin-shell .project-editor-nav__scroll {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--adm-control-radius);
+    background: transparent;
+    color: var(--adm-link);
+    font-size: 22px;
+    cursor: pointer;
+  }
+
+  .admin-shell .project-editor-nav__scroll:hover {
+    background: var(--adm-primary-softer);
+  }
+
+  .admin-shell .project-editor-main {
+    max-width: 880px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell .project-editor-toprow .adm-history-button__label {
+    display: inline;
+  }
+
+  .admin-shell .project-editor-mobile-title {
+    display: block;
+    margin: 0;
+    color: var(--adm-ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell .project-editor-objective-row {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .project-editor-objective-actions {
+    justify-content: end;
+  }
+
+  .admin-shell .project-editor-milestone-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .admin-shell .project-editor-milestone-row .admin-ui-field:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .admin-shell .project-editor-milestone-row .project-editor-row-remove {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .admin-shell .project-editor-photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-shell .project-editor-sdg-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .project-editor-savebar {
+    bottom: 0;
+    min-height: 64px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .admin-shell .project-editor-savebar:has(.project-editor-savebar__error) {
+    flex-wrap: wrap;
+  }
+
+  .admin-shell .project-editor-savebar__status {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .admin-shell .project-editor-savebar__buttons {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .admin-shell:has(.project-editor) {
+    --adm-tabbar-h: 0px;
+  }
+
+  .admin-shell:has(.project-editor) .admin-tabbar {
+    display: none;
+  }
+}
+
+@container project-editor (max-width: 380px) {
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-nav > ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-nav__scroll {
+    display: none;
+  }
+}
+
+@container project-editor (max-width: 336px) {
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-sidebar {
+    position: static;
+    margin-block-end: 8px;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-nav {
+    display: block;
+    padding: 0;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-nav > ul {
+    display: none;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .adm-editor-section-picker {
+    display: block;
+  }
+}
+
+@container project-editor (max-width: 320px) {
+  .admin-shell .project-editor .project-editor-savebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    gap: 4px;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .admin-shell .project-editor-savebar__status {
+    font-size: 12px;
+    line-height: 16px;
+    white-space: normal;
+  }
+
+  .admin-shell .project-editor-savebar__buttons {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .admin-shell .project-editor-savebar__buttons button {
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+}
+
+@container project-editor (max-width: 240px) {
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-toprow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: start;
+    gap: 4px;
+    margin-block-end: 8px;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-toprow > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .admin-shell
+    .project-editor:not(.evt-editor)
+    .project-editor-toprow
+    :is(.admin-kit-button, .adm-history-button) {
+    height: auto;
+    min-width: 0;
+    min-height: 28px;
+    padding: 4px;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) #section-basics .project-editor-section__title {
+    margin-block-end: 8px;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) #section-basics .project-editor-section__body {
+    gap: 8px;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-lock-notice {
+    display: block;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-lock-notice svg {
+    display: none;
+  }
+
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-savebar {
+    position: static;
+  }
+}
+
+.admin-shell[data-zoom-compact="true"] .project-editor-mobile-title {
+  display: block;
+  margin: 0;
+  color: var(--adm-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell[data-zoom-compact="true"]
+  .project-editor:not(.evt-editor)
+  :is(.project-editor-toprow, .project-editor-toprow > *) {
+  scroll-margin-block-start: 8px;
+}
+
+.admin-shell[data-compact-dock] .project-editor:not(.evt-editor) .project-editor-sidebar,
+.admin-shell[data-compact-dock] .project-editor:not(.evt-editor) .project-editor-nav {
+  position: static;
+}
+
+@media (max-height: 520px) {
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-sidebar,
+  .admin-shell .project-editor:not(.evt-editor) .project-editor-nav {
+    position: static;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-shell .project-editor-address,
+  .admin-shell .project-editor-grid-2,
+  .admin-shell .project-editor-progress-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .project-editor-address__change {
+    justify-self: start;
+  }
+
+  .admin-shell .project-editor-percent {
+    /* Full-width row below the input: no lift needed. */
+    padding-bottom: 0;
+  }
+}

@@ -1,0 +1,26 @@
+node_modules/
+.next/
+next-env.d.ts
+out/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+*.tsbuildinfo
+.vercel/
+tmp/
+.worktrees/
+output/
+.playwright-cli/
+
+scripts/dist/
+
+# Supabase CLI local throwaway state (containers, temp branches)
+supabase/.temp/
+supabase/.branches/
+__pycache__/
+*.pyc

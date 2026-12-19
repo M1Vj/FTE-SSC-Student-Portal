@@ -1,0 +1,103 @@
+/* Only service routes adopt the existing Events index shell and tokens. */
+.reference-shell.reference-shell .public-service-page {
+  min-height: 0;
+  padding-bottom: clamp(72px, 9vw, 116px);
+  background: transparent;
+  color: var(--brand-ink);
+  font-family: var(--font-inter);
+}
+.reference-shell.reference-shell.reference-shell .public-service-page > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.reference-shell .public-service-page .event-crumb {
+  flex-wrap: wrap;
+}
+.reference-shell .ea-task-page {
+  --ea-hint-ink: #475569;
+}
+[data-theme="dark"] .reference-shell .ea-task-page {
+  --ea-hint-ink: var(--ds-ink-muted);
+}
+.reference-shell .public-service-page :is(.pay-intro, .ea-public) {
+  max-width: 800px;
+}
+.reference-shell .public-service-page .ea-public {
+  box-sizing: border-box;
+  width: 100%;
+  margin-block: clamp(24px, 3vw, 40px) 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.reference-shell.reference-shell .public-service-page :is(.ea-public, .pay-panel) h1 {
+  color: var(--brand-ink);
+  font-size: var(--section-title-size);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: var(--section-title-tracking);
+}
+.reference-shell .public-service-page :is(.pay-panel, .pay-receipt, .ea-public) :is(h2, h3) {
+  color: var(--brand-ink);
+}
+.reference-shell .public-service-page :is(.pay-panel, .pay-receipt) {
+  border-color: var(--reference-border);
+}
+.reference-shell
+  .public-service-page
+  :is(.pay-button, .ea-public button:not(.ea-link-button):not(.ea-secondary-button)) {
+  background: var(--brand-royal);
+  color: var(--ds-action-primary-ink);
+}
+.reference-shell .public-service-page .pay-panel a:not(.pay-button) {
+  color: var(--brand-royal);
+}
+.public-service-list {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.public-service-list > li,
+.public-service-empty {
+  padding-block: 24px;
+  border-block: 1px solid var(--reference-border);
+}
+.public-service-list h2,
+.public-service-empty h2 {
+  margin: 0 0 12px;
+}
+.public-service-list p,
+.public-service-empty p {
+  max-width: 65ch;
+  color: var(--brand-muted);
+}
+.public-service-list h2 a {
+  color: var(--brand-ink);
+  text-decoration: none;
+}
+.public-service-list h2 a:hover {
+  text-decoration: underline;
+}
+[data-theme="dark"] .reference-shell .public-service-page {
+  --brand-ink: var(--ds-ink-strong);
+  --brand-muted: var(--ds-ink-muted);
+  --reference-border: var(--ds-border-default);
+}
+[data-theme="dark"] .reference-shell .public-service-page .pay-panel a:not(.pay-button) {
+  color: var(--ds-action-link-ink);
+}
+@media print {
+  .reference-shell:has(.public-service-page) > :is(header, footer, #fluid-bg, .brand-backdrop),
+  .reference-shell .public-service-page .event-crumb,
+  .reference-shell:has(.public-service-page) .feedback-fab {
+    display: none !important;
+  }
+  .reference-shell.reference-shell .public-service-page {
+    padding: 0;
+  }
+}

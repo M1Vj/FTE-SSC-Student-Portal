@@ -1,0 +1,2079 @@
+.ds-project-image-fallback {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  background: var(--ds-brand-navy);
+}
+.public-section-heading h2 {
+  font-size: clamp(30px, 3.4vw, 42px);
+  font-weight: 500;
+}
+.public-section > .public-section-heading {
+  text-align: left;
+  align-items: center;
+}
+.public-project-gallery {
+  background: var(--ds-surface-page);
+}
+.public-project-gallery-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.public-project-gallery-filters {
+  margin: 0;
+  gap: 4px;
+}
+.public-project-gallery-filters button {
+  padding-inline: 12px;
+  border-color: transparent;
+  border-radius: var(--ds-radius-pill);
+  min-height: var(--ds-action-target-min);
+}
+.public-project-gallery-grid {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px 40px;
+  align-items: start;
+}
+.public-project-gallery-card {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr);
+  gap: 20px;
+  align-content: start;
+  border-bottom: 1px solid var(--ds-border-strong);
+  padding-bottom: 24px;
+}
+.public-project-gallery-card[data-featured-project] {
+  grid-column: 1;
+  grid-row: span 2;
+  display: block;
+}
+.public-project-gallery-card:only-child {
+  max-width: 760px;
+  grid-column: 1 / -1;
+}
+.public-project-gallery-grid[data-visible-count="2"] > .public-project-gallery-card {
+  display: block;
+  grid-row: auto;
+}
+.public-project-gallery-grid[data-visible-count="2"] .public-project-gallery-media {
+  aspect-ratio: 1.5;
+}
+.public-project-gallery-grid[data-visible-count="2"] .public-project-gallery-copy {
+  padding-top: 20px;
+}
+.public-project-gallery-grid[data-visible-count="2"] h3 {
+  font-size: clamp(25px, 2.6vw, 34px);
+}
+.public-project-gallery-card[data-featured-project] .public-project-gallery-media {
+  aspect-ratio: 1.5;
+}
+.public-project-gallery-media {
+  aspect-ratio: 0.85;
+  border-radius: var(--ds-radius-image);
+}
+.public-project-gallery-copy {
+  padding: 0;
+}
+.public-project-gallery-copy h3 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.public-project-gallery-card[data-featured-project] .public-project-gallery-copy {
+  padding-top: 20px;
+}
+.public-project-gallery-card[data-featured-project] h3 {
+  font-size: clamp(25px, 2.6vw, 34px);
+  line-height: 1.15;
+}
+.public-project-gallery-summary {
+  font-size: 13px;
+}
+.public-project-gallery-meta {
+  flex-wrap: wrap;
+}
+.council-story-corner {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 40px;
+  height: 40px;
+  background: var(--ds-surface-base);
+  color: var(--ds-brand-royal);
+  border-radius: 50%;
+  font-size: 22px;
+  transition:
+    transform var(--ds-motion-duration-emphasis),
+    background var(--ds-motion-duration-fast),
+    color var(--ds-motion-duration-fast);
+}
+.public-project-gallery-media-link:is(:hover, :focus-visible) .council-story-corner {
+  transform: rotate(45deg);
+  background: var(--ds-brand-royal);
+  color: var(--ds-ink-inverse);
+}
+.public-project-gallery .public-project-gallery-more {
+  width: calc(100% - 48px);
+  margin-top: 28px;
+  justify-content: space-between;
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ds-border-strong);
+  border-radius: 0;
+  background: transparent;
+}
+.funds-overview-panel {
+  box-shadow: none;
+  border-color: var(--ds-border-strong);
+}
+.funds-transaction {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 24px;
+  align-items: start;
+  padding-block: 20px;
+}
+.funds-transaction-amount {
+  padding-top: 2px;
+}
+.funds-transaction > .funds-find-document {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+}
+.public-project-gallery .public-project-gallery-more:is(:hover, :focus-visible) {
+  transform: none;
+  box-shadow: none;
+}
+.funds-explorer-layout {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+  gap: 40px;
+}
+.funds-explorer-categories {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.funds-category-option {
+  position: relative;
+  padding: 10px 16px;
+  gap: 6px;
+  background: transparent;
+  border-radius: var(--ds-radius-control);
+  border-color: transparent;
+  min-height: var(--ds-action-target-min);
+  transition: transform var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+}
+.funds-category-option.is-active {
+  background: var(--ds-brand-royal);
+  border-color: var(--ds-brand-royal);
+  box-shadow: none;
+}
+.funds-category-option.is-active,
+.funds-category-option.is-active .funds-category-option-heading strong,
+.funds-category-option.is-active .funds-category-option-total,
+.funds-category-option.is-active .funds-category-option-total strong,
+.funds-category-option.is-active .funds-category-option-heading::after {
+  color: var(--ds-ink-inverse);
+}
+.funds-category-option:is(:hover, :focus-visible, .is-active)
+  .funds-category-option-heading::after {
+  opacity: 1;
+  transform: none;
+}
+.funds-category-option-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.funds-category-option-total strong {
+  font-weight: 500;
+  color: var(--ds-ink-strong);
+}
+.funds-category-track {
+  display: block;
+  height: 4px;
+  background: var(--ds-border-default);
+  overflow: hidden;
+}
+.funds-category-track > span {
+  display: block;
+  height: 100%;
+  background: var(--ds-brand-electric);
+  transform: scaleX(var(--category-share));
+  transform-origin: left;
+}
+.funds-category-option[aria-pressed="true"] .funds-category-track > span {
+  background: var(--ds-chart-on-brand);
+}
+.funds-category-option[aria-pressed="true"] .funds-category-track {
+  background: var(--ds-border-inverse);
+}
+.funds-explorer .funds-csv-trigger {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  padding-inline: 16px;
+  font-size: 12px;
+}
+.funds-balance-block,
+.funds-category-option,
+.funds-transaction-amount {
+  min-width: 0;
+}
+.funds-amount-value,
+.funds-category-option,
+.funds-balance {
+  overflow-wrap: anywhere;
+}
+.funds-left-pane .funds-balance[data-amount-size="long"] {
+  font-size: clamp(1.5rem, 3vw, 2.5rem);
+}
+.council-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  gap: var(--ds-space-6);
+  padding: 0 24px 24px;
+  align-items: start;
+}
+.council-roster--scrollable {
+  /* Single pitch contract: TSX cardPitch()/goToIndex() uses 340px desktop
+     fallback and rail.clientWidth mobile fallback. Keep --officer-pitch in
+     sync; future TSX reads this var with the same fallbacks. Card width + gap
+     must equal pitch so arrows, dots, swipe, and rotation never disagree. */
+  --officer-gap: var(--ds-space-6, 24px);
+  --officer-pitch: 340px;
+  display: flex;
+  gap: var(--officer-gap);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scroll-padding-inline: 24px;
+  overscroll-behavior: contain;
+  padding: 8px 24px 24px;
+  align-items: stretch;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(10, 82, 255, 0.2) transparent;
+}
+.council-roster--scrollable:focus-visible {
+  outline: 2px solid var(--ds-brand-electric, #0a52ff);
+  outline-offset: 2px;
+}
+.council-roster--scrollable .council-person {
+  box-sizing: border-box;
+  overflow: hidden;
+  flex: 0 0 calc(var(--officer-pitch) - var(--officer-gap));
+  scroll-snap-align: start;
+  min-width: 0;
+  /* Portrait-led rounded cards per reference (NOT square): image on top,
+     name/role facts below. Pitch contract preserved: card width + gap still
+     equals --officer-pitch so arrows, dots, swipe, rotation stay in sync. */
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 14px 18px;
+  border: 1px solid var(--ds-border-default, #dce7f7);
+  border-radius: var(--ds-radius-panel);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 24px rgba(19, 66, 145, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    transform var(--ds-motion-duration-fast),
+    box-shadow var(--ds-motion-duration-fast);
+}
+.council-roster--scrollable .council-person:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(19, 66, 145, 0.12);
+}
+/* Owner batch 1: single unified officer control row (counter + dots) in the
+   site font. Top-right arrow pill removed — no .council-roster-controls /
+   .council-roster-arrow chrome. Dots keep 44px targets; counter is text. */
+.council-roster-dot.is-active::after {
+  width: 24px;
+  border-radius: var(--ds-radius-pill);
+  background: #0a52ff;
+}
+@media (max-width: 640px) {
+  .council-roster--scrollable {
+    /* One officer per view, scroll-driven: arrows, dots, swipe, and the
+       controllable looping rotation all use the same pitch. No absolute
+       hiding so scroll position and activeIndex stay in sync. */
+    --officer-gap: 16px;
+    --officer-pitch: calc(100% + 16px);
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scroll-padding-inline: 16px;
+    overscroll-behavior: contain;
+    gap: var(--officer-gap);
+    padding: 8px 16px 20px;
+    min-height: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .council-roster--scrollable .council-person {
+    box-sizing: border-box;
+    overflow: hidden;
+    flex: 0 0 100%;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    /* Mobile keeps image-top stacking; one officer per viewport is driven by
+       the full-width pitch + snap, not by hiding siblings. */
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 12px 16px;
+    border-radius: var(--ds-radius-card);
+    position: relative;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .council-roster--scrollable .council-person:not(.is-mobile-active) {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    /* r44: siblings stay laid out (same computed flex as base
+       .council-person) — single-visible is pitch+snap, never hiding. */
+    display: flex;
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  .council-roster--scrollable .council-person.is-mobile-active {
+    position: relative;
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+}
+/* R22: desktop (>=1024px) static 4-up officer grid — no carousel chrome.
+   Below 1024px the carousel rail and unified dots row are untouched.
+   Dots are also force-hidden at wide as a no-JS fallback. */
+@media (min-width: 1024px) {
+  .public-officers-section .council-roster-dots {
+    display: none;
+  }
+  .public-officers-section .council-roster--grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ds-space-6, 24px);
+    padding: 8px 24px 24px;
+    align-items: start;
+  }
+  .public-officers-section .council-roster--grid .council-person {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (min-width: 768px) and (max-width: 1024px) {
+  .council-roster--scrollable {
+    /* Bounded tablet rail with isolated horizontal scroll: tall portrait-led
+       cards need a taller bound than the old compact row bound. */
+    max-height: 660px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-padding-inline: 24px;
+    overscroll-behavior: contain;
+  }
+  .council-roster--scrollable .council-person {
+    /* Keep full portrait-led facts visible inside the bounded rail. */
+    max-height: 620px;
+    overflow: hidden;
+  }
+}
+.council-person {
+  box-sizing: border-box;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 14px 18px;
+  border: 1px solid var(--ds-border-default, #dce7f7);
+  border-radius: var(--ds-radius-panel);
+  background: rgba(255, 255, 255, 0.94);
+}
+.council-person,
+.council-person *,
+.council-person *::before,
+.council-person *::after {
+  box-sizing: border-box;
+}
+.council-person-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  height: 100%;
+  min-height: inherit;
+  color: var(--ds-ink-inverse);
+  font-size: var(--ds-font-title-sm);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, var(--ds-brand-blue), var(--ds-brand-navy));
+}
+
+/* Officer Modal 3-Column Layout */
+.officer-modal-top {
+  display: grid;
+  grid-template-columns: 205px 1fr 310px;
+  gap: 22px;
+  align-items: start;
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--ds-rule, #dbe7f8);
+}
+.officer-modal-photo-wrap {
+  width: 205px;
+  height: 245px;
+  border-radius: 17px;
+  overflow: hidden;
+  background: var(--ds-brand-navy, #0c214d);
+}
+.officer-modal-photo {
+  width: 205px;
+  height: 245px;
+  object-fit: cover;
+  border-radius: 17px;
+}
+.officer-modal-summary h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.04em;
+  margin: 0 0 4px;
+  color: var(--ds-ink-primary, #0c1e3e);
+  font-weight: 800;
+}
+.officer-role {
+  font-size: 18px;
+  color: var(--ds-brand-blue, #0759ff);
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+/* Round 15 ONE named exception: .attendance-pill is a summary meter
+   ("% meeting attendance"), not a status-taxonomy badge, so its hues stay
+   local. Radius still binds the pill canonical (9999px; visually identical
+   to 999px, no visual change); hues, weight, and size untouched. */
+.officer-more-info {
+  border: 1px solid #d7e5fb;
+  border-radius: var(--ds-radius-media);
+  background: #eef4ff;
+  padding: 18px;
+}
+.officer-more-info h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #122c55;
+}
+.officer-more-info > p {
+  display: flex;
+  flex-direction: column;
+  color: #0759ff;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.officer-more-info p span {
+  display: flex;
+  flex-direction: column;
+  color: #4e6390;
+  font-size: 12px;
+}
+.officer-more-info p b {
+  color: #16346b;
+  margin-bottom: 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.officer-more-info a {
+  color: #0759ff;
+  text-decoration: underline;
+}
+.officer-more-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.officer-more-info-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+.officer-more-info-grid dt {
+  color: #16346b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.officer-more-info-grid dd {
+  margin: 0;
+  color: #4e6390;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.officer-more-info-grid dd a {
+  color: #0759ff;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+/* Round 15: .public-officer-status-absent deleted — provably unreferenced.
+   AttendanceStatus = Present|Late|Excused|Unexcused (no Absent value), and
+   Absent labels render via .public-officer-status-unrecorded + inline ds
+   vars (officer-directory.tsx:154,331). Do not re-add without an emitter. */
+.public-officer-attendance-progress {
+  display: block;
+  height: 8px;
+  margin-top: 14px;
+  border-radius: var(--ds-radius-pill);
+  background: #dfe8f8;
+  overflow: hidden;
+}
+.public-officer-attendance-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--ds-radius-pill);
+  background: linear-gradient(90deg, #0759ff, #2b85ff);
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (max-width: 640px) {
+  .officer-more-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-officer-attendance-progress > i {
+    transition: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .officer-modal-top {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .officer-modal-photo-wrap,
+  .officer-modal-photo {
+    width: 140px;
+    height: 168px;
+    margin-inline: auto;
+  }
+}
+.council-person-body {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 2px 4px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.council-person h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0b1e8f;
+}
+.council-person-role {
+  margin: 4px 0 14px;
+  color: var(--ds-ink-muted, #64749b);
+  font-size: 14px;
+}
+.council-person-contact[open] summary span {
+  transform: rotate(45deg);
+}
+dialog.public-officer-attendance-dialog {
+  width: min(920px, calc(100vw - 32px));
+  max-width: min(920px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--ds-ink-strong);
+  background: #fff;
+  border: 1px solid var(--ds-border-default, #dce7f7);
+  border-radius: var(--ds-radius-panel);
+  box-shadow: 0 24px 64px rgba(12, 33, 77, 0.18);
+}
+.public-officer-attendance-dialog .responsive-dialog-header {
+  padding: var(--ds-space-5);
+  gap: var(--ds-space-4);
+  align-items: start;
+}
+.public-officer-attendance-dialog .responsive-dialog-heading h2 {
+  color: var(--ds-ink-strong);
+  font-size: var(--ds-type-heading-sm-size);
+  line-height: var(--ds-type-heading-sm-leading);
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.public-officer-attendance-dialog .responsive-dialog-heading p {
+  font-size: var(--ds-type-body-sm-size);
+  color: var(--ds-ink-muted);
+}
+.public-officer-attendance-dialog .responsive-dialog-close {
+  color: var(--ds-brand-royal);
+  border-color: var(--ds-border-default);
+  border-radius: var(--ds-radius-control);
+  min-width: 56px;
+  min-height: 44px;
+}
+.public-officer-attendance-dialog .responsive-dialog-body {
+  padding: var(--ds-space-5);
+}
+.public-officer-attendance-dialog-summary > p {
+  margin: 0 0 var(--ds-space-4);
+  font-size: var(--ds-type-body-sm-size);
+  line-height: var(--ds-type-body-md-leading);
+}
+.public-officer-attendance-dialog .public-officer-status-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--ds-space-4);
+  gap: var(--ds-space-4);
+}
+.public-officer-attendance-table-wrap {
+  margin: var(--ds-space-5) 0 0;
+  border: 1px solid var(--ds-border-default, #dce7f7);
+  border-radius: var(--ds-radius-media);
+  overflow: hidden;
+  background: #fff;
+}
+.public-officer-attendance-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ds-type-label-size);
+}
+.public-officer-attendance-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ds-ink-muted, #64749b);
+  background: #f2f6fe;
+  padding: 10px 14px;
+}
+.public-officer-attendance-table td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--ds-border-default, #dce7f7);
+  vertical-align: middle;
+}
+.public-officer-attendance-table .public-officer-meeting-copy strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.public-officer-attendance-table .public-officer-meeting-copy > span {
+  color: var(--ds-ink-muted);
+  font-size: 12px;
+}
+.public-officer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--ds-radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.public-officer-status-present {
+  background: var(--ds-status-completed-bg);
+  color: var(--ds-status-completed-ink);
+}
+.public-officer-status-late {
+  background: var(--ds-status-late-bg);
+  color: var(--ds-status-late-ink);
+}
+.public-officer-attendance-dialog .public-officer-status-late {
+  background: var(--ds-status-late-bg);
+  color: var(--ds-status-late-ink);
+  border: 1px solid var(--ds-status-late-border);
+}
+.public-officer-status-excused {
+  background: var(--ds-status-excused-bg);
+  color: var(--ds-status-excused-ink);
+}
+.public-officer-status-unexcused {
+  background: var(--ds-status-unexcused-bg);
+  color: var(--ds-status-unexcused-ink);
+}
+.public-officer-status-unrecorded {
+  background: var(--ds-status-unrecorded-bg);
+  color: var(--ds-status-unrecorded-ink);
+}
+.public-officer-attendance-footnote {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef4ff;
+  color: #0b3bbd;
+  font-size: 13px;
+  font-weight: 600;
+}
+.public-officer-attendance-list {
+  list-style: none;
+  margin: var(--ds-space-5) 0 0;
+  padding: 0;
+}
+.public-officer-attendance-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-3) 0;
+  border-top: 1px solid var(--ds-border-default);
+  font-size: var(--ds-type-label-size);
+}
+.public-officer-meeting-copy {
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+.public-officer-meeting-copy strong {
+  overflow-wrap: anywhere;
+}
+.public-officer-meeting-copy > span {
+  color: var(--ds-ink-muted);
+}
+.public-officer-attendance-list .public-officer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  flex-shrink: 0;
+}
+@media (max-width: 1023px) {
+  .public-project-gallery-grid {
+    gap: 24px;
+  }
+  .public-project-gallery-card {
+    grid-template-columns: 1fr;
+  }
+  .public-project-gallery-card:not([data-featured-project]) .public-project-gallery-media {
+    aspect-ratio: 2;
+  }
+}
+@media (max-width: 767px) {
+  .public-project-gallery-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .public-project-gallery-card {
+    grid-template-columns: 1fr;
+  }
+  .public-project-gallery-card[data-featured-project] {
+    grid-row: auto;
+  }
+  .public-project-gallery-card .public-project-gallery-media {
+    aspect-ratio: 1.5;
+  }
+  .public-project-gallery-card:not([data-featured-project]) .public-project-gallery-media {
+    aspect-ratio: 1.8;
+  }
+  .public-project-gallery-card[data-featured-project] h3 {
+    font-size: 27px;
+  }
+  .public-project-gallery-heading {
+    gap: 20px;
+  }
+  /* loop-mobile-r3: 4-across cramped chips -> full-width 2-col grid at 390,
+     single-column stack at 320. Every button keeps a 44px target and the
+     row fits without page overflow-x. */
+  .public-project-gallery-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .public-project-gallery-filters button {
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 12px;
+    font-size: 13px;
+    border-radius: var(--ds-radius-control);
+  }
+  .funds-ledger-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+  .funds-explorer-transactions-header {
+    flex-direction: row;
+    align-items: baseline;
+  }
+  .funds-transaction {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .funds-transaction-amount {
+    padding: 0;
+  }
+  .funds-explorer-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .funds-explorer-categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .funds-category-option {
+    padding: 12px;
+  }
+  .funds-category-option-total {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .council-roster {
+    padding-inline: 16px;
+    gap: 0 24px;
+  }
+}
+/* loop-mobile-r3: 320px lane — project filters go single-column full-width
+   so labels never truncate two-across at the smallest viewport. */
+@media (max-width: 380px) {
+  .public-project-gallery-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* loop-320-r56: 320px lane — dialog chrome + attendance internals reclaim
+     room (provable fit). Attendance dialog = min(920px, 100vw-32) → 288 at
+     320; header 20px×2 (ds-space-5) + body 20px×2 = 80 chrome.
+     Arithmetic: 288 − 80 = 208 content today; shaving both to 12px
+     frees 16px → 224 (7.7% more for Meeting/Date/Status cells) with zero
+     layout-mode change. Status counts drop 2-col → 1-col at ≤380
+     (208/2 − 16 gap ≈ 88/col would crowd "Unexcused 12" ~90px).
+     Table keeps 3-col semantic <table> with cell padding shaved 14→8px:
+     meeting id wraps anywhere, date (~70px) + status (~86px) fit 224.
+     44px targets, focus, reduced-motion, copy untouched. */
+  dialog.public-officer-attendance-dialog .responsive-dialog-header,
+  dialog.public-officer-attendance-dialog .responsive-dialog-body {
+    padding: 12px;
+  }
+
+  .public-officer-attendance-dialog .public-officer-status-counts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .public-officer-attendance-table th {
+    padding: 8px;
+  }
+
+  .public-officer-attendance-table td {
+    padding: 10px 8px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .public-project-gallery-grid:not([data-visible-count="2"])
+    > .public-project-gallery-card[data-featured-project] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .public-project-gallery-grid:not([data-visible-count="2"])
+    > .public-project-gallery-card[data-featured-project]
+    .public-project-gallery-copy {
+    padding-top: 0;
+  }
+}
+@media (max-width: 540px) {
+  .council-roster {
+    grid-template-columns: 1fr;
+  }
+  .council-person {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    gap: 12px;
+  }
+  .council-person-body {
+    padding: 2px 4px 0;
+  }
+  .council-person h3 {
+    font-size: 17px;
+  }
+  .council-person-role {
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .council-person:hover .council-person-portrait img {
+    transform: scale(1.035);
+  }
+  .council-person-contact[open] dl {
+    animation: council-detail-reveal var(--ds-motion-duration-base) var(--ds-motion-ease-standard);
+  }
+}
+@keyframes council-detail-reveal {
+  from {
+    transform: translateY(-4px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .council-story-corner,
+  .funds-category-option,
+  .funds-category-option-heading::after,
+  .council-person-contact summary span,
+  .council-person-attendance > :last-child {
+    transition: none;
+  }
+}
+
+/* Officer rail reduced-motion: instant snap, no smooth scroll, no lift. */
+@media (prefers-reduced-motion: reduce) {
+  .council-roster--scrollable {
+    scroll-behavior: auto;
+    scroll-snap-type: x proximity;
+  }
+  .council-roster--scrollable .council-person,
+  .council-roster--scrollable .council-person:hover {
+    transform: none;
+  }
+}
+
+@media print {
+  .council-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .council-person {
+    break-inside: avoid;
+  }
+}
+
+/* ==========================================================================
+   Officers 3D Perspective Scroll Stage, Full-Bleed Cards, and FLIP Morph
+   Reference: officers section.html
+   ========================================================================== */
+
+:root {
+  --officer-card-w: clamp(310px, 30vw, 424px);
+  /* Bind card height to the viewport as well as the width: the active card
+     scales to ~1.05 and sits under the fixed header, so on short viewports
+     (e.g. 700px) a pure width-derived height clips the attendance block. */
+  --officer-card-h: clamp(480px, min(50vw, 78svh - 96px), 610px);
+}
+
+.officers-section {
+  min-height: 0;
+  height: auto;
+  padding-top: clamp(38px, 5vw, 76px);
+  padding-bottom: 0;
+  overflow: visible;
+  position: relative;
+  isolation: isolate;
+}
+
+.officers-section .flow-lines {
+  position: fixed;
+  height: 110vh;
+  top: -5vh;
+  bottom: auto;
+  opacity: 0.42;
+  left: -10%;
+  width: 120%;
+  pointer-events: none;
+  z-index: -2;
+  transform: translate3d(var(--bg-x, 0), var(--bg-y, 0), 0);
+  transition: transform 0.45s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+.officers-section .flow-lines path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.officers-section .grain {
+  position: fixed;
+  height: 100vh;
+  bottom: auto;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.16;
+  background-image: radial-gradient(rgba(9, 75, 201, 0.25) 0.6px, transparent 0.6px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 80%, transparent 100%);
+}
+
+.officers-section .section-head {
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 0 clamp(22px, 5vw, 78px) clamp(20px, 3vw, 38px);
+  position: relative;
+  z-index: 3;
+}
+
+.officers-section .carousel-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 100svh;
+  margin-top: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.officers-section .carousel-wrap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  width: min(74vw, 980px);
+  height: min(74vw, 760px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(50, 112, 229, 0.11) 0%,
+    rgba(50, 112, 229, 0.045) 39%,
+    transparent 72%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.officers-rail {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: block;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  cursor: grab;
+  scroll-snap-type: none;
+  scrollbar-width: none;
+  touch-action: pan-y pan-x;
+  perspective: 1400px;
+  transform-style: preserve-3d;
+}
+
+.officers-rail.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+#officersRail .officer-card {
+  --deck-transform: translate3d(-50%, -50%, 0) scale(0.84);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--officer-card-w, clamp(310px, 30vw, 424px));
+  height: var(--officer-card-h, clamp(520px, 50vw, 610px));
+  flex: none;
+  margin: 0;
+  scroll-snap-align: none;
+  transform: var(--deck-transform);
+  transform-origin: 50% 54%;
+  will-change: transform, opacity, filter;
+  transition:
+    box-shadow 0.42s cubic-bezier(0.2, 0.75, 0.15, 1),
+    border-color 0.42s cubic-bezier(0.2, 0.75, 0.15, 1),
+    filter 0.42s cubic-bezier(0.2, 0.75, 0.15, 1),
+    opacity 0.24s linear;
+  cursor: pointer;
+  border-radius: 34px;
+  overflow: hidden;
+  background: #0b2a66;
+  box-shadow:
+    0 18px 42px rgba(25, 55, 110, 0.1),
+    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  outline: none;
+  isolation: isolate;
+}
+
+/* Acrylic bevel */
+#officersRail .officer-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 9px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  z-index: 6;
+}
+
+#officersRail .officer-card.is-active {
+  box-shadow:
+    0 46px 110px rgba(8, 39, 102, 0.25),
+    0 3px 0 rgba(255, 255, 255, 0.72) inset;
+  border-color: rgba(9, 75, 201, 0.3);
+  cursor: default;
+}
+
+#officersRail .officer-card:not(.is-active) {
+  box-shadow:
+    0 20px 48px rgba(13, 45, 104, 0.13),
+    0 2px 0 rgba(255, 255, 255, 0.6) inset;
+}
+
+#officersRail .officer-card.is-far {
+  pointer-events: none;
+}
+
+/* 4-stop gradient scrim on portrait wrap */
+#officersRail .portrait-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #103a82;
+}
+
+#officersRail .portrait-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  transform: scale(1.02);
+  filter: saturate(0.94) contrast(1.02);
+  transition:
+    transform 0.8s cubic-bezier(0.2, 0.75, 0.15, 1),
+    filter 0.5s cubic-bezier(0.2, 0.75, 0.15, 1);
+  user-select: none;
+}
+
+#officersRail .officer-card:hover .portrait-wrap img,
+#officersRail .officer-card.is-active .portrait-wrap img {
+  transform: scale(1.055);
+  filter: saturate(1) contrast(1.03);
+}
+
+#officersRail .portrait-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(1, 16, 45, 0.03) 0%,
+    rgba(2, 14, 40, 0.03) 42%,
+    rgba(2, 14, 40, 0.32) 58%,
+    rgba(3, 15, 43, 0.96) 100%
+  );
+  pointer-events: none;
+}
+
+#officersRail .card-glow {
+  position: absolute;
+  left: var(--mx, 50%);
+  top: var(--my, 35%);
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), transparent 68%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  mix-blend-mode: soft-light;
+  z-index: 2;
+  pointer-events: none;
+}
+
+#officersRail .officer-card:hover .card-glow {
+  opacity: 0.7;
+}
+
+/* Card typography & layouts */
+#officersRail .officer-card .card-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 18px;
+  height: auto;
+  color: #fff;
+  opacity: 1;
+  overflow: visible;
+  z-index: 5;
+}
+
+#officersRail .officer-card .identity {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+
+#officersRail .officer-card .card-copy h3 {
+  display: block;
+  margin: 0;
+  max-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  font-weight: 650;
+  text-shadow: 0 3px 24px rgba(0, 0, 0, 0.22);
+}
+
+#officersRail .officer-card .role {
+  display: block;
+  margin: 0 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9dbff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.18);
+}
+
+/* More info editorial action */
+#officersRail .officer-card .more-info {
+  position: absolute;
+  top: 25px;
+  right: 27px;
+  bottom: auto;
+  left: auto;
+  z-index: 8;
+  padding: 6px 0 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.015em;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+  gap: 7px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.75, 0.15, 1),
+    color 0.25s;
+}
+
+#officersRail .officer-card .more-info::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.78);
+  transform: scaleX(0.34);
+  transform-origin: right;
+  transition:
+    transform 0.34s cubic-bezier(0.2, 0.75, 0.15, 1),
+    background 0.25s;
+}
+
+#officersRail .officer-card .more-info:hover {
+  background: transparent;
+  transform: translateY(-1px);
+}
+
+#officersRail .officer-card .more-info:hover::after {
+  transform: scaleX(1);
+  background: #fff;
+}
+
+#officersRail .officer-card .more-info svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  transition: transform 0.25s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+#officersRail .officer-card .more-info:hover svg {
+  transform: translate(2px, -2px);
+}
+
+/* Attendance row on card */
+#officersRail .officer-card .attendance-row {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  min-height: 0;
+  padding-top: 9px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  z-index: 1;
+}
+
+#officersRail .officer-card .attendance-row > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  text-align: center;
+}
+
+#officersRail .officer-card .attendance-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+  margin-bottom: 1px;
+}
+
+#officersRail .officer-card .attendance-row strong {
+  display: block;
+  width: 100%;
+  text-align: center;
+  font-size: 29px;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+/* Attendance progress track */
+#officersRail .officer-card .attendance-track {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.19);
+  overflow: hidden;
+  z-index: 2;
+}
+
+#officersRail .officer-card .attendance-track span {
+  display: block;
+  height: 100%;
+  width: var(--progress, 100%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8db7ff, #fff);
+  transform-origin: left;
+}
+
+/* Hermite curve visibility */
+#officersRail .officer-card.is-active .attendance-row,
+#officersRail .officer-card.is-active .attendance-track {
+  opacity: var(--attendance-opacity, 0) !important;
+  visibility: visible !important;
+  transform: translate3d(0, var(--attendance-y, 8px), 0) !important;
+  transition: none !important;
+}
+
+#officersRail .officer-card .attendance-track span {
+  transform: scaleX(var(--attendance-fill, 0)) !important;
+  transition: none !important;
+}
+
+#officersRail .officer-card:not(.is-active) .attendance-row {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#officersRail .officer-card:not(.is-active) .attendance-track,
+#officersRail .officer-card:not(.is-active) .more-info {
+  display: none !important;
+}
+
+/* Temporary name legibility scrim */
+#officersRail .officer-card .card-copy::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  width: min(100%, 340px);
+  height: 112px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--name-transition-mask, 0);
+  background:
+    radial-gradient(
+      ellipse at center 18%,
+      rgba(4, 14, 41, 0.2) 0%,
+      rgba(4, 14, 41, 0.2) 24%,
+      rgba(4, 14, 41, 0.12) 42%,
+      rgba(4, 14, 41, 0) 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(4, 14, 41, 0) 0%,
+      rgba(4, 14, 41, 0.1) 28%,
+      rgba(4, 14, 41, 0.42) 62%,
+      rgba(4, 14, 41, 0.72) 100%
+    );
+  filter: blur(8px);
+  transition: opacity 0.18s linear;
+}
+
+/* Rail footer */
+
+.rail-footer .hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #6f7d96;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: var(--hint-opacity, 1);
+  transition: opacity 0.3s ease;
+}
+
+/* FLIP Morph Photo */
+.morph-photo {
+  position: fixed !important;
+  z-index: 2147483646 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  background: #103a82;
+  transform: none !important;
+  transform-origin: center;
+  will-change: left, top, width, height, border-radius, box-shadow;
+  contain: layout paint style;
+  isolation: isolate;
+}
+
+.morph-photo img {
+  display: block;
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  transform: scale(1.055);
+  transform-origin: center;
+  will-change: transform;
+}
+
+.officer-card.is-morph-source {
+  opacity: 0;
+}
+
+/* Profile Dialog */
+dialog.public-officer-attendance-dialog {
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(960px, calc(100vw - 34px)) !important;
+  height: min(680px, calc(100svh - 36px)) !important;
+  max-height: none !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 34px !important;
+  background: #f9fbff !important;
+  color: #08112d !important;
+  box-shadow: 0 38px 120px rgba(4, 22, 63, 0.32) !important;
+  overflow: hidden !important;
+}
+
+dialog.public-officer-attendance-dialog::backdrop {
+  background: rgba(3, 15, 43, 0.48);
+  backdrop-filter: blur(13px);
+  -webkit-backdrop-filter: blur(13px);
+}
+
+dialog.public-officer-attendance-dialog .dialog-grid {
+  display: grid !important;
+  grid-template-columns: 360px minmax(0, 1fr) !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  position: relative !important;
+}
+
+dialog.public-officer-attendance-dialog .dialog-photo {
+  position: relative;
+  width: 360px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  background: #103a82;
+  overflow: hidden;
+  border-radius: 34px 0 0 34px;
+}
+
+dialog.public-officer-attendance-dialog .dialog-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+}
+
+dialog.public-officer-attendance-dialog .dialog-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 45%, rgba(3, 15, 43, 0.44) 100%);
+  pointer-events: none;
+}
+
+dialog.public-officer-attendance-dialog .dialog-close {
+  position: absolute !important;
+  top: 24px !important;
+  right: 24px !important;
+  z-index: 60 !important;
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 999px !important;
+  border: 1px solid #d7e3f7 !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #08112d !important;
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(6, 31, 83, 0.06) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    background 0.24s ease,
+    color 0.24s ease,
+    border-color 0.24s ease,
+    box-shadow 0.28s ease,
+    transform 0.32s cubic-bezier(0.2, 0.75, 0.15, 1) !important;
+}
+
+dialog.public-officer-attendance-dialog .dialog-close:hover {
+  background: #fff !important;
+  color: #094bc9 !important;
+  border-color: #bfd3f6 !important;
+  box-shadow: 0 12px 30px rgba(9, 75, 201, 0.1) !important;
+  transform: scale(1.045) !important;
+}
+
+dialog.public-officer-attendance-dialog .dialog-panel {
+  padding: 42px 42px 28px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  position: relative !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y !important;
+  scrollbar-gutter: stable;
+}
+
+dialog.public-officer-attendance-dialog .dialog-kicker {
+  margin: 0 64px 7px 0;
+  color: #094bc9;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+dialog.public-officer-attendance-dialog h2 {
+  margin: 0;
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 0.94;
+  letter-spacing: -0.055em;
+  font-weight: 650;
+}
+
+dialog.public-officer-attendance-dialog .dialog-role {
+  margin: 10px 0 0;
+  font-size: 18px;
+  color: #66748d;
+}
+
+dialog.public-officer-attendance-dialog .profile-details {
+  margin-top: 28px;
+  border-top: 1px solid #dbe6f7;
+}
+
+dialog.public-officer-attendance-dialog .detail-row {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 18px;
+  padding: 15px 0;
+  border-bottom: 1px solid #dbe6f7;
+  align-items: baseline;
+}
+
+dialog.public-officer-attendance-dialog .detail-label {
+  color: #71809a;
+  font-size: 12px;
+}
+
+dialog.public-officer-attendance-dialog .detail-value {
+  margin: 0;
+  color: #08112d;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+}
+
+dialog.public-officer-attendance-dialog a.detail-value {
+  color: #094bc9;
+  text-decoration: none;
+}
+
+dialog.public-officer-attendance-dialog a.detail-value:hover {
+  text-decoration: underline;
+}
+
+dialog.public-officer-attendance-dialog .dialog-term {
+  margin-top: auto !important;
+  padding-top: 20px !important;
+  border-top: 1px solid #dbe6f7;
+  color: #6d7a91;
+  font-size: 12px;
+}
+
+dialog.public-officer-attendance-dialog .dialog-term strong {
+  color: #08112d;
+  font-size: 13px;
+}
+
+/* Attendance disclosure inside dialog */
+.attendance-disclosure {
+  margin-top: 14px;
+  border: 1px solid #dbe6f7;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  box-shadow: 0 14px 38px rgba(9, 45, 117, 0.07);
+  overflow: hidden;
+  transition:
+    border-color 0.32s cubic-bezier(0.2, 0.75, 0.15, 1),
+    box-shadow 0.42s cubic-bezier(0.2, 0.75, 0.15, 1),
+    transform 0.42s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+.attendance-disclosure.is-open {
+  border-color: #c8daf8;
+  box-shadow: 0 22px 56px rgba(9, 45, 117, 0.11);
+  transform: translateY(-1px);
+}
+
+.metric-toggle {
+  all: unset;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 24px 26px 18px;
+  cursor: pointer;
+  position: relative;
+}
+
+.metric-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.metric-head small {
+  display: block;
+  color: #75839c;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+
+.metric-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4569aa;
+  font-size: 12px;
+  font-weight: 760;
+  white-space: nowrap;
+  transition:
+    color 0.28s ease,
+    transform 0.28s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+.metric-cta svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  transition: transform 0.42s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+.attendance-disclosure.is-open .metric-cta {
+  color: #094bc9;
+}
+
+.attendance-disclosure.is-open .metric-cta svg {
+  transform: rotate(90deg);
+}
+
+.metric-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+}
+
+.meeting-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #edf3fe;
+  color: #35599a;
+  font-size: 12px;
+  font-weight: 760;
+  letter-spacing: 0.01em;
+  align-self: center;
+}
+
+.dialog-metric strong {
+  font-size: 56px;
+  line-height: 0.94;
+  letter-spacing: -0.06em;
+  color: #094bc9;
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog-meter {
+  height: 8px;
+  background: #e0eaf9;
+  border-radius: 99px;
+  margin-top: 14px;
+  overflow: hidden;
+  position: relative;
+}
+
+.dialog-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #094bc9, #5d9cff);
+  border-radius: inherit;
+  box-shadow: 0 0 20px rgba(93, 156, 255, 0.25);
+}
+
+.attendance-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  border-top: 1px solid transparent;
+  transition:
+    grid-template-rows 0.58s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.32s ease;
+}
+
+.attendance-disclosure.is-open .attendance-panel {
+  grid-template-rows: 1fr;
+  border-top-color: #dbe6f7;
+}
+
+.attendance-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 26px 0;
+  opacity: 0;
+  transform: translateY(-10px);
+  transition:
+    padding 0.5s cubic-bezier(0.2, 0.75, 0.15, 1),
+    opacity 0.26s ease,
+    transform 0.46s cubic-bezier(0.2, 0.75, 0.15, 1);
+}
+
+.attendance-disclosure.is-open .attendance-panel-inner {
+  padding: 16px 26px 22px;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.02s, 0.08s, 0.08s;
+}
+
+.attendance-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.attendance-stat,
+.attendance-item,
+.attendance-list-head {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.28s ease,
+    transform 0.42s cubic-bezier(0.2, 0.75, 0.15, 1);
+  transition-delay: var(--row-delay, 0ms);
+}
+
+.attendance-disclosure.is-open .attendance-stat,
+.attendance-disclosure.is-open .attendance-item,
+.attendance-disclosure.is-open .attendance-list-head {
+  opacity: 1;
+  transform: none;
+}
+
+.attendance-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid #e1e9f7;
+  background: #fbfcff;
+}
+
+.attendance-stat-number {
+  display: inline;
+  color: #08112d;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.attendance-stat-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #65748e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.attendance-stat.present .attendance-dot {
+  background: #157a45;
+}
+.attendance-stat.late .attendance-dot {
+  background: #b06d08;
+}
+.attendance-stat.excused .attendance-dot {
+  background: #3c56a7;
+}
+.attendance-stat.unexcused .attendance-dot {
+  background: #bf4b3f;
+}
+
+.attendance-list-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0 12px;
+  background: transparent;
+  border-top: 0;
+  border-bottom: 1px solid #e1e9f7;
+}
+
+.attendance-list-head h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
+.attendance-list-head p {
+  margin: 4px 0 0;
+  color: #73819a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.attendance-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.attendance-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(110px, 0.8fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 15px 0;
+  border-top: 1px solid #edf1f7;
+  background: transparent;
+}
+
+.attendance-item:first-child {
+  border-top: 0;
+}
+
+.attendance-item-meta strong {
+  display: block;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+
+.attendance-item-meta span,
+.attendance-item-date {
+  display: block;
+  color: #72809a;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.attendance-item-date {
+  margin-top: 0;
+  font-size: 14px;
+  color: #3f4e68;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 760;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.status-pill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+.status-pill.present {
+  background: #e8f7ee;
+  color: #157a45;
+  border-color: #d2ecd9;
+}
+.status-pill.late {
+  background: #fff5e7;
+  color: #b06d08;
+  border-color: #f0d39b;
+}
+.status-pill.excused {
+  background: #eef2ff;
+  color: #3c56a7;
+  border-color: #dbe3ff;
+}
+.status-pill.unexcused {
+  background: #fff0ef;
+  color: #bf4b3f;
+  border-color: #f3d0cb;
+}
+
+/* Responsive adjustments */
+@media (max-width: 900px) {
+  #officersRail .officer-card {
+    --officer-card-w: min(72vw, 390px);
+    --officer-card-h: min(112vw, 590px);
+  }
+  dialog.public-officer-attendance-dialog {
+    inset: 0 !important;
+    margin: auto !important;
+    width: min(760px, calc(100vw - 24px)) !important;
+    height: min(820px, calc(100dvh - 32px)) !important;
+    max-height: calc(100dvh - 32px) !important;
+  }
+  dialog.public-officer-attendance-dialog .dialog-grid {
+    grid-template-columns: 1fr !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  dialog.public-officer-attendance-dialog .dialog-photo {
+    width: 100% !important;
+    flex: 0 0 clamp(210px, 30svh, 270px) !important;
+    height: auto !important;
+    border-radius: 0 !important;
+  }
+  dialog.public-officer-attendance-dialog .dialog-panel {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    padding: 30px 26px 22px !important;
+  }
+}
+
+@media (max-width: 560px) {
+  #officersRail .officer-card {
+    --officer-card-w: 82vw;
+    --officer-card-h: min(124vw, 585px);
+    border-radius: 28px;
+  }
+  #officersRail .officer-card::after {
+    box-shadow: inset 0 0 0 7px rgba(255, 255, 255, 0.91);
+  }
+  #officersRail .officer-card .card-copy {
+    left: 18px !important;
+    right: 18px !important;
+    bottom: 15px !important;
+    height: auto !important;
+  }
+  dialog.public-officer-attendance-dialog {
+    inset: 0 !important;
+    margin: auto !important;
+    width: calc(100vw - 24px) !important;
+    height: min(760px, calc(100dvh - 32px)) !important;
+    max-height: calc(100dvh - 32px) !important;
+    border-radius: 24px !important;
+  }
+  dialog.public-officer-attendance-dialog .dialog-photo {
+    flex-basis: clamp(190px, 27svh, 235px) !important;
+    border-radius: 0 !important;
+  }
+  dialog.public-officer-attendance-dialog .dialog-panel {
+    padding: 24px 18px 18px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #officersRail .officer-card {
+    transform: var(--deck-transform) !important;
+    transition: none !important;
+  }
+  .rail-footer .progress-line span,
+  .rail-footer .hint {
+    transition: none !important;
+  }
+  .officers-section .flow-lines {
+    transform: none !important;
+  }
+  #officersRail .portrait-wrap img {
+    transform: none !important;
+  }
+}

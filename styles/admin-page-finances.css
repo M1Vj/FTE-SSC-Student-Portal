@@ -1,0 +1,418 @@
+/* Finances page (admin): table cells and the expense detail definition list.
+   Layout only; every color, shadow and radius comes from the kit tokens. */
+
+.admin-shell .fin-page :is(a, button, input, select, [tabindex], .adm-key-figures__item),
+.admin-shell .fin-page #legacy-finance-documents {
+  scroll-margin-block-start: calc(var(--adm-topbar-h) + 8px);
+}
+
+@media (max-width: 767.98px) {
+  .admin-shell .fin-page :is(a, button, input, select, [tabindex], .adm-key-figures__item),
+  .admin-shell .fin-page #legacy-finance-documents {
+    /* The root already reserves the mobile topbar height. */
+    scroll-margin-block-start: 8px;
+  }
+}
+
+.admin-shell .fin-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-shell .fin-amount--voided {
+  text-decoration: line-through;
+}
+
+.admin-shell .fin-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.admin-shell .fin-top-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .admin-shell .fin-top-grid:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--adm-region-gap, 24px);
+    align-items: start;
+  }
+}
+
+.fin-public-funds__term,
+.fin-public-funds__total {
+  margin: 0;
+}
+
+.fin-public-funds__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+  gap: 12px 16px;
+  min-width: 0;
+  margin: 16px 0;
+  padding: 0;
+  border: 0;
+}
+
+.fin-public-funds__fields .fin-public-funds__total {
+  align-self: end;
+}
+
+.fin-public-funds__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.fin-public-funds__total output {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .fin-desc {
+  min-width: 0;
+  display: block;
+}
+.admin-shell .fin-desc__text {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .fin-category {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.admin-shell .fin-date {
+  white-space: nowrap;
+}
+
+/* Anchor absolute screen-reader labels inside the horizontal scroller. */
+.admin-shell .fin-surface .adm-scroll-table {
+  position: relative;
+}
+
+.admin-shell .fin-surface table {
+  table-layout: fixed;
+}
+
+.admin-shell .fin-surface table th:nth-child(1) {
+  width: 128px;
+}
+.admin-shell .fin-surface table th:nth-child(3) {
+  width: 144px;
+}
+.admin-shell .fin-surface table th:nth-child(4) {
+  width: 104px;
+}
+.admin-shell .fin-surface table th:nth-child(5) {
+  width: 144px;
+}
+.admin-shell .fin-surface table th:nth-child(6) {
+  width: 148px;
+}
+
+/* Compact widths preserve Date, Amount and Status while leaving Description
+   at least 170px on the narrowest table. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .admin-shell .fin-surface table th:nth-child(1) {
+    width: 112px;
+  }
+  .admin-shell .fin-surface table th:nth-child(3) {
+    width: 128px;
+  }
+  .admin-shell .fin-surface table :is(th, td):nth-child(3) {
+    padding-inline: 6px;
+  }
+  .admin-shell .fin-surface table th:nth-child(4) {
+    width: 88px;
+  }
+  .admin-shell .fin-surface table th:nth-child(5) {
+    width: 112px;
+  }
+  .admin-shell .fin-surface table th:nth-child(6) {
+    width: 124px;
+  }
+  .admin-shell .fin-surface table :is(th, td):nth-child(1) {
+    padding-inline: 12px;
+  }
+  .admin-shell .fin-surface table :is(th, td):nth-child(5) {
+    padding-inline: 12px;
+  }
+  .admin-shell .fin-surface table :is(th, td):last-child {
+    padding-inline-start: 12px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .admin-shell .fin-surface table th:nth-child(3) {
+    width: 208px;
+  }
+  .admin-shell .fin-surface table th:nth-child(4) {
+    width: 232px;
+  }
+}
+
+.admin-shell .fin-surface table :is(th, td):last-child {
+  padding-inline-end: 20px;
+}
+
+/* Preserve the description at tablet widths where all six columns cannot fit. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .admin-shell .fin-surface table th:nth-child(4),
+  .admin-shell .fin-surface table td:nth-child(4) {
+    display: none;
+  }
+}
+
+/* Council N4: the figures row labels stay on one line so the numbers do not
+   jump, and white-space inherits into the popover panel, which left every
+   HelpTip line unwrapped: 684px of text inside a 294px card, spilling past the
+   card and off the viewport (the 320px popover looked empty). Help prose wraps. */
+.admin-shell .adm-popover__panel .adm-help-pop,
+.admin-shell .adm-popover__panel .adm-help-pop * {
+  white-space: normal;
+}
+
+/* Council N4: the filter popover is taller than a laptop viewport (about
+   1117px of groups) but its panel had no block cap and no scrolling, so
+   "Reset filters" and "Close" sat below the fold with no way to reach them.
+   Same cap and scroll as the tour card; the phone filter is a dialog whose
+   body already scrolls, so this only affects the popover. */
+.admin-shell .adm-popover__panel:has(.adm-filter-menu) {
+  max-block-size: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.admin-shell .fin-desc__receipt {
+  color: var(--adm-ink-muted);
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .fin-mobile-trailing {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-shell .fin-mobile-project {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .admin-shell .fin-surface .adm-surface__header {
+    padding-block: 12px;
+  }
+}
+
+.admin-shell .fin-surface .adm-key-figures {
+  align-items: start;
+  column-gap: 24px;
+  row-gap: 10px;
+}
+
+.admin-shell .fin-surface .adm-key-figures__item {
+  align-items: start;
+  gap: 2px;
+}
+
+.admin-shell .fin-surface .adm-key-figures__value.adm-key-figures__danger {
+  color: var(--adm-danger);
+}
+
+.admin-shell .fin-figure-scope {
+  color: var(--adm-ink-muted);
+  margin-top: 2px;
+  max-width: 26ch;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.admin-shell .fin-surface .adm-surface__footer {
+  flex: 0 0 auto;
+}
+
+.admin-shell .fin-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+
+.admin-shell .fin-facts__detail {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .fin-facts__detail a {
+  text-decoration: none;
+}
+
+.admin-shell .fin-facts__detail a:hover {
+  text-decoration: underline;
+}
+
+.admin-shell .fin-detail-note,
+.admin-shell .fin-attachment-note,
+.admin-shell .fin-degraded-note {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .fin-degraded-note {
+  color: var(--adm-ink-muted);
+}
+
+/* Visual F1: active-filter tokens never grow unbounded. The primary bound is
+   one token per value (collapsing to "N selected" past 2); this cap is
+   defense-in-depth so a long single value clips instead of overflowing. */
+.admin-shell .adm-active-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-shell .adm-active-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 12rem;
+  overflow: hidden;
+  white-space: nowrap;
+  /* Council V2-M1: tokens are real chips (one token border, no literals),
+     not bare text with a dangling x. */
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-chip-radius);
+  background: var(--adm-surface);
+  padding: 4px 4px 4px 8px;
+}
+.admin-shell .adm-active-token button {
+  flex-shrink: 0;
+}
+/* Coarse pointers get a 44px remove target (V2-m1). */
+@media (pointer: coarse) {
+  .admin-shell .adm-active-token button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* Council V2-M2: scroll fades appear only while content overflows that edge
+   (alpha masks, no colour). The client sets the attributes from metrics. */
+.admin-shell .fin-figures-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.admin-shell .fin-figures-scroll[data-scroll-end="true"] {
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+.admin-shell .fin-figures-scroll[data-scroll-start="true"] {
+  mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
+}
+.admin-shell .fin-figures-scroll[data-scroll-start="true"][data-scroll-end="true"] {
+  mask-image:
+    linear-gradient(to right, transparent, black 24px),
+    linear-gradient(to left, black calc(100% - 24px), transparent);
+  mask-composite: intersect;
+}
+
+/* Visual F3 phone lock-in: below 768px the Surface header stacks — result
+   text on top, KeyFigures below, left-aligned, with the 4px row gap. This
+   replaces the previously unasserted wrap with one locked behavior. */
+@media (max-width: 47.9375rem) {
+  .admin-shell .fin-surface .adm-surface__header {
+    align-items: flex-start;
+    row-gap: 8px;
+  }
+  .admin-shell .fin-surface .adm-surface__header-end {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  /* FIN-V1: clipped key figures fail v3-ART §8's no-clipped-numbers bar at
+     320/390. Let the row wrap instead of scrolling; the header grows a little
+     but Balance, Spent and Committed are always fully visible. */
+  .admin-shell .fin-surface .adm-key-figures {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .admin-shell .fin-surface .adm-key-figures__item {
+    flex-shrink: 0;
+  }
+  .admin-shell .fin-figures-scroll {
+    overflow-x: visible;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-shell .admin-content:has(.fin-surface) {
+    padding-block-end: calc(var(--adm-tabbar-h) + env(safe-area-inset-bottom, 0px) + 32px);
+  }
+  .admin-shell .fin-figures-scroll[data-scroll-start],
+  .admin-shell .fin-figures-scroll[data-scroll-end] {
+    mask-image: none;
+  }
+  .admin-shell .fin-surface .adm-surface__header {
+    padding-inline: 12px;
+  }
+  .admin-shell .fin-surface .adm-surface__header-end,
+  .admin-shell .fin-figures-scroll {
+    width: 100%;
+  }
+  .admin-shell .fin-figures-scroll {
+    container: fin-figures / inline-size;
+  }
+  .admin-shell .fin-surface .adm-key-figures {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .admin-shell .fin-surface .adm-key-figures__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+  }
+  .admin-shell .fin-surface .fin-figure-scope {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .admin-shell .fin-surface .adm-key-figures__value {
+    font-size: clamp(12px, 3.8vw, 16px);
+    line-height: 24px;
+  }
+  .admin-shell .fin-surface .adm-key-figures__label {
+    min-height: 32px;
+    white-space: normal;
+  }
+  .admin-shell .fin-surface .adm-key-figures__label .adm-help-tip {
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    min-height: 16px;
+    position: relative;
+  }
+  .admin-shell .fin-surface .adm-key-figures__label .adm-help-tip::before {
+    content: "";
+    position: absolute;
+    inset: -14px;
+  }
+}
+
+@container fin-figures (max-width: 200px) {
+  .admin-shell .fin-surface .adm-key-figures__item {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+}

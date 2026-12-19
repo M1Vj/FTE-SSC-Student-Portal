@@ -1,0 +1,64 @@
+.cropper {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.stage {
+  position: relative;
+  inline-size: min(100%, 24rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-surface-sunken);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.stage:active {
+  cursor: grabbing;
+}
+
+.stage:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+
+.stage canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.frame {
+  position: absolute;
+  inset: var(--crop-inset);
+  outline: 1px solid white;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 55%);
+  pointer-events: none;
+}
+
+.avatarGuide {
+  inline-size: 100%;
+  block-size: 100%;
+  border: 1px dashed rgb(255 255 255 / 75%);
+  border-radius: 50%;
+}
+
+.zoom {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.zoom input {
+  inline-size: 100%;
+  accent-color: var(--adm-primary);
+}
+
+.zoom input:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}

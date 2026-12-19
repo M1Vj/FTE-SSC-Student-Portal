@@ -1,0 +1,156 @@
+.admin-shell .rec-page {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-shell .rec-page > * {
+  min-width: 0;
+}
+
+.admin-shell .rec-finance-documents-link {
+  justify-self: start;
+  padding-block: 0.5rem;
+  color: var(--adm-link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (max-width: 1023.98px) {
+  .admin-shell .rec-page .adm-scroll-table:not(.adm-scroll-table--state) {
+    display: none;
+  }
+
+  .admin-shell .rec-page .adm-scroll-list {
+    display: grid;
+  }
+}
+
+.admin-shell .rec-load-error {
+  display: grid;
+  gap: 1rem;
+}
+
+.admin-shell .rec-page .adm-scroll-table tbody tr {
+  height: 58px;
+}
+
+.admin-shell .rec-page .adm-scroll-table td {
+  padding-block: 8px;
+}
+
+.admin-shell .rec-page .adm-scroll-table tbody tr:last-child td {
+  padding-block-end: 10px;
+}
+
+.admin-shell .rec-primary-cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.admin-shell .rec-primary-cell__title,
+.admin-shell .rec-primary-cell__number {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .rec-primary-cell__number {
+  color: var(--adm-ink-muted);
+  line-height: 1rem;
+}
+
+.admin-shell .rec-file-link {
+  display: inline-block;
+  padding-block: 0.25rem;
+}
+
+.admin-shell .rec-mobile-date,
+.admin-shell .rec-mobile-file {
+  white-space: nowrap;
+}
+
+.admin-shell .rec-mobile-file {
+  display: inline-block;
+  margin-inline-start: 0.4rem;
+  padding-inline: 0.375rem;
+  border: 1px solid var(--adm-border-strong);
+  border-radius: var(--adm-radius-chip);
+}
+
+@media (pointer: coarse) {
+  .admin-shell .rec-file-link {
+    min-height: 2.75rem;
+    line-height: 2.75rem;
+    padding-block: 0;
+  }
+}
+
+.admin-shell .rec-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.admin-shell .rec-form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  min-width: 0;
+}
+
+@media (max-width: 44.99rem) {
+  .admin-shell .rec-form-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-shell .rec-form-footer,
+.admin-shell .rec-confirm-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-shell .rec-no-file {
+  color: var(--adm-ink-muted);
+}
+
+.admin-shell .rec-reason-lede {
+  margin: 0 0 0.75rem;
+}
+
+.admin-shell .rec-detail-footer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-shell .rec-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-shell .rec-detail-footer__undo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-shell .rec-correct-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-shell .rec-attachment-name,
+.admin-shell .rec-current-file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

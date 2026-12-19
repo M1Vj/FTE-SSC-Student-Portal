@@ -1,0 +1,58 @@
+{
+  "name": "fte-ssc-student-portal",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/M1Vj/FTE-SSC-Student-Portal.git"
+  },
+  "homepage": "https://github.com/M1Vj/FTE-SSC-Student-Portal#readme",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.14.0 <23"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/assert-no-withheld-documents.mjs && node scripts/validate-env.mjs && next build && node scripts/assert-no-withheld-documents.mjs",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "validate-env": "node scripts/validate-env.mjs",
+    "test": "vitest run && node --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:ci": "playwright test --project=chromium --reporter=list tests/e2e/admin-access-setup.spec.ts tests/e2e/admin-dashboard.spec.ts tests/e2e/admin-events.spec.ts tests/e2e/admin-events-empty-focus.spec.ts tests/e2e/admin-login-dialog.spec.ts tests/e2e/admin-login-intent-history.spec.ts tests/e2e/admin-terms.spec.ts tests/e2e/events.spec.ts tests/e2e/event-attendance.spec.ts tests/e2e/legacy-public-redirects.spec.ts tests/e2e/officer-attendance.spec.ts tests/e2e/public-hydration.spec.ts tests/e2e/public-production-regressions.spec.ts tests/e2e/public-terms-management.spec.ts tests/e2e/settings-public-fields.spec.ts tests/e2e/admin-past-meetings.spec.ts tests/e2e/document-pdf-preview.spec.ts tests/e2e/document-uploads.spec.ts tests/e2e/public-theme-interaction.spec.ts tests/e2e/public-theme-acceptance.spec.ts tests/e2e/public-project-empty-semester.spec.ts tests/e2e/public-project-filter-recovery.spec.ts tests/e2e/admin-login-email.spec.ts tests/e2e/local-auth.spec.ts tests/e2e/event-attendance-upgrade.spec.ts tests/e2e/admin-settings-roster.spec.ts tests/e2e/smtp-revocation.spec.ts tests/e2e/officer-photo-crop.spec.ts && playwright test --project=chromium --reporter=list --retries=0 --grep 'Records links to their Finances catalog|Documents uses the Finance card surface at each width|a Documents search miss explains how to recover in a populated semester|Given an event with all actions|publish and in-dialog edit$|admin can recover from a payment collection search with no matches$' tests/e2e/legacy-document-delete.spec.ts tests/e2e/section-rendering.spec.ts tests/e2e/finance-document-selection.spec.ts tests/e2e/event-attendance-public-ux.spec.ts tests/e2e/admin-records.spec.ts tests/e2e/admin-payables-empty-state.spec.ts",
+    "test:e2e:ci:shard": "node scripts/e2e-shards.mjs run",
+    "test:watch": "vitest",
+    "format:check": "prettier --check app src styles tests .github next.config.ts package.json playwright.config.ts tsconfig.json vitest.config.ts eslint.config.mjs README.md",
+    "test:ci": "node scripts/run-unit-tests.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "next": "16.4.6",
+    "nodemailer": "10.6.1",
+    "pg": "8.23.1",
+    "qr-scanner": "1.4.2",
+    "qrcode-generator": "2.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@eslint/eslintrc": "3.3.7",
+    "@eslint/js": "9.24.0",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.15.3",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.24.0",
+    "eslint-config-next": "16.4.6",
+    "prettier": "3.5.3",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

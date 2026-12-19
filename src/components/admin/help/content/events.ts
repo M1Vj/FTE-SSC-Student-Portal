@@ -1,0 +1,141 @@
+import type { HelpEntry } from "../help-entry";
+const publicField = (
+  title: string,
+  what: string,
+  changes: string,
+  publicSees: string,
+): HelpEntry => ({ title, what, changes: [changes], publicSees });
+export const content: Record<string, HelpEntry> = {
+  "events.basics": publicField(
+    "Basics",
+    "You describe when and where the event took place.",
+    "Save changes updates the event details.",
+    "The saved details appear only after you publish the event and its term.",
+  ),
+  "events.title": publicField(
+    "Title",
+    "You name this event in up to 160 characters.",
+    "The saved title identifies it in the event list and story.",
+    "This title on the event card and page after publication.",
+  ),
+  "events.slug": publicField(
+    "Web address",
+    "You choose the address after /events/. Use lowercase letters, numbers and hyphens.",
+    "The address must be unique within the selected term. Changing it changes the public link.",
+    "This address in the browser when the event is published.",
+  ),
+  "events.term": publicField(
+    "Term",
+    "You choose the term this event belongs to.",
+    "The event stays in this term after creation.",
+    "Published events appear only in a published term. Archiving the term hides its events.",
+  ),
+  "events.date": publicField(
+    "Date",
+    "You record the date of the event.",
+    "The date determines its place in the newest and oldest lists.",
+    "This date beside the published event.",
+  ),
+  "events.location": publicField(
+    "Location",
+    "You name the venue in up to 200 characters.",
+    "The saved venue accompanies the event details.",
+    "This venue on the published card and story.",
+  ),
+  "events.summary": publicField(
+    "Summary",
+    "You describe the event in a few sentences, up to 1,000 characters.",
+    "The saved summary introduces the story.",
+    "This summary on the published event list and page.",
+  ),
+  "events.story": publicField(
+    "Story",
+    "You build the story from up to 12 sections, each with a heading and paragraphs.",
+    "Save changes keeps the sections in their displayed order.",
+    "These headings and paragraphs on the published event page.",
+  ),
+  "events.heading": publicField(
+    "Section heading",
+    "You name this part of the story in up to 160 characters.",
+    "The saved heading introduces the paragraphs below it.",
+    "This heading in the published article.",
+  ),
+  "events.paragraphs": publicField(
+    "Paragraphs",
+    "You separate paragraphs with a blank line. Use up to 20 paragraphs per section.",
+    "The story keeps these paragraphs in order, up to 12,000 characters overall.",
+    "These paragraphs in the published article.",
+  ),
+  "events.images": publicField(
+    "Images",
+    "You add up to 12 photographs, order them and choose exactly one cover. Zero images is allowed.",
+    "Save changes keeps the entire image list together with the event.",
+    "The cover on the event card, and all images in the gallery after publication.",
+  ),
+  "events.src": publicField(
+    "Upload image",
+    "Choose a JPG, PNG or WebP up to 200 KiB and 1440 pixels wide. Existing images remain until replaced or removed.",
+    "The upload is public immediately. Save changes attaches it to the event; abandoning the draft does not delete uploaded files.",
+    "Anyone with the image address can view it, even before event publication. Never upload private proof or excuse documents.",
+  ),
+  "events.alt": publicField(
+    "Alt text",
+    "You describe what matters in the photograph for someone who cannot see it.",
+    "Every image needs a description before the event can be saved.",
+    "People using a screen reader hear this description.",
+  ),
+  "events.caption": publicField(
+    "Caption",
+    "You may add a short caption of up to 500 characters.",
+    "The saved caption accompanies the photograph.",
+    "This caption in the published gallery and lightbox.",
+  ),
+  "events.cover": publicField(
+    "Cover",
+    "You choose one photograph to introduce the event.",
+    "Choosing a new cover removes the cover mark from the previous one.",
+    "This photograph on the event card and at the top of the story.",
+  ),
+  "events.remove": publicField(
+    "Remove image",
+    "You remove a photograph from this event after confirming.",
+    "Removing the cover chooses the first remaining photograph. Save changes applies the removal.",
+    "The removed photograph leaves the gallery after you save.",
+  ),
+  "events.publish": publicField(
+    "Publish",
+    "You decide whether students can see the event.",
+    "Publishing locks ordinary edits. Unpublishing requires a reason. Corrections require permission and a recorded reason.",
+    "Only published events in published terms are visible.",
+  ),
+  "events.delete": publicField(
+    "Delete event",
+    "You permanently remove a draft event and its photographs.",
+    "A reason of 10–500 characters is saved in history. Unpublish an event before deleting it.",
+    "The deleted event and gallery disappear.",
+  ),
+  "events.history": publicField(
+    "History",
+    "You review creation, publication, corrections and deletion.",
+    "Older events loads the next history page. A failed read offers Retry.",
+    "Nothing. History stays inside the admin.",
+  ),
+  "events.status-filter": publicField(
+    "Status filter",
+    "You show drafts, published events or both.",
+    "Only the list changes. Saved events keep their status.",
+    "Nothing. Filtering stays inside this admin.",
+  ),
+  "events.term-filter": publicField(
+    "Term filter",
+    "You choose one or more terms to show.",
+    "The list includes events from any selected term.",
+    "Nothing. Filtering stays inside this admin.",
+  ),
+  "events.sort": publicField(
+    "Sort",
+    "You order events by newest, oldest or title.",
+    "The rows change order without changing their content.",
+    "Nothing. Sorting stays inside this admin.",
+  ),
+};

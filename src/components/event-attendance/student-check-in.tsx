@@ -1,0 +1,362 @@
+"use client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  FIELD_LABELS,
+  type IdentityField,
+  type PublicAttendanceEvent,
+} from "@/domain/event-attendance";
+import { passPattern, type PassReceipt } from "@/domain/event-pass";
+import { excuseDeadline } from "@/domain/event-excuses";
+import { attendanceActions } from "@/domain/student-services";
+import {
+  STUDENT_DETAIL_PLACEHOLDER_LABELS,
+  validateStudentDetailsAgainstPlaceholders,
+  type StudentDetailPlaceholders,
+} from "@/domain/student-detail-placeholders";
+import { PassCard } from "./pass-card";
+import { PinCheckIn } from "./pin-check-in";
+import { StudentExcuse } from "./student-excuse";
+import { AttendancePrivacyNotice } from "./privacy-notice";
+import {
+  AttendanceAlert,
+  AttendanceBreadcrumb,
+  AttendanceHeader,
+  focusAttendance,
+  IdentityFields,
+} from "./attendance-ui";
+
+type Props = {
+  event: PublicAttendanceEvent;
+  initialTime: number;
+  requestedMode?: string;
+  /** Standalone routes skip initial heading focus so the event header stays in view. */
+  focusOnLoad?: boolean;
+  studentPlaceholders?: Partial<StudentDetailPlaceholders>;
+};
+
+export function StudentCheckIn(props: Props) {
+  return <StudentCheckInForm key={props.event.code} {...props} />;
+}
+const recoveryProofPattern = /^[A-Za-z0-9_-]{43,86}$/;
+const passStorageHelp =
+  "This browser saves your private pass, masked details and a recovery key. Anyone using this browser may reopen your pass. Remove it before returning a shared device. Keep track of downloaded and printed copies.";
+const choices = [
+  { id: "registration", label: "Get my pass", breadcrumb: "Registration" },
+  {
+    id: "pin",
+    label: "Check in with a PIN",
+    breadcrumb: "PIN check-in",
+    description: "An officer gave you a PIN",
+  },
+  { id: "excuse", label: "Submit an excuse", breadcrumb: "Submit an excuse" },
+] as const;
+
+function registrationFields(message: string, fields: (IdentityField | "studentId")[]) {
+  if (/check your student id and full name/i.test(message))
+    return fields.filter((field) => field === "studentId" || field === "name");
+  return fields.filter(
+    (field) =>
+      message.startsWith(`${FIELD_LABELS[field]} is `) ||
+      message.startsWith(`${STUDENT_DETAIL_PLACEHOLDER_LABELS[field]} must follow`),
+  );
+}
+
+function StudentCheckInForm({
+  event,
+  initialTime,
+  requestedMode,
+  focusOnLoad = true,
+  studentPlaceholders,
+}: Props) {
+  const [receipt, setReceipt] = useState<PassReceipt | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [rejection, setRejection] = useState("");
+  const [now, setNow] = useState(initialTime);
+  const [canRecover, setCanRecover] = useState(false);
+  const formArea = useRef<HTMLDivElement>(null);
+  const key = `fte-event-pass:${event.code}`;
+  const deadline = excuseDeadline({ ...event, roster: [] });
+  const { registration, pin, excuse } = attendanceActions(event, now);
+  const passAvailable = registration || !!receipt || canRecover;
+  const available = { registration: passAvailable, pin, excuse };
+  const fallback =
+    !ready || passAvailable ? "registration" : pin ? "pin" : excuse ? "excuse" : "registration";
+  const mode =
+    requestedMode === "excuse" || requestedMode === "pin" || requestedMode === "registration"
+      ? requestedMode
+      : fallback;
+  const choice = choices.find(({ id }) => id === mode)!;
+  const previousMode = useRef(mode);
+  const fields: (IdentityField | "studentId")[] = [
+    "studentId",
+    ...event.fields.filter((field) => field === "name"),
+    ...event.fields.filter((field) => field !== "name"),
+  ];
+
+  useEffect(() => {
+    const first = event.sessions[0];
+    const boundaries = [
+      event.registrationOpensAt ?? first?.opensAt,
+      event.registrationClosesAt ?? first?.closesAt,
+      ...event.sessions.flatMap((s) => [s.opensAt, s.closesAt]),
+    ].map((iso) => Date.parse(iso ?? ""));
+    boundaries.push(Date.parse(deadline) + 1);
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      const time = Date.now();
+      setNow(time);
+      const next = Math.min(...boundaries.filter((boundary) => boundary > time));
+      if (Number.isFinite(next)) timer = setTimeout(update, Math.min(next - time, 2 ** 31 - 1));
+    };
+    timer = setTimeout(update, 0);
+    return () => clearTimeout(timer);
+  }, [deadline, event.registrationClosesAt, event.registrationOpensAt, event.sessions]);
+
+  useEffect(() => {
+    if (
+      ((focusOnLoad && requestedMode === mode) || previousMode.current !== mode) &&
+      (ready || mode !== "registration")
+    ) {
+      focusAttendance(formArea.current?.querySelector("[data-ea-heading]") ?? null);
+    }
+    previousMode.current = mode;
+  }, [focusOnLoad, mode, ready, requestedMode]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        setCanRecover(recoveryProofPattern.test(localStorage.getItem(`${key}:device`) ?? ""));
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          const parsed = JSON.parse(saved) as PassReceipt;
+          if (passPattern.test(parsed.token) && parsed.student?.studentId) setReceipt(parsed);
+        }
+      } catch {
+        setError(
+          "Browser storage is unavailable. Enable it before registering, or ask an officer at the desk.",
+        );
+      }
+      setReady(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [key]);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    const studentValues = Object.fromEntries(fields.map((f) => [f, String(data.get(f) ?? "")]));
+    const placeholderError = validateStudentDetailsAgainstPlaceholders(
+      studentValues,
+      studentPlaceholders,
+    );
+    if (placeholderError) {
+      setRejection(placeholderError.message);
+      focusAttendance(document.getElementById(`ea-field-${placeholderError.field}`), "center");
+      return;
+    }
+    setBusy(true);
+    setRejection("");
+    try {
+      let credential = localStorage.getItem(`${key}:device`);
+      if (!registration && !recoveryProofPattern.test(credential ?? "")) {
+        setCanRecover(false);
+        setError("The recovery key is unavailable. Ask an officer at the attendance desk.");
+        return;
+      }
+      if (!credential) {
+        credential = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+          .replaceAll("+", "-")
+          .replaceAll("/", "_")
+          .replaceAll("=", "");
+        // Persist recovery proof before sending: retries after a lost response are safe.
+        localStorage.setItem(`${key}:device`, credential);
+      }
+      setCanRecover(recoveryProofPattern.test(credential));
+      const response = await fetch(`/api/event-attendance/${event.code}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student: Object.fromEntries(["studentId", ...event.fields].map((f) => [f, data.get(f)])),
+          credential,
+          consent: data.get("consent") === "on",
+          noticeVersion: event.privacyNotice?.version,
+          noticeToken: event.noticeToken,
+          website: data.get("website"),
+        }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body) {
+        setRejection(
+          typeof body?.error === "string" && body.error
+            ? body.error
+            : "Registration is temporarily unavailable. Try again shortly in this browser, or ask an officer at the attendance desk.",
+        );
+        return;
+      }
+      setReceipt(body);
+      try {
+        localStorage.setItem(key, JSON.stringify(body));
+      } catch {
+        setError(
+          "Your pass was issued, but this browser could not save it. Download the QR image or print a copy now so you can show it at the venue.",
+        );
+      }
+    } catch {
+      setRejection("We couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <AttendanceBreadcrumb detail={choice.breadcrumb} />
+      <section className="ea-public ea-flow">
+        <AttendanceHeader event={event} />
+        {choices.some(({ id }) => available[id]) && (
+          <nav className="ea-mode-choices" aria-labelledby="ea-choice-label">
+            <p id="ea-choice-label">What do you need to do?</p>
+            <div className="ea-choice-links">
+              {choices
+                .filter(({ id }) => available[id])
+                .map((option) => (
+                  <Link
+                    key={option.id}
+                    href={`/attend/${event.code}?mode=${option.id}`}
+                    scroll={false}
+                    aria-current={mode === option.id ? "page" : undefined}
+                    aria-label={option.label}
+                    aria-describedby={
+                      "description" in option ? "ea-choice-pin-description" : undefined
+                    }
+                  >
+                    <span>{option.label}</span>
+                    {"description" in option && (
+                      <small id="ea-choice-pin-description">{option.description}</small>
+                    )}
+                  </Link>
+                ))}
+            </div>
+          </nav>
+        )}
+        <div ref={formArea} className="ea-mode-content" key={mode}>
+          {mode === "pin" ? (
+            <PinCheckIn event={event} now={now} studentPlaceholders={studentPlaceholders} />
+          ) : mode === "excuse" ? (
+            <StudentExcuse
+              event={event}
+              deadline={deadline}
+              closed={!excuse}
+              studentPlaceholders={studentPlaceholders}
+            />
+          ) : (
+            <>
+              {error && <AttendanceAlert id="ea-pass-message" message={error} />}
+              {!ready ? (
+                <p>Loading saved pass…</p>
+              ) : receipt ? (
+                <>
+                  <PassCard receipt={receipt} code={event.code} sessions={event.sessions} />
+                  <AttendancePrivacyNotice event={event} />
+                  <p className="ea-hint">{passStorageHelp}</p>
+                  <button
+                    className="ea-link-button"
+                    type="button"
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "Remove this event’s saved pass and recovery key from this browser? Download or print your pass first. This does not delete your council registration, withdraw consent, revoke the pass or remove downloaded and printed copies.",
+                        )
+                      )
+                        return;
+                      try {
+                        localStorage.removeItem(key);
+                        localStorage.removeItem(`${key}:device`);
+                        setReceipt(null);
+                        setCanRecover(false);
+                        setError(
+                          "Saved pass removed from this browser. Contact the privacy help contact for your registration record or privacy requests.",
+                        );
+                      } catch {
+                        setError(
+                          "This browser could not remove the saved pass. Clear this event’s site data before returning a shared device.",
+                        );
+                      }
+                    }}
+                  >
+                    Remove saved pass from this browser
+                  </button>
+                </>
+              ) : !passAvailable ? (
+                <section>
+                  <h2 tabIndex={-1} data-ea-heading>
+                    {event.status === "open" &&
+                    now < Date.parse(event.registrationOpensAt ?? event.sessions[0]?.opensAt ?? "")
+                      ? "Registration is not open yet"
+                      : "Registration is closed"}
+                  </h2>
+                  <p>
+                    Already have a pass? Open this link in the browser you used to register. No
+                    pass? Go to the help desk at the venue with your school ID. An officer can look
+                    you up or record you as a walk-in.
+                  </p>
+                </section>
+              ) : (
+                <form
+                  className="ea-form"
+                  onSubmit={submit}
+                  onChange={() => {
+                    if (rejection) setRejection("");
+                  }}
+                >
+                  <h2 tabIndex={-1} data-ea-heading>
+                    {registration ? "Registration" : "Recover saved registration"}
+                  </h2>
+                  <IdentityFields
+                    fields={fields}
+                    invalid={registrationFields(rejection, fields)}
+                    errorId="ea-registration-error"
+                    nameHint="ea-registration-name-hint"
+                    placeholders={studentPlaceholders}
+                  />
+                  <div className="ea-honeypot" aria-hidden="true">
+                    <label>
+                      Website
+                      <input name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+                    </label>
+                  </div>
+                  <AttendancePrivacyNotice
+                    event={event}
+                    consentId="ea-registration-consent"
+                    errorId={
+                      /consent checkbox/i.test(rejection) ? "ea-registration-error" : undefined
+                    }
+                  />
+                  <AttendanceAlert id="ea-registration-error" message={rejection} />
+                  <button disabled={busy} type="submit">
+                    {busy
+                      ? "Registering…"
+                      : !registration
+                        ? "Recover saved registration"
+                        : "Register and get my pass"}
+                  </button>
+                  <p className="ea-hint">
+                    {registration
+                      ? "Registration does not record attendance. "
+                      : "Use this browser’s saved key and your original registration details. "}
+                    Already registered on another device? Ask an officer at the desk. Student ID
+                    alone cannot recover a pass. No mobile data on the day? Save or print your pass
+                    now.
+                  </p>
+                  <p className="ea-hint">{passStorageHelp}</p>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

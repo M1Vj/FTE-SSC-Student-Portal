@@ -1,0 +1,520 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import {
+  DOCUMENT_ID,
+  documentNeedsCorrection,
+  isDocumentMime,
+  type DocumentParent,
+  type DocumentSection,
+  type PublishedDocument,
+  type UploadedDocument,
+} from "@/domain/document-uploads";
+import { resolveProjectDetailsPublic } from "@/domain/public-board";
+import { normalizePublicProjectDetails } from "@/domain/project-public-details";
+import { getDataMode } from "./data-mode";
+import {
+  DOCUMENT_BUCKET,
+  DocumentError,
+  compressDocumentBytes,
+  documentBackend,
+  documentObjectPath,
+  validateDocumentBytes,
+  removeDocumentBytes,
+  safeDocumentName,
+  storeDocumentBytes,
+} from "./document-storage";
+import { getAdminStore } from "./get-store";
+import { guardMutation } from "./guard";
+import { sandboxDocumentParent, sandboxHasDocumentParent } from "./sandbox-store";
+import {
+  captureSandboxDocumentRows,
+  sandboxDocumentRows as sandboxRows,
+  type DocumentScope as Scope,
+} from "./sandbox-documents";
+import type { MutationCtx } from "./store";
+import { parseId, parseReasonText } from "./validation";
+import { logger } from "@/lib/logger";
+import { captureSandboxTrashFiles } from "./hard-delete-storage";
+import { addSandboxTrash, SandboxTrashCapture } from "./sandbox-trash";
+import { moveDeletedStorage } from "./trash-storage";
+import type { TrashDeleteResult } from "./trash-types";
+
+const namespaces = {
+  projects: "admin-documents-projects",
+  finances: "admin-documents-finances",
+  meetings: "admin-documents-meetings",
+} as const;
+
+type Row = Record<string, unknown>;
+
+export function parseDocumentParent(section: unknown, id: unknown): DocumentParent {
+  if (section !== "projects" && section !== "finances" && section !== "meetings")
+    throw new DocumentError("Choose a document section.", "invalid_input");
+  const checked = parseId(id, 128);
+  if (!checked.ok) throw new DocumentError("Choose a document parent.", "invalid_input");
+  return { section, id: checked.value };
+}
+
+export function guardDocuments(section: DocumentSection) {
+  return guardMutation(namespaces[section]);
+}
+
+export async function documentScope(parent: DocumentParent): Promise<Scope> {
+  const store = getAdminStore();
+  const term = await store.getCurrentTerm();
+  if (parent.section === "finances" && parent.id === term.id)
+    return { ...parent, termId: term.id, locked: false };
+  if (parent.section === "projects") {
+    const project = await store.getAdminProject(parent.id);
+    if (project)
+      return {
+        section: parent.section,
+        id: project.id,
+        termId: term.id,
+        locked:
+          project.published && resolveProjectDetailsPublic(project.status, project.detailsPublic),
+      };
+  }
+  if (parent.section === "meetings") {
+    const meeting = (await store.listMeetings()).find(({ id }) => id === parent.id);
+    if (meeting) return { ...parent, termId: term.id, locked: meeting.status === "Held" };
+  }
+  throw new DocumentError("The document parent was not found.", "not_found");
+}
+
+function sameScope(left: Scope, right: Scope) {
+  return left.section === right.section && left.id === right.id && left.termId === right.termId;
+}
+
+function query(scope: Scope, id?: string) {
+  const finance = scope.section === "finances";
+  const filter = new URLSearchParams({ term_id: `eq.${scope.termId}` });
+  const table = finance ? "finance_documents" : "council_document_attachments";
+  if (finance) filter.set("upload_bytes", "not.is.null");
+  else filter.set(scope.section === "projects" ? "project_id" : "meeting_id", `eq.${scope.id}`);
+  if (id) filter.set("id", `eq.${id}`);
+  return { table, filter };
+}
+
+export async function documentRest<T = Row[]>(
+  path: string,
+  method: string,
+  body?: Row,
+  ctx?: MutationCtx,
+) {
+  const backend = documentBackend();
+  const response = await fetch(`${backend.base}/rest/v1/${path}`, {
+    method,
+    headers: {
+      ...backend.headers,
+      ...(body && { "Content-Type": "application/json" }),
+      ...(ctx && {
+        Prefer: "return=representation",
+        "x-admin-actor": encodeHeader(ctx.actor),
+        "x-request-id": encodeHeader(ctx.requestId),
+        ...(path === "rpc/admin_trash_uploaded_document" ||
+        path === "rpc/admin_delete_legacy_document"
+          ? { "x-admin-storage-origin": new URL(backend.base).origin }
+          : {}),
+        ...(ctx.reason && { "x-admin-reason-b64": Buffer.from(ctx.reason).toString("base64") }),
+      }),
+    },
+    ...(body && { body: JSON.stringify(body) }),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok)
+    throw new DocumentError("The document change could not be saved.", "upstream_error");
+  return (await response.json()) as T;
+}
+
+function encodeHeader(value: string) {
+  return value.replace(/[^\x20-\x7e]/g, "").slice(0, 254);
+}
+
+function parseRow(row: Row, section: DocumentSection): UploadedDocument {
+  const finance = section === "finances";
+  const type = finance ? row.format : row.mime;
+  const name = finance ? row.title : row.name;
+  const bytes = finance ? row.upload_bytes : row.bytes;
+  const id = row.id;
+  if (
+    typeof id !== "string" ||
+    !DOCUMENT_ID.test(id) ||
+    typeof name !== "string" ||
+    typeof type !== "string" ||
+    !isDocumentMime(type) ||
+    typeof bytes !== "number"
+  )
+    throw new DocumentError("Document metadata is unavailable.", "upstream_error");
+  return {
+    id,
+    name,
+    bytes,
+    type,
+    isPublic: finance ? row.status === "Published" : row.is_public === true,
+    wasPublic: typeof row.first_published_at === "string",
+    removing: finance ? row.upload_removing === true : row.removing === true,
+  };
+}
+
+export async function listDocuments(scope: Scope, id?: string): Promise<UploadedDocument[]> {
+  if (getDataMode() === "sandbox")
+    return [...sandboxRows.values()]
+      .filter((row) => sameScope(row.scope, scope) && (id === undefined || id === row.id))
+      .map(({ id, name, type, bytes, isPublic, wasPublic, removing }) => ({
+        id,
+        name,
+        type,
+        bytes,
+        isPublic,
+        wasPublic,
+        removing,
+      }));
+  const { table, filter } = query(scope, id);
+  filter.set("order", "created_at.asc,id.asc");
+  return (await documentRest(`${table}?${filter}`, "GET")).map((row) =>
+    parseRow(row, scope.section),
+  );
+}
+
+export async function findDocument(scope: Scope, id: unknown) {
+  if (typeof id === "string" && DOCUMENT_ID.test(id)) {
+    const [document] = await listDocuments(scope, id);
+    if (document) return document;
+  }
+  throw new DocumentError("Document was not found.", "not_found");
+}
+
+async function sandboxAudit(
+  scope: Scope,
+  verb: string,
+  before: UploadedDocument | null,
+  after: UploadedDocument | null,
+  ctx: MutationCtx,
+) {
+  const entity =
+    scope.section === "finances"
+      ? "finance_documents"
+      : scope.section === "projects"
+        ? "project"
+        : "meeting";
+  await getAdminStore().appendAudit(
+    `document.${verb}`,
+    entity,
+    scope.id,
+    before && { ...before, term_id: scope.termId },
+    after && { ...after, term_id: scope.termId },
+    ctx,
+  );
+}
+
+export async function saveDocument(
+  scope: Scope,
+  filename: string,
+  upload: ReturnType<typeof validateDocumentBytes>,
+  ctx: MutationCtx,
+  id: string = randomUUID(),
+) {
+  const { type } = upload;
+  const bytes = await compressDocumentBytes(upload.bytes, type);
+  const document: UploadedDocument = {
+    id,
+    name: safeDocumentName(filename, type),
+    type,
+    bytes: bytes.byteLength,
+    isPublic: false,
+    wasPublic: false,
+    removing: false,
+  };
+  const [existing] = await listDocuments(scope, id);
+  if (existing) {
+    if (
+      existing.name === document.name &&
+      existing.type === type &&
+      existing.bytes === document.bytes &&
+      !existing.removing
+    )
+      return existing;
+    throw new DocumentError("This upload has already been used.", "conflict");
+  }
+  await storeDocumentBytes(document, bytes);
+  if (getDataMode() === "sandbox") {
+    if (!sandboxHasDocumentParent(scope) || sandboxRows.has(id)) {
+      await removeDocumentBytes(documentObjectPath(document));
+      throw new DocumentError("The document parent or upload has changed.", "conflict");
+    }
+    sandboxRows.set(document.id, { ...document, scope });
+    await sandboxAudit(scope, "insert", null, document, ctx);
+    return document;
+  }
+  const common = { id: document.id, term_id: scope.termId };
+  const finance = scope.section === "finances";
+  const body = finance
+    ? {
+        ...common,
+        council_id: "fte-ssc",
+        title: document.name,
+        format: type,
+        upload_bytes: document.bytes,
+        status: "Draft",
+      }
+    : {
+        ...common,
+        [scope.section === "projects" ? "project_id" : "meeting_id"]: scope.id,
+        name: document.name,
+        mime: type,
+        bytes: document.bytes,
+      };
+  try {
+    await documentRest(query(scope).table, "POST", body, ctx);
+  } catch (error) {
+    try {
+      const [saved] = await listDocuments(scope, document.id);
+      if (saved) return saved;
+      await removeDocumentBytes(documentObjectPath(document));
+    } catch {
+      logger.warn("admin_document_upload_reconciliation_failed", {
+        requestId: ctx.requestId,
+        id: document.id,
+      });
+    }
+    throw error;
+  }
+  return document;
+}
+
+export async function setDocumentVisibility(
+  scope: Scope,
+  doc: UploadedDocument,
+  isPublic: boolean,
+  isSuperAdmin: boolean,
+  reason: unknown,
+  ctx: MutationCtx,
+) {
+  if (doc.removing) throw new DocumentError("Finish removing this document first.", "conflict");
+  if (doc.isPublic === isPublic) return doc;
+  if (!isPublic)
+    ctx = await requireDocumentCorrection(scope, doc, isSuperAdmin, reason, ctx, "unpublish");
+  if (getDataMode() === "sandbox") {
+    const current = sandboxRows.get(doc.id);
+    if (!matchesDocument(scope, current, doc) || current.removing)
+      throw new DocumentError("This document changed. Reload and retry.", "conflict");
+    const updated = { ...doc, isPublic, wasPublic: doc.wasPublic || doc.isPublic || isPublic };
+    sandboxRows.set(doc.id, { ...updated, scope });
+    await sandboxAudit(scope, "update", doc, updated, ctx);
+    return updated;
+  }
+  const { table, filter } = query(scope, doc.id);
+  const finance = scope.section === "finances";
+  filterDocumentVisibility(filter, finance, doc);
+  filter.set(finance ? "upload_removing" : "removing", "eq.false");
+  const updated = await documentRest(
+    `${table}?${filter}`,
+    "PATCH",
+    finance ? { status: isPublic ? "Published" : "Draft" } : { is_public: isPublic },
+    ctx,
+  );
+  if (!updated[0]) throw new DocumentError("This document changed. Reload and retry.", "conflict");
+  return parseRow(updated[0], scope.section);
+}
+
+function matchesDocument(
+  scope: Scope,
+  current: (UploadedDocument & { scope: Scope }) | undefined,
+  expected: UploadedDocument,
+): current is UploadedDocument & { scope: Scope } {
+  return (
+    current !== undefined &&
+    sameScope(current.scope, scope) &&
+    current.isPublic === expected.isPublic &&
+    current.wasPublic === expected.wasPublic
+  );
+}
+
+function filterDocumentVisibility(
+  filter: URLSearchParams,
+  finance: boolean,
+  doc: UploadedDocument,
+) {
+  filter.set(
+    finance ? "status" : "is_public",
+    `eq.${finance ? (doc.isPublic ? "Published" : "Draft") : doc.isPublic}`,
+  );
+  filter.set("first_published_at", doc.wasPublic ? "not.is.null" : "is.null");
+}
+
+async function requireDocumentCorrection(
+  scope: Scope,
+  doc: UploadedDocument,
+  isSuperAdmin: boolean,
+  reason: unknown,
+  ctx: MutationCtx,
+  verb: "unpublish" | "remove",
+) {
+  if (!documentNeedsCorrection(!isSuperAdmin && scope.locked, doc)) return ctx;
+  if (!isSuperAdmin && !(await getAdminStore().getAdminSettings()).allowCorrections)
+    throw new DocumentError(`Enable corrections to ${verb} this document.`, "forbidden");
+  const checked = parseReasonText(reason);
+  if (!checked.ok) throw new DocumentError(checked.fieldErrors.reason!, "forbidden");
+  return { ...ctx, reason: checked.value };
+}
+
+export async function removeDocument(
+  scope: Scope,
+  doc: UploadedDocument,
+  isSuperAdmin: boolean,
+  reason: unknown,
+  ctx: MutationCtx,
+  approvalScoped = false,
+): Promise<TrashDeleteResult> {
+  ctx = await requireDocumentCorrection(scope, doc, isSuperAdmin, reason, ctx, "remove");
+  const path = documentObjectPath(doc);
+  if (getDataMode() === "sandbox") {
+    if (approvalScoped && (await getAdminStore().getCurrentTerm()).id !== scope.termId)
+      throw new DocumentError(
+        "The document term has changed. Review the request again.",
+        "conflict",
+      );
+    const current = sandboxRows.get(doc.id);
+    if (
+      !matchesDocument(scope, current, doc) ||
+      current.name !== doc.name ||
+      current.type !== doc.type ||
+      current.bytes !== doc.bytes
+    )
+      throw new DocumentError("This document changed. Reload and retry.", "conflict");
+    const capture = new SandboxTrashCapture();
+    captureSandboxDocumentRows(capture);
+    capture.media.add(`${DOCUMENT_BUCKET}/${path}`);
+    capture.checks.push(() =>
+      sandboxHasDocumentParent(scope) ? undefined : "Restore the document's parent first.",
+    );
+    sandboxRows.delete(doc.id);
+    const changes = capture.finish();
+    const { bytes, incomplete } = await captureSandboxTrashFiles(
+      [`${DOCUMENT_BUCKET}/${path}`],
+      "uploaded_document",
+    );
+    const trashId = addSandboxTrash(
+      {
+        kind: "uploaded_document",
+        rootId: doc.id,
+        label: doc.name,
+        termId: scope.termId,
+        actor: ctx.actor,
+        reason: ctx.reason ?? "Removed uploaded document.",
+      },
+      capture,
+      bytes,
+      changes,
+    );
+    await sandboxAudit(scope, "delete", doc, null, ctx);
+    return { trashId, ...(incomplete ? { storageCleanupIncomplete: true } : {}) };
+  }
+  const result = await documentRest<Row>(
+    "rpc/admin_trash_uploaded_document",
+    "POST",
+    {
+      p_section: scope.section,
+      p_parent_id: scope.id,
+      p_term_id: scope.termId,
+      p_document_id: doc.id,
+      p_name: doc.name,
+      p_mime: doc.type,
+      p_bytes: doc.bytes,
+      p_is_public: doc.isPublic,
+      p_was_public: doc.wasPublic,
+      p_approval_scoped: approvalScoped,
+    },
+    ctx,
+  );
+  if (result?.status === "term_changed")
+    throw new DocumentError("The document term has changed. Review the request again.", "conflict");
+  if (result?.status === "document_changed")
+    throw new DocumentError("This document changed. Reload and retry.", "conflict");
+  if (
+    result?.status !== "deleted" ||
+    typeof result.trashId !== "string" ||
+    !DOCUMENT_ID.test(result.trashId) ||
+    !Array.isArray(result.storagePaths)
+  )
+    throw new DocumentError("The document deletion could not be verified.", "upstream_error");
+  return result.storagePaths.length
+    ? moveDeletedStorage(result.trashId, "uploaded_document", ctx.requestId)
+    : { trashId: result.trashId };
+}
+
+export async function publicUploadedDocuments(
+  section: DocumentSection,
+  options: { termId?: string; parentId?: string; id?: string } = {},
+): Promise<PublishedDocument[]> {
+  const mode = getDataMode();
+  if (mode === "unavailable") return [];
+  if (mode === "sandbox") {
+    const store = getAdminStore();
+    if (section !== "projects") {
+      const settings = await store.getSiteSettings();
+      if (!settings.sections.includes(section === "finances" ? "funds" : "documents")) return [];
+    }
+    const terms = await store.listTerms();
+    const published = new Set(
+      terms
+        .filter((term) =>
+          term.publicationStatus === undefined
+            ? term.isPublished
+            : term.publicationStatus === "published",
+        )
+        .map(({ id }) => id),
+    );
+    return [...sandboxRows.values()].flatMap(
+      ({ id, name, type, bytes, isPublic, removing, scope }) => {
+        if (
+          !isPublic ||
+          removing ||
+          scope.section !== section ||
+          !published.has(scope.termId) ||
+          (options.termId && options.termId !== scope.termId) ||
+          (options.parentId && options.parentId !== scope.id) ||
+          (options.id && options.id !== id)
+        )
+          return [];
+        if (section === "finances") return [{ id, name, type, bytes }];
+        const title = sandboxDocumentParent(scope.termId, section, scope.id);
+        return title === null
+          ? []
+          : [{ id, name, type, bytes, ...(section === "meetings" && { parentTitle: title }) }];
+      },
+    );
+  }
+  const rows = await documentRest("rpc/public_uploaded_documents", "POST", {
+    p_section: section,
+    p_term_id: options.termId ?? null,
+    p_parent_id: options.parentId ?? null,
+    p_document_id: options.id ?? null,
+  });
+  return rows.flatMap((row) => {
+    const { id, name, mime, bytes, parent_title } = row;
+    if (
+      typeof id !== "string" ||
+      !DOCUMENT_ID.test(id) ||
+      typeof name !== "string" ||
+      typeof mime !== "string" ||
+      !isDocumentMime(mime) ||
+      typeof bytes !== "number" ||
+      (section === "projects" && !normalizePublicProjectDetails(row.project_details))
+    )
+      return [];
+    return [
+      {
+        id,
+        name,
+        type: mime,
+        bytes,
+        ...(typeof parent_title === "string" && { parentTitle: parent_title }),
+      },
+    ];
+  });
+}

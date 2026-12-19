@@ -1,0 +1,180 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { livePublicBoardRepository } from "../src/domain/live-public-board";
+vi.mock("@/server/public/cache", () => ({
+  cachePublicRead: (_key: string, _tags: string[], read: (...args: unknown[]) => unknown) => read,
+}));
+import sitemap from "../app/sitemap";
+import { proxy } from "../proxy";
+import { NextRequest } from "next/server";
+
+const term = {
+  id: "TERM-proof",
+  council_id: "fte-ssc",
+  slug: "proof",
+  academic_year: "2026-2027",
+  name: "First Semester",
+  starts_on: "2026-08-01",
+  ends_on: "2026-12-19",
+  publication_status: "published",
+  is_current: true,
+  opening_cents: 12_000_000,
+};
+function setup(overrides: Record<string, unknown[]> = {}) {
+  vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("SUPABASE_ANON_KEY", "local-only-anon");
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("apikey")).toBe("local-only-anon");
+      const url = new URL(String(input));
+      const table = url.pathname.split("/rest/v1/")[1];
+      calls.push(table);
+      const defaults: Record<string, unknown[]> = {
+        academic_terms: [term],
+        term_funds: [
+          {
+            academic_terms: { opening_cents: term.opening_cents },
+            inflow_cents: "1500000",
+            committed_cents: "1550000",
+          },
+        ],
+        expenses: [
+          {
+            receipt: "DB-only",
+            description: "Supplies",
+            category: "Supplies",
+            transacted_on: null,
+            posted_on: null,
+            amount_cents: 11_126_480,
+          },
+        ],
+        officers: [
+          {
+            id: "A",
+            name: "Demo officer",
+            email: "demo@fte-ssc.example",
+            office_hours: "",
+            position: "President",
+            committee: "",
+            portrait_path: "/images/officers/officer-1.webp",
+          },
+        ],
+        "rpc/public_officer_attendance": [
+          { officer_id: "A", held_count: "14", attended_count: "12" },
+        ],
+      };
+      return Response.json(overrides[table] ?? defaults[table] ?? []);
+    }),
+  );
+  return calls;
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+describe("LIVEFIX live public evidence", () => {
+  it("allows DB project slugs beyond fixture identities to reach the status-correct detail route", async () => {
+    setup();
+    const response = await proxy(new NextRequest("http://localhost:3011/projects/new-db-project"));
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+  it("reconciles funds with the fixture equation using the anon reader", async () => {
+    setup();
+    const result = await livePublicBoardRepository.getPublicBoard();
+    expect(result.state).toBe("ready");
+    if (result.state !== "ready") throw new Error("no board");
+    expect(result.publication.funds).toMatchObject({
+      openingCents: 12_000_000,
+      inflowCents: 1_500_000,
+      outflowCents: 11_126_480,
+      committedCents: 1_550_000,
+      availableCents: 823_520,
+    });
+  });
+  it("keeps opening, inflow, commitments and available unavailable without a ledger row", async () => {
+    setup({ term_funds: [] });
+    const result = await livePublicBoardRepository.getPublicBoard();
+    if (result.state !== "ready") throw new Error("no board");
+    expect(result.publication.funds).toMatchObject({
+      openingCents: null,
+      inflowCents: null,
+      committedCents: null,
+      availableCents: null,
+      outflowCents: 11_126_480,
+    });
+  });
+  it("maps portraits and only aggregate attendance; never requests raw meetings or attendance", async () => {
+    const calls = setup();
+    const result = await livePublicBoardRepository.getPublicBoard();
+    if (result.state !== "ready") throw new Error("no board");
+    expect(result.publication.people[0].portraitPath).toBe("/images/officers/officer-1.webp");
+    expect(result.publication.officerAttendance).toEqual([
+      { personId: "A", heldCount: 14, attendedCount: 12 },
+    ]);
+    expect(result.publication.meetings).toEqual([]);
+    expect(result.publication.attendance).toEqual([]);
+    expect(calls).not.toContain("meetings");
+    expect(calls).not.toContain("meeting_attendance");
+  });
+  it("rejects unsafe precision in live funds", async () => {
+    setup({
+      term_funds: [
+        {
+          academic_terms: { opening_cents: term.opening_cents },
+          inflow_cents: "9007199254740992",
+          committed_cents: 0,
+        },
+      ],
+    });
+    await expect(livePublicBoardRepository.getPublicBoard()).rejects.toThrow("amount");
+  });
+  it("builds the live sitemap from DB public slugs with current-term canonical URLs", async () => {
+    setup({
+      projects: [
+        {
+          id: "P",
+          slug: "db-only",
+          name: "Database project",
+          status: "Completed",
+          summary: "",
+          details_public: true,
+        },
+        {
+          id: "H",
+          slug: "hidden",
+          name: "Hidden",
+          status: "Ongoing",
+          summary: "",
+          details_public: false,
+        },
+      ],
+      events: [
+        {
+          id: "E",
+          slug: "db-event",
+          title: "DB event",
+          event_date: "2026-10-01",
+          location: "",
+          summary: "",
+          cover: "",
+          image_description: "",
+          published: true,
+        },
+      ],
+    });
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls.some((url) => url.endsWith("/projects/db-only"))).toBe(true);
+    expect(urls.some((url) => url.endsWith("/events/db-event"))).toBe(true);
+    expect(
+      urls.some(
+        (url) =>
+          url.includes("hidden") ||
+          url.includes("project-basa") ||
+          url.includes("peer-mentors-workshop"),
+      ),
+    ).toBe(false);
+  });
+});

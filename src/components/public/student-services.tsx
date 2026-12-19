@@ -1,0 +1,42 @@
+"use client";
+
+import { useRef } from "react";
+import type { StudentServicesState } from "@/domain/student-services";
+import IntentLink from "./intent-link";
+import { useSectionArrival } from "./section-arrival";
+
+export function StudentServices({ state }: { state: StudentServicesState }) {
+  const root = useRef<HTMLElement>(null);
+  useSectionArrival(root, ".student-services-content", state);
+  if (!state.showPayments && !state.showAttendance) return null;
+  return (
+    <section id="services" className="student-services" aria-labelledby="services-title" ref={root}>
+      <div className="student-services-content">
+        <header className="public-section-heading">
+          <p className="public-section-eyebrow">For students</p>
+          <h2 id="services-title">Student services</h2>
+          <p className="student-services-lede">
+            Pay council fees and get your event pass here. No account needed.
+          </p>
+        </header>
+        <div className="student-services-actions">
+          {state.showPayments ? (
+            <IntentLink href="/pay" className="ds-button ds-button--primary">
+              Payment
+            </IntentLink>
+          ) : null}
+          {state.showAttendance ? (
+            <IntentLink href="/attendance" className="ds-button ds-button--secondary">
+              Attendance
+            </IntentLink>
+          ) : null}
+          {state.showPayments ? (
+            <IntentLink href="/pay/status" className="hds-link">
+              Check a payment
+            </IntentLink>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}

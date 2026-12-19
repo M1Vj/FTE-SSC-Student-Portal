@@ -1,0 +1,14 @@
+allowBuilds:
+  unrs-resolver: true
+
+# Security overrides (dev-only transitive deps; 2026-09-26):
+# js-yaml GHSA-2883-xcg3-v3hh (high) via eslint toolchain; plugin-kit GHSA-xffm-g5w8-qvg7 (low)
+overrides:
+  js-yaml: 4.3.2
+  "@eslint/plugin-kit": 0.3.4
+  # Root development-tool security patches (2026-11-04).
+  "vite@8.2.1": 8.2.4
+  "brace-expansion@1.1.18": 1.1.21
+  "zod@4.6.5": 4.6.7
+  # Dependabot #58 (GHSA-ghv9-86vm-4v8m / CVE-2026-137199, GHSA-m6qr-m48x-3xhh) via eslint (2026-12-05).
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.2

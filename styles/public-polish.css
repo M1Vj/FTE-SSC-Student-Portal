@@ -1,0 +1,460 @@
+/* PUBF public-site polish (items P7, P8, P9, P10, P14).
+ * Single override layer, imported ONCE at the end of the CSS imports in
+ * app/layout.tsx. Do not add page layout here; each section cites the rule
+ * it corrects. Spacing steps follow the 4/8/12/16/20/24/32/40 scale. */
+
+/* P7: All-spending category select centres its text.
+ * Corrects src/design-system/reference-spending.css (.funds-explorer-dialog
+ * .funds-explorer-category-field select: height 100%, padding 0 vertically,
+ * no line-height, chevron translateY(-70%)). Fixed 48px height matches the
+ * sibling search input and CSV trigger in the same dialog row. The chevron
+ * keeps top 50% with translate 0 -50%; rotation uses the individual
+ * property (with transform neutralised) because the CSS pipeline drops a
+ * `translate` declaration combined with `transform` in one rule. */
+dialog.funds-explorer-dialog .funds-explorer-controls .funds-explorer-category-field select {
+  appearance: none;
+  height: 48px;
+  padding: 0 40px 0 12px;
+  line-height: 46px;
+}
+
+/* Option rows keep their own line box (the 46px value is for the control). */
+dialog.funds-explorer-dialog .funds-explorer-category-field select option {
+  line-height: normal;
+}
+
+@supports (appearance: base-select) {
+  dialog.funds-explorer-dialog .funds-explorer-controls .funds-explorer-category-field select,
+  dialog.funds-explorer-dialog
+    .funds-explorer-controls
+    .funds-explorer-category-field
+    select::picker(select) {
+    appearance: none;
+  }
+}
+
+dialog.funds-explorer-dialog .funds-explorer-category-field::after {
+  top: 50%;
+  /* 16px keeps the chevron on the spacing scale (base rule uses 17px). */
+  right: 16px;
+  translate: 0px -50%;
+  rotate: 45deg;
+}
+
+/* Separate selector (not merged by the CSS pipeline): overrides the legacy
+ * translateY(-70%) transform while the rule above keeps the individual
+ * translate/rotate properties intact. */
+dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
+  transform: none;
+}
+
+/* P8: All-spending list scrollbar keeps the thumb inside the rounded
+ * corner. Corrects src/design-system/reference-spending.css
+ * (.funds-explorer-transactions-list: bright #f1f5f9 track, no dark rule).
+ * Load-bearing declarations only: the base rule already sets scrollbar-width
+ * and scrollbar-gutter (see the note above), so repeating them here would be
+ * dead CSS. The transparent track, the 60% token thumb and the pill shape
+ * (radius + 2px transparent border + background-clip) are what keep the
+ * thumb inside the container radius; scrollbar-gutter reserves the space. */
+.public-experience #funds dialog.funds-explorer-dialog .funds-explorer-transactions-list {
+  scrollbar-color: color-mix(in srgb, var(--ds-border-strong) 60%, transparent) transparent;
+}
+
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog
+  .funds-explorer-transactions-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog
+  .funds-explorer-transactions-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog
+  .funds-explorer-transactions-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ds-border-strong) 60%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* P13: one motion system for the Spending Explorer. The panel's own arrival
+ * animation (styles/public-experience.css:3044, funds-selection-arrive 180ms)
+ * ran beside the shared 340ms morph-from-trigger open, so the list arrived on a
+ * second, faster curve. Suppressing it only while the shared morph owns the
+ * reveal leaves the resting panel untouched. */
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog[data-morph-phase="opening"]
+  .funds-explorer-transactions-list,
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog[data-morph-phase="closing"]
+  .funds-explorer-transactions-list {
+  animation: none;
+}
+
+/* Accessibility, mobile sheet (P14): `.funds-explorer-status` used #7d8da5
+ * (3.37:1) and the header variant
+ *    #708099 (4.0:1) on the white sheet, below the 4.5:1 text minimum. The
+ *    design system's own muted ink clears 4.5:1 on white in both themes. */
+@media (max-width: 640px) {
+  .public-experience #funds dialog.funds-explorer-dialog .funds-explorer-status,
+  .public-experience
+    #funds
+    dialog.funds-explorer-dialog
+    .funds-explorer-dialog-header
+    .funds-explorer-status {
+    color: var(--ds-ink-muted);
+  }
+}
+
+/* Both icons ship in SSR; the blocking theme script chooses the visible one. */
+.public-theme-icon-sun,
+[data-theme="dark"] .public-theme-icon-moon {
+  display: none;
+}
+
+.public-theme-icon-moon,
+[data-theme="dark"] .public-theme-icon-sun {
+  display: contents;
+}
+
+/* P26 uses the original-file action's class, including its focus and theme rules. */
+.document-viewer-file-actions button.document-viewer-fallback-link {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.document-viewer-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+}
+
+.document-viewer-action-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.document-viewer-copy-label {
+  display: inline-grid;
+}
+
+.document-viewer-copy-label > span {
+  grid-area: 1 / 1;
+}
+
+.document-viewer-copy-label > [aria-hidden="true"] {
+  visibility: hidden;
+}
+
+/* P9: transient target highlight after "Show document" (~1.6s, then the
+ * state timer removes the class). Reduced motion keeps a static outline
+ * for the same duration instead of the background pulse. */
+.public-experience .record-row.public-document-flash {
+  outline: 4px solid var(--ds-brand-electric);
+  outline-offset: 4px;
+  animation: public-document-flash 1.6s ease-out;
+}
+
+@keyframes public-document-flash {
+  from {
+    background: color-mix(in srgb, var(--ds-brand-electric) 16%, transparent);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-experience .record-row.public-document-flash {
+    animation: none;
+  }
+}
+
+/* P12 lives in src/design-system/events.css (scope extension for
+ * .event-article / .event-index reusing the project story breadcrumb). */
+
+/* P14 companion: the story fact-row labels use --ds-ink-muted (4.3:1 on the
+ * story panel, measured by axe) and fail WCAG AA. The subtle ink token passes
+ * in both themes (#475569 / #9db1c7); the story scope keeps this above the
+ * page-level rule in styles/public-experience.css (loaded later). */
+.public-project-story[data-project-story-page] .public-project-fact-row dt {
+  color: var(--ds-ink-subtle);
+}
+
+/* P14 / Q11: project story blends seamlessly with the portal backdrop in both
+ * themes — no opaque container fill, border, or full-bleed 100vmax box-shadow
+ * rectangle creating sharp horizontal contrast seams above/below the story. */
+.public-experience .public-project-story[data-project-story-page],
+[data-theme="dark"] .public-experience .public-project-story[data-project-story-page] {
+  background: transparent;
+  border-inline: 0;
+  box-shadow: none;
+  clip-path: none;
+}
+/* P22: centre the existing circles on their copy without resizing either. */
+:root .reference-shell .home-hero .event-hero {
+  --circle-copy-center: var(--circle-copy-center-hero, 50%);
+}
+:root .reference-shell .public-footer {
+  --circle-copy-center: var(--circle-copy-center-footer, 50%);
+}
+:root .reference-shell .home-hero .event-hero::after,
+:root .reference-shell .public-footer::after {
+  left: var(--circle-copy-center, 50%);
+  right: auto;
+  transform: translateX(-50%);
+}
+
+/* Accessibility: `.commit-facts small` (src/design-system/reference-spending.css)
+ * is #967881 on #fbf7f8 = 3.72:1 at 10px, below the 4.5:1 text minimum. The
+ * token clears 4.76:1 on white and 4.48:1 on the commit popover's own surface,
+ * and the dark sheet has its own inverse-muted token at 6.39:1 on #142941. */
+/* #64748b is 4.76:1 on white but only 4.47:1 on the popover's tinted
+ * #fbf7f8 surface, so the light case uses #5f6d80 (4.96:1 there). */
+.public-experience #commitPopover .commit-facts small {
+  color: #5f6d80;
+}
+[data-theme="dark"] .public-experience #commitPopover .commit-facts small {
+  color: #c3a2ad;
+}
+
+/* Accessibility sweep over every public overlay (axe on all eleven surfaces,
+ * plus a computed-contrast sweep in both themes) found four more muted inks
+ * below the 4.5:1 text minimum on white and tinted panels. Measured values and
+ * the replacement used here:
+ *   .metric-popover-label            #7c8ba1 on #ffffff   3.46:1
+ *   .metric-popover-label span       #8492a7 on #ffffff   3.16:1
+ *   .funds-explorer-status           #7d8da5 on #fafcff   3.28:1 (desktop)
+ *   .sort-popover-head               #8794a8 on #ffffff   3.47:1
+ *   .sort-popover strong/span        #8794a8 on #f4f8ff   2.89:1
+ *   .option-check (dark, selected)   #8fa3c4 on #0a4bc8   2.88:1
+ * #5b6a7d is 5.19:1 on the darkest of those panels and 5.52:1 on white; white
+ * on the selected chip is 7.36:1. Only colour changes: no size, position,
+ * spacing or radius moves. */
+.public-experience .metric-popover-label,
+.public-experience #metricPopover .metric-popover-label span {
+  color: #5b6a7d;
+}
+.public-experience #funds dialog.funds-explorer-dialog .funds-explorer-status,
+.public-experience
+  #funds
+  dialog.funds-explorer-dialog
+  .funds-explorer-dialog-header
+  .funds-explorer-status {
+  color: #5b6a7d;
+}
+#docSortPopover .sort-popover-head,
+#docSortPopover .sort-option > span > span {
+  color: #5b6a7d;
+}
+#docSortPopover .sort-option > span > strong {
+  color: var(--ds-ink-strong);
+}
+[data-theme="dark"] #docSortPopover .sort-option > span.option-check {
+  color: #ffffff;
+}
+[data-theme="dark"] #docSortPopover .sort-popover-head,
+[data-theme="dark"] #docSortPopover .sort-option > span > span {
+  color: var(--ds-ink-subtle);
+}
+[data-theme="dark"] #docSortPopover .sort-option > span > strong {
+  color: var(--ds-ink-strong);
+}
+.public-experience #metricPopover .metric-popover-value > span {
+  color: #5b6a7d;
+}
+[data-theme="dark"] .public-experience #metricPopover .metric-popover-value > span {
+  color: var(--ds-ink-default);
+}
+.public-experience
+  #funds
+  .funds-explorer-transactions-list
+  .funds-transaction-lead
+  .funds-transaction
+  span {
+  color: #5b6a7d;
+}
+.public-experience #funds .funds-explorer-transactions-list .funds-transaction-meta span {
+  color: #5b6a7d;
+}
+[data-theme="dark"]
+  .public-experience
+  #funds
+  .funds-explorer-transactions-list
+  .funds-transaction-lead
+  .funds-transaction
+  span,
+[data-theme="dark"]
+  .public-experience
+  #funds
+  .funds-explorer-transactions-list
+  .funds-transaction-meta
+  span {
+  color: var(--ds-ink-default);
+}
+[data-theme="dark"] .public-experience #funds dialog.funds-explorer-dialog .funds-explorer-status,
+[data-theme="dark"]
+  .public-experience
+  #funds
+  dialog.funds-explorer-dialog
+  .funds-explorer-dialog-header
+  .funds-explorer-status {
+  color: var(--ds-ink-default);
+}
+
+/* Accessibility: the "Copy link" action had no rule of its own and measured
+ * 30px tall on a coarse pointer. Coarse pointers only, so the desktop document
+ * header keeps its pixel-locked geometry. */
+@media (max-width: 640px) {
+  .public-experience dialog.public-document-viewer-dialog .document-viewer-copy-link {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+}
+
+/* Accessibility: `.responsive-dialog-close` (styles/globals.css) colours itself
+ * with --forest-deep, which the dark theme resolves to #123f2c on the #102540
+ * dialog surface: 1.3:1, effectively invisible. Scoped to the public shell so
+ * the admin dialogs, which override the colour themselves, are untouched. */
+.public-experience .responsive-dialog-close {
+  color: var(--ds-ink-muted);
+}
+/* The dark token itself is the problem: --ds-ink-inverse-muted resolves to
+ * #3d5a80 on the #102540 dialog surface, 2.18:1. #c3cfdf measures 9.78:1
+ * there and 9.35:1 on #142941, so the dark close uses that literal. */
+[data-theme="dark"] .public-experience .responsive-dialog-close {
+  color: #c3cfdf;
+}
+
+/* The 404 quiet links keep a fixed ink colour, which vanishes on the dark page. */
+[data-theme="dark"] .main-content .button-quiet {
+  color: rgb(241, 246, 253);
+}
+[data-theme="dark"] .main-content .button-quiet:hover {
+  border-color: rgba(241, 246, 253, 0.32);
+}
+
+.public-experience #funds .bar-segment {
+  display: contents;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell .term-selector {
+    overflow: visible;
+  }
+
+  .reference-shell .term-selector-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    left: auto;
+    width: min(18rem, var(--term-menu-max-width, calc(100vw - 24px)));
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+  }
+
+  .reference-shell.reference-shell .feedback-fab {
+    width: 52px;
+    height: 52px;
+    min-height: 52px;
+    border-radius: 50%;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .reference-shell .feedback-fab .feedback-fab-icon {
+    display: flex;
+  }
+
+  .reference-shell .feedback-fab .feedback-fab-label {
+    display: none;
+  }
+
+  .reference-shell [data-public-main] {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .reference-shell :is(.all-projects-crumb, .event-crumb) a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .reference-shell #projects .filter-btn,
+  .reference-shell .public-footer-brand,
+  .reference-shell .public-footer-links a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .public-experience #funds .bar-wrap {
+    overflow: visible;
+  }
+
+  .public-experience #funds .bar-segment {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(44px, 1fr);
+    place-items: center;
+    align-content: center;
+    flex: var(--w) 1 0;
+    min-height: 0;
+    width: 100%;
+    padding-block: 1px;
+  }
+
+  .public-experience #funds .bar .seg {
+    position: static;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .public-experience #funds .seg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--c);
+    pointer-events: none;
+  }
+
+  .public-experience #funds .seg .pct {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .public-experience #funds .seg.active::before {
+    box-shadow:
+      inset 0 0 0 2px rgba(255, 255, 255, 0.96),
+      inset 0 0 0 4px rgba(9, 75, 201, 0.38);
+  }
+}

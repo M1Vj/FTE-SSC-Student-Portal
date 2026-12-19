@@ -1,0 +1,242 @@
+.pay-receipt {
+  position: relative;
+  display: grid;
+  gap: 20px;
+  max-width: 720px;
+  margin-top: 24px;
+  padding: clamp(20px, 3vw, 32px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-base);
+  color: var(--ds-ink-strong);
+}
+.pay-receipt > * {
+  position: relative;
+  margin: 0;
+}
+.pay-receipt[data-validity="invalid"]::before {
+  content: "NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID NOT VALID";
+  position: absolute;
+  inset: -50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-30deg);
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--ds-status-unexcused-ink);
+  opacity: 0.12;
+  pointer-events: none;
+  word-spacing: 40px;
+}
+.pay-receipt__validity {
+  display: grid;
+  gap: 4px;
+  padding: 16px 20px;
+  border-radius: var(--ds-radius-control);
+}
+.pay-receipt__validity p {
+  margin: 0;
+}
+.pay-receipt__word {
+  font-size: clamp(28px, 6vw, 32px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+.pay-receipt[data-validity="valid"] .pay-receipt__validity {
+  color: var(--ds-status-completed-ink);
+  background: var(--ds-status-completed-bg);
+  border: 2px solid var(--ds-status-completed-border);
+}
+.pay-receipt[data-validity="pending"] .pay-receipt__validity,
+.pay-receipt[data-validity="check"] .pay-receipt__validity {
+  color: var(--ds-status-ongoing-ink);
+  background: var(--ds-status-ongoing-bg);
+  border: 2px dashed var(--ds-status-ongoing-border);
+}
+.pay-receipt[data-validity="invalid"] .pay-receipt__validity {
+  color: var(--ds-status-unexcused-ink);
+  background: var(--ds-status-unexcused-bg);
+  border: 4px double var(--ds-status-unexcused-border);
+}
+.pay-receipt__head {
+  display: grid;
+  gap: 4px;
+}
+.pay-receipt__head h2 {
+  margin: 0;
+  font-size: clamp(22px, 4vw, 28px);
+  line-height: 1.25;
+}
+.pay-receipt__head h2:focus {
+  outline: none;
+}
+.pay-receipt__head h2:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 3px;
+}
+.pay-receipt__org {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-ink-muted);
+}
+.pay-receipt__ref {
+  margin: 0;
+  font-family: var(--ds-type-family-mono);
+  font-size: clamp(14px, 3vw, 18px);
+  font-weight: 700;
+}
+.pay-receipt__facts {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr;
+  gap: 8px 16px;
+}
+.pay-receipt__facts dt {
+  color: var(--ds-ink-muted);
+  font-weight: 600;
+}
+.pay-receipt__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.pay-receipt__items {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pay-receipt__items caption {
+  text-align: start;
+  font-weight: 700;
+  padding-bottom: 8px;
+}
+.pay-receipt__items th,
+.pay-receipt__items td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--ds-border-default);
+  text-align: start;
+  vertical-align: top;
+}
+.pay-receipt__items th:not(:first-child),
+.pay-receipt__items td:not(:first-child) {
+  text-align: end;
+  white-space: nowrap;
+}
+.pay-receipt__items tfoot th,
+.pay-receipt__items tfoot td {
+  border-bottom: 0;
+  font-weight: 800;
+}
+.pay-receipt__items tfoot th {
+  text-align: start;
+}
+.pay-receipt__note {
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+}
+.pay-receipt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.pay-receipt__actions p {
+  margin: 0;
+  font-weight: 600;
+}
+.pay-receipt__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.pay-receipt-officer {
+  max-width: 720px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--adm-border, var(--ds-border-default));
+  border-inline-start: 3px solid var(--adm-primary, var(--ds-action-primary-bg));
+  border-radius: var(--adm-control-radius, var(--ds-radius-control));
+  background: var(--adm-info-bg, var(--ds-surface-base));
+}
+@media (max-width: 540px) {
+  .pay-receipt__facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .pay-receipt__facts dd {
+    margin-bottom: 10px;
+  }
+  .pay-receipt__unit {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .pay-receipt__actions > * {
+    width: 100%;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+  .pay-header,
+  .pay-footer,
+  .pay-receipt-gate,
+  .pay-receipt__actions,
+  .pay-receipt-officer,
+  nextjs-portal,
+  [data-nextjs-toast] {
+    display: none !important;
+  }
+  .pay-site,
+  .pay-main {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .pay-receipt {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: #000;
+    background: #fff;
+  }
+  .pay-receipt *,
+  .pay-receipt__validity,
+  .pay-receipt__facts dt,
+  .pay-receipt__note {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .pay-receipt[data-validity] .pay-receipt__validity {
+    border-color: #000;
+  }
+  .pay-receipt[data-validity="invalid"]::before {
+    color: #000;
+  }
+  .pay-receipt__items thead {
+    display: table-header-group;
+  }
+  .pay-receipt__items tr {
+    break-inside: avoid;
+  }
+  .pay-receipt a::after {
+    content: none !important;
+  }
+}

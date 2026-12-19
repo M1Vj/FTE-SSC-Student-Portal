@@ -1,0 +1,2133 @@
+.project-showcase {
+  --project-ink: #071630;
+  --project-blue: #094bc9;
+  width: 100%;
+  padding: 60px 0 72px;
+  color: var(--project-ink);
+}
+.project-showcase-heading {
+  padding: 0 6px;
+}
+.project-showcase .project-showcase-heading.hero {
+  padding-inline: 0;
+}
+.project-showcase-heading h2 {
+  margin: 0;
+  color: #06194a;
+  font-size: var(--ds-type-display-size);
+  line-height: 0.92;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+.project-showcase-heading p {
+  margin: 12px 0 30px;
+  color: #52617a;
+  font-size: 15px;
+  max-width: 580px;
+  line-height: 1.55;
+}
+/* Landing fix: the showcase heading borrows .hero for tone only — it must
+   not inherit the full-viewport hero min-height (100svh - 120px ≈ 780px). */
+.project-showcase-heading.hero {
+  min-height: 0;
+  height: auto;
+}
+/* Dark lane: the showcase heading sits directly on the dark page. */
+[data-theme="dark"] .project-showcase-heading h2 {
+  color: #e8f0fc;
+}
+[data-theme="dark"] .project-showcase-heading p {
+  color: #9db0cc;
+}
+.project-showcase-toolbar,
+.carousel-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 54px;
+  margin-bottom: 10px;
+}
+
+/* Filter status bar and colors: Completed #1e926c, Ongoing #2d6cd6, Proposed #e2a076 */
+.project-showcase-filters,
+.filters {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 44px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(152, 176, 213, 0.48);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.project-showcase-filters::-webkit-scrollbar,
+.filters::-webkit-scrollbar {
+  display: none;
+}
+
+.project-showcase-filters button,
+.filter-btn {
+  --filter-rgb: 9 75 201;
+  position: relative;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 16px;
+  color: #52617a;
+  font-size: 12px;
+  font-weight: 760;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+
+.project-showcase-filters button::before,
+.filter-btn::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: rgb(var(--filter-rgb));
+  opacity: 0;
+  transform: scaleX(0.42);
+  transform-origin: center;
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.project-showcase-filters button::after,
+.filter-btn::after {
+  content: "";
+  position: absolute;
+  inset: 5px 4px 6px;
+  z-index: -1;
+  border-radius: 9px;
+  background: rgb(var(--filter-rgb) / 0.07);
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.project-showcase-filters button[data-filter="all"],
+.filter-btn[data-filter="all"] {
+  --filter-rgb: 9 75 201; /* #094bc9 */
+}
+.project-showcase-filters button[data-filter="completed"],
+.filter-btn[data-filter="completed"] {
+  --filter-rgb: 30 146 108; /* #1e926c */
+}
+.project-showcase-filters button[data-filter="ongoing"],
+.filter-btn[data-filter="ongoing"] {
+  --filter-rgb: 45 108 214; /* #2d6cd6 */
+}
+.project-showcase-filters button[data-filter="proposed"],
+.filter-btn[data-filter="proposed"] {
+  --filter-rgb: 226 160 118; /* #e2a076 */
+}
+
+.project-showcase-filters button:hover,
+.filter-btn:hover {
+  color: rgb(var(--filter-rgb));
+}
+.project-showcase-filters button:hover::after,
+.filter-btn:hover::after {
+  opacity: 0.72;
+  transform: scale(1);
+}
+
+.project-showcase-filters button:is([aria-pressed="true"], .active),
+.filter-btn:is([aria-pressed="true"], .active) {
+  color: rgb(var(--filter-rgb));
+  font-weight: 700;
+}
+.project-showcase-filters button:is([aria-pressed="true"], .active)::before,
+.filter-btn:is([aria-pressed="true"], .active)::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.project-showcase-filters button:is([aria-pressed="true"], .active)::after,
+.filter-btn:is([aria-pressed="true"], .active)::after {
+  opacity: 0.95;
+  transform: scale(1);
+}
+.project-showcase-filters button:is([aria-pressed="true"], .active):hover::after,
+.filter-btn:is([aria-pressed="true"], .active):hover::after {
+  opacity: 1;
+}
+
+.carousel-filters {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.carousel-filters .filters {
+  padding: 0;
+}
+.control-divider {
+  width: 1px;
+  height: 28px;
+  flex: 0 0 1px;
+  background: linear-gradient(180deg, transparent, rgba(113, 145, 194, 0.22), transparent);
+}
+.carousel-search,
+.project-showcase-search {
+  position: relative;
+  margin-left: auto;
+  flex: 0 1 310px;
+  min-width: 220px;
+  color: #5c6f90;
+}
+.carousel-search svg,
+.project-showcase-search svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 18px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #61728e;
+}
+.carousel-search input,
+.project-showcase-search input,
+.search-box input {
+  width: 100%;
+  height: 42px;
+  padding: 0 42px 0 43px;
+  border: 1px solid #bfd0e9;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--project-ink);
+  outline: 0;
+  font-size: 12px;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.carousel-search input:focus,
+.project-showcase-search input:focus,
+.search-box input:focus {
+  background: #fff;
+  border-color: #7aa5ea;
+  box-shadow: 0 0 0 4px rgba(9, 75, 201, 0.09);
+}
+.search-box {
+  position: relative;
+  display: block;
+}
+.carousel-clear,
+.search-clear,
+.project-showcase-clear {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7b879c;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+.carousel-clear:hover,
+.search-clear:hover,
+.project-showcase-clear:hover {
+  background: #edf3fb;
+  color: #0b2d6d;
+}
+.carousel-controls,
+.project-showcase-controls {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+.carousel-control,
+.project-showcase-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #b9cce8;
+  border-radius: var(--control-radius, 12px);
+  background: #fff;
+  color: #0a3c9f;
+  font-size: 18px;
+  box-shadow: 0 7px 18px rgba(17, 64, 137, 0.05);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.carousel-control:hover:not(:disabled),
+.project-showcase-controls button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #7ba5e9;
+  box-shadow: 0 12px 24px rgba(10, 69, 160, 0.12);
+}
+.carousel-control:disabled,
+.project-showcase-controls button:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.project-showcase-rail,
+.project-rail {
+  --card-w: clamp(300px, 29.8vw, 350px);
+  --gap: 14px;
+  display: flex;
+  gap: var(--gap);
+  width: 100%;
+  padding: 16px 0 24px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: none;
+  overscroll-behavior-inline: contain;
+  cursor: grab;
+  touch-action: pan-x pan-y;
+}
+.project-showcase-rail[data-dragging="true"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.project-showcase-rail img {
+  -webkit-user-drag: none;
+}
+.project-showcase-rail[data-instant="true"] > .project-showcase-card {
+  transition: none;
+}
+/* B7-1: the card shell alone is not enough — the title layer, meta panel
+   and scrim animate on the same active swap (e.g. title bottom 13px→22px),
+   so a re-centre still flickers content for ~400ms. Hold descendants too,
+   for the same single suppressed paint (JS removes data-instant after). */
+.project-showcase-rail[data-instant="true"] > .project-showcase-card *,
+.project-showcase-rail[data-instant="true"] > .project-showcase-card *::before,
+.project-showcase-rail[data-instant="true"] > .project-showcase-card *::after {
+  transition: none !important;
+  animation: none !important;
+}
+.project-showcase-rail[data-programmatic="true"],
+.project-rail.programmatic {
+  scroll-snap-type: none;
+}
+.project-showcase-rail[data-dragging="true"],
+.project-rail.dragging {
+  cursor: grabbing;
+}
+.project-showcase-rail::-webkit-scrollbar,
+.project-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* Fluid asymmetrical card expansion (380ms cubic-bezier(.22,.7,.24,1)) */
+.project-showcase-card,
+.project-card {
+  --card-w: clamp(300px, 29.8vw, 350px);
+  --gap: 14px;
+  --status-rgb: 9 75 201;
+  --status-deep-rgb: 4 35 92;
+  --project-status: var(--status-rgb);
+  position: relative;
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+  height: 432px;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  contain: layout paint style;
+  scroll-snap-align: start;
+  border: 1px solid rgba(117, 145, 190, 0.36);
+  border-radius: 13px;
+  background: #071b42;
+  color: white;
+  box-shadow: 0 10px 32px rgba(13, 49, 108, 0.065);
+  transition:
+    flex-basis 380ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    width 380ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    border-color 260ms ease,
+    box-shadow 360ms ease;
+}
+
+:is(.project-showcase-card, .project-card):is([data-status="completed"], .completed) {
+  --status-rgb: 30 146 108; /* #1e926c */
+  --status-deep-rgb: 8 64 53;
+  --project-status: 30 146 108;
+}
+:is(.project-showcase-card, .project-card):is([data-status="ongoing"], .ongoing) {
+  --status-rgb: 45 108 214; /* #2d6cd6 */
+  --status-deep-rgb: 10 52 122;
+  --project-status: 45 108 214;
+}
+:is(.project-showcase-card, .project-card):is([data-status="proposed"], .proposed) {
+  --status-rgb: 226 160 118; /* #e2a076 */
+  --status-deep-rgb: 120 74 49;
+  --project-status: 226 160 118;
+}
+
+/* Hover stripe expansion (scaleX .34 -> .66 -> 1) */
+:is(.project-showcase-card, .project-card)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 7;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--status-rgb) / 0.94) 0%,
+    rgb(var(--status-rgb) / 0.68) 38%,
+    rgb(var(--status-rgb) / 0.18) 76%,
+    transparent 100%
+  );
+  opacity: 0.62;
+  transform: scaleX(0.34);
+  transform-origin: left center;
+  transition:
+    transform 320ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    opacity 220ms ease;
+}
+
+:is(.project-showcase-card, .project-card):hover::before {
+  opacity: 0.82;
+  transform: scaleX(0.66);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* Bottom-left status ambient bloom (.project-card::after) */
+:is(.project-showcase-card, .project-card)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 58%;
+  height: 90px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.13;
+  background: radial-gradient(
+    100% 100% at 0% 100%,
+    rgb(var(--status-rgb) / 0.9) 0%,
+    rgb(var(--status-rgb) / 0.42) 32%,
+    transparent 72%
+  );
+  transition:
+    opacity 260ms ease,
+    width 320ms cubic-bezier(0.22, 0.7, 0.24, 1);
+}
+
+:is(.project-showcase-card, .project-card):hover::after {
+  opacity: 0.2;
+  width: 72%;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)::after {
+  opacity: 0.26;
+  width: 82%;
+}
+
+/* Asymmetrical expansion dimensions */
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active) {
+  flex-basis: calc(var(--card-w) * 2 + var(--gap));
+  width: calc(var(--card-w) * 2 + var(--gap));
+  border-color: rgba(102, 133, 183, 0.46);
+  box-shadow:
+    0 24px 62px rgba(9, 49, 121, 0.115),
+    0 8px 24px rgba(12, 47, 104, 0.055);
+}
+
+.project-showcase-image,
+.card-image {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #d8e7fb;
+}
+
+.project-showcase-image img,
+.card-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.025);
+  will-change: auto;
+  transition: transform 620ms cubic-bezier(0.22, 0.7, 0.24, 1);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)
+  :is(.project-showcase-image, .card-image)
+  img {
+  transform: scale(1.008);
+}
+
+:is(.project-showcase-card, .project-card):hover :is(.project-showcase-image, .card-image) img {
+  transform: scale(1.045);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):hover
+  :is(.project-showcase-image, .card-image)
+  img {
+  transform: scale(1.022);
+}
+
+/* Ambient status gradient wash (.card-image::before) */
+:is(.project-showcase-image, .card-image)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(2, 12, 34, 0.07) 0%,
+      rgba(2, 12, 34, 0.01) 32%,
+      rgba(2, 12, 34, 0.1) 60%,
+      rgba(2, 12, 34, 0.84) 100%
+    ),
+    radial-gradient(
+      105% 62% at 4% 100%,
+      rgb(var(--status-rgb) / 0.24) 0%,
+      rgb(var(--status-rgb) / 0.14) 34%,
+      rgb(var(--status-rgb) / 0.06) 56%,
+      transparent 78%
+    );
+  transition: background 260ms ease;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    :hover,
+    :focus-visible,
+    [data-details-open="true"],
+    .details-open
+  )
+  :is(.project-showcase-image, .card-image)::before {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 13, 37, 0.8) 0%,
+      rgba(2, 13, 37, 0.54) 43%,
+      rgba(2, 13, 37, 0.1) 72%
+    ),
+    radial-gradient(
+      110% 72% at 0% 100%,
+      rgb(var(--status-rgb) / 0.46) 0%,
+      rgb(var(--status-rgb) / 0.24) 35%,
+      transparent 74%
+    ),
+    linear-gradient(180deg, rgba(2, 12, 34, 0.02) 18%, rgba(2, 12, 34, 0.6) 100%);
+}
+
+/* Specular hover light spot (.card-image::after) */
+:is(.project-showcase-image, .card-image)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(480px 300px at 42% 30%, rgba(255, 255, 255, 0.11), transparent 70%);
+  transition: opacity 240ms ease;
+}
+
+:is(.project-showcase-card, .project-card):hover :is(.project-showcase-image, .card-image)::after {
+  opacity: 1;
+}
+
+:is(.project-showcase-rail, .project-rail).scrolling
+  :is(.project-showcase-image, .card-image)::after {
+  opacity: 0 !important;
+}
+
+:is(.project-showcase-rail, .project-rail).scrolling :is(.project-showcase-card, .project-card) {
+  box-shadow: 0 8px 24px rgba(13, 49, 108, 0.05);
+}
+
+.project-showcase-card-content,
+.card-title-layer {
+  position: absolute;
+  z-index: 4;
+  left: 20px;
+  right: 20px;
+  bottom: 13px;
+  pointer-events: none;
+  transition:
+    left 320ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    right 320ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    bottom 320ms cubic-bezier(0.22, 0.7, 0.24, 1);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)
+  :is(.project-showcase-card-content, .card-title-layer) {
+  bottom: 22px;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    :hover,
+    :focus-visible,
+    [data-details-open="true"],
+    .details-open
+  ):not([data-details-suppressed="true"], .details-suppressed)
+  :is(.project-showcase-card-content, .card-title-layer) {
+  right: 20px;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    [data-details-suppressed="true"],
+    .details-suppressed
+  ):is(:hover, :focus-visible)
+  :is(.project-showcase-card-content, .card-title-layer) {
+  right: 20px;
+}
+
+.project-showcase-sdgs,
+.card-sdgs {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(7px);
+  max-height: 0;
+  overflow: hidden;
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease,
+    max-height 220ms ease;
+  transition-delay: 0ms;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)
+  :is(.project-showcase-sdgs, .card-sdgs) {
+  max-height: 28px;
+  margin-bottom: 10px;
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 70ms;
+}
+
+.project-showcase-sdgs img,
+.card-sdgs img {
+  width: 22px;
+  height: 22px;
+}
+
+.reference-shell .project-showcase-card h3,
+.reference-shell .project-card h3,
+:is(.project-showcase-card, .project-card) h3,
+.card-title {
+  max-width: 100%;
+  margin: 0;
+  color: #ffffff !important;
+  font-size: clamp(25px, 2.1vw, 32px);
+  line-height: 0.98;
+  font-weight: 760;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.26);
+  transition:
+    font-size 320ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    letter-spacing 320ms cubic-bezier(0.22, 0.7, 0.24, 1);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active) h3,
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active) .card-title {
+  font-size: clamp(34px, 3vw, 46px);
+  letter-spacing: -0.06em;
+  color: #ffffff !important;
+}
+
+.project-showcase-summary,
+.card-summary {
+  max-width: 44ch;
+  max-height: 0;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(8px);
+  transition:
+    max-height 260ms ease,
+    opacity 220ms ease,
+    transform 260ms ease,
+    margin 260ms ease;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    :hover,
+    :focus-visible,
+    [data-details-open="true"],
+    .details-open
+  ):not([data-details-suppressed="true"], .details-suppressed)
+  :is(.project-showcase-summary, .card-summary) {
+  max-height: 80px;
+  margin-top: 10px;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    [data-details-suppressed="true"],
+    .details-suppressed
+  ):is(:hover, :focus-visible)
+  :is(.project-showcase-summary, .card-summary) {
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.project-showcase-details,
+.card-details {
+  position: absolute;
+  z-index: 5;
+  top: 25px;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 15px;
+  width: min(35%, 230px);
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  opacity: 0;
+  transform: translateX(12px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 220ms ease,
+    transform 300ms cubic-bezier(0.22, 0.7, 0.24, 1),
+    visibility 220ms ease;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    :hover,
+    :focus-visible,
+    [data-details-open="true"],
+    .details-open
+  ):not([data-details-suppressed="true"], .details-suppressed)
+  :is(.project-showcase-details, .card-details) {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+:is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+    [data-details-suppressed="true"],
+    .details-suppressed
+  ):is(:hover, :focus-visible)
+  :is(.project-showcase-details, .card-details) {
+  opacity: 0;
+  transform: translateX(12px);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.project-showcase-details p,
+.card-details .detail-row {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 255, 255, 0.27);
+}
+
+.project-showcase-details span,
+.card-details .detail-label {
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+
+.project-showcase-details strong,
+.card-details .detail-value {
+  color: white;
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-weight: 760;
+}
+
+.project-showcase-unavailable {
+  position: absolute;
+  z-index: 5;
+  right: 24px;
+  bottom: 24px;
+  color: #e2eaf6;
+  font-size: 12px;
+}
+.carousel-footer-actions,
+.project-showcase-bottom {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 38px;
+  padding: 3px 1px 18px;
+}
+.carousel-all {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #0a46b8;
+  padding: 7px 1px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+.carousel-all::after {
+  content: "→";
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.22s ease;
+}
+.carousel-all:hover {
+  color: #062f7e;
+}
+.carousel-all:hover::after {
+  transform: translateX(4px);
+}
+.carousel-all:focus-visible {
+  outline: 2px solid rgba(9, 75, 201, 0.28);
+  outline-offset: 5px;
+  border-radius: 3px;
+}
+.project-showcase-bottom a {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #073c9b;
+  font-size: 14px;
+  font-weight: 700;
+}
+.project-showcase-bottom a span {
+  transition: transform 180ms ease;
+}
+.project-showcase-bottom a:hover span {
+  transform: translate(2px, -2px);
+}
+.carousel-progress,
+.project-showcase-progress {
+  height: 1px;
+  background: #bfd0e9;
+  overflow: hidden;
+}
+.carousel-progress span,
+.project-showcase-progress span {
+  display: block;
+  height: 100%;
+  background: var(--project-blue);
+  transition: width 300ms ease;
+}
+.empty-state,
+.project-showcase-empty {
+  display: block;
+  padding: 56px 20px;
+  border: 1px dashed #9eb8df;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.54);
+  text-align: center;
+  color: #526380;
+}
+.empty-state strong,
+.project-showcase-empty strong {
+  display: block;
+  margin-bottom: 7px;
+  color: #122b62;
+  font-size: 19px;
+}
+.empty-state button,
+.project-showcase-empty button {
+  margin-top: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--project-blue);
+  background: transparent;
+  padding: 5px;
+  color: var(--project-blue);
+  font-weight: 800;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+@media (max-width: 620px) {
+  .project-showcase {
+    padding: 36px 0 52px;
+  }
+  .project-showcase-heading {
+    padding-inline: 12px;
+  }
+  .project-showcase-heading h2 {
+    font-size: 56px;
+  }
+  .project-showcase-toolbar,
+  .carousel-bar {
+    min-height: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 9px 10px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .carousel-filters,
+  .project-showcase-filters {
+    grid-column: 1 / -1;
+    overflow: hidden;
+  }
+  .carousel-filters .filters,
+  .project-showcase-filters {
+    overflow-x: auto;
+  }
+  .carousel-bar .control-divider:first-of-type {
+    display: none;
+  }
+  .carousel-search,
+  .project-showcase-search {
+    min-width: 0;
+    flex: none;
+    order: unset;
+    margin-left: 0;
+  }
+  .carousel-search input,
+  .project-showcase-search input {
+    height: 40px;
+    padding-left: 39px;
+    font-size: 12px;
+  }
+  .carousel-bar .control-divider:last-of-type {
+    display: block;
+    height: 26px;
+  }
+  .carousel-controls,
+  .project-showcase-controls {
+    gap: 5px;
+    order: unset;
+  }
+  .carousel-control,
+  .project-showcase-controls button {
+    width: 39px;
+    height: 39px;
+  }
+  .carousel-footer-actions,
+  .project-showcase-bottom {
+    padding-top: 1px;
+  }
+  .project-showcase-rail,
+  .project-rail {
+    gap: 10px;
+    padding-inline: 8vw;
+  }
+  .project-showcase-rail,
+  .project-rail {
+    scroll-snap-type: none;
+  }
+  :is(.project-showcase-card, .project-card),
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active) {
+    flex-basis: 84vw;
+    width: 84vw;
+    height: 410px;
+    scroll-snap-align: start;
+  }
+  :is(.project-showcase-card, .project-card) h3,
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active) h3 {
+    font-size: 29px;
+  }
+  :is(.project-showcase-card-content, .card-title-layer),
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+      :hover,
+      :focus-visible,
+      [data-details-open="true"],
+      .details-open
+    ):not([data-details-suppressed="true"], .details-suppressed)
+    :is(.project-showcase-card-content, .card-title-layer) {
+    inset: auto 18px 18px;
+  }
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+      [data-details-open="true"],
+      .details-open
+    )
+    :is(.project-showcase-image, .card-image)::before {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(2, 12, 34, 0.08) 0%,
+        rgba(2, 12, 34, 0.22) 38%,
+        rgba(2, 12, 34, 0.91) 100%
+      ),
+      radial-gradient(
+        110% 70% at 0% 100%,
+        rgb(var(--status-rgb) / 0.42) 0%,
+        rgb(var(--status-rgb) / 0.2) 40%,
+        transparent 76%
+      );
+  }
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active)
+    :is(.project-showcase-summary, .card-summary) {
+    max-height: 72px;
+    margin-top: 9px;
+    opacity: 1;
+    transform: none;
+  }
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+      [data-details-open="true"],
+      .details-open
+    )
+    :is(.project-showcase-card-content, .card-title-layer) {
+    bottom: 205px;
+  }
+  :is(.project-showcase-card, .project-card):is([data-active="true"], .is-active):is(
+      [data-details-open="true"],
+      .details-open
+    )
+    :is(.project-showcase-details, .card-details) {
+    top: auto;
+    right: 18px;
+    bottom: 14px;
+    left: 18px;
+    width: auto;
+    gap: 6px;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  :is(.project-showcase-details, .card-details) p,
+  :is(.project-showcase-details, .card-details) .detail-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 6px;
+  }
+  :is(.project-showcase-details, .card-details) strong,
+  :is(.project-showcase-details, .card-details) .detail-value {
+    max-width: 62%;
+    text-align: right;
+  }
+  .project-showcase-story,
+  .details-button {
+    min-height: 38px;
+    margin-top: 2px;
+  }
+}
+
+/* The filterable gallery grid was intentionally replaced by this carousel, so
+   reduced-motion hardening lives on carousel media (wrapper + image). */
+@media (prefers-reduced-motion: reduce) {
+  .project-showcase
+    :is(
+      .project-showcase-card,
+      .project-card,
+      .project-card::before,
+      .project-card::after,
+      .project-showcase-card::before,
+      .project-showcase-card::after,
+      img,
+      .project-showcase-image,
+      .project-showcase-image img,
+      .card-image,
+      .card-image img,
+      .project-showcase-story,
+      .project-showcase-story span,
+      .details-button,
+      .details-button span,
+      .project-showcase-progress span,
+      .project-showcase-bottom span,
+      .project-showcase-controls button,
+      .filter-btn,
+      .filter-btn::before,
+      .filter-btn::after
+    ) {
+    transition: none !important;
+  }
+}
+
+/* E-BG lane: toned carousel washes (rail 0.38->0.22, status 0.38->0.24) +
+   full dark variants for cards, search, filters, nav surfaces. */
+[data-theme="dark"]
+  :where(.project-showcase-card, .project-card, .project-showcase-search, .carousel-search) {
+  background: #0f2038;
+  border-color: var(--ds-border-subtle);
+}
+
+[data-theme="dark"] :is(.carousel-search input, .project-showcase-search input, .search-box input) {
+  background: rgb(15 32 56 / 0.9);
+  border-color: var(--ds-border-subtle);
+  color: #edf3fb;
+}
+
+[data-theme="dark"]
+  :is(.carousel-search input:focus, .project-showcase-search input:focus, .search-box input:focus) {
+  background: #13293f;
+  border-color: #7aa5ea;
+  box-shadow: 0 0 0 4px rgba(122, 165, 234, 0.22);
+}
+
+/* Dark lane: explicit selectors (no :where) so this beats
+   `.project-showcase-filters button` (0-1-1). Inactive filter ink #d7e3f5
+   holds >= 4.5:1 on the #13293f chip; the active gradient chip keeps its
+   light surface with dark ink. */
+[data-theme="dark"] .project-showcase-filters button,
+[data-theme="dark"] .filter-btn,
+[data-theme="dark"] .project-showcase-controls button {
+  background: #13293f;
+  border-color: var(--ds-border-subtle);
+  color: #d7e3f5;
+}
+
+/* Dark lane: transparent "view all" link sits on the #0a1729 page, so the
+   light-mode royal #0a46b8 (2.2:1) is replaced with link ink #9cc2ff. */
+[data-theme="dark"] .carousel-all {
+  color: #9cc2ff;
+}
+[data-theme="dark"] .carousel-all:hover {
+  color: #c0d9ff;
+}
+
+[data-theme="dark"] .control-divider {
+  background: linear-gradient(180deg, transparent, rgba(122, 165, 234, 0.3), transparent);
+}
+
+.reference-shell .project-showcase-heading h2 {
+  font-size: var(--section-title-size);
+  letter-spacing: var(--section-title-tracking);
+}
+
+.reference-shell .project-showcase-heading p {
+  max-width: 70ch;
+  margin-bottom: 22px;
+  font-size: clamp(15px, 0.9rem + 0.25vw, 18px);
+}
+
+.project-showcase .project-showcase-filters,
+.project-showcase .filters {
+  gap: 7px;
+  min-height: 44px;
+  border: 0;
+}
+
+.project-showcase .filter-btn {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #bdcce4;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 75%);
+  color: #344767;
+  font-size: 13px;
+  transition:
+    background 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.project-showcase .filter-btn::before,
+.project-showcase .filter-btn::after {
+  display: none;
+}
+
+.project-showcase .filter-btn:is(:hover, :focus-visible) {
+  border-color: #507dcb;
+  transform: translateY(-1px);
+}
+
+.project-showcase .filter-btn[aria-pressed="true"] {
+  border-color: #1048a6;
+  background: #1048a6;
+  color: #fff;
+}
+
+.project-showcase .filter-btn:focus-visible,
+.project-showcase .carousel-control:focus-visible {
+  outline: 3px solid #1858b7;
+  outline-offset: 2px;
+}
+
+.project-showcase .filter-btn:active,
+.project-showcase .carousel-control:active {
+  transform: scale(0.96);
+}
+
+.project-showcase .project-showcase-search input {
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: var(--control-radius, 12px);
+}
+
+.project-showcase .carousel-control {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--control-radius, 12px);
+}
+
+.project-showcase .project-showcase-card h3 {
+  font-size: clamp(26px, 2vw, 32px);
+  line-height: 1.03;
+  letter-spacing: -0.045em;
+}
+
+.project-showcase .project-showcase-card[data-active="true"] h3 {
+  font-size: clamp(32px, 2.8vw, 43px);
+  line-height: 1.02;
+}
+
+.project-card-status {
+  position: absolute;
+  z-index: 6;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 9px;
+  background: rgb(4 18 44 / 76%);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.project-card-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgb(var(--project-status));
+}
+
+@supports (animation-timeline: view()) {
+  .project-showcase-rail > .project-showcase-card {
+    animation: project-card-view 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-timeline: view(block);
+    animation-range: entry 0% cover 25%;
+  }
+  .project-showcase-rail > .project-showcase-card:nth-child(3n + 2) {
+    animation-range: entry 4% cover 29%;
+  }
+  .project-showcase-rail > .project-showcase-card:nth-child(3n + 3) {
+    animation-range: entry 8% cover 33%;
+  }
+}
+
+@keyframes project-card-view {
+  from {
+    opacity: 0.8;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+[data-theme="dark"] .project-showcase .filter-btn {
+  background: #13263c;
+  border-color: #49607e;
+  color: #d6e2f2;
+}
+
+[data-theme="dark"] .project-showcase .filter-btn[aria-pressed="true"] {
+  background: #8db7ed;
+  border-color: #8db7ed;
+  color: #07182d;
+}
+
+[data-theme="dark"] .project-showcase .carousel-control {
+  background: #13263c;
+  border-color: #49607e;
+  color: #d6e2f2;
+}
+
+[data-theme="dark"] .project-showcase .filter-btn:focus-visible,
+[data-theme="dark"] .project-showcase .carousel-control:focus-visible,
+[data-theme="dark"] .reference-shell .all-projects-page button:focus-visible,
+[data-theme="dark"] .reference-shell .all-projects-page input:focus-visible,
+[data-theme="dark"] .reference-shell .all-projects-card .all-projects-link:focus {
+  outline-color: #9cc2f2;
+}
+
+@media (max-width: 620px) {
+  .project-showcase .project-showcase-filters {
+    overflow-x: auto;
+  }
+  .project-showcase .filter-btn {
+    padding-inline: 12px;
+  }
+  .project-showcase .project-showcase-search input {
+    min-height: 44px;
+  }
+  .project-showcase .carousel-control {
+    width: 44px;
+    height: 44px;
+  }
+  .project-showcase .project-showcase-card h3,
+  .project-showcase .project-showcase-card[data-active="true"] h3 {
+    font-size: 28px;
+  }
+}
+
+@media (min-width: 621px) and (max-width: 900px) {
+  .project-showcase .project-showcase-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 16px;
+  }
+  .project-showcase .carousel-filters {
+    grid-column: 1 / -1;
+  }
+  .project-showcase .control-divider {
+    display: none;
+  }
+  .project-showcase .carousel-search {
+    grid-column: 1;
+    min-width: 0;
+    width: min(100%, 360px);
+    margin: 0;
+  }
+  .project-showcase .carousel-controls {
+    grid-column: 2;
+  }
+}
+
+.project-showcase .project-showcase-rail {
+  position: relative;
+  overflow-x: auto;
+}
+
+.project-card-title-link {
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+  border-radius: 6px;
+  outline-offset: 4px;
+}
+
+.project-card-title-link:focus-visible {
+  outline: 2px solid #fff;
+  background: rgb(8 30 65 / 72%);
+}
+
+.project-card-title-arrow {
+  display: inline-block;
+  margin-inline-start: 0.2em;
+  font-size: 0.75em;
+  vertical-align: 0.08em;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.project-card-title-link:is(:hover, :focus-visible) .project-card-title-arrow {
+  transform: translate(3px, -3px);
+}
+
+@media (max-width: 900px) {
+  .project-showcase .project-showcase-card[data-active="true"] .card-title-layer,
+  .project-showcase
+    .project-showcase-card[data-active="true"][data-details-open="true"]
+    .card-title-layer {
+    inset: auto 18px 18px;
+  }
+
+  .project-showcase .project-showcase-card[data-active="true"] .card-details {
+    top: 52px;
+    right: 14px;
+    bottom: auto;
+    left: auto;
+    width: min(48%, 190px);
+    gap: 5px;
+    padding: 8px 10px;
+    border: 1px solid rgb(255 255 255 / 26%);
+    border-radius: 10px;
+    background: rgb(5 20 45 / 82%);
+    backdrop-filter: blur(10px);
+  }
+
+  .project-showcase .project-showcase-card[data-active="true"] .card-details .detail-row {
+    display: grid;
+    gap: 1px;
+    padding-top: 4px;
+  }
+
+  .project-showcase
+    .project-showcase-card[data-active="true"]
+    .card-details
+    .detail-row:first-child {
+    border: 0;
+    padding-top: 0;
+  }
+
+  .project-showcase .project-showcase-card[data-active="true"] .card-details .detail-value {
+    max-width: 100%;
+    text-align: left;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+}
+
+/* Desktop: the meta is a compact content-height panel pinned top-right like
+   mobile (B7-2), sharing one design in light and dark (dark toned down, not
+   saturated). top:52px clears the status chip; the title stays bottom-left. */
+@media (min-width: 901px) {
+  .project-showcase .project-showcase-card[data-active="true"] .card-details {
+    top: 52px;
+    right: 20px;
+    bottom: auto;
+    width: min(38%, 240px);
+    gap: 0;
+    padding: 12px 14px;
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 12px;
+    background: rgb(5 20 45 / 80%);
+    backdrop-filter: blur(10px);
+    justify-content: flex-start;
+  }
+
+  .project-showcase .project-showcase-card[data-active="true"] .card-details .detail-row {
+    gap: 2px;
+    padding-top: 8px;
+  }
+
+  .project-showcase
+    .project-showcase-card[data-active="true"]
+    .card-details
+    .detail-row:first-child {
+    border: 0;
+    padding-top: 0;
+  }
+
+  [data-theme="dark"] .project-showcase .project-showcase-card[data-active="true"] .card-details {
+    background: rgb(7 18 36 / 88%);
+    border-color: rgb(180 204 236 / 34%);
+  }
+}
+
+@media (max-width: 900px) {
+  [data-theme="dark"] .project-showcase .project-showcase-card[data-active="true"] .card-details {
+    background: rgb(7 21 40 / 88%);
+    border-color: rgb(180 204 236 / 36%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-showcase .project-showcase-rail {
+    overflow-x: auto;
+  }
+
+  .project-showcase .project-showcase-card,
+  .project-showcase .filter-btn,
+  .project-showcase .carousel-control,
+  .project-showcase .project-showcase-story {
+    animation: none !important;
+    transition: none !important;
+    translate: none !important;
+    transform: none !important;
+  }
+
+  .project-card-title-arrow {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+.reference-shell.reference-shell .all-projects-page {
+  width: 100%;
+  max-width: none;
+  padding: clamp(28px, 4vw, 48px) var(--section-edge) 96px;
+}
+
+.reference-shell .all-projects-crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #566986;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.reference-shell .all-projects-crumb a {
+  color: var(--brand-royal);
+  text-decoration: none;
+}
+
+.reference-shell .all-projects-crumb a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.reference-shell.reference-shell .all-projects-heading {
+  margin: clamp(26px, 3vw, 42px) 0 clamp(24px, 3vw, 38px);
+  gap: 12px;
+}
+
+.reference-shell.reference-shell .all-projects-heading h1 {
+  color: var(--brand-ink);
+  font-size: var(--section-title-size);
+  font-weight: 800;
+  letter-spacing: var(--section-title-tracking);
+  line-height: 0.95;
+}
+
+.reference-shell .all-projects-heading p {
+  max-width: 64ch;
+  color: var(--brand-muted);
+  font-size: clamp(15px, 0.9rem + 0.25vw, 18px);
+  line-height: 1.5;
+}
+
+.reference-shell .all-projects-heading > span {
+  color: #184d9e;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.reference-shell .all-projects-page .project-showcase-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 8px;
+}
+
+.reference-shell .all-projects-page .project-showcase-filters {
+  display: flex;
+  gap: 8px;
+  border: 0;
+  min-height: 44px;
+}
+
+.reference-shell .all-projects-page .project-showcase-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #bfcee3;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 72%);
+  color: #344767;
+  font-size: 13px;
+  transition:
+    background 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .all-projects-page .project-showcase-filters button::before,
+.reference-shell .all-projects-page .project-showcase-filters button::after {
+  display: none;
+}
+
+.reference-shell .all-projects-page .project-showcase-filters button:is(:hover, :focus-visible) {
+  border-color: #5278bd;
+  transform: translateY(-1px);
+}
+
+.reference-shell .all-projects-page .project-showcase-filters button[aria-pressed="true"] {
+  border-color: #1048a6;
+  background: #1048a6;
+  color: white;
+}
+
+.all-projects-filter-count {
+  display: grid;
+  place-items: center;
+  min-width: 23px;
+  height: 23px;
+  padding-inline: 5px;
+  border-radius: 7px;
+  background: rgb(15 66 151 / 9%);
+  color: inherit;
+  font-size: 11px;
+}
+
+.reference-shell
+  .all-projects-page
+  .project-showcase-filters
+  button[aria-pressed="true"]
+  .all-projects-filter-count {
+  background: rgb(255 255 255 / 18%);
+}
+
+.reference-shell .all-projects-page .project-showcase-search {
+  flex-basis: 300px;
+}
+.reference-shell .all-projects-page .project-showcase-search input {
+  height: 44px;
+  padding-left: 16px;
+  border-radius: var(--control-radius, 12px);
+  font-size: 14px;
+}
+
+.reference-shell .all-projects-results {
+  margin: 0 0 20px;
+  color: #526681;
+  font-size: 13px;
+}
+
+.reference-shell .all-projects-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  padding: 0;
+  border-top: 1px solid rgb(9 75 201 / 15%);
+}
+
+.reference-shell .all-projects-card,
+.reference-shell .all-projects-card[data-featured="true"] {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 28px);
+  min-width: 0;
+  padding: 20px 8px;
+  border: 0;
+  border-bottom: 1px solid rgb(9 75 201 / 15%);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background 300ms ease,
+    padding 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .all-projects-card:hover {
+  padding-inline: 14px;
+  transform: none;
+  background: rgb(255 255 255 / 55%);
+  box-shadow: none;
+}
+
+.reference-shell .all-projects-card[data-featured="true"] {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 0;
+  margin: 0 0 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgb(9 75 201 / 15%);
+  border-radius: 24px;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 28px 65px -34px rgb(8 26 70 / 38%);
+}
+
+.reference-shell .all-projects-card[data-featured="true"]:hover {
+  padding: 0;
+  background: rgb(255 255 255 / 90%);
+  box-shadow: 0 34px 74px -34px rgb(8 26 70 / 44%);
+}
+
+.reference-shell .all-projects-image {
+  height: auto;
+  min-height: 138px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.reference-shell .all-projects-card[data-featured="true"] .all-projects-image {
+  aspect-ratio: 1.65;
+  border-radius: 0;
+  min-height: 330px;
+}
+
+.reference-shell .all-projects-image img {
+  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reference-shell .all-projects-card:hover .all-projects-image img,
+.reference-shell .all-projects-card:focus-within .all-projects-image img {
+  transform: scale(1.05);
+}
+
+.all-projects-feature-label {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 16px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgb(6 26 65 / 82%);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.reference-shell .all-projects-card-body {
+  min-height: 0;
+  padding: 5px 0;
+}
+
+.reference-shell .all-projects-card[data-featured="true"] .all-projects-card-body {
+  justify-content: center;
+  padding: clamp(24px, 3.4vw, 48px);
+}
+
+.reference-shell .all-projects-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #184d9e;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+}
+
+.reference-shell .all-projects-status span {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #225ab0;
+}
+
+.reference-shell [data-status="completed"] .all-projects-status span {
+  background: #2e8064;
+}
+.reference-shell [data-status="proposed"] .all-projects-status span {
+  background: #ac6845;
+}
+.reference-shell .all-projects-sdgs {
+  margin-top: 11px;
+}
+
+.reference-shell .all-projects-card h2 {
+  margin: 10px 0;
+  color: var(--brand-ink);
+  font-size: clamp(19px, 1rem + 0.45vw, 24px);
+  font-weight: 760;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.reference-shell .all-projects-card[data-featured="true"] h2 {
+  font-size: clamp(28px, 1.3rem + 1.7vw, 44px);
+  line-height: 1.04;
+}
+
+.reference-shell .all-projects-card p {
+  color: #425673;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.reference-shell .all-projects-card[data-featured="true"] p {
+  font-size: 16px;
+}
+
+.reference-shell .all-projects-card .all-projects-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: auto;
+  color: #0d4395;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.reference-shell .all-projects-card .all-projects-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.all-projects-link-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #b7c9e2;
+  border-radius: 10px;
+  transition:
+    background 220ms ease,
+    color 220ms ease,
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.all-projects-link:hover .all-projects-link-arrow,
+.all-projects-link:focus-visible .all-projects-link-arrow {
+  transform: translate(2px, -2px);
+  background: #0d4395;
+  color: white;
+}
+
+.reference-shell .all-projects-card .all-projects-link:focus,
+.reference-shell .all-projects-page button:focus-visible,
+.reference-shell .all-projects-page input:focus-visible {
+  outline: 3px solid #1858b7 !important;
+  outline-offset: 3px !important;
+}
+
+@supports (animation-timeline: view()) {
+  .reference-shell .all-projects-card {
+    animation: project-card-view 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-timeline: view(block);
+    animation-range: entry 0% cover 25%;
+  }
+}
+
+@media (max-width: 900px) {
+  .reference-shell .all-projects-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reference-shell .all-projects-card[data-featured="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reference-shell .all-projects-card[data-featured="true"] .all-projects-image {
+    min-height: 0;
+    aspect-ratio: 16 / 10;
+  }
+}
+
+@media (max-width: 620px) {
+  .reference-shell.reference-shell .all-projects-page {
+    padding-inline: var(--section-edge);
+  }
+  .reference-shell .all-projects-page .project-showcase-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+  }
+  .reference-shell .all-projects-page .project-showcase-filters button {
+    min-width: 0;
+    justify-content: center;
+  }
+  .reference-shell .all-projects-page .project-showcase-search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .reference-shell .all-projects-card {
+    grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .reference-shell .all-projects-card .all-projects-image {
+    aspect-ratio: 1;
+    min-height: 110px;
+  }
+  .reference-shell .all-projects-card:not([data-featured="true"]) .all-projects-sdgs,
+  .reference-shell .all-projects-card:not([data-featured="true"]) p {
+    display: none;
+  }
+  .reference-shell .all-projects-card:not([data-featured="true"]) h2 {
+    font-size: 17px;
+  }
+  .reference-shell .all-projects-card .all-projects-link {
+    font-size: 12px;
+  }
+  .reference-shell .all-projects-card[data-featured="true"] {
+    margin-bottom: 25px;
+  }
+  .reference-shell .all-projects-card[data-featured="true"] .all-projects-card-body {
+    padding: 24px;
+  }
+  .reference-shell .all-projects-card[data-featured="true"] .all-projects-image {
+    aspect-ratio: 16 / 9;
+  }
+  .reference-shell .all-projects-card[data-featured="true"] h2 {
+    font-size: 29px;
+  }
+}
+
+[data-theme="dark"] .reference-shell .all-projects-crumb,
+[data-theme="dark"] .reference-shell .all-projects-results {
+  color: #afc1d9;
+}
+[data-theme="dark"] .reference-shell .all-projects-crumb a,
+[data-theme="dark"] .reference-shell .all-projects-heading > span {
+  color: #a9caff;
+}
+[data-theme="dark"] .reference-shell.reference-shell .all-projects-heading h1,
+[data-theme="dark"] .reference-shell .all-projects-card h2 {
+  color: #edf3fb;
+}
+[data-theme="dark"] .reference-shell .all-projects-heading p,
+[data-theme="dark"] .reference-shell .all-projects-card p {
+  color: #b9c9dc;
+}
+[data-theme="dark"] .reference-shell .all-projects-card[data-featured="true"] {
+  background: #11243b;
+  border-color: #344e6e;
+}
+[data-theme="dark"] .reference-shell .all-projects-card[data-featured="true"]:hover {
+  background: #172d47;
+}
+[data-theme="dark"] .reference-shell .all-projects-card:hover {
+  background: #13273e;
+}
+[data-theme="dark"] .reference-shell .all-projects-grid,
+[data-theme="dark"] .reference-shell .all-projects-card {
+  border-color: #344e6e;
+}
+[data-theme="dark"] .reference-shell .all-projects-page .project-showcase-filters button,
+[data-theme="dark"] .reference-shell .all-projects-page .project-showcase-search input {
+  background: #13273e;
+  border-color: #49617f;
+  color: #dce8f8;
+}
+[data-theme="dark"]
+  .reference-shell
+  .all-projects-page
+  .project-showcase-filters
+  button[aria-pressed="true"] {
+  background: #8db7ed;
+  border-color: #8db7ed;
+  color: #07182d;
+}
+[data-theme="dark"] .reference-shell .all-projects-card .all-projects-link {
+  color: #a9caff;
+}
+[data-theme="dark"] .all-projects-link-arrow {
+  border-color: #49617f;
+}
+[data-theme="dark"] .reference-shell .all-projects-status {
+  color: #a9caff;
+}
+[data-theme="dark"] .reference-shell .all-projects-page .project-showcase-search input::placeholder,
+[data-theme="dark"] .project-showcase .project-showcase-search input::placeholder {
+  color: #a9b9d0;
+}
+[data-theme="dark"] .project-showcase .project-showcase-search svg {
+  color: #a9b9d0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .all-projects-card,
+  .reference-shell .all-projects-image img,
+  .reference-shell .all-projects-page button,
+  .all-projects-link-arrow {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    translate: none !important;
+  }
+}
+
+[data-theme="dark"] :is(.project-showcase-image, .card-image)::before {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(2, 12, 34, 0.12) 0%,
+      rgba(2, 12, 34, 0.04) 32%,
+      rgba(2, 12, 34, 0.2) 60%,
+      rgba(2, 12, 34, 0.9) 100%
+    ),
+    radial-gradient(
+      105% 62% at 4% 100%,
+      rgb(var(--status-rgb) / 0.3) 0%,
+      rgb(var(--status-rgb) / 0.18) 34%,
+      rgb(var(--status-rgb) / 0.08) 56%,
+      transparent 78%
+    );
+}
+
+/* B4: greyed cards for projects whose details are not public.
+   One design for light and dark (cards sit on photos in both). */
+.project-showcase .project-showcase-card[data-details-public="false"] {
+  animation: none;
+}
+.project-showcase
+  .project-showcase-card[data-details-public="false"]
+  :is(.project-showcase-image, .card-image)
+  img {
+  filter: grayscale(0.85);
+}
+.project-showcase
+  .project-showcase-card[data-details-public="false"]:hover
+  :is(.project-showcase-image, .card-image)
+  img,
+.project-showcase
+  .project-showcase-card[data-details-public="false"][data-active="true"]:hover
+  :is(.project-showcase-image, .card-image)
+  img {
+  transform: none;
+}
+.project-showcase
+  .project-showcase-card[data-details-public="false"]
+  :is(.project-showcase-image, .card-image)::after {
+  opacity: 0;
+}
+.project-card-soon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 10px;
+  background: rgb(5 20 45 / 72%);
+  color: rgb(226 234 247 / 92%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+}
+
+/* B4: greyed rows on /projects for projects whose details are not public. */
+.reference-shell .all-projects-card[data-details-public="false"] {
+  animation: none;
+}
+.reference-shell .all-projects-card[data-details-public="false"] .all-projects-image img {
+  filter: grayscale(0.85);
+}
+.reference-shell .all-projects-card[data-details-public="false"]:hover {
+  padding-inline: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+.reference-shell .all-projects-card[data-featured="true"][data-details-public="false"]:hover {
+  padding: 0;
+  background: rgb(255 255 255 / 82%);
+  box-shadow: 0 28px 65px -34px rgb(8 26 70 / 38%);
+}
+.reference-shell .all-projects-card[data-details-public="false"]:hover .all-projects-image img,
+.reference-shell
+  .all-projects-card[data-details-public="false"]:focus-within
+  .all-projects-image
+  img {
+  transform: none;
+}
+.all-projects-soon {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgb(9 75 201 / 28%);
+  border-radius: 10px;
+  background: rgb(9 75 201 / 8%);
+  color: #0a3c9f;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+[data-theme="dark"] .all-projects-soon {
+  border-color: rgb(141 183 237 / 40%);
+  background: rgb(141 183 237 / 12%);
+  color: #b9d2f2;
+}
+[data-theme="dark"] .reference-shell .all-projects-card[data-details-public="false"]:hover {
+  background: transparent;
+}
+[data-theme="dark"]
+  .reference-shell
+  .all-projects-card[data-featured="true"][data-details-public="false"]:hover {
+  background: #11243b;
+  box-shadow: none;
+}
+
+/* PUBM: one compositor track; layout is measured only on a step or resize. */
+.project-showcase .project-showcase-rail {
+  display: block;
+  overflow: hidden;
+  padding-inline: 0;
+  touch-action: pan-y;
+}
+.project-showcase-track {
+  position: relative;
+  display: flex;
+  gap: var(--gap);
+  width: max-content;
+  transition: transform 380ms cubic-bezier(0.22, 0.7, 0.24, 1);
+}
+.project-showcase-track.is-rebasing {
+  transition: none;
+}
+.project-showcase-track .project-showcase-card {
+  transition: border-color 260ms ease;
+}
+.project-showcase .project-showcase-track .project-showcase-card .card-title-layer {
+  right: 20px;
+  left: 20px;
+  bottom: 24px;
+  transition: none;
+}
+.project-showcase .project-showcase-track .project-showcase-card .card-details {
+  backdrop-filter: none;
+}
+.project-showcase-track .project-showcase-card[inert] {
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  .project-showcase-track {
+    gap: 12px;
+  }
+  .project-showcase .project-showcase-track .project-showcase-card .card-title-layer {
+    right: 16px;
+    left: 16px;
+    bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-showcase-track {
+    transition: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .project-showcase .project-showcase-track .project-showcase-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: auto;
+    min-height: 410px;
+  }
+  .project-showcase .project-showcase-track .project-showcase-card .card-details {
+    position: relative;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+    inset: auto;
+    margin: 52px 16px 12px 0;
+  }
+  .project-showcase .project-showcase-track .project-showcase-card .card-title-layer {
+    position: relative;
+    grid-row: 2;
+    align-self: end;
+    inset: auto;
+    margin: 0 16px 16px;
+  }
+}

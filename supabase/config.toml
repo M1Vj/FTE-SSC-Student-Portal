@@ -1,0 +1,36 @@
+# Supabase local-first config for FTE SSC Student Portal.
+# Local development only. A `supabase link` session is temporary per-machine
+# state (git-ignored supabase/.temp/); keep project refs, keys, and secrets
+# out of git.
+# See docs/SUPABASE.md (local dev) and docs/SUPABASE-TRANSFER.md (clean-account transfer).
+
+project_id = "fte-ssc-student-portal"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+# Local admin today is scrypt-based (src/lib/auth/local-auth.ts).
+# Supabase Auth is NOT yet in use; keep local admin working.
+# Enablement here only boots GoTrue locally for future wiring.
+[auth.email]
+enable_signup = false
+
+[storage]
+enabled = true
+
+# Migrations live in supabase/migrations/*.sql, seed in supabase/seed.sql.
+# Never commit secrets (.env is git-ignored). No linked remote project.

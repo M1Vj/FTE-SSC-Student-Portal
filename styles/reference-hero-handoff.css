@@ -1,0 +1,655 @@
+.reference-shell .council-opening.hero {
+  position: relative;
+  min-height: calc(100svh - 120px);
+  margin: 12px 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 30px;
+  background:
+    radial-gradient(
+      900px 640px at var(--px, 72%) var(--py, 38%),
+      rgb(70 126 255 / 5.5%),
+      transparent 58%
+    ),
+    linear-gradient(
+      140deg,
+      rgb(249 251 255 / 16%),
+      rgb(241 246 255 / 13%) 44%,
+      rgb(232 240 255 / 10%)
+    );
+  box-shadow: 0 24px 64px rgb(22 63 126 / 9%);
+  isolation: isolate;
+}
+
+.reference-shell .event-hero {
+  position: relative;
+  width: 100%;
+  min-height: inherit;
+  margin: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.reference-shell .event-hero::before,
+.reference-shell .event-hero::after {
+  inset: 0;
+  pointer-events: none;
+}
+
+.reference-shell .event-hero .hero-inner {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: inherit;
+  grid-template-columns: minmax(0, 1.04fr) minmax(500px, 0.96fr);
+  align-items: stretch;
+}
+
+.reference-shell .event-hero .event-hero-content {
+  position: relative;
+  inset: auto;
+  z-index: 3;
+  display: flex;
+  width: auto;
+  min-height: 0;
+  align-items: center;
+  padding: 38px 18px 38px clamp(32px, 4vw, 56px);
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.reference-shell .event-hero .council-opening-copy {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0;
+}
+
+.reference-shell .event-hero h1 {
+  max-width: none;
+  color: #081a46;
+  font-size: clamp(54px, 5.15vw, 86px);
+  line-height: 0.9;
+  letter-spacing: -0.073em;
+  font-weight: 760;
+}
+
+.reference-shell .event-hero h1 .line + .line {
+  margin-top: 0.18em;
+}
+
+.reference-shell .event-hero h1 .line.blue {
+  color: #094bc9;
+}
+
+.reference-shell .event-hero .event-stage-wrap {
+  position: relative;
+  z-index: 4;
+  min-height: 0;
+  padding: 0 0 0 clamp(10px, 1.2vw, 20px);
+  align-self: stretch;
+}
+
+.reference-shell .event-hero .event-hero-images {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 34px 0 0 34px;
+  box-shadow: none;
+}
+
+.reference-shell .event-hero .event-hero-wash {
+  inset: 0;
+  border-radius: inherit;
+}
+
+.reference-shell .event-hero .event-hero-all-events {
+  top: 28px;
+  right: 32px;
+  z-index: 7;
+  min-height: 36px;
+  padding: 0 0 2px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgb(255 255 255 / 82%);
+  font-size: 11px;
+  font-weight: 760;
+}
+
+.reference-shell .event-hero .event-hero-footer {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 6;
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 34px clamp(26px, 3.2vw, 48px) 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+}
+
+.reference-shell .event-hero .event-topline {
+  color: rgb(237 244 255 / 82%);
+}
+
+.reference-shell .event-hero .event-title {
+  max-width: 18ch;
+  color: #fff;
+  font-size: clamp(29px, 3.15vw, 48px);
+}
+
+.reference-shell .event-hero .event-title-link {
+  color: inherit;
+}
+
+.reference-shell .event-hero .event-hero-title-arrow {
+  display: inline-grid;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  vertical-align: 0.08em;
+  transform: translate(-0.16em, 0.16em) scale(0.88);
+  transition:
+    width 0.34s ease,
+    opacity 0.22s ease,
+    transform 0.38s ease;
+}
+
+.reference-shell .event-hero .event-hero-story:hover .event-hero-title-arrow,
+.reference-shell .event-hero .event-hero-story:focus-visible .event-hero-title-arrow {
+  width: 0.78em;
+  opacity: 1;
+  transform: none;
+}
+
+.reference-shell .event-hero .event-hero-summary {
+  max-width: 56ch;
+  margin-top: 12px;
+  color: #e4edfa;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reference-shell .event-hero .event-hero-previous,
+.reference-shell .event-hero .event-hero-next {
+  top: 0;
+  bottom: 0;
+  z-index: 8;
+  display: grid;
+  width: 74px;
+  height: auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: white;
+}
+
+.reference-shell .event-hero .event-hero-previous {
+  left: 0;
+}
+
+.reference-shell .event-hero .event-hero-next {
+  right: 0;
+}
+
+.reference-shell .event-hero .event-hero-previous span,
+.reference-shell .event-hero .event-hero-next span {
+  opacity: 0;
+  transition:
+    opacity 0.22s ease,
+    transform 0.34s ease;
+}
+
+.reference-shell .event-hero .event-hero-previous:hover span,
+.reference-shell .event-hero .event-hero-previous:focus-visible span,
+.reference-shell .event-hero .event-hero-images[data-edge="left"] .event-hero-previous span,
+.reference-shell .event-hero .event-hero-next:hover span,
+.reference-shell .event-hero .event-hero-next:focus-visible span,
+.reference-shell .event-hero .event-hero-images[data-edge="right"] .event-hero-next span {
+  opacity: 1;
+}
+
+.reference-shell .event-hero[data-transition-phase="out"] .event-hero-footer {
+  animation-duration: 170ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  animation-fill-mode: both;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="out"][data-transition-direction="forward"]
+  .event-hero-footer {
+  animation-name: reference-event-copy-out-forward;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="out"][data-transition-direction="backward"]
+  .event-hero-footer {
+  animation-name: reference-event-copy-out-backward;
+}
+
+.reference-shell .event-hero[data-transition-phase="in"] .event-hero-footer {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="in"][data-transition-direction="forward"]
+  .event-hero-footer {
+  animation-name: reference-event-copy-in-forward;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="in"][data-transition-direction="backward"]
+  .event-hero-footer {
+  animation-name: reference-event-copy-in-backward;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="out"][data-transition-direction="forward"]
+  .event-hero-image[data-active="true"] {
+  animation: reference-event-image-out-forward 170ms cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="out"][data-transition-direction="backward"]
+  .event-hero-image[data-active="true"] {
+  animation: reference-event-image-out-backward 170ms cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="in"][data-transition-direction="forward"]
+  .event-hero-image[data-active="true"] {
+  animation: reference-event-image-in-forward 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reference-shell
+  .event-hero[data-transition-phase="in"][data-transition-direction="backward"]
+  .event-hero-image[data-active="true"] {
+  animation: reference-event-image-in-backward 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reference-shell .event-hero[data-transition-phase="in"] .event-hero-image[data-outgoing="true"] {
+  animation: reference-event-image-out 170ms ease-in both;
+}
+
+.reference-shell
+  .event-hero:not([data-transition-phase])
+  .event-hero-image[data-active="true"][data-advanced="true"] {
+  animation: none;
+  opacity: 1;
+}
+
+.reference-shell .event-hero:not([data-transition-phase]) .event-hero-image[data-outgoing="true"] {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes reference-event-copy-out-forward {
+  to {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
+  }
+}
+
+@keyframes reference-event-copy-out-backward {
+  to {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+}
+
+@keyframes reference-event-copy-in-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes reference-event-copy-in-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes reference-event-image-out-forward {
+  to {
+    opacity: 0.45;
+    transform: translate3d(-18px, 0, 0) scale(1.035);
+  }
+}
+
+@keyframes reference-event-image-out-backward {
+  to {
+    opacity: 0.45;
+    transform: translate3d(18px, 0, 0) scale(1.035);
+  }
+}
+
+@keyframes reference-event-image-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.045);
+  }
+}
+
+@keyframes reference-event-image-in-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--scene-x), var(--scene-y), 0) scale(1.012);
+  }
+}
+
+@keyframes reference-event-image-in-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0) scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--scene-x), var(--scene-y), 0) scale(1.012);
+  }
+}
+
+.reference-shell .event-hero[data-motion-visible="false"] .event-hero-footer,
+.reference-shell .event-hero[data-motion-visible="false"] .event-hero-image {
+  animation-play-state: paused !important;
+}
+
+@media (min-width: 821px) and (max-width: 1120px) {
+  .reference-shell .event-hero .hero-inner {
+    grid-template-columns: minmax(0, 0.96fr) minmax(430px, 1.04fr);
+  }
+
+  .reference-shell .event-hero .event-hero-content {
+    padding-left: 30px;
+  }
+
+  .reference-shell .event-hero h1 .line {
+    white-space: normal;
+  }
+
+  .reference-shell .event-hero h1 .line .word,
+  .reference-shell .event-hero h1 .line .continuation {
+    display: block;
+    width: max-content;
+  }
+
+  .reference-shell .event-hero h1 .line .continuation {
+    margin-left: clamp(34px, 4.5vw, 62px);
+  }
+
+  .reference-shell .event-hero .event-hero-footer {
+    padding: 28px 24px 32px;
+  }
+}
+
+@media (max-width: 820px) {
+  .reference-shell .council-opening.hero {
+    min-height: 0;
+    margin-top: 7px;
+    border-radius: 24px;
+  }
+
+  .reference-shell .event-hero {
+    min-height: 0;
+  }
+
+  .reference-shell .event-hero .hero-inner {
+    display: block;
+    min-height: 0;
+  }
+
+  .reference-shell .event-hero .event-hero-content {
+    min-height: 0;
+    padding: 74px 24px 30px;
+  }
+
+  .reference-shell .event-hero h1 {
+    font-size: clamp(54px, 12vw, 76px);
+    line-height: 0.87;
+  }
+
+  .reference-shell .event-hero h1 .line {
+    white-space: nowrap;
+  }
+
+  .reference-shell .event-hero h1 .line .word,
+  .reference-shell .event-hero h1 .line .continuation {
+    display: inline;
+    width: auto;
+  }
+
+  .reference-shell .event-hero h1 .line .continuation {
+    margin-left: 0;
+  }
+
+  .reference-shell .event-hero .event-stage-wrap {
+    height: 610px;
+    min-height: 610px;
+    margin-top: 8px;
+    padding: 0;
+  }
+
+  .reference-shell .event-hero .event-hero-images {
+    border-radius: 24px 24px 0 0;
+    transform: none;
+  }
+
+  .reference-shell .event-hero .event-hero-all-events {
+    top: 20px;
+    right: 18px;
+  }
+
+  .reference-shell .event-hero .event-hero-footer {
+    inset: auto 18px 20px;
+    width: auto;
+    padding: 0;
+  }
+
+  .reference-shell .event-hero .event-title {
+    font-size: 27px;
+  }
+
+  .reference-shell .event-hero .event-hero-title-arrow {
+    width: 0.78em;
+    opacity: 1;
+    transform: none;
+  }
+
+  .reference-shell .event-hero .event-hero-previous,
+  .reference-shell .event-hero .event-hero-next {
+    width: 58px;
+  }
+}
+
+@media (max-width: 540px) {
+  .reference-shell .event-hero .event-hero-content {
+    padding: 66px 18px 24px;
+  }
+
+  .reference-shell .event-hero h1 {
+    font-size: clamp(47px, 14vw, 64px);
+    letter-spacing: -0.068em;
+  }
+
+  .reference-shell .event-hero h1 .line {
+    white-space: normal;
+  }
+
+  .reference-shell .event-hero h1 .line .word,
+  .reference-shell .event-hero h1 .line .continuation {
+    display: block;
+    width: max-content;
+  }
+
+  .reference-shell .event-hero h1 .line .continuation {
+    margin-left: clamp(24px, 8vw, 42px);
+  }
+
+  .reference-shell .event-hero .event-stage-wrap {
+    height: 560px;
+    min-height: 560px;
+  }
+
+  .reference-shell .event-hero .event-hero-images {
+    border-radius: 22px 22px 0 0;
+  }
+
+  .reference-shell .event-hero .event-title {
+    max-width: 100%;
+    font-size: 35px;
+  }
+
+  .reference-shell .event-hero .event-hero-summary {
+    display: -webkit-box;
+    max-width: 100%;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  .reference-shell .event-hero .event-hero-all-events {
+    top: 16px;
+    right: 18px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .event-hero-orbits span,
+  .reference-shell
+    .event-hero
+    :is(
+      h1 .line,
+      .event-hero-images,
+      .event-hero-image img,
+      .event-hero-progress span,
+      .event-hero-title-arrow
+    ) {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .reference-shell .event-hero[data-transition-phase] .event-hero-footer,
+  .reference-shell .event-hero[data-transition-phase] .event-hero-image {
+    animation: none !important;
+  }
+}
+
+/* Lane P (public fidelity): hero-file token binding per reconcile R1/R2.
+   Hero h1 + eyebrows use Inter; ink/accent/base are hero-file truth. */
+:root {
+  --font-display:
+    var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --hero-ink: #081a46;
+  --hero-accent: #094bc9;
+  --fluid-base: #edf4ff;
+}
+
+.reference-shell .event-hero h1 {
+  font-family: var(--font-display);
+  color: var(--hero-ink);
+  font-size: min(clamp(54px, 5.15vw, 86px), 11.6cqi);
+  line-height: 0.9;
+  letter-spacing: -0.073em;
+  font-weight: 760;
+}
+
+@media (max-width: 1120px) {
+  .reference-shell .event-hero h1 {
+    font-size: min(68px, 13cqi);
+  }
+}
+
+@media (max-width: 820px) {
+  .reference-shell .event-hero h1 {
+    font-size: min(76px, 11.6cqi);
+    line-height: 0.88;
+  }
+}
+
+@media (max-width: 540px) {
+  .reference-shell .event-hero h1 {
+    font-size: min(64px, 15.5cqi);
+  }
+}
+
+.reference-shell .event-hero h1 .line.blue {
+  color: var(--hero-accent);
+}
+
+.reference-shell .event-hero .public-section-eyebrow,
+.reference-shell .public-section-eyebrow {
+  font-family: var(--font-display);
+}
+
+/* Lane P: 1440px anti-clip. Truth keeps nowrap h1 lines, so scale display
+   type to the available column instead of clipping under the event stage. */
+@media (min-width: 1121px) and (max-width: 1500px) {
+  .reference-shell .event-hero .hero-inner {
+    grid-template-columns: minmax(0, 1.02fr) minmax(440px, 0.98fr);
+  }
+
+  /* Truth h1 (clamp(54px, 5.15vw, 86px)) holds here; grid reflow above
+     keeps the column, no display-size override. */
+}
+
+/* E-BG lane: dark variants for the reference hero shell (washes already
+   subtle at 5.5%/16% — kept, only deepened for dark). */
+[data-theme="dark"] .reference-shell .council-opening.hero {
+  background:
+    radial-gradient(
+      900px 640px at var(--px, 72%) var(--py, 38%),
+      rgb(70 126 255 / 7%),
+      transparent 58%
+    ),
+    linear-gradient(140deg, rgb(10 23 41 / 92%), rgb(13 31 54 / 88%) 44%, rgb(15 32 56 / 84%));
+  box-shadow: 0 24px 64px rgb(0 0 0 / 40%);
+}
+
+[data-theme="dark"] .reference-shell .event-hero h1 {
+  color: #edf3fb;
+}
+
+[data-theme="dark"] .reference-shell .event-hero h1 .line.blue {
+  color: #8dbfff;
+}
+
+[data-theme="dark"] .reference-shell .event-hero .event-hero-images {
+  background: #0a1729;
+}
+
+[data-theme="dark"] .reference-shell .event-hero .event-hero-info-action {
+  background: rgb(10 23 41 / 72%);
+  border-color: var(--ds-border-subtle);
+}

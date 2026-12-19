@@ -1,0 +1,383 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { money, parsePaymentReference } from "@/domain/payments";
+import type { paymentReceipt } from "@/domain/payments-up1";
+import { formatManila } from "./format";
+import { PAYMENT_CONNECTION_ERROR } from "./form-helpers";
+import { classifyLookupHttpFailure } from "./lookup-error";
+import { PaymentErrorNotice } from "./payment-error";
+
+export type Receipt = ReturnType<typeof paymentReceipt>;
+type Validity = "valid" | "pending" | "check" | "invalid";
+type ReceiptError = {
+  message: string;
+  blamesStudentId: boolean;
+  focusAlert: boolean;
+  attempt: number;
+};
+
+const NOT_FOUND =
+  "We couldn't find a receipt for that code and student ID. Check both and try again.";
+const RECEIPT_UNAVAILABLE = "The receipt is unavailable right now. Try again in a moment.";
+
+function validityOf(receipt: Receipt): Validity {
+  if (receipt.validity === "VALID") return "valid";
+  if (receipt.paymentStatus === "Pending verification") return "pending";
+  if (receipt.paymentStatus === "Verified") return "check";
+  return "invalid";
+}
+
+const BAND: Record<Validity, { word: string; line: (r: Receipt) => string }> = {
+  valid: { word: "VALID", line: () => "The council verified this payment." },
+  pending: {
+    word: "NOT YET VALID",
+    line: () => "Waiting for an officer to verify this payment. This is not a receipt yet.",
+  },
+  check: {
+    word: "CHECK WITH THE COUNCIL",
+    line: (r) => `We can't confirm when this was verified. ${r.councilContact}`,
+  },
+  invalid: {
+    word: "NOT VALID",
+    line: (r) =>
+      ({
+        Rejected: "The council rejected this payment record.",
+        Cancelled: "The council cancelled this payment record.",
+        Refunded: "The council recorded a refund for this payment.",
+      })[r.paymentStatus] ?? "This payment record is not valid.",
+  },
+};
+
+export function ReceiptSheet({
+  receipt,
+  officer = false,
+}: {
+  receipt: Receipt;
+  officer?: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  useEffect(() => {
+    heading.current?.focus();
+  }, [receipt]);
+  const validity = validityOf(receipt);
+  const band = BAND[validity];
+  const valid = validity === "valid";
+  const goods = receipt.fulfilmentStatus !== null;
+  return (
+    <article className="pay-receipt" data-validity={validity} aria-labelledby="pay-receipt-title">
+      <div className="pay-receipt__validity">
+        <p className="pay-receipt__word">{band.word}</p>
+        <p>{band.line(receipt)}</p>
+      </div>
+      <header className="pay-receipt__head">
+        <p className="pay-receipt__org">FTE-SSC</p>
+        <h2 id="pay-receipt-title" ref={heading} tabIndex={-1}>
+          Council payment receipt
+        </h2>
+        <p className="pay-receipt__ref">Council reference: {receipt.reference}</p>
+      </header>
+      <dl className="pay-receipt__facts">
+        <dt>Payer</dt>
+        <dd>{receipt.name}</dd>
+        <dt>Student ID</dt>
+        <dd>{receipt.studentId}</dd>
+        <dt>Collection</dt>
+        <dd>{receipt.payableTitle}</dd>
+        <dt>Payment method</dt>
+        <dd>{receipt.method}</dd>
+        <dt>Payment status</dt>
+        <dd>{receipt.paymentStatus}</dd>
+        {receipt.paymentPlan === "half" && (
+          <>
+            <dt>Payment option</dt>
+            <dd>
+              {receipt.fullTotalCents
+                ? `Half payment (50% of ${money(receipt.fullTotalCents)})`
+                : "Half payment (50%)"}
+            </dd>
+          </>
+        )}
+        <dt>Verified on</dt>
+        <dd>{valid ? formatManila(receipt.verifiedAt) : "Not verified"}</dd>
+        <dt>Status checked on</dt>
+        <dd>{formatManila(receipt.checkedAt)}</dd>
+        {goods && (
+          <>
+            <dt>Goods status</dt>
+            <dd>{receipt.fulfilmentStatus}</dd>
+          </>
+        )}
+      </dl>
+      <table className="pay-receipt__items">
+        <caption>Items</caption>
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col">Qty</th>
+            <th scope="col" className="pay-receipt__unit">
+              Unit price
+            </th>
+            <th scope="col">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {receipt.lines.map((line, i) => (
+            <tr key={i}>
+              <td>{line.label}</td>
+              <td>{line.quantity}</td>
+              <td className="pay-receipt__unit">{money(line.unitCents)}</td>
+              <td>{money(line.totalCents)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={2}>
+              {receipt.paymentPlan === "half"
+                ? valid
+                  ? "Verified half payment (50%)"
+                  : "Half payment (50%, not verified)"
+                : valid
+                  ? "Verified order value"
+                  : "Order value (not verified)"}
+            </th>
+            <td className="pay-receipt__unit" aria-hidden="true" />
+            <td>
+              {money(receipt.totalCents)}
+              {valid ? "" : ` · ${band.word}`}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      <p className="pay-receipt__note">
+        This is the value of the items or contribution recorded for this payment. It is not a bank
+        statement. If you paid more, or need a correction, contact the council:{" "}
+        {receipt.councilContact}
+      </p>
+      <p className="pay-receipt__note">
+        To check this receipt, go to {origin}/pay/status and enter the PAY code with the
+        payer&apos;s student ID. The online status always wins over a printed or saved copy.
+      </p>
+      <div className="pay-receipt__actions">
+        {valid ? (
+          <button
+            type="button"
+            className={officer ? "adm-btn adm-btn--primary" : "pay-button"}
+            onClick={() => window.print()}
+          >
+            Print or save as PDF
+          </button>
+        ) : (
+          <p>Printing is turned off because this payment is not valid.</p>
+        )}
+        {!officer && (
+          <Link href="/pay/status" className="pay-receipt__link">
+            Check another payment
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function ReceiptView({ reference }: { reference: string }) {
+  const [receipt, setReceipt] = useState<Receipt | null>(null),
+    [error, setError] = useState<ReceiptError | null>(null),
+    [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const errorAttempt = useRef(0);
+  const code = parsePaymentReference(reference);
+  if (!code)
+    return (
+      <section className="pay-intro event-index-heading">
+        <p className="pay-eyebrow">Receipt</p>
+        <h1>Payment receipt</h1>
+        <PaymentErrorNotice>{NOT_FOUND}</PaymentErrorNotice>
+        <p>
+          <Link className="pay-task-link" href="/pay/status">
+            Check payment status
+          </Link>
+        </p>
+      </section>
+    );
+  async function lookup(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const data = new FormData(e.currentTarget);
+    if (!String(data.get("studentId") ?? "").trim()) {
+      setError({
+        message: "Enter your student ID.",
+        blamesStudentId: true,
+        focusAlert: false,
+        attempt: ++errorAttempt.current,
+      });
+      input.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/pay/receipt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference: code,
+          studentId: data.get("studentId"),
+          website: data.get("website"),
+        }),
+      });
+      if (!response.ok) {
+        const failure = classifyLookupHttpFailure(response.status, {
+          unavailable: RECEIPT_UNAVAILABLE,
+          notFound: NOT_FOUND,
+        });
+        const blamesStudentId = failure.kind === "not_found";
+        setError({
+          message: failure.message,
+          blamesStudentId,
+          focusAlert: !blamesStudentId,
+          attempt: ++errorAttempt.current,
+        });
+        if (blamesStudentId) requestAnimationFrame(() => input.current?.focus());
+        return;
+      }
+      const result = await response.json().catch(() => ({}));
+      if (!result?.receipt) {
+        const failure = classifyLookupHttpFailure(
+          response.status,
+          { unavailable: RECEIPT_UNAVAILABLE, notFound: NOT_FOUND },
+          { okMissingPayload: true },
+        );
+        setError({
+          message: failure.message,
+          blamesStudentId: false,
+          focusAlert: true,
+          attempt: ++errorAttempt.current,
+        });
+        return;
+      }
+      setReceipt(result.receipt);
+    } catch {
+      setError({
+        message: PAYMENT_CONNECTION_ERROR,
+        blamesStudentId: false,
+        focusAlert: true,
+        attempt: ++errorAttempt.current,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <section className="pay-intro event-index-heading pay-receipt-gate">
+        <p className="pay-eyebrow">Receipt</p>
+        <h1>Payment receipt</h1>
+        {!receipt && <p>Enter the student ID used for this payment to see its receipt.</p>}
+      </section>
+      {receipt ? null : (
+        <form
+          className="pay-form pay-panel pay-receipt-gate"
+          method="post"
+          noValidate
+          onSubmit={lookup}
+          aria-busy={busy || undefined}
+        >
+          <p className="pay-reference">
+            Council reference code: <strong>{code}</strong>
+          </p>
+          <label>
+            Student ID
+            <input
+              ref={input}
+              name="studentId"
+              required
+              maxLength={40}
+              autoComplete="off"
+              inputMode="text"
+              aria-invalid={error?.blamesStudentId ? true : undefined}
+              aria-describedby={error?.blamesStudentId ? "pay-receipt-error" : undefined}
+              onChange={() => setError(null)}
+            />
+          </label>
+          <label className="pay-honeypot" aria-hidden="true">
+            Website
+            <input name="website" tabIndex={-1} autoComplete="off" />
+          </label>
+          {error && (
+            <PaymentErrorNotice
+              id="pay-receipt-error"
+              key={`${error.attempt}:${error.message}`}
+              focus={error.focusAlert}
+            >
+              {error.message}
+            </PaymentErrorNotice>
+          )}
+          <button className="pay-button" disabled={busy}>
+            {busy ? "Checking…" : "Show receipt"}
+          </button>
+        </form>
+      )}
+      {receipt && (
+        <>
+          <ReceiptSheet receipt={receipt} />
+          {/* The gate held the full student ID; it stays hidden while the masked sheet shows. */}
+          <p className="pay-actions pay-receipt-gate">
+            <button
+              type="button"
+              className="pay-button pay-button--secondary"
+              onClick={() => {
+                setReceipt(null);
+                requestAnimationFrame(() => input.current?.focus());
+              }}
+            >
+              Check another student ID
+            </button>
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+export function OfficerReceipt({ submissionId }: { submissionId: string }) {
+  const [receipt, setReceipt] = useState<Receipt | null>(null),
+    [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
+        { cache: "no-store" },
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setReceipt(data.receipt);
+    } catch {
+      setError("We couldn't load this receipt. Reload the page to try again.");
+    }
+  }, [submissionId]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
+    void load();
+  }, [load]);
+  return (
+    <>
+      <p className="pay-receipt-officer">
+        Officer view. The printed copy shows the same masked details the payer sees.
+      </p>
+      {error && (
+        <p role="alert" className="pay-error">
+          {error}
+        </p>
+      )}
+      {receipt ? (
+        <ReceiptSheet receipt={receipt} officer />
+      ) : (
+        !error && <p role="status">Loading…</p>
+      )}
+    </>
+  );
+}

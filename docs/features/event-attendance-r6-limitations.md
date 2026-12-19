@@ -1,0 +1,9 @@
+# Attendance R6 accepted limitations
+
+## ATTUP1-06: layered helper duplication
+
+Accepted under the owner's rule against adding substantial complexity for a LOW finding. The duplicated CSV escaping, absence/provisional predicates and event-loading helpers, the unused `isRequiredStudent` export, and the store/pass import cycle are confirmed by source inspection. The current absence and fines paths use indexed sets; replacing them with a generic predicate needs care to avoid repeated scans and preserve required-roster, approved-appeal and provisional semantics. Moving prepared-device ownership also changes the shared store/pass boundary and test mocks. No contradictory outcome was established by the review. A coordinated refactor would widen this corrective lane without resolving a demonstrated behavioral failure. Existing regression suites remain the evidence for current behavior; no runtime change is claimed for this item.
+
+## ATTUP1-07: audit identity joins
+
+Accepted under the same complexity rule. Scanner/prepared-device/undo ownership uses stable `officer:<id>` or `env:<user>` identities; general mutations and excuse decisions use the existing guard's email identity. Audits therefore require both identities to correlate one officer. Switching scanner identity would invalidate existing prepared-device ownership and actor-bound undo; switching decision identity would make historical same-officer appeal checks inconsistent. Adding a parallel account ID correctly would require propagating it through both authentication paths, all attendance audit payloads/RPCs, and historical decision compatibility. Changing the shared admin guard would also affect unrelated features. Keep current identities and existing same-officer warnings in this lane. A future audit-schema change should define historical identity mapping explicitly; this report does not claim unified audit joins.

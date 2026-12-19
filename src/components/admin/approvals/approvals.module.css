@@ -1,0 +1,172 @@
+.page,
+.list {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.toolbar,
+.cardHeader,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.toolbar,
+.cardHeader {
+  justify-content: space-between;
+}
+
+.toolbar {
+  align-items: center;
+}
+
+.toolbar p,
+.cardHeader h3,
+.kind,
+.details,
+.details dd,
+.empty,
+.processing,
+.targetTitle {
+  margin: 0;
+}
+
+.toolbar p,
+.kind,
+.details dt,
+.empty,
+.processing {
+  color: var(--adm-muted);
+}
+
+.list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.list > li,
+.cardHeader > div {
+  min-width: 0;
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.kind,
+.details dt,
+.processing {
+  font-size: 0.8125rem;
+}
+
+.cardHeader h3 {
+  font-size: 1rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px 16px;
+  font-size: 0.875rem;
+}
+
+.details dd {
+  white-space: pre-wrap;
+}
+
+.note {
+  grid-column: 1 / -1;
+}
+
+.identity {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.identity > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.identity dt {
+  color: var(--adm-muted);
+}
+
+.identity dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.itemDetails > summary,
+.sourceLink {
+  min-height: 44px;
+  align-content: center;
+  color: var(--adm-link);
+  font-size: 0.875rem;
+}
+
+.itemDetails > summary {
+  cursor: pointer;
+}
+
+.actions {
+  justify-content: flex-end;
+}
+
+.decisionForm {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.targetTitle {
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--adm-success-bg);
+  color: var(--adm-success);
+  overflow-wrap: anywhere;
+}
+
+.feedback[data-tone="error"] {
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger);
+}
+
+.cardHeader h3:focus-visible,
+.feedback:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  .card {
+    padding: 12px;
+  }
+
+  .actions > button {
+    flex: 1 1 auto;
+  }
+}

@@ -1,0 +1,533 @@
+.clearance-desk {
+  --cd-ink: var(--adm-ink, #0a102d);
+  --cd-muted: var(--adm-ink-muted, #475569);
+  --cd-line: var(--adm-border, #e3e8f0);
+  --cd-accent: var(--adm-primary, #03038a);
+  --cd-accent-hover: var(--adm-primary-hover, #005ad4);
+  --cd-link: var(--adm-link, #005ad4);
+  --cd-surface: var(--adm-surface, #ffffff);
+  --cd-surface-sunken: var(--adm-surface-sunken, #f8fafc);
+  --cd-control-border: var(--adm-control-border, #697a90);
+  --cd-primary-ink: var(--adm-primary-ink, #ffffff);
+  color: var(--cd-ink);
+  max-width: 1440px;
+  margin: auto;
+  font-family: inherit;
+}
+.clearance-desk *,
+.clearance-desk *::before,
+.clearance-desk *::after {
+  box-sizing: border-box;
+}
+.clearance-desk h2,
+.clearance-desk h3,
+.clearance-desk h4,
+.clearance-desk p {
+  margin: 0;
+}
+.clearance-desk__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.clearance-desk__header > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__header h2 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: -0.04em;
+  margin: 5px 0;
+}
+.clearance-desk__header p,
+.clearance-desk__hint {
+  color: var(--cd-muted);
+  line-height: 1.5;
+}
+.clearance-desk__eyebrow {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.clearance-desk__count {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  color: var(--cd-muted);
+  font-size: 0.8rem;
+}
+.clearance-desk__count strong {
+  font-size: 2rem;
+  color: var(--cd-accent);
+}
+.clearance-desk__banner,
+.clearance-desk__error {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fff4d5;
+  border: 1px solid #d5b767;
+  margin-bottom: 16px !important;
+  line-height: 1.5;
+}
+.clearance-desk__error {
+  background: #fff0ef;
+  border-color: #e5a5a0;
+  color: #85251e;
+}
+.clearance-desk__notice {
+  min-height: 28px;
+  padding: 8px 0;
+  color: var(--cd-accent);
+  line-height: 1.4;
+}
+.clearance-desk__layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  border: 1px solid var(--cd-line);
+  border-radius: 16px;
+  background: var(--cd-surface);
+  overflow: clip;
+}
+.clearance-desk__queue {
+  background: var(--cd-surface-sunken);
+  padding: 20px;
+  border-right: 1px solid var(--cd-line);
+}
+.clearance-desk label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.clearance-desk input[type="search"],
+.clearance-desk select,
+.clearance-desk textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--cd-control-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--cd-surface);
+  color: var(--cd-ink);
+  font: inherit;
+  margin-bottom: 16px;
+}
+.clearance-desk textarea {
+  display: block;
+  min-height: 96px;
+  resize: vertical;
+}
+.clearance-desk label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  line-height: 1.5;
+}
+.clearance-desk label > input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--cd-accent);
+}
+.clearance-desk section[aria-label="Revoke recorded signature"] {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.clearance-desk button {
+  min-height: 44px;
+  border: 1px solid var(--cd-control-border);
+  border-radius: 8px;
+  background: var(--cd-surface);
+  color: var(--cd-ink);
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.clearance-desk button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.clearance-desk :focus-visible {
+  outline: 3px solid var(--adm-focus, var(--ds-focus-color));
+  outline-offset: 3px;
+}
+.clearance-desk a {
+  color: var(--cd-link);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.clearance-desk__queue > p {
+  color: var(--cd-muted);
+  font-size: 0.8rem;
+  margin-bottom: 10px;
+}
+.clearance-desk__queue ul,
+.clearance-desk__requirements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.clearance-desk__queue ul {
+  max-height: 65vh;
+  overflow: auto;
+  padding: 6px;
+  margin: -6px;
+}
+.clearance-desk__queue li {
+  margin-bottom: 8px;
+}
+.clearance-desk__queue button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-color: transparent;
+  padding: 14px;
+}
+.clearance-desk__queue button[aria-current="true"] {
+  background: var(--adm-primary-soft, #e9f1ff);
+  border-color: var(--cd-accent);
+  box-shadow: inset 3px 0 var(--cd-accent);
+}
+.clearance-desk__queue button > span:not(.clearance-desk__badge) {
+  font-size: 0.75rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__badge {
+  display: inline-block;
+  width: fit-content;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #edf0f3;
+  color: #435269;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.clearance-desk__badge--ready,
+.clearance-desk__badge--satisfied,
+.clearance-desk__badge--signed {
+  background: #e4f4e9;
+  color: #17522d;
+}
+.clearance-desk__badge--unknown,
+.clearance-desk__badge--review {
+  background: #fff1d9;
+  color: #795214;
+}
+.clearance-desk__badge--outstanding {
+  background: #fde9e5;
+  color: #943b2a;
+}
+.clearance-desk__detail {
+  min-width: 0;
+  padding: 26px;
+}
+.clearance-desk__student {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--cd-line);
+  margin-bottom: 24px;
+}
+.clearance-desk__student h3 {
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__student p {
+  color: var(--cd-muted);
+  font-size: 0.85rem;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__student a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.clearance-desk h4 {
+  font-size: 0.95rem;
+  margin-bottom: 12px;
+}
+.clearance-desk__requirements li {
+  border: 1px solid var(--cd-line);
+  padding: 15px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+.clearance-desk__requirements li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.clearance-desk__requirements p {
+  margin-top: 8px;
+  font-size: 0.85rem;
+  color: var(--cd-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__signoffs {
+  margin: 24px 0;
+  padding: 18px;
+  background: var(--cd-surface-sunken);
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+.clearance-desk__signoffs li {
+  margin-bottom: 8px;
+}
+.clearance-desk__signoffs p {
+  line-height: 1.5;
+  margin-top: 12px;
+}
+.clearance-desk__actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--cd-surface);
+  border-top: 1px solid var(--cd-line);
+  padding-top: 18px;
+}
+.clearance-desk__actions label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.clearance-desk__actions input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--cd-accent);
+}
+.clearance-desk__actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 12px;
+}
+.clearance-desk__actions > p,
+.clearance-desk__actions small {
+  color: var(--cd-muted);
+  line-height: 1.5;
+}
+.clearance-desk .clearance-desk__primary {
+  background: var(--cd-accent);
+  border-color: var(--cd-accent);
+  color: var(--cd-primary-ink);
+}
+.clearance-desk .clearance-desk__primary:not(:disabled):hover {
+  background: var(--cd-accent-hover);
+  border-color: var(--cd-accent-hover);
+}
+.clearance-desk__empty {
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+@media (max-width: 767px) {
+  .clearance-desk__header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .clearance-desk__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clearance-desk__queue {
+    border-right: 0;
+    border-bottom: 1px solid var(--cd-line);
+    padding: 16px;
+    min-width: 0;
+  }
+  .clearance-desk__queue button strong,
+  .clearance-desk__signoffs li,
+  .clearance-desk h4 {
+    overflow-wrap: anywhere;
+  }
+  .clearance-desk__queue ul {
+    max-height: 230px;
+  }
+  .clearance-desk__detail {
+    padding: 18px;
+  }
+  .clearance-desk__student {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .clearance-desk__actions {
+    position: static;
+  }
+  .clearance-desk__actions > div {
+    flex-direction: column;
+  }
+  .clearance-desk__requirements li > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .clearance-desk__count {
+    text-align: left;
+    min-width: 0;
+  }
+}
+.clearance-desk__badge--manually_verified {
+  background: #e5eefb;
+  color: #274d80;
+}
+.clearance-desk__manual {
+  border-top: 1px solid var(--cd-line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.clearance-desk__manual h5 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+.clearance-desk__manual label {
+  margin-top: 14px;
+}
+.clearance-desk__manual input:not([type="checkbox"]),
+.clearance-desk__manual textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--cd-control-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--cd-surface);
+  color: var(--cd-ink);
+  font: inherit;
+}
+.clearance-desk__manual-confirm {
+  display: flex !important;
+  gap: 10px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.clearance-desk__manual-confirm input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.clearance-desk__manual small {
+  display: block;
+  margin: 10px 0;
+  line-height: 1.5;
+  color: var(--cd-muted);
+}
+.clearance-desk__manual > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+/* The office selector and paging controls sit outside the student desk. */
+.clearance-officer-host {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.clearance-officer-host > fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+.clearance-officer-host > p {
+  margin: 0;
+  line-height: 1.5;
+}
+.clearance-officer-host__pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-shell .clearance-officer-host__pages button,
+.clearance-officer-host__pages button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  border-color: var(--adm-control-border);
+}
+@media (max-width: 767px) {
+  .clearance-officer-host__pages button {
+    flex: 1 1 9rem;
+  }
+}
+
+[data-theme="dark"] .clearance-desk {
+  --cd-ink: var(--adm-ink, #f1f6fd);
+  --cd-muted: var(--adm-ink-muted, #aebfd4);
+  --cd-line: var(--adm-border, #1e2a42);
+  --cd-accent: var(--adm-primary, #4d8dff);
+  --cd-accent-hover: var(--adm-primary-hover, #6aa1ff);
+  --cd-link: var(--adm-link, #9cc2ff);
+  --cd-surface: var(--adm-surface, #0f1a2e);
+  --cd-surface-sunken: var(--adm-surface-sunken, #0c1628);
+  --cd-control-border: var(--adm-control-border, #7895b6);
+  --cd-primary-ink: var(--adm-primary-ink, #06122a);
+}
+[data-theme="dark"] .clearance-desk a {
+  color: var(--cd-link);
+}
+[data-theme="dark"] .clearance-desk :focus-visible {
+  outline-color: var(--adm-focus, var(--ds-focus-color));
+}
+[data-theme="dark"] .clearance-desk__banner {
+  background: #362b10;
+  border-color: #8f7024;
+  color: #f6d887;
+}
+[data-theme="dark"] .clearance-desk__error {
+  background: #3d1818;
+  border-color: #8f3a34;
+  color: #f7a8a3;
+}
+[data-theme="dark"] .clearance-desk__badge {
+  background: #223142;
+  color: #cbd6e2;
+}
+[data-theme="dark"] .clearance-desk__badge--ready,
+[data-theme="dark"] .clearance-desk__badge--satisfied,
+[data-theme="dark"] .clearance-desk__badge--signed {
+  background: #103826;
+  color: #8ae6b1;
+}
+[data-theme="dark"] .clearance-desk__badge--unknown,
+[data-theme="dark"] .clearance-desk__badge--review {
+  background: #3a290e;
+  color: #f4cd82;
+}
+[data-theme="dark"] .clearance-desk__badge--outstanding {
+  background: #3f1c19;
+  color: #f7aba1;
+}
+[data-theme="dark"] .clearance-desk__badge--manually_verified {
+  background: #162d4d;
+  color: #a6caf8;
+}

@@ -1,0 +1,61 @@
+.fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--adm-border, var(--ds-border-default));
+  border-radius: var(--adm-radius-surface, 12px);
+  background: var(--adm-surface-sunken, var(--adm-surface));
+}
+
+.fieldset::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+.fieldset:focus-visible {
+  outline: 2px solid var(--adm-focus, var(--ds-focus-color));
+  outline-offset: 2px;
+}
+
+.legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--adm-ink, var(--ds-ink-strong));
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.desc {
+  clear: both;
+  margin: 0 0 16px;
+  color: var(--adm-ink-muted, var(--ds-ink-muted));
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.desc p {
+  margin: 0;
+}
+
+.fields {
+  clear: both;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+:global(.admin-shell) .fields :global(.admin-kit-field) :global(textarea.admin-kit-field__control) {
+  min-height: 4.75rem;
+}
+
+@media (max-width: 600px) {
+  .fieldset {
+    padding: 16px;
+  }
+}

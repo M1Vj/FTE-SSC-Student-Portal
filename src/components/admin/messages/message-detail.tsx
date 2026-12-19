@@ -1,0 +1,689 @@
+"use client";
+
+import { PermanentDeleteButton } from "@/components/admin/ui/permanent-delete-button";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import type { AdminMessage } from "@/domain/admin-data";
+import type { MessageStatus } from "@/domain/fixture";
+import { addMessageNoteAction, setMessageStatusAction } from "@/server/admin/actions/messages";
+import {
+  Button,
+  DialogStack,
+  ErrorSummary,
+  HistoryButton,
+  HistoryView,
+  RadioGroupField,
+  TextareaField,
+  TextField,
+  useDialogStack,
+  useToast,
+  useUnsavedChangesGuard,
+  type ErrorSummaryItem,
+  type HistoryPage,
+} from "@/components/admin/ui";
+import { isReasonValid } from "@/components/admin/ui/reason-dialog";
+import {
+  MESSAGE_STATUSES,
+  canReplyToMessage,
+  isSafeMailto,
+  formatReceived,
+  isMessageLocked,
+  needsCorrectionReason,
+} from "./helpers";
+
+export function MessageStatusSection({
+  message,
+  value,
+  pending,
+  allowCorrections,
+  canCorrect,
+  onChange,
+}: {
+  message: AdminMessage;
+  value: MessageStatus;
+  pending: boolean;
+  allowCorrections: boolean;
+  canCorrect: boolean;
+  onChange: (next: MessageStatus) => void;
+}) {
+  const locked =
+    isMessageLocked(message.status, allowCorrections) ||
+    (message.status === "Resolved" && !canCorrect);
+  return (
+    <section aria-label="Message status">
+      {locked ? (
+        <p className="msg-locked">Enable corrections in Settings to reopen this message.</p>
+      ) : null}
+      <div className="msg-status-seg">
+        <RadioGroupField
+          id="message-status"
+          name="status"
+          label="Status"
+          options={MESSAGE_STATUSES.map((status) => ({ value: status, label: status }))}
+          value={value}
+          disabled={pending || locked}
+          onChange={(event) => {
+            const next = MESSAGE_STATUSES.find((status) => status === event.currentTarget.value);
+            if (next) onChange(next);
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+export function MessageNotesSection({
+  messageId,
+  notes,
+  draft,
+  onDraftChange,
+  onAddNote,
+  pending = false,
+}: {
+  messageId: string;
+  notes: readonly string[];
+  draft: string;
+  onDraftChange: (value: string) => void;
+  onAddNote: () => void;
+  pending?: boolean;
+}) {
+  return (
+    <section aria-labelledby={`notes-${messageId}`}>
+      <h3 id={`notes-${messageId}`}>Internal notes</h3>
+      {notes.length === 0 ? (
+        <p className="msg-notes-empty">No notes yet.</p>
+      ) : (
+        <ul className="msg-notes" tabIndex={0} aria-labelledby={`notes-${messageId}`}>
+          {notes.map((note, index) => (
+            <li key={`${messageId}-${index}`} className="msg-note">
+              {note}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="msg-note-form" data-show-count={Array.from(draft).length >= 800}>
+        <TextareaField
+          id="message-note"
+          label="Add an internal note"
+          value={draft}
+          maxLength={1000}
+          onChange={(event) => onDraftChange(event.currentTarget.value)}
+          disabled={pending}
+        />
+        <p className="msg-note-actions">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="admin-kit-inline-add"
+            disabled={pending || draft.trim().length === 0}
+            onClick={onAddNote}
+          >
+            Add note
+          </Button>
+        </p>
+      </div>
+    </section>
+  );
+}
+function focusAfterRefresh(selector: string) {
+  window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+}
+const REPLY_SENT_CONTROL = "#message-reply-sent";
+export function useMessageNotes(message: AdminMessage | null) {
+  const key = message?.id ?? null;
+  /**
+   * A content signature, not the array identity: a fresh row arrives on every
+   * server render, and only a real change to the notes should be adopted.
+   */
+  const serverNotes = message?.internalNotes ?? [];
+  const signature = JSON.stringify(serverNotes);
+  const [state, setState] = useState({ key, server: signature, notes: serverNotes, draft: "" });
+  /**
+   * Adopting the server list only when its signature changed is what keeps a
+   * note written by another officer from staying invisible: before this, the
+   * local copy won for the rest of the dialog's life once the row id matched.
+   * It also cannot undo a note being written now, because the signature is
+   * left alone by `setNotes` and only a genuinely different list overwrites it.
+   */
+  if (state.key !== key) {
+    setState({ key, server: signature, notes: serverNotes, draft: "" });
+  } else if (state.server !== signature) {
+    setState({ ...state, server: signature, notes: serverNotes });
+  }
+  return {
+    notes: state.key === key ? state.notes : serverNotes,
+    setNotes: (update: (current: readonly string[]) => readonly string[]) =>
+      setState((current) => ({
+        ...current,
+        key,
+        notes: update(current.key === key ? current.notes : serverNotes),
+      })),
+    draft: state.key === key ? state.draft : "",
+    setDraft: (draft: string) => setState((current) => ({ ...current, key, draft })),
+  };
+}
+
+export function MessageReplySection({
+  message,
+  senderEmail,
+  subject,
+  body,
+  onSubjectChange,
+  onBodyChange,
+  onSent,
+}: {
+  message: AdminMessage;
+  senderEmail: string;
+  subject: string;
+  body: string;
+  onSubjectChange: (value: string) => void;
+  onBodyChange: (value: string) => void;
+  onSent: () => void;
+}) {
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<{
+    testMode: boolean;
+    to: string;
+    subject: string;
+    body: string;
+  } | null>(null);
+  const busyRef = useRef(false);
+
+  async function send() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setPending(true);
+    setError(null);
+    const form = new FormData();
+    form.set("id", message.id);
+    form.set("subject", subject);
+    form.set("body", body);
+    try {
+      const { replyToMessageAction } = await import("@/server/admin/actions/email");
+      const result = await replyToMessageAction(null, form);
+      if (result.ok) {
+        setSent({
+          testMode: result.data.testMode,
+          to: senderEmail,
+          subject: subject.trim(),
+          body: body.trim(),
+        });
+        toast(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
+          tone: "success",
+        });
+        onSent();
+        focusAfterRefresh(REPLY_SENT_CONTROL);
+      } else {
+        setError(result.error.message);
+        toast(result.error.message, { tone: "danger" });
+      }
+    } catch {
+      setError("The reply could not be sent. Try again.");
+    } finally {
+      busyRef.current = false;
+      setPending(false);
+    }
+  }
+
+  if (sent) {
+    return (
+      <div className="msg-reply-sent" id="message-reply-sent" tabIndex={-1} role="status">
+        {sent.testMode ? (
+          <>
+            <p className="msg-reply-sent__title">Test mode: email not sent.</p>
+            <dl className="msg-reply-preview">
+              <div>
+                <dt>To</dt>
+                <dd>{sent.to}</dd>
+              </div>
+              <div>
+                <dt>Subject</dt>
+                <dd>{sent.subject}</dd>
+              </div>
+              <div>
+                <dt>Message</dt>
+                <dd className="msg-detail-text">{sent.body}</dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <p>Reply sent to {sent.to}.</p>
+        )}
+      </div>
+    );
+  }
+
+  const errors: ErrorSummaryItem[] = error
+    ? [{ fieldId: "message-reply-body", label: "Reply", message: error }]
+    : [];
+  return (
+    <div className="msg-reply">
+      {errors.length > 0 ? <ErrorSummary title="Reply could not be sent" errors={errors} /> : null}
+      <TextField id="message-reply-to" label="To" value={senderEmail} readOnly />
+      <TextField
+        id="message-reply-subject"
+        label="Subject"
+        value={subject}
+        maxLength={120}
+        required
+        onChange={(event) => onSubjectChange(event.currentTarget.value)}
+      />
+      <TextareaField
+        id="message-reply-body"
+        label="Message"
+        value={body}
+        maxLength={5000}
+        required
+        onChange={(event) => onBodyChange(event.currentTarget.value)}
+        error={error ?? undefined}
+      />
+      <p className="msg-reason-actions">
+        <Button
+          type="button"
+          variant="primary"
+          disabled={pending || subject.trim().length === 0 || body.trim().length === 0}
+          onClick={() => void send()}
+        >
+          Send reply
+        </Button>
+      </p>
+      {pending ? (
+        <p className="msg-saving" role="status">
+          Sending…
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const DETAIL_STUB = { id: "detail", title: "Message", body: null };
+export function MessageDetailDialog({
+  message,
+  open,
+  onOpenChange,
+  onChanged,
+  allowCorrections,
+  allowEmailReplies,
+  isSuperAdmin,
+  senderEmail,
+  canCorrectStatus,
+  version,
+}: {
+  message: AdminMessage | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
+  allowCorrections: boolean;
+  allowEmailReplies: boolean;
+  isSuperAdmin: boolean;
+  senderEmail: string | null;
+  canCorrectStatus: boolean;
+  version: string;
+}) {
+  const notify = useToast();
+  const stack = useDialogStack(DETAIL_STUB);
+  const notes = useMessageNotes(message);
+  const [stagedNotes, setStagedNotes] = useState<string[]>([]);
+  const [edit, setEdit] = useState({
+    source: version,
+    savedStatus: message?.status ?? "New",
+    status: message?.status ?? "New",
+    stamp: version,
+  });
+  if (edit.source !== version)
+    setEdit({
+      source: version,
+      stamp: version,
+      savedStatus: message?.status ?? "New",
+      status: edit.status === edit.savedStatus ? (message?.status ?? "New") : edit.status,
+    });
+  const [reason, setReason] = useState("");
+  const [replySubject, setReplySubject] = useState(() => (message ? `Re: ${message.topic}` : ""));
+  const [replyBody, setReplyBody] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const busy = useRef(false);
+  const messageDirty =
+    edit.status !== edit.savedStatus || stagedNotes.length > 0 || notes.draft.trim() !== "";
+  const replyDirty = replyBody.trim() !== "" || replySubject !== `Re: ${message?.topic ?? ""}`;
+  const dirty = messageDirty || replyDirty;
+  useUnsavedChangesGuard(open && dirty);
+  type HistorySession = { cursor: string | null; inFlight: Promise<HistoryPage> | null };
+  const historySession = useRef<HistorySession>({ cursor: null, inFlight: null });
+  const messageId = message?.id;
+  const historyLoad = useCallback(async () => {
+    if (!messageId) throw new Error("No message is open.");
+    const session = historySession.current;
+    if (session.inFlight) return session.inFlight;
+    const request = (async () => {
+      const { loadEntityHistoryPageAction } = await import("@/server/admin/actions/history");
+      const result = await loadEntityHistoryPageAction(
+        "message",
+        messageId,
+        10,
+        session.cursor ?? undefined,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      session.cursor = result.data.cursor;
+      return {
+        events: result.data.events.map((event) => ({
+          id: event.id,
+          label: event.label,
+          actor: event.actor,
+          at: event.at,
+          reason: event.reason,
+        })),
+        nextCursor: result.data.hasOlder ? result.data.cursor : null,
+      };
+    })();
+    session.inFlight = request;
+    try {
+      return await request;
+    } finally {
+      if (session.inFlight === request) session.inFlight = null;
+    }
+  }, [messageId]);
+  if (!message) return null;
+  const active = message;
+  const activeId = stack.current?.id ?? "detail";
+  const safeSenderEmail = senderEmail && isSafeMailto(senderEmail) ? senderEmail : null;
+  const canReply = canReplyToMessage({ allowEmailReplies, senderEmail, isSuperAdmin });
+  const needsReason = needsCorrectionReason(
+    edit.savedStatus,
+    edit.status,
+    allowCorrections,
+    canCorrectStatus,
+  );
+  async function save() {
+    if (busy.current || !messageDirty) return;
+    if (needsReason && !isReasonValid(reason)) {
+      setError("Write a reason of at least 10 characters.");
+      document.getElementById("message-reason")?.focus();
+      return;
+    }
+    busy.current = true;
+    setPending(true);
+    setError(null);
+    setConflict(false);
+    let statusSaved = false;
+    let wrote = false;
+    try {
+      if (edit.status !== edit.savedStatus) {
+        const form = new FormData();
+        form.set("id", active.id);
+        form.set("expectedUpdatedAt", edit.stamp);
+        let result;
+        if (needsReason) {
+          form.set("kind", "message");
+          form.set("reason", reason.trim());
+          form.set("patch", JSON.stringify({ status: edit.status }));
+          const { correctEntityAction } = await import("@/server/admin/actions/corrections");
+          result = await correctEntityAction(null, form);
+        } else {
+          form.set("status", edit.status);
+          result = await setMessageStatusAction(null, form);
+        }
+        if (!result.ok) {
+          setConflict(result.error.code === "conflict" || result.error.code === "invalid_input");
+          throw new Error(result.error.message);
+        }
+        const saved = result.data as AdminMessage;
+        setEdit((current) => ({
+          ...current,
+          savedStatus: edit.status,
+          stamp: saved.updatedAt ?? current.stamp,
+        }));
+        setReason("");
+        statusSaved = true;
+        wrote = true;
+      }
+      const queuedNotes = [...stagedNotes, ...(notes.draft.trim() ? [notes.draft.trim()] : [])];
+      for (const [index, note] of queuedNotes.entries()) {
+        const form = new FormData();
+        form.set("id", active.id);
+        form.set("note", note);
+        const result = await addMessageNoteAction(null, form);
+        if (!result.ok)
+          throw new Error(
+            statusSaved
+              ? `Status saved. Your note wasn't saved. ${result.error.message}`
+              : result.error.message,
+          );
+        wrote = true;
+        notes.setNotes(() => result.data.internalNotes);
+        if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
+        else notes.setDraft("");
+        setEdit((current) => ({ ...current, stamp: result.data.updatedAt ?? current.stamp }));
+      }
+      historySession.current = { cursor: null, inFlight: null };
+      notify("Saved", { tone: "success" });
+      onChanged();
+      if (!replyDirty) onOpenChange(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't save. Try again.");
+      if (wrote) onChanged();
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+  function requestClose(next: boolean) {
+    if (next) {
+      onOpenChange(true);
+      return;
+    }
+    if (busy.current) return;
+    if (activeId !== "detail") {
+      stack.pop();
+      return;
+    }
+    if (dirty) {
+      stack.push({ id: "discard", title: "Discard changes?", body: null });
+      return;
+    }
+    onOpenChange(false);
+  }
+  const views: Record<
+    string,
+    {
+      id: string;
+      title: string;
+      body: ReactNode;
+      footer?: ReactNode;
+      history?: ReactNode;
+      showBack?: boolean;
+    }
+  > = {
+    detail: {
+      id: "detail",
+      title: message.topic,
+      history: (
+        <>
+          <HistoryButton
+            entityKind="message"
+            entityId={message.id}
+            load={historyLoad}
+            onOpenHistory={() => {
+              historySession.current = { cursor: null, inFlight: null };
+              stack.push({ id: "history", title: "History", body: null });
+            }}
+          />
+          <PermanentDeleteButton
+            target={{ kind: "message", id: message.id, label: message.topic, version: edit.stamp }}
+            onDeleted={() => {
+              onOpenChange(false);
+              onChanged();
+            }}
+          />
+        </>
+      ),
+      body: (
+        <div className="msg-detail" data-tour="messages-detail">
+          <p className="msg-detail-text">{message.message}</p>
+          <dl className="msg-detail-meta">
+            <div>
+              <dt>From</dt>
+              <dd>
+                {safeSenderEmail ? (
+                  <a href={`mailto:${safeSenderEmail}`}>{message.sender}</a>
+                ) : (
+                  message.sender
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Received</dt>
+              <dd>{formatReceived(message.date)}</dd>
+            </div>
+          </dl>
+          {!isSuperAdmin && (
+            <p className="admin-ui-hint">Only a council admin can reply by email.</p>
+          )}
+          {error ? (
+            <div role="alert">
+              <p>{error}</p>
+              {conflict ? (
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    setError(null);
+                    setConflict(false);
+                    onChanged();
+                  }}
+                >
+                  Reload
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <MessageStatusSection
+            message={{ ...message, status: edit.savedStatus }}
+            value={edit.status}
+            pending={pending}
+            allowCorrections={allowCorrections}
+            canCorrect={canCorrectStatus}
+            onChange={(status) => {
+              setEdit((current) => ({ ...current, status }));
+              setError(null);
+            }}
+          />
+          {needsReason ? (
+            <div data-show-count={Array.from(reason).length >= 400} className="msg-reason">
+              <TextareaField
+                id="message-reason"
+                label="Reason for reopening"
+                value={reason}
+                maxLength={500}
+                minLength={10}
+                required
+                disabled={pending}
+                onChange={(event) => {
+                  setReason(event.currentTarget.value);
+                  setError(null);
+                }}
+              />
+            </div>
+          ) : null}
+          <MessageNotesSection
+            messageId={message.id}
+            notes={[...notes.notes, ...stagedNotes]}
+            draft={notes.draft}
+            pending={pending}
+            onAddNote={() => {
+              if (pending || !notes.draft.trim()) return;
+              setStagedNotes((current) => [...current, notes.draft.trim()]);
+              notes.setDraft("");
+              setError(null);
+            }}
+            onDraftChange={(draft) => {
+              notes.setDraft(draft);
+              setError(null);
+            }}
+          />
+          {pending ? (
+            <p className="msg-saving" role="status">
+              Saving…
+            </p>
+          ) : null}
+        </div>
+      ),
+      footer: (
+        <>
+          {canReply ? (
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => stack.push({ id: "reply", title: "Reply by email", body: null })}
+            >
+              Reply by email
+            </Button>
+          ) : null}
+          <Button variant="secondary" disabled={pending} onClick={() => requestClose(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!messageDirty}
+            loading={pending}
+            onClick={() => void save()}
+          >
+            Save
+          </Button>
+        </>
+      ),
+    },
+    history: {
+      id: "history",
+      title: "History",
+      body: <HistoryView entityKind="message" entityId={message.id} load={historyLoad} />,
+    },
+    discard: {
+      id: "discard",
+      title: "Discard changes?",
+      showBack: false,
+      body: <p>Your unsaved changes will be lost.</p>,
+      footer: (
+        <>
+          <Button variant="secondary" onClick={() => stack.pop()}>
+            Keep editing
+          </Button>
+          <Button variant="danger" onClick={() => onOpenChange(false)}>
+            Discard changes
+          </Button>
+        </>
+      ),
+    },
+  };
+  if (canReply && safeSenderEmail) {
+    views.reply = {
+      id: "reply",
+      title: "Reply by email",
+      body: (
+        <MessageReplySection
+          message={message}
+          senderEmail={safeSenderEmail}
+          subject={replySubject}
+          body={replyBody}
+          onSubjectChange={setReplySubject}
+          onBodyChange={setReplyBody}
+          onSent={() => {
+            setReplySubject(`Re: ${message.topic}`);
+            setReplyBody("");
+            historySession.current = { cursor: null, inFlight: null };
+            onChanged();
+          }}
+        />
+      ),
+    };
+  }
+  const liveStack = {
+    ...stack,
+    current: views[activeId] ?? views.detail,
+    stack:
+      activeId !== "detail" && views[activeId] ? [views.detail, views[activeId]] : [views.detail],
+  };
+  return <DialogStack open={open} onOpenChange={requestClose} stack={liveStack} size="md" />;
+}

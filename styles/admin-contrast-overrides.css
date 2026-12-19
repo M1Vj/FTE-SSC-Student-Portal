@@ -1,0 +1,44 @@
+/* Admin contrast overrides — FTE-SSC audit 2026-09-26.
+   Loaded after reference-admin.css from app/(admin)/admin/layout.tsx, so these
+   win at equal specificity (.admin-shell prefix = (0,2,0)). Public styles,
+   layout, components, tests, and auth are untouched; all fixes live here. */
+
+:root:not([data-theme="dark"]) .admin-shell .admin-nav-heading,
+:root:not([data-theme="dark"]) .admin-shell .brand-subtitle,
+:root:not([data-theme="dark"]) .admin-shell .admin-breadcrumb,
+:root:not([data-theme="dark"]) .admin-shell .page-summary {
+  /* was var(--admin-muted) #526782 ~5.8:1 on white; target >= 7:1 */
+  color: #33475e; /* ~9.5:1 on white */
+}
+
+/* The stat tile selectors are gone with the v3 stat tiles; the mobile nav selectors
+   below still match live chrome. */
+:root:not([data-theme="dark"]) .admin-shell .admin-mobile-nav a,
+:root:not([data-theme="dark"]) .admin-shell .admin-mobile-nav button {
+  /* was #60728a ~4.9:1 on white; target >= 7:1 */
+  color: #3d4f66; /* ~8.4:1 on white */
+}
+
+:root:not([data-theme="dark"]) .admin-shell .admin-hero-copy p {
+  /* was #486399 ~6.0:1 on near-white; target >= 7:1 */
+  color: #2f4a75; /* ~8.9:1 on white */
+}
+
+:root:not([data-theme="dark"]) .admin-shell .admin-hero-copy > span {
+  /* was #66799f ~4.4:1 on white (fails 4.5:1); target >= 7:1 */
+  color: #42546e; /* ~7.7:1 on white */
+}
+
+.admin-shell .admin-banner-motto {
+  /* was #2f66c4 on the blue end of the hero gradient (~1-2:1, fails 3:1
+     large-text floor); white holds ~5.5:1 on #2f66c4 with a halo for safety */
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(7, 20, 60, 0.55);
+}
+
+/* v3: no bare eyebrow class exists inside the shell (login uses its own
+   public-dialog variant outside it), so the old eyebrow override — the
+   only rule referencing the non-token admin blue — is deleted. */
+
+/* v3: the top bar is 56px at every width (styles/admin-kit.css owns it and
+   loads last, so no width-specific override belongs here). */

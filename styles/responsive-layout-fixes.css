@@ -1,0 +1,149 @@
+/* Responsive layout fixes — narrow-viewport header containment.
+ *
+ * Scope: layout / overflow / breakpoint / touch-size ONLY. Zero font-* props.
+ * Grounded in live measurement (dev :3107, viewports 320/390/768/1920):
+ *  - .public-menu-trigger painted past the viewport edge at 320 (R=357) and
+ *    390 (R=427) because the brand grid track stretched and starved actions.
+ *  - .public-theme-toggle measured 40px wide at 320 (below the 44px target).
+ * Record (no rule — do not guess):
+ *  - .public-project-story-back-link LOCATED but measured clean (0 offenders
+ *    on the project-story route) — no override.
+ *  - stat-row selector UNLOCATED anywhere in app/src/styles — no override.
+ *  - .project-rail / .project-showcase-rail scroll internally by design
+ *    (exempt rail scroll); document overflowX=0 at all probed widths.
+ *  - .feedback-fab label rect overhang is clipped by the button's own
+ *    overflow:hidden (expand-on-hover pattern) — visually clean, no override.
+ * Exempt (untouched): .seg, spent-route, rail scroll, sr-only.
+ */
+
+@media (max-width: 480px) {
+  /* (a) Let the brand track yield leftover space and size actions to content. */
+  .public-site-header .public-header-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  /* (b) Brand may shrink to its mark; never force the track wider. */
+  .public-site-header .public-brand {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* (c) Brand name ellipsizes instead of pushing actions off-viewport. */
+  .public-site-header .public-brand-copy {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .public-site-header .public-brand-copy strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* (d) Actions size to content and hug the trailing edge. */
+  .public-site-header .public-header-actions {
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  /* (e) 44px touch targets never shrink or collapse at narrow widths. */
+  .public-site-header :is(.public-menu-trigger, .public-menu-placeholder),
+  .public-site-header :is(.public-theme-toggle, .public-theme-placeholder) {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* (f) Term pill may compress but never overflow the actions track. */
+  .public-site-header .term-selector {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 480px) {
+  .public-site-header .public-header-inner {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto);
+  }
+
+  .public-site-header .public-brand-copy {
+    display: grid;
+  }
+
+  .public-site-header .term-selector-value,
+  .public-site-header .term-selector-name-token,
+  .public-site-header .term-selector-year-token {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+@media (max-width: 380px) {
+  /* (g) Reclaim gap + decorative separator room for controls at tiny widths. */
+  .public-site-header .public-header-inner {
+    padding-inline: 0.75rem;
+    gap: 0.4rem;
+  }
+
+  .public-site-header .public-header-actions {
+    gap: 0.5rem;
+  }
+
+  .public-site-header .public-term-separator {
+    display: none;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 380px) {
+  .public-site-header .public-header-actions {
+    gap: 6px;
+  }
+
+  .public-site-header :is(.term-selector-trigger, .term-selector-placeholder) {
+    gap: 4px;
+  }
+}
+/* Keep HEAD's outer box and header grid. Only the icon and hidden label
+   rendering are repaired inside the existing theme control. */
+:root .reference-shell .public-site-header :is(.public-theme-toggle, .public-theme-placeholder) {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+:root
+  .reference-shell
+  .public-site-header
+  :is(.public-theme-toggle, .public-theme-placeholder)::before,
+:root
+  .reference-shell
+  .public-site-header
+  :is(.public-theme-toggle, .public-theme-placeholder)::after {
+  content: none;
+}
+:root
+  .reference-shell
+  .public-site-header
+  :is(.public-theme-toggle, .public-theme-placeholder)
+  svg {
+  display: block;
+  grid-area: 1 / 1;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  transform: none;
+}
+:root .reference-shell .public-site-header .public-theme-sr-only {
+  position: absolute;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

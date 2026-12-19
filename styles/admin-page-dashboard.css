@@ -1,0 +1,651 @@
+.admin-shell .dash {
+  display: grid;
+  gap: var(--ds-space-6);
+  min-width: 0;
+}
+
+.admin-shell .dash-greeting {
+  color: var(--adm-ink);
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-shell .dash-greeting__line {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-greeting__date {
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-greeting__period {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.admin-shell .dash-grid {
+  align-items: stretch;
+  display: grid;
+  gap: var(--ds-space-6);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.admin-shell .dash-grid > div {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+}
+
+.admin-shell .dash-grid .adm-surface {
+  border-color: var(--adm-panel-border, var(--adm-border));
+  background: var(--adm-panel-surface, var(--adm-surface));
+}
+
+.admin-shell .dash-grid .adm-surface__header-start {
+  min-height: 2.75rem;
+}
+
+.admin-shell .dash-meetings .adm-surface__header {
+  flex-wrap: nowrap;
+}
+
+.admin-shell .dash-meetings .adm-surface__header h2 {
+  min-width: 0;
+}
+
+.admin-shell .dash-meetings .adm-surface__header-end {
+  flex: none;
+}
+
+.admin-shell .dash-todo {
+  grid-column: span 8;
+}
+
+.admin-shell .dash-meetings {
+  grid-column: span 4;
+}
+
+.admin-shell .dash-spending {
+  container-type: inline-size;
+  grid-column: span 8;
+}
+
+.admin-shell .dash-activity {
+  grid-column: span 4;
+}
+
+.admin-shell .dash-todo.dash-span-full,
+.admin-shell .dash-activity.dash-span-full {
+  grid-column: span 12;
+}
+
+.admin-shell .dash-grid .adm-surface__body {
+  max-height: 22.5rem;
+  overflow-y: auto;
+}
+
+/* One scroller per surface. The kit surface body is overflow-y:auto, so it
+   must be released here and the cap carried by the ScrollRegion instead:
+   two scrollable regions means two tab stops, and the body carries none. */
+.admin-shell .dash-activity .adm-surface__body {
+  max-height: none;
+  overflow: visible;
+}
+
+.admin-shell .dash-activity .dash-scroll {
+  max-height: 22.5rem;
+}
+
+/* The Spending list scrolls inside its own measured region instead of the
+   surface body, so the scrollable element is the one recent-changes and
+   spending-bars make focusable (WCAG 2.1.1 scrollable-region-focusable). */
+.admin-shell .dash-spending .adm-surface__body {
+  max-height: none;
+  overflow: visible;
+}
+
+/* To do and Next meetings scroll inside their own measured region for the
+   same reason Spending and Recent activity do: the scrollable element must be
+   the one that carries the tab stop (WCAG 2.1.1). */
+.admin-shell .dash-todo .adm-surface__body,
+.admin-shell .dash-meetings .adm-surface__body {
+  max-height: none;
+  overflow: visible;
+}
+
+.admin-shell .dash-scroll {
+  max-height: 22.5rem;
+  overflow-y: auto;
+}
+
+.admin-shell .dash-scroll:focus-visible,
+.admin-shell .adm-dialog__body:focus-visible,
+.admin-shell .dash-dialog-content:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: 2px;
+}
+
+.admin-shell .dash-meetings-more {
+  margin: 0;
+  padding-block-start: var(--ds-space-2);
+}
+
+.admin-shell .dash-quiet {
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  margin: 0;
+  padding-block: var(--ds-space-6);
+  text-align: center;
+}
+
+.admin-shell .dash-todo-list {
+  display: grid;
+  align-content: start;
+  grid-auto-rows: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .dash-todo > .adm-surface {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.admin-shell .dash-todo .adm-surface__body,
+.admin-shell .dash-todo .dash-scroll {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.admin-shell .dash-todo .dash-scroll > .dash-todo-list {
+  height: 100%;
+}
+
+.admin-shell .dash-todo-row {
+  align-items: center;
+  border-block-start: 1px solid var(--adm-border);
+  color: var(--adm-ink);
+  display: flex;
+  gap: var(--ds-space-3);
+  margin: 0;
+  min-height: 3rem;
+  min-width: 0;
+  padding-block: var(--ds-space-2);
+  padding-inline: 0;
+  text-decoration: none;
+  transition: background-color var(--adm-motion-hover-ms) var(--adm-motion-enter);
+}
+
+.admin-shell .dash-todo-list > li:first-child > .dash-todo-row {
+  border-block-start: 0;
+}
+
+.admin-shell .dash-todo-row:hover {
+  background: var(--adm-primary-softer);
+  color: var(--adm-primary);
+}
+
+.admin-shell .dash-todo-row:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: 2px;
+}
+
+.admin-shell .dash-todo-icon {
+  align-items: center;
+  color: var(--adm-ink-2);
+  display: inline-flex;
+  flex: none;
+}
+
+.admin-shell .dash-todo-icon svg {
+  height: 1.25rem;
+  width: 1.25rem;
+}
+
+.admin-shell .dash-todo-text {
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+
+.admin-shell .dash-todo-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-todo-meta {
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-todo-chevron {
+  color: var(--adm-ink-muted);
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  margin-inline-start: auto;
+}
+
+.admin-shell .dash-meeting-list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .dash-meeting-item {
+  align-items: center;
+  border-block-start: 1px solid var(--adm-border);
+  display: flex;
+  gap: var(--ds-space-3);
+  margin: 0;
+  min-height: 4rem;
+  min-width: 0;
+  padding-block: var(--ds-space-2);
+}
+
+.admin-shell .dash-meeting-list > li:first-child > .dash-meeting-item {
+  border-block-start: 0;
+}
+
+.admin-shell .dash-date-block {
+  align-content: center;
+  background: var(--adm-surface-sunken);
+  border-radius: var(--adm-control-radius);
+  color: var(--adm-ink-2);
+  display: grid;
+  flex: none;
+  gap: 0;
+  height: 2.5rem;
+  justify-items: center;
+  width: 2.5rem;
+}
+
+.admin-shell .dash-date-block__month {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.admin-shell .dash-date-block__day {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .dash-meeting-text {
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
+
+.admin-shell .dash-meeting-title {
+  align-content: center;
+  color: var(--adm-primary);
+  display: grid;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  min-height: 1.5rem;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.admin-shell .dash-meeting-meta {
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-spend-head {
+  align-items: center;
+  display: flex;
+  /* 24px between boxes so the glyph gap between the balance figure and the
+     link stays well clear of 12px after side bearings. */
+  gap: var(--ds-space-6);
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* The balance block owns the figure and the link stays beside it at every
+   width. Without this the flex row wraps at tablet widths and the link drops
+   to a centred position under the figure, so the header action moved between
+   breakpoints. */
+.admin-shell .dash-spend-head .dash-head-link {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+@container (max-width: 220px) {
+  .admin-shell .dash-grid .adm-surface__header,
+  .admin-shell .dash-spend-head {
+    flex-wrap: wrap;
+  }
+  .admin-shell .dash-grid .dash-head-link {
+    white-space: normal;
+  }
+}
+
+.admin-shell .dash-spend-head .dash-balance {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: end;
+}
+
+.admin-shell .dash-spend-head .dash-balance__label {
+  align-items: center;
+  color: var(--adm-ink-muted);
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: var(--ds-space-1);
+  justify-content: flex-end;
+  line-height: 1.33;
+}
+
+.admin-shell .dash-spend-head .dash-balance__amount {
+  color: var(--adm-ink);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Help prose must not inherit the amount's alignment or muted label colour. */
+.admin-shell .dash-spend-head .dash-balance .adm-help-pop {
+  color: var(--adm-ink);
+  text-align: start;
+}
+
+.admin-shell .dash-spend-head .dash-balance__label .adm-help-tip {
+  height: 1rem;
+  width: 1rem;
+  position: relative;
+}
+
+.admin-shell .dash-spend-head .dash-balance__label .adm-help-tip::before {
+  content: "";
+  position: absolute;
+  inset: -0.875rem;
+}
+
+@media (pointer: coarse), (max-width: 47.9375rem) {
+  .admin-shell .dash-spend-head .dash-balance__label .adm-help-tip {
+    height: 2.75rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    width: 2.75rem;
+    margin: -0.875rem;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance__label .adm-help-tip::before {
+    inset: 0;
+  }
+}
+
+.admin-shell .dash-head-link {
+  align-items: center;
+  color: var(--adm-primary);
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  min-height: 2.75rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-shell button.dash-head-link {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.admin-shell .dash-head-link:hover {
+  text-decoration: underline;
+}
+
+.admin-shell .dash-meeting-title:focus-visible,
+.admin-shell .dash-head-link:focus-visible {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: 2px;
+}
+
+.admin-shell .dash-spend-list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .dash-spend-row {
+  align-items: center;
+  column-gap: var(--ds-space-4);
+  display: grid;
+  /* The label may shrink below its 180px ideal on narrow blocks so the fixed
+     amount and percent columns never overlap the bar; at desktop widths the
+     label still measures the full 180px. */
+  grid-template-columns: minmax(0, 11.25rem) minmax(0, 1fr) 7.5rem 3rem;
+  margin: 0;
+  min-height: 2.5rem;
+  min-width: 0;
+  padding-block: var(--ds-space-1);
+}
+
+.admin-shell .dash-spend-name {
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  min-width: 0;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.admin-shell .dash-spend-track {
+  background: var(--adm-surface-sunken);
+  border-radius: var(--adm-radius-chip);
+  border: 1px solid var(--adm-border);
+  display: block;
+  height: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.admin-shell .dash-spend-fill {
+  background: var(--adm-primary);
+  border-radius: var(--adm-radius-chip);
+  display: block;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .dash-todo-row {
+    transition: none;
+  }
+}
+
+.admin-shell .dash-spend-amount {
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.43;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-align: end;
+  white-space: normal;
+}
+
+.admin-shell .dash-spend-pct {
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.admin-shell .dash-activity-list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .dash-activity-row {
+  border-block-start: 1px solid var(--adm-border);
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: 0;
+  min-height: 3rem;
+  min-width: 0;
+  padding-block: var(--ds-space-2);
+}
+
+.admin-shell .dash-activity-list > li:first-child > .dash-activity-row {
+  border-block-start: 0;
+}
+
+.admin-shell .dash-activity-text {
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .dash-activity-meta {
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.33;
+}
+
+@media (max-width: 63.9375rem) {
+  .admin-shell .dash-todo,
+  .admin-shell .dash-meetings,
+  .admin-shell .dash-spending,
+  .admin-shell .dash-activity {
+    grid-column: span 6;
+  }
+
+  .admin-shell .dash-todo.dash-span-full,
+  .admin-shell .dash-activity.dash-span-full {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 47.9375rem) {
+  .admin-shell .dash-spending .adm-surface__header-end {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .admin-shell .dash-spend-head {
+    gap: var(--ds-space-4);
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance {
+    justify-content: flex-start;
+    justify-items: start;
+    text-align: start;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance__label {
+    justify-content: flex-start;
+  }
+  .admin-shell .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .dash-todo,
+  .admin-shell .dash-meetings,
+  .admin-shell .dash-spending,
+  .admin-shell .dash-activity {
+    grid-column: span 1;
+  }
+
+  .admin-shell .dash-todo.dash-span-full,
+  .admin-shell .dash-activity.dash-span-full {
+    grid-column: span 1;
+  }
+
+  .admin-shell .dash-grid .adm-surface__body {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .admin-shell .dash-scroll,
+  .admin-shell .dash-activity .dash-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@container (max-width: 37.4375rem) {
+  .admin-shell .dash-spend-list {
+    row-gap: var(--ds-space-4);
+  }
+
+  .admin-shell .dash-spend-row {
+    column-gap: var(--ds-space-3);
+    grid-template-areas:
+      "name amount"
+      "track pct";
+    grid-template-columns: minmax(0, 1fr) minmax(3rem, 35%);
+    row-gap: var(--ds-space-2);
+  }
+
+  .admin-shell .dash-spend-name {
+    grid-area: name;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .admin-shell .dash-spend-amount {
+    grid-area: amount;
+  }
+
+  .admin-shell .dash-spend-track {
+    grid-area: track;
+  }
+
+  .admin-shell .dash-spend-pct {
+    align-self: center;
+    grid-area: pct;
+    line-height: 1.43;
+    min-width: 3rem;
+  }
+}

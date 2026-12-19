@@ -1,0 +1,142 @@
+import type { HelpEntry } from "../help-entry";
+
+export const content: Record<string, HelpEntry> = {
+  "meetings.detail": {
+    title: "What this page is for",
+    what: "You schedule council meetings, record past meetings from the current academic term, set agendas, and take attendance.",
+    changes: ["Scheduling here changes what officers see in this list"],
+    publicSees: "Students see published meetings on the public Events page.",
+  },
+  "meetings.search": {
+    title: "Search meetings",
+    what: "You find meetings by title or place. The list filters as you type.",
+    changes: ["Typing changes which meetings the list shows"],
+    publicSees: "Nothing. Searching stays inside this admin.",
+  },
+  "meetings.filter-when": {
+    title: "When filter",
+    what: "You show Upcoming meetings, Past ones, or All. Upcoming is the default view.",
+    changes: ["Choosing a range changes which meetings the list shows"],
+    publicSees: "Nothing. Filtering stays inside this admin.",
+  },
+  "meetings.filter-type": {
+    title: "Type filter",
+    what: "You show only the meeting kinds you tick. Unticking all shows everything again.",
+    changes: ["Ticking a kind changes which meetings the list shows"],
+    publicSees: "Nothing. Filtering stays inside this admin.",
+  },
+  "meetings.filter-date": {
+    title: "Date filter",
+    what: "You pick one day from the small calendar inside the filter. Only that day's meetings show.",
+    changes: ["Choosing a day adds a date token you can remove"],
+    publicSees: "Nothing. Filtering stays inside this admin.",
+  },
+  "meetings.sort": {
+    title: "Sort order",
+    what: "You order meetings soonest first or latest first. Soonest first is the default.",
+    changes: ["Choosing an order changes how the list is arranged"],
+    publicSees: "Nothing. Sorting stays inside this admin.",
+  },
+  "meetings.schedule": {
+    title: "Schedule meeting",
+    what: "Schedule today or later, or choose Record past meeting for today or earlier in the current academic term. Leave unknown times and place empty.",
+    changes: [
+      "It appears in this list right away",
+      "Earlier dates lock details and agenda; attendance corrections require permission and a reason",
+      "Record minutes and attachments separately in Records",
+    ],
+    publicSees: "Students see published meetings on the public Events page.",
+  },
+  "meetings.title": {
+    title: "Title",
+    what: "You name the meeting so officers can find it later. Keep it short so lists stay readable.",
+    changes: ["Saving changes the title officers see in this list"],
+    publicSees: "This title on the public Events page when published.",
+    example: "11th Regular Session",
+  },
+  "meetings.type": {
+    title: "Meeting kind",
+    what: "You pick the kind of session: Regular, Special, or Committee. It groups meetings in filters.",
+    changes: ["Saving changes how the meeting groups in filters"],
+    publicSees: "Nothing. The kind stays inside this admin.",
+  },
+  "meetings.date": {
+    title: "Date",
+    what: "You set the day the meeting happens. It decides whether the meeting counts as upcoming or past.",
+    changes: ["Saving changes whether the meeting reads as upcoming or past"],
+    publicSees: "This date on the public Events page when published.",
+  },
+  "meetings.start-time": {
+    title: "Start time",
+    what: "You set when the meeting begins. Use it with end time so officers know the hours. Leave both times empty when the hours are not set yet.",
+    changes: ["Saving changes the hours officers see in the list"],
+    publicSees: "These hours on the public Events page when published.",
+  },
+  "meetings.end-time": {
+    title: "End time",
+    what: "You set when the meeting ends. It must come after the start time. Leave both times empty when the hours are not set yet.",
+    changes: ["Saving changes the hours officers see in the list"],
+    publicSees: "These hours on the public Events page when published.",
+  },
+  "meetings.location": {
+    title: "Location",
+    what: "You set where the meeting happens. Leave it empty when undecided and it stays blank in the list.",
+    changes: ["Saving changes the place officers see in the list"],
+    publicSees: "This place on the public Events page when published.",
+    example: "SSC Conference Hall",
+  },
+  "meetings.agenda": {
+    title: "Agenda",
+    what: "You list the topics for the meeting in order. You can reorder items from the keyboard.",
+    changes: ["Saving changes the topics officers see in this dialog"],
+    publicSees: "Nothing. The agenda stays inside this admin.",
+  },
+  "meetings.attendance": {
+    title: "Attendance",
+    what: "You mark who joined. A past meeting changes through a staged session: edit, review, then save once with a reason. Arrows move between options without saving; Space or Enter records one.",
+    changes: ["Saving changes the attendance count officers see in the list"],
+    publicSees: "Nothing. Attendance stays inside this admin.",
+  },
+  "meetings.attendance-present": {
+    title: "Present",
+    what: "You mark the officer joined on time. It counts toward attendance.",
+    changes: ["Choosing it changes the officer's recorded status"],
+    publicSees: "Nothing. Attendance stays inside this admin.",
+  },
+  "meetings.attendance-late": {
+    title: "Late",
+    what: "You mark the officer arrived after the start. It still counts as joining.",
+    changes: ["Choosing it changes the officer's recorded status"],
+    publicSees: "Nothing. Attendance stays inside this admin.",
+  },
+  "meetings.attendance-excused": {
+    title: "Excused",
+    what: "You mark the officer had an approved reason to miss. It does not count as joining.",
+    changes: ["Choosing it changes the officer's recorded status"],
+    publicSees: "Nothing. Attendance stays inside this admin.",
+  },
+  "meetings.attendance-unexcused": {
+    title: "Unexcused",
+    what: "You mark the officer missed without an approved reason. It does not count as joining.",
+    changes: ["Choosing it changes the officer's recorded status"],
+    publicSees: "Nothing. Attendance stays inside this admin.",
+  },
+  "meetings.status-today": {
+    title: "Today",
+    what: "You see this meeting happens today in Asia/Manila time.",
+    changes: ["Nothing. The chip only reflects the meeting date"],
+    publicSees: "Students see this meeting on the public Events page when published.",
+  },
+  "meetings.status-upcoming": {
+    title: "Upcoming",
+    what: "You see this meeting happens on a future day.",
+    changes: ["Nothing. The chip only reflects the meeting date"],
+    publicSees: "Students see this meeting on the public Events page when published.",
+  },
+  "meetings.status-held": {
+    title: "Held",
+    what: "You see this meeting already happened. Its details stay locked; attendance changes only through a correction with a reason.",
+    changes: ["Nothing until you correct attendance with a reason"],
+    publicSees: "Students saw this meeting on the public Events page when it was published.",
+  },
+};

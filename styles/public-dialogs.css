@@ -1,0 +1,1236 @@
+dialog.public-feedback-dialog,
+dialog.public-admin-login-dialog {
+  inset: auto 22px 22px auto;
+  display: block;
+  width: min(510px, calc(100vw - 44px));
+  max-width: min(510px, calc(100vw - 44px));
+  max-height: calc(100dvh - 44px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #bdcbe1;
+  border-radius: 18px;
+  background: #f8faff;
+  color: #10234b;
+  box-shadow: 0 30px 80px rgb(4 23 58 / 27%);
+  clip-path: none;
+  transform-origin: 100% 100%;
+  transition:
+    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.public-admin-login-dialog .public-access-password-toggle {
+  border-color: #748399;
+}
+
+[data-theme="dark"] .public-admin-login-dialog .public-access-password-toggle {
+  border-color: #768fb5;
+}
+
+dialog.public-admin-login-dialog {
+  inset: 0;
+  /* 88vw keeps a classic 15px scrollbar clear at 320px. */
+  width: min(88vw, 440px);
+  max-width: min(88vw, 440px);
+  max-height: calc(
+    100dvh - 2 * max(24px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+  );
+  margin: auto;
+  transform-origin: 50% 50%;
+}
+
+dialog.public-feedback-dialog:not([open]),
+dialog.public-admin-login-dialog:not([open]) {
+  display: none;
+}
+
+dialog.public-feedback-dialog::backdrop,
+dialog.public-admin-login-dialog::backdrop {
+  background: rgb(4 16 39 / 62%);
+  opacity: 1;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  dialog.public-feedback-dialog[open],
+  dialog.public-admin-login-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+
+  dialog.public-feedback-dialog[open]::backdrop,
+  dialog.public-admin-login-dialog[open]::backdrop {
+    opacity: 0;
+    background: rgb(4 16 39 / 62%);
+  }
+}
+
+dialog.public-feedback-dialog.is-closing,
+dialog.public-admin-login-dialog.is-closing {
+  opacity: 0;
+  transform: translateY(12px) scale(0.985);
+  clip-path: none;
+}
+
+dialog.public-feedback-dialog.is-closing::backdrop,
+dialog.public-admin-login-dialog.is-closing::backdrop {
+  opacity: 0;
+  background: rgb(4 16 39 / 62%);
+}
+
+.public-feedback-dialog .feedback-form,
+.public-admin-login-dialog .admin-login-dialog-content {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: inherit;
+}
+
+.public-feedback-dialog .feedback-head,
+.public-admin-login-dialog .feedback-head {
+  align-items: center;
+  gap: 14px;
+  padding: 21px 24px 19px;
+  border-bottom: 1px solid rgb(255 255 255 / 14%);
+  background: #0d2b64;
+  color: #fff;
+}
+
+.public-feedback-dialog .feedback-head h2,
+.public-admin-login-dialog .feedback-head h2 {
+  color: #fff;
+  font-size: min(var(--section-title-size, 30px), 30px);
+  letter-spacing: var(--section-title-tracking, -0.04em);
+  line-height: 1.13;
+}
+
+.public-feedback-dialog .feedback-description,
+.public-admin-login-dialog .feedback-description {
+  margin: 5px 0 0;
+  color: #d5e3f8;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.public-dialog-eyebrow {
+  margin: 0 0 8px;
+  color: #b8d5ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.public-feedback-dialog .feedback-close,
+.public-admin-login-dialog .feedback-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgb(255 255 255 / 27%);
+  border-radius: var(--control-radius, 12px);
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+}
+
+.public-feedback-dialog .feedback-close:hover,
+.public-admin-login-dialog .feedback-close:hover {
+  background: rgb(255 255 255 / 19%);
+  color: #fff;
+}
+
+.public-feedback-dialog .feedback-close:focus-visible,
+.public-admin-login-dialog .feedback-close:focus-visible {
+  outline: 3px solid #a9ceff;
+  outline-offset: 2px;
+}
+
+.public-feedback-dialog .feedback-body,
+.public-admin-login-dialog .admin-login-dialog-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+  background: #f8faff;
+}
+
+.public-feedback-dialog :is(.feedback-field > span, .feedback-type legend),
+.public-admin-login-dialog .public-access-floating-field label {
+  color: #273c64;
+}
+
+.public-feedback-dialog .feedback-type legend {
+  padding: 0;
+}
+
+.public-feedback-dialog .feedback-field small,
+.public-feedback-dialog .anonymous-copy span {
+  color: #53647e;
+}
+
+.public-feedback-dialog .anonymous-copy strong {
+  color: #172d57;
+}
+
+.public-feedback-dialog :is(.feedback-select, .feedback-input, .feedback-textarea),
+.public-admin-login-dialog .public-access-floating-field {
+  border: 1px solid #aebfda;
+  border-radius: var(--control-radius, 12px);
+  background: #fff;
+  color: #10234b;
+}
+
+.public-feedback-dialog :is(.feedback-select, .feedback-input, .feedback-textarea)::placeholder {
+  color: #586a86;
+}
+
+.public-feedback-dialog :is(.feedback-select, .feedback-input, .feedback-textarea):focus,
+.public-admin-login-dialog .public-access-floating-field:focus-within {
+  border-color: #2459bd;
+  outline: 3px solid rgb(36 89 189 / 24%);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.public-feedback-dialog .feedback-select-wrap::after {
+  border-color: #1f3d71;
+}
+
+.public-feedback-dialog .anon-switch {
+  width: 50px;
+  height: 44px;
+}
+
+.public-feedback-dialog .anon-switch-track {
+  inset: 8px 0;
+  border: 1px solid #9fb1d0;
+  border-radius: 10px;
+  background: #dce5f3;
+}
+
+.public-feedback-dialog .anon-switch-track::after {
+  top: 3px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.public-feedback-dialog .anon-switch input:checked + .anon-switch-track {
+  border-color: #1e4da3;
+  background: #1e4da3;
+}
+
+.public-feedback-dialog .anon-switch input:checked + .anon-switch-track::after {
+  transform: translateX(23px);
+}
+
+.public-feedback-dialog .anon-switch input:focus-visible + .anon-switch-track {
+  outline: 3px solid #2459bd;
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.public-feedback-dialog .feedback-actions {
+  padding: 16px 24px calc(18px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #d2ddec;
+  background: #f8faff;
+}
+
+.public-feedback-dialog .feedback-submit,
+.public-admin-login-dialog .public-access-form .public-button--primary {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+  box-shadow: none;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.public-feedback-dialog .feedback-submit:hover,
+.public-admin-login-dialog .public-access-form .public-button--primary:hover {
+  background: var(--ds-action-primary-bg-hover);
+  color: var(--ds-action-primary-ink);
+}
+
+.public-feedback-dialog .feedback-submit:focus-visible,
+.public-admin-login-dialog .public-access-form .public-button--primary:focus-visible {
+  outline: 3px solid #78aaff;
+  outline-offset: 2px;
+}
+
+.public-feedback-dialog .feedback-submit:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.public-admin-login-dialog .public-access-form .public-button--primary:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.public-admin-login-trigger {
+  min-height: 44px;
+  border-radius: var(--control-radius, 12px);
+  font-family: var(--ds-type-family-sans, var(--font-jakarta));
+  cursor: pointer;
+}
+
+.reference-shell .public-mobile-menu .public-mobile-admin-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--control-radius, 12px);
+  background: transparent;
+  color: var(--public-ink);
+  font-family: var(--ds-type-family-sans, var(--font-jakarta));
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: none;
+  transition:
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .public-mobile-menu .public-mobile-admin-trigger:is(:hover, :active) {
+  background: #edf3fb;
+  color: #102b60;
+}
+
+:root[data-theme="dark"] .reference-shell .public-mobile-menu .public-mobile-admin-trigger {
+  color: #eef5ff;
+}
+
+:root[data-theme="dark"]
+  .reference-shell
+  .public-mobile-menu
+  .public-mobile-admin-trigger:is(:hover, :active) {
+  background: #24466f;
+  color: #fff;
+}
+
+.public-admin-login-trigger:focus-visible {
+  outline: 3px solid #78aaff;
+  outline-offset: 2px;
+}
+
+.public-admin-login-dialog .admin-login-dialog-content {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.public-admin-login-dialog .admin-login-dialog-body {
+  display: grid;
+  gap: 18px;
+}
+
+.public-admin-login-dialog .public-access-form {
+  gap: 16px;
+}
+
+.public-admin-login-dialog .public-access-form-error {
+  border: 1px solid #bb564c;
+  border-radius: var(--control-radius, 12px);
+  background: #fff0ef;
+  color: #872b23;
+}
+
+.admin-login-dialog-note {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid #d2ddec;
+  color: #4a5f7e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+[data-theme="dark"] dialog.public-feedback-dialog,
+[data-theme="dark"] dialog.public-admin-login-dialog {
+  color-scheme: dark;
+  border-color: #3a4a63;
+  background: #111d32;
+  color: #eef3fb;
+  box-shadow: 0 30px 90px rgb(0 0 0 / 56%);
+}
+
+[data-theme="dark"] dialog.public-feedback-dialog::backdrop,
+[data-theme="dark"] dialog.public-admin-login-dialog::backdrop {
+  background: rgb(1 8 20 / 78%);
+}
+
+@starting-style {
+  [data-theme="dark"] dialog.public-feedback-dialog[open]::backdrop,
+  [data-theme="dark"] dialog.public-admin-login-dialog[open]::backdrop {
+    background: rgb(1 8 20 / 78%);
+  }
+}
+
+[data-theme="dark"] dialog.public-feedback-dialog.is-closing::backdrop,
+[data-theme="dark"] dialog.public-admin-login-dialog.is-closing::backdrop {
+  background: rgb(1 8 20 / 78%);
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-head,
+[data-theme="dark"] .public-admin-login-dialog .feedback-head {
+  background: #172a49;
+  border-bottom-color: #40516d;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-head h2,
+[data-theme="dark"] .public-admin-login-dialog .feedback-head h2 {
+  color: #f6f9ff;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-description,
+[data-theme="dark"] .public-admin-login-dialog .feedback-description,
+[data-theme="dark"] .public-admin-login-dialog .public-dialog-eyebrow {
+  color: #cbd9eb;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-close,
+[data-theme="dark"] .public-admin-login-dialog .feedback-close {
+  border-color: #6b7d9d;
+  background: #253b5d;
+  color: #f6f9ff;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-body,
+[data-theme="dark"] .public-admin-login-dialog .admin-login-dialog-body {
+  background: #111d32;
+}
+
+[data-theme="dark"] .public-feedback-dialog :is(.feedback-field > span, .feedback-type legend),
+[data-theme="dark"] .public-feedback-dialog .anonymous-copy strong {
+  color: #eaf0fa;
+}
+
+[data-theme="dark"] .public-feedback-dialog :is(.feedback-field small, .anonymous-copy span),
+[data-theme="dark"] .public-admin-login-dialog .admin-login-dialog-note {
+  color: #b9c9df;
+}
+
+[data-theme="dark"]
+  .public-feedback-dialog
+  :is(.feedback-select, .feedback-input, .feedback-textarea) {
+  border-color: #61738f;
+  background: #1d2d49;
+  color: #f6f9ff;
+}
+
+[data-theme="dark"]
+  .public-feedback-dialog
+  :is(.feedback-select, .feedback-input, .feedback-textarea)::placeholder {
+  color: #b9c9df;
+}
+
+[data-theme="dark"]
+  .public-feedback-dialog
+  :is(.feedback-select, .feedback-input, .feedback-textarea):focus {
+  border-color: #a8c9ff;
+  outline-color: #a8c9ff;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-select-wrap::after {
+  border-color: #eaf0fa;
+}
+
+[data-theme="dark"] .public-feedback-dialog .anon-switch-track {
+  border-color: #8296b2;
+  background: #40516d;
+}
+
+[data-theme="dark"] .public-feedback-dialog .anon-switch input:checked + .anon-switch-track {
+  border-color: #a8c9ff;
+  background: #43669d;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-actions {
+  border-top-color: #40516d;
+  background: #111d32;
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-submit {
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+}
+
+[data-theme="dark"] .public-feedback-dialog .feedback-submit:hover {
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+}
+
+[data-theme="dark"] .public-admin-login-dialog .public-access-form-error {
+  border-color: #d48179;
+  background: #382524;
+  color: #ffd8d4;
+}
+
+[data-theme="dark"] .public-admin-login-dialog .admin-login-dialog-note {
+  border-top-color: #40516d;
+}
+
+[data-theme="dark"] .toast {
+  border: 1px solid #7185a3;
+  background: #1d2d49;
+  color: #f6f9ff;
+}
+
+@media (max-width: 820px) {
+  dialog.public-feedback-dialog,
+  dialog.public-admin-login-dialog {
+    inset: 0;
+    width: min(510px, calc(100vw - 24px));
+    max-width: min(510px, calc(100vw - 24px));
+    max-height: calc(
+      100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+    margin: auto;
+    padding: 0;
+    border-radius: 18px;
+    transform-origin: 50% 50%;
+  }
+
+  dialog.public-admin-login-dialog {
+    inset: 0;
+    width: min(92vw, 440px);
+    max-width: min(92vw, 440px);
+    max-height: calc(
+      100dvh - 2 * max(24px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+    margin: auto;
+    padding: 0;
+    transform-origin: 50% 50%;
+  }
+
+  .public-feedback-dialog .feedback-head,
+  .public-admin-login-dialog .feedback-head {
+    padding: 20px;
+  }
+
+  .public-feedback-dialog .feedback-body,
+  .public-admin-login-dialog .admin-login-dialog-body {
+    padding: 20px;
+  }
+
+  .public-feedback-dialog .feedback-actions {
+    padding: 16px 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .public-feedback-dialog .feedback-head,
+  .public-admin-login-dialog .feedback-head,
+  .public-feedback-dialog .feedback-body,
+  .public-admin-login-dialog .admin-login-dialog-body,
+  .public-feedback-dialog .feedback-actions {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .public-feedback-dialog .identity-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .public-feedback-dialog .feedback-head h2,
+  .public-admin-login-dialog .feedback-head h2 {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.public-feedback-dialog,
+  dialog.public-admin-login-dialog,
+  dialog.public-feedback-dialog::backdrop,
+  dialog.public-admin-login-dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+
+  .public-feedback-dialog *,
+  .public-admin-login-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .public-feedback-dialog .anon-switch input:checked + .anon-switch-track::after {
+    left: 26px;
+    transform: none !important;
+  }
+
+  .public-feedback-dialog .feedback-submit:hover,
+  .public-admin-login-dialog .feedback-close:hover {
+    transform: none !important;
+  }
+}
+
+/* The shared WAAPI timeline owns the container, content and backdrop. */
+dialog.public-feedback-dialog[data-morph],
+dialog.public-admin-login-dialog[data-morph] {
+  transform-origin: top left;
+  transition: none !important;
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+  clip-path: none;
+}
+dialog.public-feedback-dialog[data-morph]::backdrop,
+dialog.public-admin-login-dialog[data-morph]::backdrop {
+  transition: none !important;
+  animation: none !important;
+  opacity: 1;
+}
+@starting-style {
+  dialog.public-feedback-dialog[data-morph][open],
+  dialog.public-admin-login-dialog[data-morph][open] {
+    opacity: 1;
+    transform: none;
+  }
+  dialog.public-feedback-dialog[data-morph][open]::backdrop,
+  dialog.public-admin-login-dialog[data-morph][open]::backdrop {
+    opacity: 1;
+  }
+}
+/* One public overlay timeline; motion is owned by morph-dialog, including
+   interrupted close/reopen and reduced-motion crossfades. */
+:root
+  dialog:is(
+    .public-feedback-dialog,
+    .public-admin-login-dialog,
+    .funds-explorer-dialog,
+    .public-document-viewer-dialog,
+    .public-project-photo-dialog,
+    .public-project-dialog,
+    .project-quick-view-dialog,
+    .public-officer-attendance-dialog
+  )[data-morph] {
+  animation: none;
+  transition: none;
+  transform-origin: top left;
+}
+:root
+  dialog:is(
+    .public-feedback-dialog,
+    .public-admin-login-dialog,
+    .funds-explorer-dialog,
+    .public-document-viewer-dialog,
+    .public-project-photo-dialog,
+    .public-project-dialog,
+    .project-quick-view-dialog,
+    .public-officer-attendance-dialog
+  )[data-morph]::backdrop {
+  animation: none;
+  transition: none;
+}
+
+/* Popover content is revealed by the shared timeline, including the metric
+   gauge; a legacy 480ms gauge animation must not compete with that reveal. */
+:root :is(#metricPopover, #commitPopover)[data-morph] *,
+:root :is(#metricPopover, #commitPopover)[data-morph] *::before,
+:root :is(#metricPopover, #commitPopover)[data-morph] *::after {
+  animation: none;
+  transition: none;
+}
+
+/* P23: center the close glyph inside HEAD's unchanged button box. */
+:root dialog.funds-explorer-dialog .funds-explorer-close svg {
+  display: block;
+}
+
+/* Center by layout at all viewports so the shared transform timeline cannot
+   erase the legacy translate(-50%, -50%) centering during its final keyframe,
+   and keep zero outer padding so header/controls stretch edge-to-edge. */
+:root dialog.funds-explorer-dialog {
+  padding: 0;
+}
+
+:root dialog.funds-explorer-dialog[data-morph] {
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  transform: none;
+}
+
+/* Narrow-desktop spending explorer spacing (641px–760px). */
+@media (min-width: 641px) and (max-width: 760px) {
+  :root dialog.funds-explorer-dialog[data-morph] {
+    width: min(980px, calc(100vw - 40px));
+    height: min(820px, calc(100dvh - 48px));
+    max-height: calc(100dvh - 48px);
+    border-radius: 20px;
+  }
+  :root dialog.funds-explorer-dialog .funds-explorer-dialog-header {
+    padding: 24px 24px 16px;
+  }
+  :root dialog.funds-explorer-dialog .funds-explorer-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 240px) auto;
+    gap: 10px;
+    padding: 14px 26px;
+  }
+  :root dialog.funds-explorer-dialog .funds-explorer-controls .funds-csv-trigger {
+    grid-column: auto;
+    justify-self: stretch;
+  }
+  :root .public-experience #funds dialog.funds-explorer-dialog .funds-explorer-transactions {
+    padding: 18px 28px 24px;
+  }
+}
+
+@supports (appearance: base-select) {
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    ),
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )::picker(select) {
+    appearance: base-select;
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )::picker-icon {
+    display: none;
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )::picker(select) {
+    border: 1px solid var(--ds-border-default);
+    border-radius: 16px;
+    padding: 8px;
+    color: var(--ds-ink-strong);
+    background: var(--ds-surface-base);
+    max-height: min(50dvh, 360px);
+    max-width: calc(100vw - 24px);
+    overflow: auto;
+    transform-origin: top left;
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+    transition:
+      opacity var(--public-morph-duration) var(--public-morph-close-ease),
+      transform var(--public-morph-duration) var(--public-morph-close-ease),
+      display var(--public-morph-duration) allow-discrete,
+      overlay var(--public-morph-duration) allow-discrete;
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    ):open::picker(select) {
+    opacity: 1;
+    transform: none;
+    transition-timing-function: var(--public-morph-open-ease);
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )
+    option {
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    white-space: normal;
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )
+    option:checked,
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    )
+    option:hover {
+    background: var(--ds-surface-muted);
+  }
+  :root
+    select.public-motion-select.public-motion-select:is(
+      #public-documents-scope,
+      #funds-explorer-category,
+      #feedbackType
+    ):open
+    option {
+    animation: public-picker-content-reveal
+      calc(var(--public-morph-duration) - var(--public-morph-content-delay)) linear
+      var(--public-morph-content-delay) both;
+  }
+  @starting-style {
+    :root
+      select.public-motion-select.public-motion-select:is(
+        #public-documents-scope,
+        #funds-explorer-category,
+        #feedbackType
+      ):open::picker(select) {
+      opacity: 0;
+      transform: translateY(8px) scale(0.96);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root
+      select.public-motion-select.public-motion-select:is(
+        #public-documents-scope,
+        #funds-explorer-category,
+        #feedbackType
+      )::picker(select) {
+      transform: none;
+      transition-duration: var(--public-crossfade-duration);
+      transition-timing-function: linear;
+    }
+    :root
+      select.public-motion-select.public-motion-select:is(
+        #public-documents-scope,
+        #funds-explorer-category,
+        #feedbackType
+      ):open
+      option {
+      animation-duration: var(--public-crossfade-duration);
+      animation-delay: 0ms;
+    }
+    @starting-style {
+      :root
+        select.public-motion-select.public-motion-select:is(
+          #public-documents-scope,
+          #funds-explorer-category,
+          #feedbackType
+        ):open::picker(select) {
+        transform: none;
+      }
+    }
+  }
+}
+
+@keyframes public-picker-content-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Public pop-up dialogs keep their centered desktop modal presentation on
+   narrow/mobile viewports — no bottom-docked sheet or grabber handle. */
+@media (max-width: 767px) {
+  :root
+    dialog:is(
+      .public-feedback-dialog,
+      .public-admin-login-dialog,
+      .officer-profile-dialog,
+      .funds-explorer-dialog,
+      .public-document-viewer-dialog,
+      .public-project-photo-dialog,
+      .public-project-dialog,
+      .project-quick-view-dialog,
+      .public-officer-attendance-dialog,
+      .public-more-dialog
+    ) {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+    max-height: calc(
+      100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+    margin: auto;
+    padding: 0;
+    overscroll-behavior: contain;
+    transform-origin: 50% 50%;
+  }
+
+  :root
+    dialog:is(
+      .public-feedback-dialog,
+      .public-admin-login-dialog,
+      .officer-profile-dialog,
+      .funds-explorer-dialog,
+      .public-document-viewer-dialog,
+      .public-project-photo-dialog,
+      .public-project-dialog,
+      .project-quick-view-dialog,
+      .public-officer-attendance-dialog,
+      .public-more-dialog
+    ):not(.is-morphing) {
+    overflow: hidden;
+  }
+
+  :root
+    dialog:is(
+      .public-project-photo-dialog,
+      .public-project-dialog,
+      .project-quick-view-dialog,
+      .public-more-dialog
+    ) {
+    width: min(680px, calc(100vw - 24px));
+    border: 1px solid var(--rule-strong);
+    border-radius: 18px;
+  }
+
+  :root dialog.public-document-viewer-dialog {
+    width: min(1240px, calc(100vw - 24px));
+    height: fit-content;
+    border: 1px solid #c8d8ed;
+    border-radius: 22px;
+  }
+
+  :root[data-theme="dark"] dialog.public-document-viewer-dialog {
+    border-color: #455e80;
+  }
+
+  :root dialog.public-document-viewer-dialog:has(.document-viewer-frame-container:not(.is-failed)) {
+    height: calc(
+      100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+  }
+
+  :root dialog.public-feedback-dialog {
+    width: min(510px, calc(100vw - 24px));
+    border-radius: 18px;
+  }
+
+  :root dialog.public-admin-login-dialog {
+    width: min(92vw, 440px);
+    max-width: min(92vw, 440px);
+    max-height: calc(
+      100dvh - 2 * max(24px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px))
+    );
+    border-radius: 18px;
+  }
+
+  :root dialog.funds-explorer-dialog {
+    width: min(980px, calc(100vw - 24px));
+    height: min(
+      820px,
+      calc(100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px)))
+    );
+    border-radius: 20px;
+    transform: none;
+  }
+
+  :root dialog.funds-explorer-dialog .funds-explorer-dialog-content {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  :root dialog.funds-explorer-dialog .funds-explorer-dialog-header,
+  :root dialog.funds-explorer-dialog .funds-explorer-controls {
+    flex-shrink: 0;
+  }
+
+  :root dialog.funds-explorer-dialog .funds-explorer-category-field,
+  :root dialog.funds-explorer-dialog .funds-explorer-search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  :root
+    dialog:is(
+      .public-feedback-dialog,
+      .public-admin-login-dialog,
+      .officer-profile-dialog,
+      .funds-explorer-dialog,
+      .public-document-viewer-dialog,
+      .public-project-photo-dialog,
+      .public-project-dialog,
+      .project-quick-view-dialog,
+      .public-officer-attendance-dialog,
+      .public-more-dialog
+    )
+    :is(.funds-explorer-close, .responsive-dialog-close, .feedback-close, .dialog-close) {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  :root dialog.officer-profile-dialog {
+    width: min(680px, calc(100vw - 24px));
+    height: min(
+      820px,
+      calc(100dvh - 2 * max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px)))
+    );
+    border-radius: 26px;
+  }
+
+  :root dialog.officer-profile-dialog .dialog-grid {
+    height: 100%;
+  }
+
+  :root dialog.funds-explorer-dialog .funds-explorer-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+:root
+  dialog:is(
+    .public-feedback-dialog,
+    .public-admin-login-dialog,
+    .officer-profile-dialog,
+    .funds-explorer-dialog
+  )
+  .public-dialog-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+:root
+  dialog:is(
+    .public-feedback-dialog,
+    .public-admin-login-dialog,
+    .officer-profile-dialog,
+    .funds-explorer-dialog
+  )
+  .public-dialog-close:hover {
+  background: var(--ds-surface-muted);
+  color: var(--ds-ink-strong);
+  transform: none;
+}
+
+:root dialog .public-dialog-close:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 2px;
+}
+
+:root dialog .public-dialog-close svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+}
+
+:root dialog.public-admin-login-dialog,
+:root dialog.public-admin-login-dialog :is(.feedback-head, .admin-login-dialog-body) {
+  background: #fff;
+  color: #10234b;
+}
+
+:root dialog.public-admin-login-dialog .feedback-head {
+  justify-content: space-between;
+  border-bottom-color: #d2ddec;
+}
+
+:root dialog.public-admin-login-dialog .feedback-head h2 {
+  color: inherit;
+}
+
+:root[data-theme="dark"] dialog.public-admin-login-dialog,
+:root[data-theme="dark"]
+  dialog.public-admin-login-dialog
+  :is(.feedback-head, .admin-login-dialog-body) {
+  background: #111d32;
+  color: #eef3fb;
+}
+
+:root .public-feedback-dialog .feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+:root .public-feedback-dialog :is(.feedback-submit, .public-feedback-cancel) {
+  width: auto;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+:root .public-feedback-dialog .public-feedback-cancel {
+  border: 1px solid var(--ds-border-default);
+  background: transparent;
+  color: var(--ds-ink-strong);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:root .public-feedback-dialog .public-feedback-cancel:hover {
+  background: var(--ds-surface-muted);
+}
+
+:root .public-feedback-dialog .public-feedback-cancel:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  :root dialog.officer-profile-dialog .public-dialog-close {
+    color: #fff;
+    background: rgb(4 14 36 / 55%);
+    border-radius: 999px;
+  }
+
+  :root dialog.officer-profile-dialog .public-dialog-close:hover {
+    color: #fff;
+    background: rgb(4 14 36 / 72%);
+  }
+}
+
+:root .public-access-entry .public-access-submit {
+  height: 40px;
+  min-height: 40px;
+  padding-block: 0;
+  border-radius: 8px;
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+}
+
+:root .public-access-entry .public-access-submit:not(:disabled):is(:hover, :active) {
+  background: var(--ds-action-primary-bg-hover);
+}
+
+:root[data-theme="dark"] .public-access-entry .public-access-submit {
+  background: #0b4fc0;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"]
+  .public-access-entry
+  .public-access-submit:not(:disabled):is(:hover, :active) {
+  background: #1456cc;
+  color: #ffffff;
+}
+
+.public-access-sign-in {
+  --sign-in-field-border: #687c99;
+  --sign-in-field-surface: #fff;
+  --sign-in-field-label: #315288;
+  --sign-in-field-focus: #005ad4;
+  --sign-in-button: #164bb8;
+  --sign-in-button-hover: #103a91;
+}
+
+[data-theme="dark"] .public-access-sign-in {
+  --sign-in-field-border: #8298b8;
+  --sign-in-field-surface: #1d2d49;
+  --sign-in-field-label: #cbd9eb;
+  --sign-in-field-focus: #a8c9ff;
+  --sign-in-button: #1d4ed8;
+  --sign-in-button-hover: #1e40af;
+}
+
+:root .public-access-sign-in .public-access-floating-field {
+  border-radius: 8px;
+  background: var(--sign-in-field-surface);
+}
+
+:root .public-access-sign-in .public-access-floating-field:where(:not(.is-invalid, :focus-within)) {
+  border: 1px solid var(--sign-in-field-border);
+  box-shadow: none;
+}
+
+:root .public-access-sign-in .public-access-floating-field:focus-within:not(.is-invalid) {
+  border-color: var(--sign-in-field-focus);
+}
+
+:root .public-access-sign-in .public-access-floating-field input {
+  appearance: none;
+  min-height: 54px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root .public-access-sign-in .public-access-floating-field.has-value label {
+  color: var(--sign-in-field-label);
+  line-height: 1;
+}
+
+:root .public-access-form.public-access-sign-in .public-access-submit {
+  height: 44px;
+  min-height: 44px;
+  padding-block: 0;
+  border-radius: 8px;
+  background: var(--sign-in-button);
+  color: #fff;
+  font-weight: 700;
+}
+
+:root
+  .public-access-form.public-access-sign-in
+  .public-access-submit:not(:disabled):is(:hover, :active) {
+  background: var(--sign-in-button-hover);
+}
+
+:root .public-experience #funds dialog.funds-explorer-dialog .funds-csv-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  min-height: 40px;
+  padding-block: 0;
+  padding-inline: 12px;
+  border-radius: 8px;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  :root
+    dialog:is(
+      .public-feedback-dialog,
+      .public-admin-login-dialog,
+      .officer-profile-dialog,
+      .funds-explorer-dialog
+    )
+    .public-dialog-close {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  :root .public-feedback-dialog :is(.feedback-submit, .public-feedback-cancel),
+  :root .public-access-entry .public-access-submit,
+  :root .public-experience #funds dialog.funds-explorer-dialog .funds-csv-trigger {
+    height: 44px;
+    min-height: 44px;
+  }
+}

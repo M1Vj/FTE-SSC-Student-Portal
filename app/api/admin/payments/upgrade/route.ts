@@ -1,0 +1,90 @@
+import { demand, PaymentError } from "@/domain/payments";
+import { paymentReceipt, sectionReportCsv, PAYMENTS_SEPARATION_NOTE } from "@/domain/payments-up1";
+import type { ReportFilter } from "@/domain/payments-up1";
+import { paymentAdmin, paymentFailure, paymentJson, PAYMENT_HEADERS } from "@/server/payments/http";
+import { getSubmission, getPayable, paymentBackend } from "@/server/payments/store";
+import {
+  collectionReport,
+  changeCollection,
+  readDelivery,
+  upgradeSandbox,
+} from "@/server/payments/upgrade-store";
+import { deliverReceipt, smtpSetup } from "@/server/payments/email";
+
+function id(value: unknown): string {
+  demand(
+    typeof value === "string" && /^[0-9a-f-]{36}$/.test(value),
+    "Choose a valid payment record.",
+  );
+  return value;
+}
+function reportFilter(params: URLSearchParams): ReportFilter {
+  const filter: ReportFilter = {};
+  for (const key of ["query", "program", "year", "group"] as const) {
+    const value = params.get(key) ?? "";
+    demand(value.length <= 200, "Choose a valid report filter.");
+    if (value) filter[key] = value;
+  }
+  return filter;
+}
+export async function GET(request: Request) {
+  try {
+    await paymentAdmin(request);
+    const url = new URL(request.url);
+    if (url.searchParams.has("submissionId")) {
+      const s = await getSubmission(id(url.searchParams.get("submissionId")));
+      if (!s) throw new PaymentError("Submission not found.", 404);
+      return Response.json(
+        {
+          receipt: paymentReceipt(s, await getPayable(s.payableId)),
+          delivery: await readDelivery(s.id),
+          emailSetup: await smtpSetup(),
+        },
+        { headers: PAYMENT_HEADERS },
+      );
+    }
+    const data = await collectionReport(id(url.searchParams.get("payableId")));
+    if (url.searchParams.get("export") === "csv")
+      return new Response(sectionReportCsv(data.report, reportFilter(url.searchParams)), {
+        headers: {
+          ...PAYMENT_HEADERS,
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="council-program-report.csv"',
+        },
+      });
+    return Response.json(
+      { ...data, separationNote: PAYMENTS_SEPARATION_NOTE },
+      { headers: PAYMENT_HEADERS },
+    );
+  } catch (error) {
+    return paymentFailure(error);
+  }
+}
+export async function POST(request: Request) {
+  try {
+    const actor = await paymentAdmin(request, true);
+    const v = await paymentJson(request, 2_500_000);
+    if (v.action === "resend_receipt") {
+      const submissionId = id(v.submissionId);
+      await deliverReceipt(submissionId, true);
+      return Response.json(
+        { delivery: await readDelivery(submissionId) },
+        { headers: PAYMENT_HEADERS },
+      );
+    }
+    if (v.action === "sandbox_mail") {
+      if (paymentBackend().mode !== "sandbox") throw new PaymentError("Action not available.", 404);
+      if (v.fail !== undefined) {
+        demand(typeof v.fail === "boolean", "Choose a valid failure mode.");
+        upgradeSandbox().failMail = v.fail;
+      }
+      return Response.json({ messages: upgradeSandbox().messages }, { headers: PAYMENT_HEADERS });
+    }
+    demand(typeof v.action === "string", "Choose a collection action.");
+    return Response.json(await changeCollection(id(v.payableId), v.action, v, actor), {
+      headers: PAYMENT_HEADERS,
+    });
+  } catch (error) {
+    return paymentFailure(error);
+  }
+}

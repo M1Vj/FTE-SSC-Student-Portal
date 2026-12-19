@@ -1,0 +1,19 @@
+@media (max-width: 767px) and (scripting: enabled) {
+  :root .reference-shell .public-site-header[data-public-shell-ready="false"] .public-nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+  }
+
+  :root .reference-shell .public-site-header[data-public-shell-ready="false"] .term-selector {
+    display: block;
+  }
+
+  :root
+    .reference-shell
+    .public-site-header[data-public-shell-ready="false"]
+    :is(.public-menu-trigger, .public-menu-placeholder) {
+    display: inline-flex;
+  }
+}

@@ -1,0 +1,836 @@
+/* FTE-SSC image-top project gallery — presentation system.
+   Reference: ChatGPT Image Sep 9 2026 08_09_09 PM (2) — image-TOP cards:
+   1 large left + 2 stacked right on desktop; card radius 22px on white;
+   inset media radius 16px, aspect 16/10 (featured 3/2); status pill 9999px
+   overlaid on the image; title 20px (featured clamp 25-34px); summary 13-14px;
+   owner + status facts; "Read full story" + 44px chevron circle.
+   Mobile: horizontal image-led rows (row media aspect ~1.8).
+   Brand: Royal #03038A headings, Strong #005AD4 actions.
+   Motion: 150-300ms transform/opacity only; reduced motion removes it entirely.
+   Targets: 44px minimum on every control/link; text contrast >= 4.5:1
+   (body #425466, muted #64748b, royal/strong on white all clear it).
+
+   Cascade contract (do NOT edit the other files — this file wins by specificity):
+   - Every rule below is scoped under `.fte-projects[data-project-gallery="true"]`
+     (0,2,0 base) plus lane-owned `fte-*` hooks, so structural rules sit at
+     0,4,0-0,6,0 and beat, regardless of load order:
+       patterns.css editorial-split survivors (card 0.7fr/1fr grid, border-bottom,
+       media aspect 0.85 + radius 14px, more-button underline style, tablet/mobile
+       featured re-layouts, visible-count=2 block rules);
+       public-experience.css 6px survivors (:1514 media radius 6px, :1591 filter
+       button radius 6px, :1617 more-button radius 6px, 3-col grid, 450ms zoom).
+   - H5: the gallery shell is transparent here so the #e9f1fa page gutters show;
+     white surfaces appear ONLY on cards (overrides patterns surface-page bg).
+   - M4: detail-page cover radius (~14px) is the single rule at the file end,
+     applied via the `fte-story-cover` affordance class (no stories.css touch).
+   - TSX keeps the unit-asserted `public-project-gallery-*` classes as aliases
+     alongside these `fte-*` hooks; visuals are driven from this file only. */
+
+.fte-projects[data-project-gallery="true"],
+.public-project-mobile-sections {
+  --fte-royal: #03038a;
+  --fte-strong: #005ad4;
+  --fte-ink: #0a102d;
+  --fte-body: #425466;
+  --fte-muted: #64748b;
+  --fte-rule: #e3eaf4;
+  --fte-chip-rule: #d7e0ee;
+  --fte-panel: #f6f9fc;
+  --fte-badge: #edf2f9;
+  --fte-badge-ink: #33415c;
+  --fte-card-radius: 22px;
+  --fte-media-radius: 16px;
+  --fte-card-pad: 10px;
+  --fte-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fte-duration: 240ms;
+  /* H5: transparent shell — page #e9f1fa gutters stay visible; white only on cards. */
+  background: transparent;
+  color: var(--fte-ink);
+}
+
+/* ---------- header: title block + search row ---------- */
+
+.fte-projects[data-project-gallery="true"] .fte-projects-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-titles {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: min(100%, 300px);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #e3e9f2;
+  color: var(--fte-strong);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-heading h2 {
+  margin: 0;
+  color: var(--fte-royal);
+  font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-support {
+  margin: 6px 0 0;
+  color: var(--fte-body);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 400px;
+  margin-left: auto;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-search svg {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #5b6b82;
+  pointer-events: none;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-search input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px 0 44px;
+  border: 1px solid var(--fte-chip-rule);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--fte-ink);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-search input::placeholder {
+  color: #5b6b82;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-search input:focus-visible {
+  outline: 3px solid var(--fte-strong);
+  outline-offset: 2px;
+  border-color: var(--fte-strong);
+}
+
+/* ---------- status filter chips (pill 9999px; neutralizes 6px survivor) ---------- */
+
+.fte-projects[data-project-gallery="true"] .fte-projects-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 22px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-filters button,
+.public-project-mobile-sections a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--fte-chip-rule);
+  border-radius: var(--ds-radius-pill);
+  background: #fff;
+  color: #1f2d4d;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 180ms var(--fte-ease),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-filter-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 1px 9px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--fte-badge);
+  color: var(--fte-badge-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-filters button:hover,
+.public-project-mobile-sections a:hover {
+  border-color: var(--fte-strong);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-filters button[aria-pressed="true"] {
+  background: var(--fte-strong);
+  border-color: var(--fte-strong);
+  color: #fff;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-projects-filters
+  button[aria-pressed="true"]
+  .fte-projects-filter-count {
+  background: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+
+/* ---------- desktop grid: 1 large left + 2 stacked right ---------- */
+
+.fte-projects[data-project-gallery="true"] .fte-project-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid
+  > .public-project-gallery-card.fte-project-card {
+  animation: public-project-gallery-enter var(--fte-duration) var(--fte-ease) both;
+}
+
+/* Image-top card. Dual-class + scope strength beats the legacy editorial-split
+   (patterns 0.7fr/1fr grid, border-bottom, no card background) at any load order. */
+.fte-projects[data-project-gallery="true"] .public-project-gallery-card.fte-project-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--fte-card-pad);
+  border: 1px solid var(--fte-rule);
+  border-bottom: 1px solid var(--fte-rule);
+  border-radius: var(--fte-card-radius);
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgb(3 3 138 / 0.08);
+  transition:
+    transform var(--fte-duration) var(--fte-ease),
+    box-shadow var(--fte-duration) var(--fte-ease);
+}
+
+.fte-projects[data-project-gallery="true"] .public-project-gallery-card.fte-project-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgb(3 3 138 / 0.12);
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid
+  > .public-project-gallery-card.fte-project-card[data-featured-project] {
+  display: flex;
+  flex-direction: column;
+  grid-column: auto;
+  grid-row: span 2;
+}
+
+/* Neutralize the patterns visible-count=2 block treatment: keep image-top cards
+   while preserving the featured span, so the 2-up state keeps featured
+   hierarchy (tall left + second card right) instead of downgraded rows. */
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid[data-visible-count="2"]
+  > .public-project-gallery-card.fte-project-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid
+  > .public-project-gallery-card.fte-project-card:only-child {
+  grid-column: 1 / -1;
+  max-width: 760px;
+}
+
+/* ---------- inset image-top media (radius 16px; neutralizes 6px survivor) ---------- */
+
+.fte-projects[data-project-gallery="true"]
+  .public-project-gallery-card.fte-project-card
+  .public-project-gallery-media.fte-project-media {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--fte-media-radius);
+  background: #e9eef6;
+  overflow: hidden;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .public-project-gallery-card.fte-project-card[data-featured-project]
+  .public-project-gallery-media.fte-project-media {
+  aspect-ratio: 16 / 10;
+}
+
+/* Neutralize the patterns visible-count=2 media/copy/type overrides. */
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid[data-visible-count="2"]
+  .public-project-gallery-media.fte-project-media {
+  aspect-ratio: 16 / 10;
+}
+
+.fte-projects[data-project-gallery="true"] .public-project-gallery-media.fte-project-media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--fte-duration) var(--fte-ease);
+}
+
+.fte-projects[data-project-gallery="true"]
+  .public-project-gallery-card.fte-project-card:hover
+  .public-project-gallery-media.fte-project-media
+  img {
+  transform: scale(1.03);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-media-link {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-media-link:focus-visible {
+  outline: 3px solid var(--fte-strong);
+  outline-offset: -3px;
+}
+
+/* 44px chevron circle overlaid on the image. */
+.fte-projects[data-project-gallery="true"] .fte-project-corner {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--ds-radius-pill);
+  background: rgb(255 255 255 / 0.95);
+  color: var(--fte-royal);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    transform 180ms var(--fte-ease),
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-media-link:is(:hover, :focus-visible)
+  .fte-project-corner {
+  transform: rotate(45deg);
+  background: var(--fte-royal);
+  color: #fff;
+}
+
+/* Status pill 9999px (from the shared `.status` base) overlaid on the image. */
+.fte-projects[data-project-gallery="true"] .fte-project-status {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-status .status {
+  border-radius: var(--ds-radius-pill);
+  box-shadow:
+    0 0 0 3px rgb(255 255 255 / 0.85),
+    0 2px 8px rgb(10 16 45 / 0.18);
+}
+
+/* ---------- card body ---------- */
+
+.fte-projects[data-project-gallery="true"] .public-project-gallery-copy.fte-project-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  padding: 14px 8px 8px;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid[data-visible-count="2"]
+  .public-project-gallery-copy.fte-project-copy {
+  padding: 14px 8px 8px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-copy > h3 {
+  margin: 0;
+  color: var(--fte-royal);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-card[data-featured-project]
+  .fte-project-copy
+  > h3 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.15;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid[data-visible-count="2"]
+  .fte-project-copy
+  > h3 {
+  font-size: 18px;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-grid[data-visible-count="2"]
+  .fte-project-card[data-featured-project]
+  .fte-project-copy
+  > h3 {
+  font-size: clamp(22px, 2.2vw, 28px);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-meta:empty {
+  display: none;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-sdgs {
+  display: flex;
+  gap: 6px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-sdgs img {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+/* Owner/status facts. */
+.fte-projects[data-project-gallery="true"] .fte-project-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fte-panel);
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-facts > div {
+  min-width: 0;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-facts dt {
+  color: var(--fte-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-facts dd {
+  margin: 3px 0 0;
+  color: var(--fte-ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-summary {
+  margin: 10px 0 0;
+  color: var(--fte-body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-owner {
+  margin: 6px 0 0;
+  color: var(--fte-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-story-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--fte-strong);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-story-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 44px chevron circle terminating the story action. */
+.fte-projects[data-project-gallery="true"] .fte-project-story-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--fte-chip-rule);
+  border-radius: var(--ds-radius-pill);
+  background: #fff;
+  color: var(--fte-strong);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    transform 180ms var(--fte-ease),
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease;
+}
+
+.fte-projects[data-project-gallery="true"]
+  .fte-project-story-link:is(:hover, :focus-visible)
+  .fte-project-story-arrow {
+  transform: translateX(2px);
+  background: var(--fte-strong);
+  border-color: var(--fte-strong);
+  color: #fff;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-story-link:focus-visible,
+.fte-projects[data-project-gallery="true"] .fte-project-document:focus-visible,
+.fte-projects[data-project-gallery="true"] .fte-projects-filters button:focus-visible,
+.fte-projects[data-project-gallery="true"] .fte-projects-more:focus-visible,
+.public-project-mobile-sections a:focus-visible {
+  outline: 3px solid var(--fte-strong);
+  outline-offset: 2px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-document {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--fte-badge-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-document:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-project-unavailable {
+  margin: 0;
+  color: var(--fte-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-empty {
+  margin: 20px 0 0;
+  color: var(--fte-body);
+  font-size: 14px;
+}
+
+/* Pill expansion control (neutralizes the patterns underline style + 6px survivor). */
+.fte-projects[data-project-gallery="true"] .fte-projects-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 48px;
+  margin: 20px auto 0;
+  padding: 0 24px;
+  border: 1px solid #bdc9df;
+  border-bottom: 1px solid #bdc9df;
+  border-radius: var(--ds-radius-pill);
+  background: #fff;
+  color: var(--fte-strong);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 180ms var(--fte-ease),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.fte-projects[data-project-gallery="true"] .fte-projects-more:is(:hover, :focus-visible) {
+  transform: none;
+  border-color: var(--fte-strong);
+  box-shadow: 0 8px 20px rgb(3 3 138 / 0.12);
+}
+
+/* ---------- compact widths: horizontal image-led rows ---------- */
+
+@media (max-width: 1023px) {
+  .fte-projects[data-project-gallery="true"] .fte-projects-search {
+    flex-basis: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  /* Neutralizes the patterns tablet featured 2-col editorial rule at higher strength. */
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-grid
+    > .public-project-gallery-card.fte-project-card,
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-grid
+    > .public-project-gallery-card.fte-project-card[data-featured-project] {
+    display: grid;
+    grid-template-columns: clamp(132px, 36%, 240px) minmax(0, 1fr);
+    grid-column: auto;
+    grid-row: auto;
+    padding: 10px;
+  }
+
+  .fte-projects[data-project-gallery="true"]
+    .public-project-gallery-card.fte-project-card
+    .public-project-gallery-media.fte-project-media,
+  .fte-projects[data-project-gallery="true"]
+    .public-project-gallery-card.fte-project-card[data-featured-project]
+    .public-project-gallery-media.fte-project-media {
+    aspect-ratio: 1.8;
+    min-height: 132px;
+    height: 100%;
+    border-radius: 12px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-status {
+    left: 10px;
+    top: 10px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-corner {
+    display: none;
+  }
+
+  .fte-projects[data-project-gallery="true"] .public-project-gallery-copy.fte-project-copy {
+    padding: 6px 8px 8px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-copy > h3,
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-card[data-featured-project]
+    .fte-project-copy
+    > h3,
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-grid[data-visible-count="2"]
+    .fte-project-card[data-featured-project]
+    .fte-project-copy
+    > h3 {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-summary {
+    font-size: 13.5px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-facts {
+    padding: 10px 12px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-project-facts dd {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Keep pill filters (neutralizes the patterns 4-up mini-grid treatment). */
+  .fte-projects[data-project-gallery="true"] .fte-projects-filters {
+    display: flex;
+    width: auto;
+    gap: 8px;
+  }
+
+  .fte-projects[data-project-gallery="true"] .fte-projects-filters button,
+  .public-project-mobile-sections a {
+    flex-direction: row;
+    padding: 0 14px;
+    font-size: 13px;
+    border-radius: var(--ds-radius-pill);
+  }
+
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-grid
+    > .public-project-gallery-card.fte-project-card,
+  .fte-projects[data-project-gallery="true"]
+    .fte-project-grid
+    > .public-project-gallery-card.fte-project-card[data-featured-project] {
+    grid-template-columns: clamp(118px, 34%, 200px) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fte-projects[data-project-gallery="true"] *,
+  .fte-projects[data-project-gallery="true"] *::before,
+  .fte-projects[data-project-gallery="true"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .fte-projects[data-project-gallery="true"] .public-project-gallery-card.fte-project-card:hover {
+    transform: none;
+  }
+
+  .fte-projects[data-project-gallery="true"]
+    .public-project-gallery-card.fte-project-card:hover
+    .public-project-gallery-media.fte-project-media
+    img {
+    transform: none;
+  }
+}
+
+/* ---------- M4: detail-page cover radius (~14px) ---------- */
+
+.public-project-story[data-project-story-page] .public-project-story-cover.fte-story-cover {
+  border-radius: 14px;
+}
+
+/* E-BG lane: toned icon chip (#e9f1fe->#e3e9f2) + full dark variants.
+   Token remap keeps AA contrast: headings near-white, body light slate. */
+[data-theme="dark"] .fte-projects[data-project-gallery="true"],
+[data-theme="dark"] .public-project-mobile-sections {
+  --fte-royal: #dbe7ff;
+  --fte-strong: #8dbfff;
+  --fte-ink: #edf3fb;
+  --fte-body: #b9c7dc;
+  --fte-muted: #93a5bf;
+  --fte-rule: #274264;
+  --fte-chip-rule: #3a587d;
+  --fte-panel: #13293f;
+  --fte-badge: #1b3350;
+  --fte-badge-ink: #c9dcf2;
+}
+
+[data-theme="dark"] .fte-projects[data-project-gallery="true"] .fte-projects-icon {
+  background: #1b3350;
+  color: #8dbfff;
+}
+
+[data-theme="dark"]
+  .fte-projects[data-project-gallery="true"]
+  :where(.fte-project-card, .fte-project-facts, .fte-project-story-arrow, .fte-projects-more) {
+  background: #0f2038;
+  border-color: #3a587d;
+}
+
+[data-theme="dark"] .fte-projects[data-project-gallery="true"] .fte-project-corner {
+  background: rgb(15 32 56 / 0.95);
+  color: #dbe7ff;
+}
+
+[data-theme="dark"] .fte-projects[data-project-gallery="true"] .fte-project-status .status {
+  box-shadow:
+    0 0 0 3px rgb(15 32 56 / 0.85),
+    0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+[data-theme="dark"]
+  .fte-projects[data-project-gallery="true"]
+  .fte-project-story-link:is(:hover, :focus-visible)
+  .fte-project-story-arrow {
+  background: #8dbfff;
+  border-color: #8dbfff;
+  color: #081226;
+}
+
+.public-project-mobile-sections,
+.public-project-story[data-project-story-page] .public-project-mobile-back {
+  display: none;
+}
+
+@media (max-width: 1079px) {
+  .public-project-mobile-sections {
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 5px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .public-project-mobile-sections::-webkit-scrollbar {
+    display: none;
+  }
+
+  .public-project-mobile-sections a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    text-decoration: none;
+    scroll-snap-align: start;
+  }
+
+  .public-project-story[data-project-story-page] .public-project-mobile-back {
+    display: inline-flex;
+    justify-self: start;
+  }
+
+  .public-project-mobile-back:focus-visible {
+    outline: 3px solid var(--public-blue);
+    outline-offset: 2px;
+  }
+
+  .public-project-story[data-project-story-page] .public-project-detail-section {
+    scroll-margin-top: calc(var(--header, 76px) + 24px);
+  }
+
+  .public-project-story[data-project-story-page] .public-project-detail-section > h2 {
+    scroll-margin-top: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-project-mobile-sections a {
+    transition: none;
+  }
+}

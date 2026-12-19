@@ -1,0 +1,1018 @@
+/* Settings layout; visual values come from the shared kit. */
+.admin-shell .admin-settings {
+  min-width: 0;
+  container: admin-settings / inline-size;
+}
+
+:is([data-theme="dark"] .admin-shell, .admin-shell[data-theme="dark"])
+  :is(.admin-settings, .admin-accounts, #email-smtp) {
+  --adm-control-border: var(--adm-panel-control-border);
+}
+
+.admin-shell .admin-settings-page-action {
+  display: flex;
+  justify-content: flex-end;
+  grid-area: 1 / 2;
+}
+
+.admin-shell .admin-settings-form {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-tabs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: start;
+  min-width: 0;
+  max-width: 960px;
+}
+
+.admin-shell .admin-settings-tabs .admin-kit-tabs {
+  display: contents;
+}
+
+.admin-shell .admin-settings-tabs .admin-ui-tabs__strip {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-tabs [role="tablist"] {
+  scrollbar-width: none;
+}
+
+.admin-shell .admin-settings-tabs [role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+
+.admin-shell .admin-settings-tabs [role="tab"] {
+  flex: 0 0 auto;
+}
+
+.admin-shell .admin-settings-tabs [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
+.admin-shell .admin-settings-tabs [role="tab"][data-unsaved="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: var(--adm-primary);
+  vertical-align: middle;
+}
+
+.admin-shell .admin-settings-tabs [role="tabpanel"],
+.admin-shell .admin-settings-savebar {
+  max-width: 960px;
+}
+
+.admin-shell .admin-settings-tabs [role="tabpanel"] {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-title-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-title-pair .admin-kit-field textarea.admin-kit-field__control {
+  field-sizing: content;
+  min-height: 44px;
+  min-block-size: 44px;
+  padding: 10px 12px;
+  line-height: 22px;
+  resize: none;
+}
+
+.admin-shell .admin-settings-title-pair .admin-kit-field input.admin-kit-field__control {
+  min-height: 44px;
+  padding: 10px 12px;
+  line-height: 22px;
+}
+
+@media (min-width: 1024px) {
+  .admin-shell .admin-settings-title-pair {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-shell .admin-settings-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-shell .admin-settings-page-action {
+    grid-area: 1 / 1;
+    margin-bottom: 16px;
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs__strip {
+    grid-area: 2 / 1;
+  }
+}
+
+@container admin-settings (max-width: 388px) {
+  .admin-shell .admin-settings-tabs .admin-ui-tabs__strip {
+    flex-wrap: wrap;
+    padding-block-end: 8px;
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs [role="tablist"] {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+    overflow: visible;
+    mask-image: none;
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs__scroll {
+    display: none;
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs [role="tab"] {
+    max-width: 100%;
+    padding: 8px 12px;
+    border-color: var(--adm-border);
+    border-radius: var(--adm-radius-chip);
+    background: var(--adm-surface);
+    color: var(--adm-ink-muted);
+    white-space: normal;
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs [role="tab"][aria-selected="true"] {
+    border-color: var(--adm-link);
+    background: var(--adm-primary-soft);
+    color: var(--adm-link);
+  }
+
+  .admin-shell .admin-settings-tabs .admin-ui-tabs [role="tab"]:focus-visible {
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors: active) {
+    .admin-shell .admin-settings-tabs .admin-ui-tabs [role="tab"][aria-selected="true"] {
+      border-color: SelectedItem;
+      background: SelectedItem;
+      color: SelectedItemText;
+    }
+
+    .admin-shell
+      .admin-settings-tabs
+      .admin-ui-tabs
+      [role="tab"][aria-selected="true"][data-unsaved="true"]::after {
+      background: SelectedItemText;
+    }
+  }
+}
+
+.admin-shell .admin-settings-layout {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.admin-shell .admin-settings-content {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-content > .admin-kit-card {
+  min-width: 0;
+  scroll-margin-top: calc(var(--adm-topbar-h) + 24px);
+}
+
+.admin-shell .admin-settings-content > .admin-kit-card:not(.admin-settings-reset-card),
+.admin-shell #email-smtp {
+  border-color: var(--adm-panel-border, var(--adm-border));
+  background: var(--adm-panel-surface, var(--adm-surface));
+}
+
+.admin-shell .admin-settings-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.admin-shell .admin-settings-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-field > .admin-kit-field,
+.admin-shell .admin-settings-field .admin-kit-field__control {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-shell .admin-settings-counter {
+  display: block;
+  margin-top: 4px;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 16px;
+  text-align: right;
+}
+
+.admin-shell .admin-settings-counter.is-danger,
+.admin-shell .admin-settings-inline-error {
+  color: var(--adm-danger);
+}
+
+.admin-shell .admin-settings-reset-field {
+  align-self: flex-end;
+  margin-top: 4px;
+}
+
+.admin-shell .admin-settings-note {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border-inline-start: 1px solid var(--adm-border-strong);
+  color: var(--adm-ink-2);
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.admin-shell .admin-settings-hint,
+.admin-shell .admin-settings-readonly-term {
+  margin: 0;
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.admin-shell .admin-settings-readonly-term {
+  color: var(--adm-ink);
+  font-weight: 600;
+}
+
+.admin-shell .admin-settings-section-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: settings-order;
+}
+
+.admin-shell .admin-settings-section-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--adm-border);
+  counter-increment: settings-order;
+}
+
+.admin-shell .admin-settings-section-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-shell .admin-settings-section-row::before {
+  content: counter(settings-order);
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 22px;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .admin-settings-section-row > .admin-kit-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline-start: 24px;
+}
+
+/* The kit renders `.admin-kit-field__label-row` but styles
+   `.adm-kit-field__label-row`, so that wrapper is an unstyled flex item: it
+   keeps its intrinsic width and the switch paints over the last words. */
+.admin-shell .admin-settings-section-row .admin-kit-field__label-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.admin-shell .admin-settings-section-row .admin-kit-field__label {
+  min-width: 0;
+  margin: 0;
+}
+
+.admin-shell .admin-settings-section-row .admin-kit-field__toggle-target {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.admin-shell .admin-settings-section-row .admin-kit-field__switch {
+  flex: 0 0 auto;
+  margin-inline-start: 12px;
+}
+
+/* A locked row (Hero, and the first and last positions) must not look
+   identical to a row you can still change. */
+.admin-shell .admin-settings-section-row .admin-kit-field__switch:disabled {
+  background: var(--adm-raised);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.admin-shell .admin-settings-order-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* A coarse pointer needs a 44px target, not the 20px desktop arrow. */
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .admin-shell .admin-settings-order-actions {
+    gap: 8px;
+  }
+
+  .admin-shell .admin-settings-order-actions .admin-ui-icon-button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 479px) {
+  .admin-shell .admin-settings-section-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .admin-shell .admin-settings-section-row::before {
+    inset-block-start: 22px;
+  }
+
+  .admin-shell .admin-settings-order-actions {
+    grid-row: 2;
+    justify-self: end;
+  }
+}
+
+.admin-shell .admin-settings-section-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline-start: 24px;
+}
+
+.admin-shell .admin-settings-section-main > .admin-kit-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.admin-shell .admin-settings-section-children {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  margin-inline-start: 4px;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--adm-border-strong, var(--adm-border));
+}
+
+.admin-shell .admin-settings-section-children > .admin-kit-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.admin-shell .admin-settings-section-children .admin-kit-field__label {
+  color: var(--adm-ink-2);
+  font-weight: 500;
+}
+
+.admin-shell .admin-settings-field[data-sample="true"] .admin-kit-field__control {
+  color: var(--adm-ink-muted);
+  font-style: italic;
+}
+
+.admin-shell .admin-settings-section-status {
+  margin-inline-start: 8px;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.admin-shell .admin-settings-section-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--adm-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.admin-shell .admin-settings-section-link:hover {
+  text-decoration: underline;
+}
+
+.admin-shell .admin-settings-audit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-shell .admin-settings-audit-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+.admin-shell .admin-settings-audit-list li:first-child {
+  padding-top: 0;
+}
+
+.admin-shell .admin-settings-audit-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.admin-shell .admin-settings-audit-list p,
+.admin-shell .admin-settings-audit-list time {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.admin-shell .admin-settings-audit-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-settings-audit-list time {
+  color: var(--adm-ink-muted);
+  white-space: nowrap;
+}
+
+.admin-shell .admin-settings-audit-toggle,
+.admin-shell .admin-settings-inline-error {
+  margin-top: 12px;
+}
+
+.admin-shell .admin-settings-savebar {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  margin-top: 24px;
+  background: var(--adm-surface);
+}
+
+.admin-shell .admin-settings-savebar .admin-kit-form-actions,
+.admin-shell .admin-settings-savebar .admin-kit-form-actions.is-dirty {
+  position: static;
+  bottom: auto;
+  border-top: 1px solid var(--adm-border);
+  padding: 12px 20px;
+}
+
+.admin-shell .admin-settings-savebar > .admin-kit-form-actions__status {
+  padding: 12px 20px 0;
+}
+
+.admin-shell .admin-settings-error-summary {
+  min-width: 0;
+  max-width: 960px;
+  margin-bottom: 16px;
+}
+
+.admin-shell .admin-settings-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.admin-shell .admin-settings-term-dialog {
+  display: contents;
+}
+
+.admin-shell :is(.admin-settings, .admin-settings-term-dialog) .adm-dialog__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.admin-shell
+  :is(
+    .admin-terms-actions,
+    #terms .admin-kit-card__actions,
+    .admin-settings-dialog-actions,
+    .admin-settings-term-dialog .adm-dialog__foot
+  )
+  .admin-kit-button {
+  min-height: 40px;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .admin-shell
+    :is(
+      .admin-terms-actions,
+      #terms .admin-kit-card__actions,
+      .admin-settings-dialog-actions,
+      .admin-settings-term-dialog .adm-dialog__foot
+    )
+    .admin-kit-button {
+    min-height: 44px;
+  }
+}
+
+.admin-shell .admin-settings-footer-statement > h3,
+.admin-shell .admin-settings-pair > legend {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.admin-shell .admin-settings-pair {
+  min-width: 0;
+  margin: 16px 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.admin-shell .admin-settings-pair > legend {
+  padding: 0;
+}
+
+.admin-shell .admin-settings-pair > .admin-settings-fields {
+  margin-top: 12px;
+}
+
+.admin-shell .admin-settings-footer-preview {
+  margin: 24px 0;
+  padding: 16px;
+  background: var(--adm-surface-sunken);
+}
+
+.admin-shell .admin-settings-footer-preview > figcaption {
+  margin-bottom: 12px;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.admin-shell .admin-settings-footer-preview > p {
+  margin: 0;
+  /* Centred type leaves every line a different left edge, so each line is
+     capped at the widest one and shares that edge. */
+  inline-size: min(100%, 22em);
+  max-width: 100%;
+  margin-inline: auto;
+  overflow-wrap: break-word;
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  line-height: 24px;
+  text-align: center;
+}
+
+.admin-shell .admin-settings-footer-preview > p > span,
+.admin-shell .admin-settings-footer-preview > p > em {
+  display: block;
+}
+
+.admin-shell .admin-settings-footer-preview > p > em {
+  /* The accent is a colour, not an italic; match the public footer's em. */
+  color: var(--adm-primary);
+  font-style: normal;
+}
+
+.admin-shell .admin-settings-audit-scope {
+  margin: 8px 0 0;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 16px;
+}
+
+@media (max-width: 767px) {
+  .admin-shell .admin-settings-savebar {
+    bottom: calc(var(--adm-tabbar-h) + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-shell .admin-settings-audit-list li {
+    display: grid;
+    gap: 4px;
+  }
+
+  .admin-shell .admin-settings-dialog-actions > button {
+    flex: 1 1 100%;
+  }
+}
+
+/* Lists compact option rows. Tokens only; no motion. */
+.admin-shell .admin-lists-group {
+  min-width: 0;
+  margin: 16px 0 0;
+}
+
+.admin-shell .admin-lists-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.admin-shell .admin-lists-group-head .admin-lists-group-title {
+  margin: 0;
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.admin-shell .admin-lists-count {
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.admin-shell .admin-lists-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-card-radius);
+  background: var(--adm-surface);
+  overflow: hidden;
+}
+
+.admin-shell .admin-lists-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+.admin-shell .admin-lists-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-shell .admin-lists-field {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 560px;
+}
+
+.admin-shell .admin-lists-field .admin-lists-input {
+  width: 100%;
+}
+
+.admin-shell .admin-lists-row[data-archived="true"] .admin-lists-input {
+  color: var(--adm-ink-muted);
+}
+
+.admin-shell .admin-lists-usage {
+  flex: 0 0 auto;
+  min-width: 88px;
+  margin-left: auto;
+  color: var(--adm-ink-muted);
+  font-size: 0.75rem;
+  line-height: 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-shell .admin-lists-add-spacer {
+  min-height: 16px;
+}
+
+.admin-shell .admin-lists-row .admin-lists-action {
+  flex: 0 0 auto;
+  min-width: 76px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.admin-shell .admin-lists-row .admin-lists-action.admin-kit-button--ghost {
+  border-color: var(--adm-border-strong);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink);
+}
+
+.admin-shell .admin-lists-row .admin-lists-action.admin-kit-button--ghost:not(:disabled):hover {
+  border-color: var(--adm-control-border);
+  background: var(--adm-primary-softer);
+}
+
+.admin-shell .admin-lists-row .admin-lists-action.admin-kit-button--danger-ghost {
+  border-color: color-mix(in oklab, var(--adm-danger) 45%, var(--adm-border));
+  background: var(--adm-danger-bg);
+}
+
+.admin-shell
+  .admin-lists-row
+  .admin-lists-action.admin-kit-button--danger-ghost:not(:disabled):hover {
+  border-color: var(--adm-danger);
+}
+
+@media (max-width: 639px) {
+  .admin-shell .admin-lists-row {
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+
+  .admin-shell .admin-lists-field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .admin-shell .admin-lists-usage {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .admin-shell .admin-lists-add-spacer {
+    min-height: 0;
+  }
+
+  .admin-shell .admin-lists-row .admin-lists-action {
+    min-height: 44px;
+    margin-left: auto;
+  }
+}
+
+.admin-shell .admin-settings-draft-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.admin-shell .admin-settings-draft-reminder > p {
+  margin: 0;
+  color: var(--adm-ink-muted);
+}
+
+.admin-shell .admin-settings-saved {
+  margin: 0;
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+}
+
+.admin-shell .admin-settings-reset-card {
+  border-color: var(--adm-danger);
+}
+
+.admin-shell .admin-settings-reset-card .admin-kit-card__body {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.admin-shell .admin-settings-reset-card .admin-settings-reset-action {
+  background: var(--adm-danger-bg);
+  border-color: var(--adm-danger);
+}
+
+/* Accounts keep native checkbox labels and disabled fieldsets. */
+.admin-shell .admin-accounts {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-shell .admin-accounts > :is(h1, p) {
+  margin: 0;
+}
+
+.admin-shell .admin-accounts-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.admin-shell .admin-accounts-header__copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.admin-shell .admin-accounts-header__copy > :is(h2, p) {
+  margin: 0;
+}
+
+.admin-shell .admin-accounts-header__copy > p {
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.admin-shell .admin-accounts-fields,
+.admin-shell .admin-accounts-sections {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-shell .admin-accounts-fields > .admin-kit-button {
+  justify-self: start;
+}
+
+.admin-shell .admin-accounts-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-shell .admin-accounts-sections {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--adm-panel-border, var(--adm-border));
+  border-radius: 12px;
+  background: var(--adm-surface-sunken, var(--adm-surface));
+}
+
+.admin-shell .admin-accounts-sections > legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--adm-ink);
+}
+
+.admin-shell .admin-accounts-sections > p {
+  clear: both;
+  margin: 0 0 12px;
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.admin-shell .admin-accounts-sections__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.admin-shell .admin-accounts-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 6px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-accounts-sections__grid .admin-accounts-check {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.admin-shell .admin-accounts-check > input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+}
+
+/* Roster tab card surface & heading cleanup. */
+.admin-shell .admin-settings-roster > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+.admin-shell .admin-settings-roster--disconnected {
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--adm-panel-border, var(--adm-border));
+  border-radius: var(--adm-radius-surface);
+  background: var(--adm-panel-surface, var(--adm-surface));
+}
+
+.admin-shell .admin-settings-roster--disconnected > p[role="status"] {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.admin-shell .admin-settings-roster--disconnected .clearance-operator-setup__nav {
+  margin-top: 4px;
+  gap: 10px;
+}
+
+.admin-shell :is(.admin-accounts-actions, .admin-email-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-shell .admin-accounts-actions > :is(button, a) {
+  min-height: 44px;
+}
+
+.admin-shell .admin-email-actions > button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.admin-shell .admin-email-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell :is(.admin-email-hint, .admin-invitation-actions > p) {
+  margin: 0;
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+}
+
+.admin-shell .admin-invitation-actions > p {
+  flex: 1 1 16rem;
+}
+
+.admin-shell .admin-email-error {
+  color: var(--adm-danger);
+}
+
+.admin-shell .admin-email-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 520px) {
+  .admin-shell .admin-email-status {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

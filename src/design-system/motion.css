@@ -1,0 +1,55 @@
+.public-experience
+  :where(a, button, [role="button"], summary, input, select, textarea):focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-color);
+  outline-offset: var(--ds-focus-offset);
+}
+
+.public-experience :where([data-motion="lift"]) {
+  transition: transform var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .public-experience :where([data-motion="lift"]:hover) {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-experience :where([data-motion="press"]:active) {
+    transform: translateY(1px);
+    transition: transform var(--ds-motion-duration-instant) var(--ds-motion-ease-linear);
+  }
+}
+
+.public-experience :where([data-motion="selection"]) {
+  transition:
+    transform var(--ds-motion-duration-emphasis) var(--ds-motion-ease-emphasized),
+    background-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    border-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    box-shadow var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-experience :where([data-motion="selection"].is-active) {
+    transform: translateY(-1px);
+  }
+}
+
+.public-experience :where([data-motion="disclosure"]) {
+  transition:
+    color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    background-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    border-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-experience
+    :where(
+      [data-motion="lift"],
+      [data-motion="press"],
+      [data-motion="selection"],
+      [data-motion="disclosure"]
+    ) {
+    transition-duration: 1ms;
+  }
+}

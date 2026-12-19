@@ -1,0 +1,9 @@
+# Attendance SQL drafts
+
+Not executed in R4. Use an owner-approved empty disposable **local** PostgreSQL with the complete branch migration chain already applied, including 000201–000204 and existing `anon`, `authenticated`, and `service_role` roles. The connection owner must be able to switch to those roles; `service_role` must have its normal Supabase bypass-RLS capability. No new test framework is needed.
+
+Run `bash scripts/test-attendance-sql.sh fte_attendance_test localhost`. The script never loads project environment files, applies migrations, or targets hosted services. Use local peer authentication or an existing PostgreSQL password file; never put credentials in commands or reports.
+
+Both probes roll back their fixture data and temporary privilege grants. `event-attendance.sql` covers effective table/function ACLs, default-deny RLS in isolation from ACLs, registration/scan/retry uniqueness, actor/session binding and original time. `event-attendance-null-guards.sql` independently verifies NULL save/registration revisions and NULL reissue reason with unchanged state/audit counts. They are runnable drafts, not database acceptance receipts.
+
+Two-connection contention remains a separate, unexecuted acceptance gate. On committed synthetic fixtures use two READ COMMITTED connections with bounded statement/lock timeouts: hold connection A after a scan, start B with the same attempt and observe `pg_blocking_pids` before committing A; compare exact receipts and one row. Repeat with distinct attempts/same student (one duplicate, two receipts), distinct students (B completes before A), conflicting registration/actor/session bindings, A rollback, concurrent registration proofs, and scan-versus-close ordering. Do not infer overlap from sequential requests or sleep alone. Remove only those exact synthetic fixtures after reviewing results.

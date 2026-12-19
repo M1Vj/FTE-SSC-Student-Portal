@@ -1,0 +1,117 @@
+.admin-shell .admin-terms-row {
+  display: grid;
+  gap: 12px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--adm-border);
+}
+.admin-shell .admin-terms-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.admin-shell .admin-terms-row h3 {
+  margin: 0;
+  color: var(--adm-ink);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.admin-shell .admin-terms-row p {
+  margin: 0;
+  color: var(--adm-ink-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.admin-shell .admin-terms-row > .adm-status-chip {
+  justify-self: start;
+}
+.admin-shell .admin-terms-actions,
+.admin-shell .admin-terms-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-shell .admin-terms-actions {
+  flex-wrap: wrap;
+}
+
+.admin-shell .admin-term-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.admin-shell .admin-term-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-shell .admin-term-picker-trigger > span {
+  min-width: 0;
+}
+
+.admin-shell .admin-term-picker-trigger > svg {
+  flex-shrink: 0;
+}
+
+.admin-shell .admin-term-picker-list {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--adm-control-border);
+  border-radius: var(--adm-control-radius);
+  background: var(--adm-surface);
+  box-shadow: var(--adm-shadow-md);
+}
+
+.admin-shell .admin-term-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--adm-control-radius);
+  color: var(--adm-ink);
+  cursor: pointer;
+}
+
+.admin-shell .admin-term-picker-option > span:first-child {
+  min-width: 0;
+}
+
+.admin-shell .admin-term-picker-option > .adm-status-chip {
+  flex-shrink: 0;
+}
+
+.admin-shell .admin-term-picker-option:hover,
+.admin-shell .admin-term-picker-option[data-active="true"] {
+  background: var(--adm-primary-softer);
+}
+
+@media (pointer: coarse) {
+  .admin-shell .admin-term-picker-option {
+    min-height: 44px;
+  }
+}
+.admin-shell .adm-dialog__foot-actions:has(.admin-terms-discard-actions),
+.admin-shell .adm-dialog__foot .admin-terms-discard-actions {
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .admin-shell .adm-dialog__foot:has(.admin-terms-discard-actions) {
+    padding-inline: 16px;
+  }
+}
+.admin-shell .admin-terms-discard-actions [data-dialog-cancel]:focus {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}

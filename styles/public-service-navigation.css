@@ -1,0 +1,15 @@
+/* Accommodate the two ordinary service pages in the existing public nav. */
+@media (min-width: 1121px) {
+  .reference-shell .public-nav:has(a[href="/pay"], a[href="/attendance"]) {
+    gap: clamp(12px, 1.4vw, 24px);
+    margin-left: 16px;
+  }
+
+  /* The compact header translates the brand and nav independently. Keep
+     the brand's hit area on its content, not the stretched first grid track. */
+  .reference-shell
+    .public-header-inner:has(> .public-nav a[href="/pay"], > .public-nav a[href="/attendance"])
+    > .public-brand {
+    justify-self: start;
+  }
+}

@@ -1,0 +1,220 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type {
+  DeletionApproval,
+  DeletionReconciliationDisposition,
+} from "@/domain/deletion-approvals";
+import {
+  decideDeletionAction,
+  listDeletionApprovals,
+  reconcileDeletionAction,
+} from "@/server/admin/actions/deletion-approvals";
+import { Button, LoadError, RefreshingIndicator, Surface } from "../ui";
+import { ApprovalCard, approvalHeadingId, type ApprovalOperation } from "./approval-card";
+import { ApprovalDecisionDialog } from "./approval-decision-dialog";
+import { ApprovalReconciliationDialog } from "./approval-reconciliation-dialog";
+import styles from "./approvals.module.css";
+
+type Selection = { request: DeletionApproval; decision: ApprovalOperation; instance: number };
+type Feedback = { tone: "success" | "error"; message: string };
+
+async function readCurrentRequests() {
+  try {
+    const result = await listDeletionApprovals();
+    return result.ok ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function ApprovalsClient({
+  initialRequests,
+}: {
+  initialRequests: DeletionApproval[] | null;
+}) {
+  const [requests, setRequests] = useState(initialRequests);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [operation, setOperation] = useState<"refresh" | "decide" | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const inFlight = useRef(false);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const feedbackPanel = useRef<HTMLDivElement>(null);
+  const focusOnClose = useRef<{ requestId: string; tone: Feedback["tone"] } | null>(null);
+
+  const waiting = requests?.filter(({ status }) => status === "pending" || status === "processing");
+  const reviewed = requests?.filter(
+    ({ status }) => status !== "pending" && status !== "processing",
+  );
+
+  async function refresh() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setOperation("refresh");
+    const refreshed = await readCurrentRequests();
+    setRequests(refreshed);
+    if (refreshed) setFeedback(null);
+    setOperation(null);
+    inFlight.current = false;
+  }
+
+  function openDecision(request: DeletionApproval, decision: ApprovalOperation) {
+    if (inFlight.current) return;
+    if (decision === "reconcile" ? !request.canReconcile : request.status !== "pending") return;
+    focusOnClose.current = null;
+    setSelection((current) => ({ request, decision, instance: (current?.instance ?? 0) + 1 }));
+    setDialogOpen(true);
+  }
+
+  function closeDecision() {
+    if (!inFlight.current) setDialogOpen(false);
+  }
+
+  function restoreDecisionFocus() {
+    const completed = focusOnClose.current;
+    if (!completed) return null;
+    const target =
+      completed.tone === "error"
+        ? feedbackPanel.current
+        : document.getElementById(approvalHeadingId(completed.requestId));
+    const focusTarget = target ?? refreshButton.current;
+    focusTarget?.scrollIntoView({ block: "nearest" });
+    return focusTarget;
+  }
+
+  async function saveDecision(
+    confirmation: string,
+    note?: string,
+    disposition?: DeletionReconciliationDisposition,
+  ) {
+    if (!selection || !dialogOpen || inFlight.current) return;
+    inFlight.current = true;
+    setOperation("decide");
+    setFeedback(null);
+    let nextFeedback: Feedback;
+    try {
+      const { request, decision } = selection;
+      const result =
+        decision === "reconcile"
+          ? await reconcileDeletionAction(request.id, confirmation, disposition, note)
+          : await decideDeletionAction(request.id, decision, confirmation, note);
+      const successMessage = {
+        approve: "Deletion approved.",
+        decline: "Request declined.",
+        reconcile: "Reconciliation saved.",
+      }[decision];
+      nextFeedback = result.ok
+        ? {
+            tone: "success",
+            message: successMessage,
+          }
+        : { tone: "error", message: result.error.message };
+    } catch {
+      nextFeedback = {
+        tone: "error",
+        message: "The decision could not be confirmed. Check the current request status.",
+      };
+    }
+
+    // A write can finish even when its response fails. Use the current server
+    // state before making any decision buttons available again.
+    setRequests(await readCurrentRequests());
+    setFeedback(nextFeedback);
+    focusOnClose.current = { requestId: selection.request.id, tone: nextFeedback.tone };
+    setDialogOpen(false);
+    setOperation(null);
+    inFlight.current = false;
+  }
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.toolbar}>
+        <p>
+          Review officers’ requests to delete items. Approved items move to Trash, where super
+          admins can restore them for up to 7 days.
+        </p>
+        <Button
+          ref={refreshButton}
+          variant="secondary"
+          aria-disabled={operation !== null}
+          onClick={refresh}
+        >
+          Refresh requests
+        </Button>
+      </div>
+      {operation === "refresh" ? <RefreshingIndicator label="Refreshing requests…" /> : null}
+      <div
+        ref={feedbackPanel}
+        className={feedback ? styles.feedback : "admin-kit-sr-only"}
+        data-tone={feedback?.tone}
+        role={feedback?.tone === "error" ? "alert" : "status"}
+        tabIndex={-1}
+      >
+        {feedback?.message}
+      </div>
+      {waiting && reviewed ? (
+        <>
+          <Surface header={{ title: "Pending requests" }}>
+            {waiting.length === 0 ? (
+              <p className={styles.empty}>No pending requests</p>
+            ) : (
+              <ul className={styles.list} role="list">
+                {waiting.map((request) => (
+                  <li key={request.id}>
+                    <ApprovalCard
+                      request={request}
+                      busy={operation !== null}
+                      onDecision={openDecision}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Surface>
+          <Surface header={{ title: "Reviewed requests" }}>
+            {reviewed.length === 0 ? (
+              <p className={styles.empty}>No reviewed requests</p>
+            ) : (
+              <ul className={styles.list} role="list">
+                {reviewed.map((request) => (
+                  <li key={request.id}>
+                    <ApprovalCard
+                      request={request}
+                      busy={operation !== null}
+                      onDecision={openDecision}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Surface>
+        </>
+      ) : (
+        <LoadError what="approval requests" />
+      )}
+      {selection?.decision === "reconcile" ? (
+        <ApprovalReconciliationDialog
+          key={selection.instance}
+          request={selection.request}
+          open={dialogOpen}
+          pending={operation === "decide"}
+          onClose={closeDecision}
+          onConfirm={saveDecision}
+          returnFocus={restoreDecisionFocus}
+        />
+      ) : selection ? (
+        <ApprovalDecisionDialog
+          key={selection.instance}
+          request={selection.request}
+          decision={selection.decision}
+          open={dialogOpen}
+          pending={operation === "decide"}
+          onClose={closeDecision}
+          onConfirm={saveDecision}
+          returnFocus={restoreDecisionFocus}
+        />
+      ) : null}
+    </div>
+  );
+}

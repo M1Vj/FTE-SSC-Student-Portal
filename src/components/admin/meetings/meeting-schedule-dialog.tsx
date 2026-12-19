@@ -1,0 +1,334 @@
+"use client";
+import { useOptionSettings } from "@/components/admin/settings/lists-context";
+import { optionList } from "@/domain/site-settings";
+
+import { useActionState, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import type { AdminMeeting } from "@/domain/admin-data";
+import {
+  Button,
+  DateField,
+  Dialog,
+  ErrorSummary,
+  FormActions,
+  SelectField,
+  TextField,
+  useToast,
+  useUnsavedChangesGuard,
+} from "@/components/admin/ui";
+import { MeetingIcon } from "./meeting-icons";
+import { createMeetingAction } from "@/server/admin/actions/meetings";
+import {
+  focusMeetingError,
+  formatTimeRange,
+  isWeekday,
+  nearLimitMaxLength,
+  validateTimeRange,
+  validateMeetingCreationDate,
+} from "./meeting-helpers";
+
+type ScheduleField = "title" | "type" | "date" | "startTime" | "endTime" | "location";
+type ScheduleValues = Record<ScheduleField, string>;
+
+const FIELD_LABELS: Record<string, string> = {
+  title: "Title",
+  date: "Date",
+  type: "Type",
+  meetingType: "Type",
+  startTime: "Start time",
+  endTime: "End time",
+  timeLabel: "End time",
+  location: "Location",
+};
+
+export function MeetingScheduleDialog({
+  open,
+  onOpenChange,
+  today,
+  initialDate = today,
+  mode = "schedule",
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  today: string;
+  initialDate?: string;
+  mode?: "schedule" | "past";
+  onCreated: (meeting: AdminMeeting) => void;
+}) {
+  const recordingPast = mode === "past";
+  const actionLabel = recordingPast ? "Record past meeting" : "Schedule meeting";
+  const defaultTime = recordingPast ? "" : "16:00";
+  const defaultEndTime = recordingPast ? "" : "18:00";
+  const optionSettings = useOptionSettings();
+  const options = optionList(optionSettings, "meetingTypes");
+  const [state, formAction, pending] = useActionState(createMeetingAction, null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [values, setValues] = useState<ScheduleValues>({
+    title: "",
+    type: options[0]?.value ?? "",
+    date: initialDate,
+    startTime: defaultTime,
+    endTime: defaultEndTime,
+    location: "",
+  });
+  const [errors, setErrors] = useState<Partial<Record<ScheduleField, string>>>({});
+  const [editedAfterResult, setEditedAfterResult] = useState(false);
+  const firstError = useRef<string | null>(null);
+  const handledMeetingId = useRef<string | null>(null);
+  const notify = useToast();
+  const serverErrors =
+    state?.ok === false && !editedAfterResult && !pending ? state.error.fieldErrors : undefined;
+  const errorItems = useMemo(
+    () => [
+      ...Object.entries(errors)
+        .filter(([, message]) => Boolean(message))
+        .map(([field, message]) => ({
+          fieldId: field === "type" ? "meeting-type" : `meeting-${field}`,
+          label: FIELD_LABELS[field] ?? field,
+          message: message ?? "",
+        })),
+      ...Object.entries(serverErrors ?? {})
+        .filter(([, message]) => Boolean(message))
+        .map(([field, message]) => ({
+          fieldId: `meeting-${field === "meetingType" ? "type" : field === "timeLabel" ? "endTime" : field}`,
+          label: FIELD_LABELS[field] ?? "Meeting",
+          message,
+        })),
+      ...(state?.ok === false &&
+      !editedAfterResult &&
+      Object.values(serverErrors ?? {}).every((message) => !message)
+        ? [{ id: "meeting-title", message: state.error.message }]
+        : []),
+    ],
+    [editedAfterResult, errors, serverErrors, state],
+  );
+
+  useEffect(() => {
+    if (errorItems.length === 0) return;
+    const first = errorItems[0];
+    if (!first) return;
+    const target = "fieldId" in first ? first.fieldId : first.id;
+    if (firstError.current === target) return;
+    firstError.current = target;
+    focusMeetingError(target);
+  }, [errorItems]);
+
+  useEffect(() => {
+    if (state?.ok !== true || handledMeetingId.current === state.data.id) return;
+    handledMeetingId.current = state.data.id;
+    notify(
+      state.mode === "sandbox"
+        ? "Saved in test mode"
+        : recordingPast
+          ? "Past meeting recorded"
+          : "Meeting scheduled",
+      {
+        tone: "success",
+      },
+    );
+    onCreated(state.data);
+  }, [notify, onCreated, recordingPast, state]);
+
+  function change(field: ScheduleField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+    setErrors((current) => {
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+    setEditedAfterResult(true);
+    firstError.current = null;
+  }
+
+  function validate(event: FormEvent<HTMLFormElement>) {
+    const next: Partial<Record<ScheduleField, string>> = {};
+    if (!values.title.trim()) next.title = "Title is required";
+    const dateError = validateMeetingCreationDate(values.date, today, mode);
+    if (dateError) next.date = dateError;
+    // Location, start and end times are optional on the server (validation.ts
+    // allows empty location and timeLabel). Only a half-filled range is wrong.
+    const timeError =
+      values.startTime || values.endTime
+        ? validateTimeRange(values.startTime, values.endTime)
+        : undefined;
+    if (timeError) next.endTime = timeError;
+    setErrors(next);
+    firstError.current = null;
+    if (Object.keys(next).length > 0) event.preventDefault();
+    else setEditedAfterResult(false);
+  }
+
+  const weekendWarning = Boolean(values.date) && !isWeekday(values.date);
+  const dirty =
+    values.title !== "" ||
+    values.date !== initialDate ||
+    values.location !== "" ||
+    values.type !== (options[0]?.value ?? "") ||
+    values.startTime !== defaultTime ||
+    values.endTime !== defaultEndTime;
+  useUnsavedChangesGuard(open && dirty);
+  function requestClose() {
+    if (pending) return;
+    if (confirmDiscard) {
+      setConfirmDiscard(false);
+      return;
+    }
+    if (dirty) setConfirmDiscard(true);
+    else onOpenChange(false);
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      title={confirmDiscard ? "Discard meeting draft?" : actionLabel}
+      description={
+        confirmDiscard ? "Your unsaved meeting will be lost if you discard it." : undefined
+      }
+      footer={
+        confirmDiscard ? (
+          <div className="meetings-review-actions">
+            <Button type="button" variant="secondary" onClick={() => setConfirmDiscard(false)}>
+              Keep editing
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+            >
+              Discard draft
+            </Button>
+          </div>
+        ) : (
+          <div className="meetings-footer-actions">
+            <FormActions
+              dirty={dirty}
+              saving={pending}
+              secondary={
+                <Button type="button" variant="secondary" disabled={pending} onClick={requestClose}>
+                  Cancel
+                </Button>
+              }
+            >
+              <Button
+                type="submit"
+                form="meeting-form"
+                variant="primary"
+                loading={pending}
+                icon={<MeetingIcon name="plus" />}
+              >
+                {actionLabel}
+              </Button>
+            </FormActions>
+          </div>
+        )
+      }
+      size="md"
+    >
+      <div hidden={confirmDiscard}>
+        <form
+          id="meeting-form"
+          action={formAction}
+          onSubmit={validate}
+          className="meetings-form meetings-schedule-form"
+        >
+          {recordingPast ? (
+            <p className="meetings-field-warning">
+              Record a meeting from the current academic term. Dates use Asia/Manila time; today’s
+              meetings keep the Today label. Attendance starts as Not recorded. Earlier dates lock
+              meeting details and agenda after saving. Recorded attendance corrections require
+              permission and a reason. Minutes and attachments belong in Records.
+            </p>
+          ) : null}
+          <ErrorSummary errors={errorItems} />
+          {state?.ok === false && !editedAfterResult && !pending && !serverErrors ? (
+            <p className="meetings-form-error" role="alert">
+              {state.error.message}
+            </p>
+          ) : null}
+          <TextField
+            id="meeting-title"
+            label="Title"
+            maxLength={nearLimitMaxLength(values.title, 120)}
+            value={values.title}
+            onChange={(event) => change("title", event.currentTarget.value)}
+            required
+            aria-required="true"
+            error={errors.title ?? serverErrors?.title}
+          />
+          <SelectField
+            id="meeting-type"
+            name="meetingType"
+            label="Type"
+            value={values.type}
+            onChange={(event) => change("type", event.currentTarget.value)}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </SelectField>
+          <DateField
+            id="meeting-date"
+            label="Date"
+            min={recordingPast ? undefined : today}
+            max={recordingPast ? today : undefined}
+            value={values.date}
+            onChange={(event) => change("date", event.currentTarget.value)}
+            required
+            aria-required="true"
+            error={errors.date ?? serverErrors?.date}
+          />
+          {weekendWarning && !recordingPast ? (
+            <p className="meetings-field-warning" role="status">
+              This date is on a weekend. Check that officers are available.
+            </p>
+          ) : null}
+          <div className="meetings-time-fields">
+            <TextField
+              id="meeting-startTime"
+              label="Start time"
+              hint={
+                recordingPast
+                  ? "Leave both times empty if the hours are unknown."
+                  : "Leave both times empty if the hours aren’t set."
+              }
+              type="time"
+              value={values.startTime}
+              onChange={(event) => change("startTime", event.currentTarget.value)}
+              error={errors.startTime}
+            />
+            <TextField
+              id="meeting-endTime"
+              label="End time"
+              type="time"
+              value={values.endTime}
+              onChange={(event) => change("endTime", event.currentTarget.value)}
+              error={errors.endTime ?? serverErrors?.timeLabel}
+            />
+          </div>
+          <input type="hidden" name="title" value={values.title} />
+          <input type="hidden" name="date" value={values.date} />
+          <input type="hidden" name="location" value={values.location} />
+          <input
+            type="hidden"
+            name="timeLabel"
+            value={formatTimeRange(values.startTime, values.endTime)}
+          />
+          <TextField
+            id="meeting-location"
+            label="Location"
+            maxLength={nearLimitMaxLength(values.location, 120)}
+            value={values.location}
+            onChange={(event) => change("location", event.currentTarget.value)}
+            error={errors.location ?? serverErrors?.location}
+          />
+        </form>
+      </div>
+    </Dialog>
+  );
+}

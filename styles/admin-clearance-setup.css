@@ -1,0 +1,656 @@
+/* Clearance setup and Settings student roster layout: scoped to .clearance-operator-setup* so other admin forms are unaffected. */
+.clearance-operator-setup,
+.clearance-operator-setup * {
+  box-sizing: border-box;
+}
+
+.clearance-operator-setup {
+  container: clearance-setup / inline-size;
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  max-width: 72rem;
+  min-width: 0;
+  color: var(--adm-ink);
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-error-state:has(> #clearance-setup-unavailable) {
+  container: clearance-setup / inline-size;
+  box-sizing: border-box;
+  width: min(100%, 660px);
+  padding-inline: clamp(12px, 5%, 24px);
+}
+
+.clearance-operator-setup > p[role="status"],
+.admin-shell .admin-error-state:has(> #clearance-setup-unavailable) > p {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.admin-shell[data-zoom-compact="true"] .clearance-disconnected {
+  padding: 12px;
+}
+.admin-shell[data-zoom-compact="true"] .clearance-disconnected .admin-kit-card__header {
+  margin-block-end: 6px;
+}
+.admin-shell[data-zoom-compact="true"] .clearance-disconnected .clearance-operator-setup {
+  gap: 8px;
+}
+.admin-shell[data-zoom-compact="true"] .clearance-disconnected p[role="status"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 19px;
+}
+
+@container clearance-setup (max-width: 280px) {
+  .clearance-operator-setup :is(h1, h2),
+  .admin-shell .admin-error-state > #clearance-setup-unavailable {
+    font-size: clamp(1rem, 12cqi, 1.5rem);
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+}
+
+.clearance-operator-setup__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.clearance-operator-setup__nav:has(+ .clearance-operator-setup) {
+  margin-bottom: 1rem;
+}
+
+.clearance-operator-setup__nav .admin-kit-button,
+.clearance-operator-setup .clearance-operator-setup__nav .admin-kit-button {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.admin-shell
+  .clearance-operator-setup__nav
+  :is(.admin-kit-button--secondary, .admin-ui-button--secondary),
+.clearance-operator-setup__nav :is(.admin-kit-button--secondary, .admin-ui-button--secondary) {
+  border-color: var(--adm-control-border);
+}
+
+.clearance-operator-setup :where(section, fieldset) {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.clearance-operator-setup fieldset {
+  margin: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--ds-radius-card);
+  background: var(--adm-surface);
+}
+
+.clearance-operator-setup legend {
+  max-width: 100%;
+  padding-inline: 0.5rem;
+  color: var(--adm-ink);
+  font-weight: 700;
+}
+
+.clearance-operator-setup :where(h1, h2, h3, h4, p, ul) {
+  margin-block: 0;
+}
+
+.clearance-operator-setup h1 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+}
+
+.clearance-operator-setup > h2 {
+  margin-top: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--adm-border);
+}
+
+.clearance-operator-setup :where(p, li) {
+  line-height: 1.6;
+}
+.clearance-operator-setup :where(p) {
+  max-width: 68ch;
+}
+
+.clearance-operator-setup a:not([class]) {
+  color: var(--adm-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .clearance-operator-setup a:not([class]) {
+  color: var(--adm-link);
+}
+
+.clearance-operator-setup .admin-ui-field {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.clearance-operator-setup .admin-ui-field:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
+}
+
+.clearance-operator-setup input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--adm-primary);
+}
+
+.clearance-operator-setup :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--adm-control-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+/* Override the shared .admin-ui-field border without changing other forms. */
+.admin-shell
+  .clearance-operator-setup
+  .admin-ui-field
+  :is(input:not([type="checkbox"]), textarea, select) {
+  border-color: var(--adm-control-border);
+}
+
+.admin-shell
+  .clearance-operator-setup
+  .admin-ui-field
+  :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--adm-danger);
+}
+
+.admin-shell .clearance-operator-setup .admin-ui-field :is(input, textarea, select):disabled {
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink-muted);
+  cursor: not-allowed;
+}
+
+.clearance-operator-setup textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.clearance-operator-setup :is(input, textarea, select, a, summary):focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+
+.clearance-operator-setup .admin-ui-button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.admin-shell .clearance-operator-setup .admin-ui-button--secondary,
+.clearance-operator-setup .admin-ui-button--secondary {
+  border-color: var(--adm-control-border);
+}
+
+.clearance-operator-setup
+  :where([role="alert"], [role="status"], .clearance-operator-setup__notice) {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--adm-border-strong);
+  border-radius: var(--ds-radius-control);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink);
+}
+
+.clearance-operator-setup [role="alert"] {
+  border-color: var(--adm-danger);
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger);
+}
+
+.clearance-operator-setup .clearance-operator-setup__notice {
+  border-color: var(--adm-warning);
+  background: var(--adm-warning-bg);
+  color: var(--adm-ink);
+}
+
+.clearance-operator-setup [role="status"]:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+}
+
+.clearance-operator-setup__hint {
+  color: var(--adm-ink-muted);
+  font-size: 0.875rem;
+}
+
+.clearance-operator-setup__review-note {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+}
+
+.clearance-operator-setup details {
+  min-width: 0;
+}
+
+.clearance-operator-setup summary {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (min-width: 48rem) {
+  .clearance-operator-setup .clearance-operator-setup__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .clearance-operator-setup .clearance-operator-setup__grid > :not(label),
+  .clearance-operator-setup .clearance-operator-setup__grid > label:has(textarea),
+  .clearance-operator-setup .clearance-operator-setup__grid > label:has(input[type="checkbox"]) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-shell
+    .clearance-operator-setup
+    .admin-ui-field
+    :is(input:not([type="checkbox"]), textarea, select) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 47.999rem) {
+  .clearance-operator-setup fieldset {
+    padding: 1rem;
+  }
+
+  .clearance-operator-setup .admin-ui-button:not(.admin-kit-button) {
+    justify-self: stretch;
+    width: 100%;
+  }
+}
+
+/* Bulk Excel/CSV import card, compact row toolbar, and pagination */
+.roster-import-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--ds-radius-card);
+  background: var(--adm-surface-sunken);
+}
+
+.roster-import-card__actions,
+.roster-toolbar,
+.roster-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+.roster-import-card__file {
+  display: grid;
+  gap: 0.375rem;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.roster-import-card__file input[type="file"] {
+  padding: 0.5rem 0.625rem;
+  background: var(--adm-surface);
+  cursor: pointer;
+}
+
+.roster-import-preview {
+  overflow-x: auto;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--adm-surface);
+}
+
+.roster-import-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.roster-import-preview th,
+.roster-import-preview td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--adm-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.roster-import-preview tr:last-child td {
+  border-bottom: 0;
+}
+
+.roster-import-preview th {
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink-muted);
+  font-weight: 600;
+}
+
+.roster-mapping-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  padding-top: 0.5rem;
+}
+
+.roster-toolbar__search {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.roster-toolbar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.roster-filter-chip {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--adm-control-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.roster-filter-chip[aria-pressed="true"] {
+  border-color: var(--adm-primary);
+  background: var(--adm-primary);
+  color: #ffffff;
+}
+
+.roster-pagination {
+  justify-content: space-between;
+  padding-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--adm-ink-muted);
+}
+
+.roster-pagination__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.roster-row-fieldset {
+  padding: 0.875rem 1rem !important;
+  gap: 0.75rem !important;
+}
+
+.roster-list-scroll {
+  display: grid;
+  gap: 0.375rem;
+  padding-left: 1.25rem;
+}
+
+.clearance-setup-intro {
+  display: grid;
+  gap: 0.375rem;
+}
+.clearance-setup-intro > p,
+.clearance-overview__lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--adm-ink-muted);
+}
+.clearance-setup-status:empty {
+  display: none;
+}
+.clearance-setup-callout {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--adm-border);
+  border-inline-start-width: 4px;
+  border-radius: 8px;
+  background: var(--adm-surface-raised);
+}
+.clearance-setup-callout[data-tone="danger"] {
+  border-inline-start-color: var(--adm-danger);
+}
+.clearance-setup-callout[data-tone="warning"] {
+  border-inline-start-color: var(--adm-warning);
+}
+.clearance-setup-callout[data-tone="success"] {
+  border-inline-start-color: var(--adm-success);
+}
+.clearance-setup-callout[data-tone="info"] {
+  border-inline-start-color: var(--adm-primary);
+}
+
+.clearance-setup-progress {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-card);
+  background: var(--adm-surface);
+}
+.clearance-setup-progress__summary {
+  margin: 0;
+  font-weight: 600;
+}
+.clearance-setup-progress__list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clearance-setup-progress__link {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.5rem 0.625rem;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.clearance-setup-progress__link:hover {
+  background: var(--adm-primary-softer);
+}
+.clearance-setup-progress__link:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+}
+.clearance-setup-progress__step[aria-current="step"] .clearance-setup-progress__link {
+  background: var(--adm-primary-softer);
+}
+.clearance-setup-progress__number {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--adm-border);
+  border-radius: 50%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.clearance-setup-progress__step[data-state="done"] .clearance-setup-progress__number {
+  border-color: var(--adm-success);
+  color: var(--adm-success);
+}
+.clearance-setup-progress__step[data-state="next"] .clearance-setup-progress__number {
+  border-color: var(--adm-primary);
+  color: var(--adm-primary);
+}
+.clearance-setup-progress__text {
+  display: grid;
+  min-width: 0;
+}
+.clearance-setup-progress__title {
+  font-weight: 600;
+}
+.clearance-setup-progress__detail {
+  font-size: 0.875rem;
+  color: var(--adm-ink-muted);
+}
+
+.clearance-setup-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+.clearance-setup-technical {
+  margin-inline-start: auto;
+}
+.clearance-setup-technical dl,
+.clearance-setup-review dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+.clearance-setup-technical dt,
+.clearance-setup-review dt {
+  font-weight: 600;
+}
+.clearance-setup-technical dd,
+.clearance-setup-review dd {
+  margin: 0;
+}
+
+.clearance-setup-step {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-card);
+  background: var(--adm-surface);
+  scroll-margin-top: 5rem;
+}
+.clearance-setup-step[data-state="next"] {
+  border-color: var(--adm-primary);
+}
+.clearance-setup-step > p {
+  margin: 0;
+}
+.clearance-setup-step__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.clearance-setup-step__header h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.clearance-setup-step__eyebrow {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--adm-ink-muted);
+}
+.clearance-setup-review {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: 8px;
+  background: var(--adm-surface-sunken);
+}
+.clearance-setup-review > p {
+  margin: 0;
+}
+.clearance-setup-check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.clearance-overview {
+  display: grid;
+  gap: 1rem;
+  max-width: 72rem;
+}
+.clearance-overview__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.clearance-overview__steps {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .clearance-setup-step {
+    padding: 1rem;
+  }
+  .clearance-setup-progress__link {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .clearance-setup-progress__link .adm-status-chip {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .clearance-setup-technical {
+    margin-inline-start: 0;
+  }
+}
+.clearance-setup-step__action {
+  justify-self: start;
+  text-decoration: none;
+}

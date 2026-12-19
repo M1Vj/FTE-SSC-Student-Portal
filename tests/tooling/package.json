@@ -1,0 +1,11 @@
+{
+  "name": "fte-isolated-test-tooling",
+  "private": true,
+  "engines": {
+    "node": ">=22.14.0 <23"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
+    "jsdom": "26.1.0"
+  }
+}

@@ -1,0 +1,354 @@
+.reference-shell .home-hero .event-hero-all-events {
+  border-radius: var(--control-chip-radius, 10px);
+}
+
+:root {
+  --public-card-title-underline-thickness: 1.5px;
+  --public-card-title-underline-offset: 0.15em;
+  --public-card-title-underline-transition: text-decoration-color 260ms
+    cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .home-hero .event-hero-story,
+.reference-shell.reference-shell .project-card-title-link > span:first-child,
+.reference-shell.reference-shell .all-projects-card:not([data-details-public="false"]) h2 {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: var(--public-card-title-underline-thickness);
+  text-underline-offset: var(--public-card-title-underline-offset);
+  transition: var(--public-card-title-underline-transition);
+}
+
+.reference-shell .home-hero .event-hero-story:is(:hover, :focus-visible),
+.reference-shell.reference-shell
+  .project-card
+  .project-card-title-link:is(:hover, :focus-visible)
+  > span:first-child,
+.reference-shell.reference-shell
+  .all-projects-card:not([data-details-public="false"]):is(
+    :hover,
+    :focus-visible,
+    :has(:focus-visible)
+  )
+  h2 {
+  text-decoration-color: currentColor;
+}
+
+.reference-shell.reference-shell .all-projects-card[data-details-public="false"] h2,
+.reference-shell.reference-shell
+  .project-card[data-details-public="false"]
+  .project-card-title-text {
+  text-decoration: none;
+}
+
+.reference-shell .home-hero .event-hero-story:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+
+.reference-shell .home-hero .event-hero-title-arrow {
+  display: inline-grid;
+  width: 0.78em;
+  margin-left: 0.12em;
+  opacity: 1;
+  overflow: visible;
+  transform: none;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .home-hero .event-hero-story:is(:hover, :focus-visible) .event-hero-title-arrow {
+  width: 0.78em;
+  transform: translate(3px, -3px);
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
+  top: calc(50% - 22px);
+  bottom: auto;
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: none;
+  color: #08245c;
+  opacity: 0.82;
+  transform: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  backdrop-filter: none;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-next, .event-hero-previous) {
+  -webkit-backdrop-filter: none;
+}
+
+.reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):is(:hover, :focus-visible) {
+  border: 0;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: none;
+  transform: none;
+}
+
+.reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-previous {
+  left: 12px;
+  right: auto;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-next {
+  left: auto;
+  right: 12px;
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next)::before {
+  display: none;
+}
+
+.reference-shell .home-hero .event-hero-images:where(:has(.event-hero-previous))::before,
+.reference-shell .home-hero .event-hero-images:where(:has(.event-hero-next))::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  z-index: 5;
+  width: clamp(90px, 29%, 180px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell .home-hero .event-hero-images::before {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(3 17 52 / 48%) 0%,
+    rgb(3 17 52 / 38%) 12%,
+    rgb(3 17 52 / 27%) 26%,
+    rgb(3 17 52 / 16%) 42%,
+    rgb(3 17 52 / 7%) 61%,
+    rgb(3 17 52 / 2%) 78%,
+    transparent 100%
+  );
+}
+
+.reference-shell .home-hero .event-hero-images::after {
+  right: 0;
+  background: linear-gradient(
+    270deg,
+    rgb(3 17 52 / 48%) 0%,
+    rgb(3 17 52 / 38%) 12%,
+    rgb(3 17 52 / 27%) 26%,
+    rgb(3 17 52 / 16%) 42%,
+    rgb(3 17 52 / 7%) 61%,
+    rgb(3 17 52 / 2%) 78%,
+    transparent 100%
+  );
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) span {
+  display: grid;
+  place-items: center;
+  position: static;
+  top: auto;
+  opacity: 0.85;
+  transform: none;
+  filter: drop-shadow(0 2px 8px rgb(1 12 42 / 45%));
+  transition:
+    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) span svg {
+  width: 32px;
+  height: 32px;
+}
+
+.reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next)
+  span
+  svg
+  path {
+  stroke-width: 2.5;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-previous:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-previous:hover span {
+  transform: translateX(-3px);
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-next:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-next:hover span {
+  transform: translateX(3px);
+}
+
+.reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):active
+  span {
+  transform: scale(0.92);
+}
+
+.reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-story, .event-hero-all-events) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
+    opacity: 0;
+  }
+
+  .reference-shell.reference-shell
+    .home-hero
+    .event-hero-images:is(:hover, :focus-within)
+    :is(.event-hero-previous, .event-hero-next) {
+    opacity: 1;
+  }
+
+  .reference-shell .home-hero .event-hero-images:is(:hover, :focus-within)::before,
+  .reference-shell .home-hero .event-hero-images:is(:hover, :focus-within)::after {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
+    opacity: 1;
+  }
+
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) span {
+    opacity: 0.7;
+    transform: none;
+  }
+
+  .reference-shell .home-hero .event-hero-images::before,
+  .reference-shell .home-hero .event-hero-images::after {
+    opacity: 0.65;
+  }
+}
+
+@media (min-width: 541px) and (max-width: 1120px) {
+  .reference-shell.reference-shell .home-hero .event-stage-wrap {
+    height: clamp(440px, 54svh, 520px);
+  }
+
+  .reference-shell .home-hero .event-title {
+    font-size: clamp(30px, 4.2vw, 38px);
+    line-height: 1.02;
+  }
+
+  .reference-shell .home-hero .event-hero-summary {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 540px) {
+  .reference-shell.reference-shell .home-hero .event-stage-wrap {
+    height: clamp(350px, 46svh, 420px);
+  }
+
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
+    top: calc(38% - 22px);
+  }
+
+  .reference-shell.reference-shell .home-hero .event-hero-footer {
+    padding-right: 0;
+  }
+
+  .reference-shell .home-hero .event-title {
+    font-size: clamp(27px, 7.4vw, 32px);
+    line-height: 1.03;
+  }
+
+  .reference-shell .home-hero .event-hero-summary {
+    display: block;
+    -webkit-line-clamp: unset;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+[data-theme="dark"]
+  .reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next) {
+  border: 0;
+  background: #152b4b;
+  box-shadow: none;
+  color: #eef5ff;
+}
+
+[data-theme="dark"]
+  .reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):is(:hover, :focus-visible) {
+  background: #152b4b;
+}
+
+[data-theme="dark"]
+  .reference-shell.reference-shell
+  .home-hero
+  :is(.event-hero-previous, .event-hero-next):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+[data-theme="dark"] .reference-shell.reference-shell .home-hero .event-hero-story:focus-visible {
+  background: transparent;
+  border-radius: 4px;
+  outline: 2px solid #fff;
+}
+
+[data-theme="dark"]
+  .reference-shell.reference-shell
+  .home-hero
+  .event-hero-all-events:focus-visible {
+  border-radius: var(--control-chip-radius, 10px);
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .home-hero .event-hero-story,
+  .reference-shell.reference-shell .project-card-title-link > span:first-child,
+  .reference-shell.reference-shell .all-projects-card:not([data-details-public="false"]) h2,
+  .reference-shell .home-hero .event-hero-title-arrow,
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next),
+  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) span,
+  .reference-shell .home-hero .event-hero-images::before,
+  .reference-shell .home-hero .event-hero-images::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .reference-shell.reference-shell
+    .home-hero
+    :is(.event-hero-previous, .event-hero-next):hover
+    span {
+    transform: none !important;
+  }
+}

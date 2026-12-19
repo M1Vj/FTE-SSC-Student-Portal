@@ -1,0 +1,531 @@
+"use client";
+import { useRef, useState } from "react";
+import { money } from "@/domain/payments";
+import {
+  effectiveRemittances,
+  pendingCloseMessage,
+  type EffectiveRemittance,
+} from "@/domain/payments-up1";
+import {
+  Button,
+  Card,
+  Dialog,
+  FormActions,
+  FormGrid,
+  HistoryButton,
+  KeyFigures,
+  KitEmptyState,
+  LoadError,
+  LoadingRegion,
+  MoneyField,
+  ReasonDialog,
+  ScrollTable,
+  StatusChip,
+  Surface,
+  TextField,
+  TextareaField,
+  useAnnounce,
+} from "@/components/admin/ui";
+import { formatManila } from "@/components/payments/format";
+import { collectionAction, useCollection } from "./collection-data";
+
+function manilaNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const v = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${v("year")}-${v("month")}-${v("day")}T${v("hour")}:${v("minute")}`;
+}
+
+type Draft = { from: string; to: string; amountCents: number | null; at: string; notes: string };
+
+function correctionLabel(r: EffectiveRemittance) {
+  const last = r.corrections.at(-1);
+  return last ? (last.kind === "reversal" ? "Reversed" : "Corrected") : "";
+}
+function remittanceHistory(r: EffectiveRemittance) {
+  let previous = r.originalAmountCents;
+  const events = [
+    {
+      id: r.id,
+      label: `Recorded ${money(r.originalAmountCents)}`,
+      actor: r.actor,
+      at: r.recordedAt,
+      reason: null,
+    },
+    ...r.corrections.map((c) => {
+      const label =
+        c.kind === "reversal"
+          ? `Reversed (was ${money(previous)})`
+          : `Corrected from ${money(previous)} to ${money(c.amountCents)}`;
+      previous = c.amountCents;
+      return { id: c.id, label, actor: c.actor, at: c.recordedAt, reason: c.reason };
+    }),
+  ];
+  return events.reverse();
+}
+function remittanceOpener(label: string) {
+  const openers = [
+    ...document.querySelectorAll<HTMLElement>(".pay-remit-records [aria-label]"),
+  ].filter((el) => el.getAttribute("aria-label") === label && el.offsetParent !== null);
+  return openers.at(-1) ?? document.getElementById("pay-remit-add");
+}
+function focusRemittance(label: string) {
+  remittanceOpener(label)?.focus();
+}
+
+export function Closeout({
+  payableId,
+  title,
+  closedOut,
+  onClosed,
+}: {
+  payableId: string;
+  closedOut: boolean;
+  title: string;
+  onClosed: () => void;
+}) {
+  const { data, error, reload } = useCollection(payableId);
+  const announce = useAnnounce();
+  const savedRowLabel = useRef<string | null>(null);
+  const [adding, setAdding] = useState(false),
+    [draft, setDraft] = useState<Draft>({ from: "", to: "", amountCents: null, at: "", notes: "" }),
+    [initialAt, setInitialAt] = useState(""),
+    [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({}),
+    [saveError, setSaveError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [viewingId, setViewingId] = useState<string | null>(null),
+    [correcting, setCorrecting] = useState(false),
+    [correctedCents, setCorrectedCents] = useState<number | null>(null),
+    [correctedNotes, setCorrectedNotes] = useState(""),
+    [closing, setClosing] = useState(false);
+  if (error && !data) return <LoadError what="remittance records" onRetry={() => void reload()} />;
+  if (!data) return <LoadingRegion label="Loading remittance records" />;
+  const {
+    verifiedCents: verified,
+    remittedCents: turned,
+    varianceCents: difference,
+    pendingCount: pending,
+  } = data;
+  const closed = closedOut || !!data.payable.closedOutAt;
+  const rows = effectiveRemittances(data.remittances, data.remittanceCorrections);
+  const viewing = rows.find((r) => r.id === viewingId) ?? null;
+  function openCorrection(r: EffectiveRemittance) {
+    setCorrectedCents(r.amountCents);
+    setCorrectedNotes(r.notes);
+    setCorrecting(true);
+  }
+  const dirty =
+    !!draft.from.trim() ||
+    !!draft.to.trim() ||
+    draft.amountCents !== null ||
+    !!draft.notes.trim() ||
+    draft.at !== initialAt;
+  function openAdd() {
+    savedRowLabel.current = null;
+    const at = manilaNow();
+    setInitialAt(at);
+    setDraft({ from: "", to: "", amountCents: null, at, notes: "" });
+    setErrors({});
+    setSaveError("");
+    setAdding(true);
+  }
+  async function save() {
+    if (busy || !data) return;
+    const next: typeof errors = {};
+    if (!draft.from.trim()) next.from = "Enter who turned over the money.";
+    if (!draft.to.trim()) next.to = "Enter who received it.";
+    if (!draft.amountCents || draft.amountCents < 1)
+      next.amountCents = "Enter an amount of at least ₱0.01.";
+    if (!draft.at) next.at = "Choose the date and time.";
+    else if (Date.parse(`${draft.at}:00+08:00`) > Date.now())
+      next.at = "The date can't be in the future.";
+    setErrors(next);
+    if (Object.keys(next).length) {
+      const first = Object.keys(next)[0];
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>(
+            `[data-remit-field="${first}"] input, [data-remit-field="${first}"] textarea`,
+          )
+          ?.focus(),
+      );
+      return;
+    }
+    setBusy(true);
+    setSaveError("");
+    try {
+      await collectionAction(payableId, data.version, "remittance", {
+        remittance: {
+          from: draft.from.trim(),
+          to: draft.to.trim(),
+          amountCents: draft.amountCents,
+          at: `${draft.at}:00+08:00`,
+          notes: draft.notes.trim(),
+        },
+      });
+      setAdding(false);
+      setDraft({ from: "", to: "", amountCents: null, at: "", notes: "" });
+      setInitialAt("");
+      const label = `Open remittance of ${money(draft.amountCents ?? 0)} on ${formatManila(`${draft.at}:00+08:00`)}`;
+      savedRowLabel.current = label;
+      await reload();
+      announce(`Remittance of ${money(draft.amountCents ?? 0)} recorded.`);
+      // Focus the new row's opener (the newest visible match), else the visible Add button.
+      requestAnimationFrame(() => {
+        focusRemittance(label);
+      });
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Couldn't save the record.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const field = (key: keyof Draft) => ({ "data-remit-field": key });
+  return (
+    <div className="pay-admin-stack">
+      {error && (
+        <div role="alert" className="pay-admin-note pay-admin-note--locked pay-admin-refresh">
+          <p>Couldn&apos;t refresh. Totals and records may be out of date.</p>
+          <Button size="sm" onClick={() => void reload()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      <KeyFigures
+        items={[
+          { label: "Verified order value", value: money(verified) },
+          { label: "Recorded as turned over", value: money(turned) },
+          {
+            label: "Difference",
+            value: money(difference),
+            ...(difference !== 0 ? { tone: "danger" as const } : {}),
+          },
+        ]}
+      />
+      <p className="pay-admin-hint">Order values, not bank balances.</p>
+      <div className="pay-remit-records">
+        <Surface
+          label="Remittance records"
+          variant="list"
+          header={{
+            title: `Remittance records (${rows.length})`,
+            end: (
+              <Button id="pay-remit-add" variant="primary" onClick={openAdd}>
+                Add remittance
+              </Button>
+            ),
+          }}
+        >
+          <ScrollTable
+            caption="Remittance records"
+            rows={rows}
+            rowKey={(r) => r.id}
+            rowLabel={(r) => `Open remittance of ${money(r.amountCents)} on ${formatManila(r.at)}`}
+            onRowOpen={(r) => setViewingId(r.id)}
+            columns={[
+              { key: "at", header: "Date", render: (r) => formatManila(r.at) },
+              { key: "from", header: "Turned over by", render: (r) => r.from },
+              { key: "to", header: "Received by", render: (r) => r.to },
+              {
+                key: "amount",
+                header: "Amount",
+                align: "end",
+                render: (r) => (
+                  <>
+                    {money(r.amountCents)}
+                    {r.corrections.length > 0 && (
+                      <>
+                        {" "}
+                        <StatusChip tone="muted">{correctionLabel(r)}</StatusChip>
+                      </>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "notes",
+                header: "Notes",
+                render: (r) => (r.notes.length > 60 ? `${r.notes.slice(0, 60)}…` : r.notes),
+              },
+              { key: "actor", header: "Recorded by", render: (r) => r.actor },
+            ]}
+            mobile={{
+              primary: (r) => `${money(r.amountCents)} · ${formatManila(r.at)}`,
+              meta: (r) =>
+                `${r.from} → ${r.to}${r.corrections.length ? ` · ${correctionLabel(r)}` : ""}`,
+            }}
+            emptyState={
+              <KitEmptyState
+                variant="true-empty"
+                embedded
+                title="No remittance records yet"
+                body="Add a record each time collected money is turned over."
+              />
+            }
+          />
+        </Surface>
+      </div>
+      {!closed && (
+        <Card title="Close out this collection" className="pay-admin-closeout-card">
+          <p>
+            Closing out locks this collection. New payments are refused, and any later change needs
+            a correction with a reason. This does not add anything to Finances.
+          </p>
+          {pending > 0 ? (
+            <p className="pay-admin-hint">{pendingCloseMessage(pending)}</p>
+          ) : (
+            <Button variant="danger" onClick={() => setClosing(true)}>
+              Close out collection…
+            </Button>
+          )}
+        </Card>
+      )}
+      <Dialog
+        open={adding}
+        onOpenChange={(next) => {
+          if (!busy) setAdding(next);
+          // The native close event restores the old Add opener after the exit
+          // animation. Restore the saved row after that event as well as reload.
+          if (!next && savedRowLabel.current)
+            requestAnimationFrame(() => {
+              if (savedRowLabel.current) focusRemittance(savedRowLabel.current);
+            });
+        }}
+        returnFocus={() => (savedRowLabel.current ? remittanceOpener(savedRowLabel.current) : null)}
+        title="Add remittance record"
+        size="md"
+        footer={
+          <FormActions dirty={adding && dirty} saving={busy} onCancel={() => setAdding(false)}>
+            <Button variant="primary" loading={busy} onClick={() => void save()}>
+              Save record
+            </Button>
+          </FormActions>
+        }
+      >
+        <div className="pay-admin-stack">
+          {Object.keys(errors).length > 0 && (
+            <p role="alert" className="pay-error">
+              Fix the highlighted fields, then save again.
+            </p>
+          )}
+          <FormGrid pairs>
+            <div {...field("from")}>
+              <TextField
+                label="Turned over by"
+                required
+                maxLength={120}
+                value={draft.from}
+                error={errors.from}
+                onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+              />
+            </div>
+            <div {...field("to")}>
+              <TextField
+                label="Received by"
+                required
+                maxLength={120}
+                hint="Name and role, for example Treasurer A. Reyes"
+                value={draft.to}
+                error={errors.to}
+                onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+              />
+            </div>
+            <div {...field("amountCents")}>
+              <MoneyField
+                label="Amount"
+                required
+                minCents={1}
+                valueCents={draft.amountCents}
+                error={errors.amountCents}
+                onCentsChange={(cents) => setDraft((d) => ({ ...d, amountCents: cents }))}
+              />
+            </div>
+            <div {...field("at")}>
+              <TextField
+                type="datetime-local"
+                label="Date and time"
+                required
+                hint="Manila time"
+                value={draft.at}
+                error={errors.at}
+                onChange={(e) => setDraft({ ...draft, at: e.target.value })}
+              />
+            </div>
+          </FormGrid>
+          <div {...field("notes")}>
+            <TextareaField
+              label="Reference or notes"
+              maxLength={500}
+              hint="Official receipt number, deposit slip, or where the cash is kept"
+              value={draft.notes}
+              error={errors.notes}
+              onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+            />
+          </div>
+          {saveError && (
+            <p role="alert" className="pay-error">
+              {saveError}
+            </p>
+          )}
+        </div>
+      </Dialog>
+      <Dialog
+        open={!!viewing && !correcting}
+        onOpenChange={(next) => !next && !correcting && setViewingId(null)}
+        title="Remittance record"
+        size="md"
+        history={
+          viewing && (
+            <HistoryButton
+              entityKind="remittance"
+              entityId={`${viewing.id}:${viewing.corrections.length}`}
+              load={async () => remittanceHistory(viewing)}
+            />
+          )
+        }
+        destructive={
+          viewing && (
+            <Button variant="danger-ghost" onClick={() => openCorrection(viewing)}>
+              Correct record…
+            </Button>
+          )
+        }
+      >
+        {viewing && (
+          <dl className="pay-admin-detail">
+            {[
+              ["Date", formatManila(viewing.at)],
+              ["Turned over by", viewing.from],
+              ["Received by", viewing.to],
+              ["Amount", money(viewing.amountCents)],
+              ...(viewing.corrections.length
+                ? [["Originally recorded", money(viewing.originalAmountCents)]]
+                : []),
+              ["Reference or notes", viewing.notes || "None"],
+              ["Recorded by", `${viewing.actor} · ${formatManila(viewing.recordedAt)}`],
+            ].map(([k, v]) => (
+              <div className="pay-admin-definition" key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </Dialog>
+      <ReasonDialog
+        open={correcting && !!viewing}
+        onOpenChange={setCorrecting}
+        tone="primary"
+        title="Correct this record"
+        confirmLabel="Save correction"
+        minLength={10}
+        maxLength={500}
+        summary={
+          viewing && (
+            <div className="pay-admin-stack">
+              <p>
+                Currently {money(viewing.amountCents)}. The original record stays in history. Set
+                the amount to ₱0.00 to reverse a record made by mistake.
+              </p>
+              <MoneyField
+                label="Corrected amount"
+                required
+                minCents={0}
+                valueCents={correctedCents}
+                onCentsChange={setCorrectedCents}
+              />
+              <TextareaField
+                label="Reference or notes"
+                maxLength={500}
+                value={correctedNotes}
+                onChange={(e) => setCorrectedNotes(e.target.value)}
+              />
+            </div>
+          )
+        }
+        onConfirm={async (reason) => {
+          if (!viewing) return { ok: false, error: "Reload and try again." };
+          if (correctedCents === null)
+            return { ok: false, error: "Enter the corrected amount, or ₱0.00 to reverse it." };
+          if (correctedCents === viewing.amountCents && correctedNotes.trim() === viewing.notes)
+            return { ok: false, error: "Change the amount or the notes, or cancel." };
+          try {
+            await collectionAction(payableId, data.version, "correct_remittance", {
+              correction: {
+                correctsId: viewing.id,
+                amountCents: correctedCents,
+                notes: correctedNotes.trim(),
+                reason,
+              },
+            });
+            setCorrecting(false);
+            await reload();
+            announce(
+              correctedCents === 0
+                ? "Remittance record reversed."
+                : `Remittance record corrected to ${money(correctedCents)}.`,
+            );
+            return { ok: true };
+          } catch (e) {
+            return {
+              ok: false,
+              error: e instanceof Error ? e.message : "Couldn't save the correction.",
+            };
+          }
+        }}
+      />
+      <ReasonDialog
+        open={closing}
+        onOpenChange={(next) => {
+          setClosing(next);
+          // Native dialog focus restoration can follow the refreshed banner's
+          // effect. Reapply its destination after that close event as well.
+          if (!next && closed)
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>(".pay-admin-note--locked")?.focus(),
+            );
+        }}
+        tone="danger"
+        title={`Close out ${title}?`}
+        confirmLabel="Close out collection"
+        minLength={10}
+        maxLength={1000}
+        summary={
+          <>
+            <p>
+              Verified order value {money(verified)} · Recorded as turned over {money(turned)} ·
+              Difference {money(difference)}
+            </p>
+            {difference !== 0 && (
+              <p role="note">
+                The amounts don&apos;t match. Explain the difference in the reason below.
+              </p>
+            )}
+            {rows.length === 0 && (
+              <p>No remittance records yet. You can still close out, but add a reason.</p>
+            )}
+          </>
+        }
+        onConfirm={async (reason) => {
+          try {
+            await collectionAction(payableId, data.version, "close", { reason });
+            setClosing(false);
+            await reload();
+            announce("Collection closed out.");
+            onClosed();
+            return { ok: true };
+          } catch (e) {
+            return { ok: false, error: e instanceof Error ? e.message : "Couldn't close out." };
+          }
+        }}
+      />
+    </div>
+  );
+}

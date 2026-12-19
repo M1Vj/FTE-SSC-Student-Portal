@@ -1,0 +1,261 @@
+.feedback-fab-message {
+  display: none;
+}
+
+.reference-shell.reference-shell #documents .public-document-action.public-document-action,
+:root .public-document-action.public-document-action {
+  --control-radius: 10px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 132px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgb(9 75 201 / 16%);
+  border-radius: 10px;
+  background: #fff;
+  color: #1048a6;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.reference-shell.reference-shell
+  #documents
+  .public-document-action.public-document-action:focus-visible,
+:root .public-document-action.public-document-action:focus-visible {
+  outline: 2px solid var(--public-electric);
+  outline-offset: 3px;
+}
+
+[data-theme="dark"]
+  .reference-shell.reference-shell
+  #documents
+  .public-document-action.public-document-action,
+:root[data-theme="dark"] .public-document-action.public-document-action {
+  border-color: rgb(141 183 237 / 24%);
+  background: #10243b;
+  color: #b9d2f2;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell.reference-shell #documents .public-document-action.public-document-action,
+  :root .public-document-action.public-document-action {
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+.public-document-action .public-document-action-arrow {
+  font-size: inherit;
+}
+
+.reference-shell.reference-shell .event-article[data-event-article] {
+  width: 100%;
+  padding-inline: var(--section-edge);
+}
+
+.reference-shell .public-contact-page.public-information-page {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: var(--section-edge);
+}
+
+.reference-shell .public-contact-page :is(.public-information-hero, .public-information-note) {
+  max-width: 720px;
+}
+
+.reference-shell .public-project-story[data-project-story-page] .public-project-story-breadcrumb {
+  margin-inline: var(--section-edge);
+  padding-inline: 0;
+}
+
+.reference-shell .public-project-story[data-project-story-page] .public-project-story-masthead h1 {
+  font-size: var(--section-title-size);
+}
+
+.reference-shell .event-article .event-article-body {
+  width: 100%;
+  margin: 0;
+}
+
+.reference-shell .event-article .event-article-prose {
+  gap: 0;
+}
+
+.reference-shell .event-article .event-article-prose section {
+  margin-top: 0;
+  padding-block: 64px;
+  border-top: 1px solid var(--event-line);
+}
+
+.reference-shell .event-article .event-article-prose section > div {
+  max-width: 720px;
+}
+
+.reference-shell .event-article .event-article-facts {
+  border-block: 0;
+}
+
+.reference-shell .event-article .event-article-related h2 {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+
+.public-feedback-dialog .feedback-type legend {
+  margin-bottom: 8px;
+}
+
+.public-feedback-dialog :is(.feedback-select, .feedback-input) {
+  height: 48px;
+}
+
+@supports (appearance: base-select) {
+  .public-feedback-dialog .feedback-select {
+    align-items: center;
+  }
+}
+
+:root .public-feedback-dialog .feedback-actions {
+  align-items: center;
+}
+
+:root .public-feedback-dialog :is(.feedback-submit, .public-feedback-cancel) {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root .public-feedback-dialog .public-feedback-cancel {
+  border-color: transparent;
+}
+
+.reference-shell #documents .public-documents-search-field::before {
+  content: none;
+}
+
+.reference-shell #documents .public-documents-search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #7186a8;
+  pointer-events: none;
+}
+
+.reference-shell #projects .project-showcase-heading {
+  margin-bottom: 40px;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .reference-shell > [data-public-main],
+  .reference-shell > .public-footer {
+    width: min(var(--reference-shell-width, 1160px), calc(100% - 120px));
+  }
+
+  .reference-shell .public-site-header.is-scrolled ~ #feedback {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    gap: 0;
+    right: clamp(8px, calc((100% - var(--reference-shell-width, 1160px) - 88px) / 4), 22px);
+  }
+
+  .reference-shell .public-site-header.is-scrolled ~ #feedback .feedback-fab-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .reference-shell .public-site-header.is-scrolled ~ #feedback .feedback-fab-plus {
+    display: none;
+  }
+
+  .reference-shell .public-site-header.is-scrolled ~ #feedback .feedback-fab-message {
+    display: block;
+  }
+
+  .reference-shell .public-site-header.is-scrolled ~ #feedback .feedback-fab-label,
+  .reference-shell .public-site-header.is-scrolled ~ #feedback .public-feedback-trigger-label {
+    display: none;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell.reference-shell .public-site-header .public-header-surface {
+    background: rgb(255 255 255 / 94%);
+  }
+
+  [data-theme="dark"] .reference-shell.reference-shell .public-site-header .public-header-surface {
+    background: rgb(11 20 36 / 94%);
+  }
+
+  .reference-shell.reference-shell
+    .public-site-header[data-over-hero="true"]
+    .public-header-surface {
+    background: rgb(5 22 63 / 94%);
+  }
+
+  .reference-shell .feedback-fab-plus {
+    display: none;
+  }
+
+  .reference-shell .feedback-fab-message {
+    display: block;
+  }
+
+  .reference-shell .feedback-fab {
+    transition:
+      opacity 180ms ease,
+      translate 180ms ease,
+      visibility 180ms;
+  }
+
+  body[data-footer-in-view="true"] .reference-shell .feedback-fab {
+    opacity: 1;
+    translate: 0 0;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .reference-shell.reference-shell .feedback-fab[data-scroll-hidden="true"] {
+    opacity: 0;
+    translate: 0 80px;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .reference-shell.reference-shell
+    #documents
+    .docs-tools
+    :is(input, select, .public-documents-sort-trigger) {
+    font-size: 15px;
+  }
+
+  .reference-shell #projects .project-showcase-heading {
+    margin-bottom: 24px;
+  }
+
+  .reference-shell .event-article .event-article-prose section {
+    padding-block: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell.reference-shell .feedback-fab {
+    transition: none;
+  }
+
+  .reference-shell.reference-shell .feedback-fab[data-scroll-hidden="true"] {
+    translate: none;
+  }
+}

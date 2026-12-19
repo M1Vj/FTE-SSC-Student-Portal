@@ -1,0 +1,122 @@
+/* SET/P11: public footer statement, four centred lines.
+ *
+ * Typography is inherited from `.public-footer-signature p` on purpose: this
+ * sheet centres the statement and pins each accent line (2 and 4) to its
+ * own visual line. The mobile `clamp()` keeps the default phrases on one
+ * line each; break-word wrapping keeps a
+ * 280-character admin line inside a 320px viewport without overflow.
+ */
+.public-footer-signature {
+  justify-content: center;
+}
+
+.public-footer-signature .public-footer-statement {
+  margin: 0 auto;
+  inline-size: min(100%, 34em);
+  max-width: 100%;
+  overflow-wrap: break-word;
+  text-align: center;
+}
+
+.public-footer-signature .public-footer-statement .reveal-line {
+  display: block;
+}
+
+.public-footer-signature .public-footer-statement .reveal-line em {
+  display: block;
+}
+
+/* The live footer renders inside .reference-shell, whose statement rule
+   (specificity 0,2,1) pins left alignment. This 0,3,1 override centres the
+   four lines while inheriting that rule's typography (size, line-height). */
+.reference-shell .public-footer-signature > p.public-footer-statement {
+  inline-size: min(100%, 34em);
+  max-width: 100%;
+  overflow-wrap: break-word;
+  text-align: center;
+}
+
+.reference-shell .public-footer-signature > p.public-footer-statement > .reveal-line {
+  display: block;
+}
+
+.reference-shell .public-footer-signature > p.public-footer-statement .reveal-line em {
+  display: block;
+}
+
+@media (max-width: 560px) {
+  .reference-shell .public-footer-signature > p.public-footer-statement {
+    font-size: clamp(20px, 6.6vw, 37px);
+  }
+}
+
+/* P24: the Privacy / Terms / Contact row sits centred under the statement at
+ * every width. public-showcase.css right-aligns it on desktop and
+ * left-aligns it at 767px and below with a doubled .reference-shell selector,
+ * so this sheet has to double it too to settle the row on one centre line. */
+.reference-shell.reference-shell .public-footer-meta {
+  grid-column: 1 / -1;
+  justify-items: center;
+  text-align: center;
+}
+
+.reference-shell.reference-shell .public-footer-meta strong,
+.reference-shell.reference-shell .public-footer-meta span {
+  text-align: center;
+}
+
+.reference-shell.reference-shell .public-footer-links {
+  /* The row is the footer's second grid column, which hugs the right edge, so
+     centring its contents alone leaves the row off-centre. It takes the full
+     width and centres on the same line as the footer's other content. */
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: 4px 22px;
+}
+
+@media (max-width: 767px) {
+  .reference-shell.reference-shell .public-footer-links {
+    justify-content: center;
+    gap: 4px 20px;
+  }
+}
+
+.reference-shell.reference-shell .public-footer-activity {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 2px;
+  gap: 2px 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  color: #cad9f0;
+}
+
+.reference-shell.reference-shell .public-footer-activity-part {
+  white-space: nowrap;
+}
+
+.reference-shell.reference-shell .public-footer-links button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 4px;
+  border: 0;
+  background: none;
+  color: #e1ebfb;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.reference-shell.reference-shell .public-footer-links button:hover {
+  color: white;
+  text-decoration: underline;
+}

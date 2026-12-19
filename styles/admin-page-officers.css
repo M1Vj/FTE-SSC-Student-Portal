@@ -1,0 +1,384 @@
+.admin-shell .admin-officers-page {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.admin-shell .admin-officers-page .adm-page-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.admin-shell .admin-officers-page .adm-page-toolbar-wrap .admin-officers-order-action {
+  order: 10;
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (min-width: 1200px) {
+  .admin-shell .admin-officers-page .adm-page-toolbar-wrap .admin-officers-order-action {
+    order: 0;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+
+  .admin-shell .admin-officers-page .adm-page-toolbar-wrap .adm-page-toolbar__primary {
+    margin-inline-start: 0;
+  }
+}
+
+.admin-officer-order-instructions {
+  margin: 0 0 0.75rem;
+  color: var(--adm-muted);
+}
+
+.admin-officer-order-error {
+  margin-block-end: 0.75rem;
+  color: var(--adm-danger);
+}
+
+.admin-officer-order {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-officer-order__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3ch auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem;
+  border: 1px solid var(--adm-border);
+  border-radius: 0.5rem;
+}
+
+.admin-officer-order__row[data-dragging],
+.admin-officer-order__row:has([aria-pressed="true"]) {
+  background: var(--adm-primary-soft);
+}
+
+.admin-officer-order__row[data-drop]::after {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: -0.25rem;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--adm-primary);
+  content: "";
+  pointer-events: none;
+}
+
+.admin-officer-order__row[data-drop="after"]::after {
+  inset-block: auto -0.25rem;
+}
+
+.admin-officer-order__rank {
+  justify-self: center;
+  color: var(--adm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-officer-order__person {
+  display: grid;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-officer-order__person span,
+.admin-officer-order__row[data-former] .admin-officer-order__person {
+  color: var(--adm-muted);
+}
+
+.admin-officer-order__hidden {
+  justify-self: start;
+  padding-inline: 0.25rem;
+  border: 1px solid var(--adm-border);
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.admin-officer-order__buttons {
+  display: flex;
+  gap: 0.125rem;
+}
+
+.admin-shell .admin-officer-order :is(.admin-officer-order__handle, .admin-officer-order__move) {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+.admin-shell .admin-officer-order .admin-officer-order__handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.admin-shell .admin-officer-order [data-dragging] .admin-officer-order__handle {
+  cursor: grabbing;
+}
+
+.admin-shell .admin-officer-order .admin-officer-order__move[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+@media (max-width: 420px) {
+  .admin-shell .admin-officers-page .adm-page-toolbar__input::placeholder {
+    font-size: 13px;
+  }
+}
+
+/* The position suggestions stay out of the document flow so no engine can
+   paint the raw list under the field, without display:none which suppresses
+   the popup in some engines. */
+.admin-shell .admin-officers-datalist {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.admin-shell .admin-officers-card input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.admin-shell .admin-officers-card input[type="search"]::-moz-search-clear-button {
+  display: none;
+  appearance: none;
+}
+
+.adm-dialog:has(.admin-officers-form-grid, .admin-officers-status-lede) .adm-dialog__foot-actions {
+  align-items: end;
+}
+
+.adm-dialog:has(.admin-officers-form-grid, .admin-officers-status-lede) .adm-dialog__body {
+  padding-block-end: 0.75rem;
+}
+
+.admin-shell .admin-officers-form-grid .admin-kit-field__label-row {
+  min-height: 2rem;
+}
+
+.admin-shell .admin-officers-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  /* Without a floor the email breaks per character and the column collapses to
+     a few pixels in the tablet band. */
+  min-width: 11rem;
+  font-weight: 500;
+}
+
+.admin-shell .admin-officers-name > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-officers-name__text {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.admin-shell .admin-officers-name__email {
+  color: var(--adm-muted);
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  /* break-word still refuses to overflow, but it only splits a word that cannot
+     fit on its own line, so addresses stay readable. */
+  overflow-wrap: break-word;
+}
+
+.admin-shell .admin-officers-avatar {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--adm-primary-soft);
+  color: var(--adm-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.admin-shell .admin-officers-card .adm-scroll-table td a {
+  overflow-wrap: anywhere;
+  text-underline-offset: 0.15em;
+}
+
+.admin-shell .admin-officers-attendance {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 3.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .admin-officers-attendance__track {
+  display: block;
+  width: 100%;
+  height: 0.25rem;
+  overflow: hidden;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-chip);
+  background: var(--adm-track);
+}
+
+.admin-shell .admin-officers-attendance__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--adm-primary);
+}
+
+.admin-shell .admin-officers-attendance-none {
+  color: var(--adm-muted);
+}
+
+.admin-shell .admin-officers-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.admin-shell .admin-officers-form-grid > * {
+  min-width: 0;
+  margin: 0;
+}
+
+/* Office hours is the only field that is not paired, so it takes the full row
+   instead of leaving the right column empty. */
+.admin-shell .admin-officers-form-grid > :last-child {
+  grid-column: 1 / -1;
+}
+
+.admin-shell .admin-officers-form-grid > [id="officer-position-options"] {
+  display: none;
+}
+
+.admin-shell #officer-form-summary:focus,
+.admin-shell [id$="-errors"]:focus {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 2px;
+  border-radius: var(--adm-radius-control);
+}
+
+.admin-shell .admin-officers-sheet-content {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.admin-shell .admin-officers-sheet-content h3 {
+  margin: 0 0 0.75rem;
+  color: var(--adm-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.admin-shell .admin-officers-email-link {
+  text-underline-offset: 0.15em;
+}
+
+.admin-shell .admin-officers-history__note {
+  margin: 0 0 0.5rem;
+  color: var(--adm-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.admin-shell .admin-officers-attendance-link a {
+  color: var(--adm-link);
+  overflow-wrap: anywhere;
+  text-underline-offset: 0.15em;
+}
+
+.admin-shell .admin-officers-attendance-link {
+  margin: 1rem 0 0;
+}
+
+.admin-shell .admin-officers-history {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-shell .admin-officers-history li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--adm-border);
+  font-size: 0.875rem;
+}
+
+.admin-shell .admin-officers-history-more {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+.admin-shell .admin-officers-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+@media (max-width: 47.999rem) {
+  .admin-shell .admin-officers-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .admin-officers-attendance__fill {
+    transition: none;
+  }
+}
+.admin-officers-photo {
+  margin-bottom: 24px;
+  gap: 12px;
+}
+.admin-officers-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.admin-shell .admin-officers-avatar--photo {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  font-size: 28px;
+}
+.admin-officers-photo__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-shell .admin-officers-photo__buttons button {
+  min-height: 44px;
+}
+.admin-shell .admin-officers-mobile-email {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.admin-shell .admin-officers-mobile-attendance {
+  white-space: nowrap;
+}

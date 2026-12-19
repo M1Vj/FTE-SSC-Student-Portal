@@ -1,0 +1,499 @@
+"use client";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { SMTP_PRESETS } from "@/domain/payments-smtp-presets";
+import {
+  AccessDenied,
+  Button,
+  Card,
+  FieldGroup,
+  FormGrid,
+  InlineHint,
+  LoadError,
+  LoadingRegion,
+  NumberField,
+  PendingButton,
+  RadioGroupField,
+  SelectField,
+  StatusChip,
+  TextField,
+  useAnnounce,
+  useUnsavedChangesGuard,
+} from "@/components/admin/ui";
+import { createEmailSettingsReadGate } from "./email-settings-read-gate";
+
+type Config = {
+  host: string;
+  port: number;
+  security: "tls" | "starttls";
+  username: string;
+  fromName: string;
+  fromAddress: string;
+  replyTo: string;
+};
+type Settings = {
+  version: number;
+  passwordSaved: boolean;
+  encryptionAvailable: boolean;
+  source: string;
+  config: Partial<Config> | null;
+};
+export function isSettings(value: unknown): value is Settings {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Number.isSafeInteger(v.version) &&
+    typeof v.passwordSaved === "boolean" &&
+    typeof v.source === "string" &&
+    (v.config === null || typeof v.config === "object")
+  );
+}
+type Draft = Omit<Config, "port"> & { port: string; password: string };
+const draftFrom = (s: Settings): Draft => ({
+  host: s.config?.host ?? "",
+  port: String(s.config?.port ?? 465),
+  security: s.config?.security ?? "tls",
+  username: s.config?.username ?? "",
+  fromName: s.config?.fromName ?? "FTE-SSC",
+  fromAddress: s.config?.fromAddress ?? "",
+  replyTo: s.config?.replyTo ?? "",
+  password: "",
+});
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const stopEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Enter") e.preventDefault();
+};
+const SES_HOST = "email-smtp.ap-southeast-1.amazonaws.com";
+
+export function EmailSettingsSection() {
+  const announce = useAnnounce();
+  const [settings, setSettings] = useState<Settings | null>(null),
+    [draft, setDraft] = useState<Draft | null>(null),
+    [loadState, setLoadState] = useState<"loading" | "error" | "denied" | "ready">("loading"),
+    [replacing, setReplacing] = useState(false),
+    [preset, setPreset] = useState(""),
+    [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({}),
+    [saveError, setSaveError] = useState(""),
+    [saving, setSaving] = useState(false),
+    [testing, setTesting] = useState(false),
+    [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const replaceButton = useRef<HTMLButtonElement>(null);
+  const [readGate] = useState(createEmailSettingsReadGate);
+  const load = useCallback(async () => {
+    const read = readGate.begin();
+    setLoadState((current) => (current === "ready" ? current : "loading"));
+    try {
+      const r = await fetch("/api/admin/settings/smtp", { cache: "no-store" });
+      if (!read.isCurrent()) return;
+      if (r.status === 403) return setLoadState("denied");
+      const v: unknown = await r.json();
+      if (!r.ok || !isSettings(v)) throw new Error();
+      if (!read.canReplaceDraft()) return;
+      setSettings(v);
+      setDraft(draftFrom(v));
+      setLoadState("ready");
+    } catch {
+      if (read.canReplaceDraft()) setLoadState("error");
+    }
+  }, [readGate]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
+    void load();
+    return readGate.invalidate;
+  }, [load, readGate]);
+  const baseline = settings ? draftFrom(settings) : null;
+  const dirty =
+    !!draft &&
+    !!baseline &&
+    (Object.keys(draft) as (keyof Draft)[]).some((k) => draft[k] !== baseline[k]);
+  useUnsavedChangesGuard(dirty);
+  const set = (key: keyof Draft, value: string) => {
+    readGate.draftChanged();
+    setDraft((d) => (d ? { ...d, [key]: value } : d));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+  function choosePreset(name: string) {
+    setPreset(name);
+    const p = SMTP_PRESETS.find((x) => x.name === name);
+    if (!p || !draft) return;
+    readGate.draftChanged();
+    const host = p.name === "Amazon SES" ? SES_HOST : p.host;
+    setDraft({ ...draft, host, port: String(p.port), security: p.security });
+    announce(
+      `Filled in ${p.name} settings: ${host}, port ${p.port}, ${p.security === "tls" ? "SSL/TLS" : "STARTTLS"}.`,
+    );
+  }
+  async function save() {
+    if (!draft || !settings || !settings.encryptionAvailable || saving) return;
+    const next: typeof errors = {};
+    if (!draft.host.trim()) next.host = "Enter the SMTP host.";
+    const port = Number(draft.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      next.port = "Enter a port from 1 to 65535.";
+    if (!draft.username.trim()) next.username = "Enter the SMTP username.";
+    if (!EMAIL.test(draft.fromAddress)) next.fromAddress = "Enter a valid from address.";
+    if (draft.replyTo && !EMAIL.test(draft.replyTo))
+      next.replyTo = "Enter a valid reply-to address, or leave it blank.";
+    setErrors(next);
+    if (Object.keys(next).length) {
+      const first = Object.keys(next)[0];
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`[data-smtp-field="${first}"] input`)?.focus(),
+      );
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    const sent = draft;
+    try {
+      const r = await fetch("/api/admin/settings/smtp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save",
+          version: settings.version,
+          host: sent.host.trim(),
+          port,
+          security: sent.security,
+          username: sent.username.trim(),
+          fromName: sent.fromName.trim(),
+          fromAddress: sent.fromAddress.trim(),
+          replyTo: sent.replyTo.trim(),
+          ...(sent.password ? { password: sent.password } : {}),
+        }),
+      });
+      const v = await r.json();
+      if (!r.ok && v.code === "password_revoked") {
+        // The saved password was cleared on purpose. Keep the draft, take the new version,
+        // and never resend a secret automatically.
+        if (isSettings(v.settings)) setSettings(v.settings);
+        setReplacing(true);
+        setSaveError(`${v.error} Enter the new password and save again.`);
+        return;
+      }
+      if (!r.ok) throw new Error(v.error ?? "Couldn't save the email settings.");
+      if (!isSettings(v)) throw new Error("Reload this page to see the saved settings.");
+      setSettings(v);
+      setDraft((current) => ({
+        ...draftFrom(v),
+        ...(current && current !== sent
+          ? { ...current, password: current.password === sent.password ? "" : current.password }
+          : {}),
+      }));
+      setReplacing(false);
+      announce("Email settings saved.");
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : "Couldn't save the email settings.");
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function sendTest() {
+    if (testing || testDisabledReason) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const r = await fetch("/api/admin/settings/smtp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test" }),
+      });
+      const v = await r.json();
+      if (!r.ok) {
+        if (![400, 401, 403, 429].includes(r.status) || typeof v?.error !== "string")
+          throw new Error();
+        setTestResult({ ok: false, text: v.error });
+        return;
+      }
+      if (v?.status === "sent" && typeof v.recipient === "string") {
+        setTestResult({
+          ok: true,
+          text: `Test email sent to ${v.recipient}. Check the inbox and the spam folder.`,
+        });
+      } else if (v?.status === "failed" && typeof v.reason === "string") {
+        setTestResult({
+          ok: false,
+          text: `Test failed: ${v.reason}${/[.!?]$/.test(v.reason) ? "" : "."}`,
+        });
+      } else throw new Error();
+    } catch {
+      setTestResult({
+        ok: false,
+        text: "Test email delivery could not be confirmed. Check the inbox and spam folder before trying again.",
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+  const presetInfo = SMTP_PRESETS.find((p) => p.name === preset);
+  const testDisabledReason = dirty
+    ? "Save your changes first. The test uses saved settings."
+    : settings?.source === "database" && !settings.encryptionAvailable
+      ? "Testing is unavailable until the site administrator configures server encryption."
+      : !settings?.passwordSaved
+        ? "Save a mail server and password before sending a test email."
+        : "";
+  return (
+    <Card id="email-smtp" title="Email (SMTP)" description="Set up email for payment receipts.">
+      {loadState === "loading" && <LoadingRegion label="Loading email settings" />}
+      {loadState === "error" && <LoadError what="email settings" onRetry={() => void load()} />}
+      {loadState === "denied" && <AccessDenied />}
+      {loadState === "ready" && settings && draft && (
+        <div className="admin-email-stack">
+          {!settings.encryptionAvailable && (
+            <p role="alert" className="admin-email-error">
+              Ask your SSC system administrator to enable secure storage for email settings.
+            </p>
+          )}
+          <p role="status" className="admin-email-status">
+            {settings.source === "database" ? (
+              settings.passwordSaved && settings.encryptionAvailable ? (
+                <>
+                  <StatusChip tone="success">Ready</StatusChip>{" "}
+                  <span>Saved settings are in use.</span>
+                </>
+              ) : (
+                <>
+                  <StatusChip tone="warning">Action required</StatusChip>{" "}
+                  <span>
+                    {settings.passwordSaved
+                      ? "Email needs server encryption before it can be used."
+                      : "Save the SMTP password to turn on email."}
+                  </span>
+                </>
+              )
+            ) : settings.source === "environment" ? (
+              <>
+                <StatusChip tone="info">Using server settings</StatusChip>{" "}
+                <span>Save settings here to replace the server defaults.</span>
+              </>
+            ) : (
+              <>
+                <StatusChip tone="muted">Email off</StatusChip>{" "}
+                <span>Payment receipts are not emailed.</span>
+              </>
+            )}
+          </p>
+          <div>
+            <p className="admin-email-hint">
+              Choose an email provider or enter its settings manually.
+            </p>
+            <SelectField
+              label="Provider preset"
+              value={preset}
+              onChange={(e) => choosePreset(e.target.value)}
+            >
+              <option value="">Choose a preset…</option>
+              {SMTP_PRESETS.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="other">Other (enter manually)</option>
+            </SelectField>
+            {presetInfo && (
+              <InlineHint id="smtp-preset-help">
+                {`${presetInfo.help}${presetInfo.name === "Amazon SES" ? " Change the region if your SES account uses another one." : ""} Sending limits change. Check your provider's current limits.`}
+              </InlineHint>
+            )}
+          </div>
+          <FieldGroup title="Server">
+            <FormGrid pairs>
+              <div data-smtp-field="host">
+                <TextField
+                  label="SMTP host"
+                  required
+                  value={draft.host}
+                  error={errors.host}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("host", e.target.value)}
+                />
+              </div>
+              <div data-smtp-field="port">
+                <NumberField
+                  label="Port"
+                  required
+                  min={1}
+                  max={65535}
+                  value={draft.port}
+                  error={errors.port}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("port", e.target.value)}
+                />
+              </div>
+              <RadioGroupField
+                name="smtp-security"
+                label="Security"
+                value={draft.security}
+                onChange={(e) => set("security", e.target.value)}
+                options={[
+                  { value: "tls", label: "SSL/TLS (port 465)" },
+                  { value: "starttls", label: "STARTTLS (port 587)" },
+                ]}
+              />
+              <div data-smtp-field="username">
+                <TextField
+                  label="Username"
+                  required
+                  autoComplete="off"
+                  value={draft.username}
+                  error={errors.username}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("username", e.target.value)}
+                />
+              </div>
+            </FormGrid>
+          </FieldGroup>
+          <FieldGroup title="Mail server credentials">
+            {settings.passwordSaved && !replacing && !draft.password ? (
+              <div className="admin-email-stack">
+                <p>
+                  <StatusChip tone="success">Password saved</StatusChip> The password is stored
+                  securely and stays hidden.
+                </p>
+                <div>
+                  <Button
+                    ref={replaceButton}
+                    size="sm"
+                    onClick={() => {
+                      setReplacing(true);
+                      requestAnimationFrame(() =>
+                        document.getElementById("smtp-password")?.focus(),
+                      );
+                    }}
+                  >
+                    Replace password
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="admin-email-stack">
+                <TextField
+                  id="smtp-password"
+                  type="password"
+                  label="Password"
+                  autoComplete="new-password"
+                  hint={
+                    settings.passwordSaved
+                      ? "Leave blank to keep the saved password"
+                      : "No password saved. Gmail requires an app password."
+                  }
+                  value={draft.password}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("password", e.target.value)}
+                />
+                {settings.passwordSaved && (
+                  <div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        set("password", "");
+                        setReplacing(false);
+                        requestAnimationFrame(() => replaceButton.current?.focus());
+                      }}
+                    >
+                      Keep saved password
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </FieldGroup>
+          <FieldGroup title="Sender">
+            <FormGrid pairs>
+              <TextField
+                label="From name"
+                value={draft.fromName}
+                onKeyDown={stopEnter}
+                onChange={(e) => set("fromName", e.target.value)}
+              />
+              <div data-smtp-field="fromAddress">
+                <TextField
+                  type="email"
+                  label="From address"
+                  required
+                  value={draft.fromAddress}
+                  error={errors.fromAddress}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("fromAddress", e.target.value)}
+                />
+              </div>
+              <div data-smtp-field="replyTo">
+                <TextField
+                  type="email"
+                  label="Reply-to address"
+                  hint="Where replies go, such as the council inbox."
+                  value={draft.replyTo}
+                  error={errors.replyTo}
+                  onKeyDown={stopEnter}
+                  onChange={(e) => set("replyTo", e.target.value)}
+                />
+              </div>
+            </FormGrid>
+          </FieldGroup>
+          {saveError && (
+            <p role="alert" className="admin-email-error">
+              {saveError}
+            </p>
+          )}
+          <div className="admin-email-actions">
+            <PendingButton
+              pending={saving}
+              pendingLabel="Saving email settings"
+              disabled={!dirty || !settings.encryptionAvailable}
+              aria-describedby={
+                !dirty || !settings.encryptionAvailable ? "admin-email-save-hint" : undefined
+              }
+              onClick={() => void save()}
+            >
+              Save email settings
+            </PendingButton>
+            {(!dirty || !settings.encryptionAvailable) && (
+              <p className="admin-email-hint" id="admin-email-save-hint">
+                {settings.encryptionAvailable
+                  ? "Change a setting to enable saving."
+                  : "Secure storage must be enabled before you can save."}
+              </p>
+            )}
+            {dirty && (
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  readGate.draftChanged();
+                  setDraft(draftFrom(settings));
+                  setReplacing(false);
+                  setErrors({});
+                  setSaveError("");
+                }}
+              >
+                Discard changes
+              </Button>
+            )}
+          </div>
+          <FieldGroup title="Test" hint="The test email goes to your admin email address.">
+            <div className="admin-email-actions">
+              <PendingButton
+                pending={testing}
+                pendingLabel="Sending test email"
+                disabled={!!testDisabledReason}
+                onClick={() => void sendTest()}
+              >
+                Send test email
+              </PendingButton>
+            </div>
+            {testDisabledReason && <p className="admin-email-hint">{testDisabledReason}</p>}
+            {testResult && (
+              <p
+                role={testResult.ok ? "status" : "alert"}
+                className={testResult.ok ? "" : "admin-email-error"}
+              >
+                {testResult.text}
+              </p>
+            )}
+          </FieldGroup>
+        </div>
+      )}
+    </Card>
+  );
+}

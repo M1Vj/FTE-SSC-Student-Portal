@@ -1,0 +1,278 @@
+import "server-only";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import nodemailer from "nodemailer";
+import { demand, money, PaymentError } from "@/domain/payments";
+import { paymentReceipt } from "@/domain/payments-up1";
+import { getPayable, getSubmission, paymentBackend } from "./store";
+import {
+  claimDelivery,
+  finishDelivery,
+  readSmtp,
+  writeSmtp,
+  upgradeSandbox,
+  type StoredSmtp,
+} from "./upgrade-store";
+
+import { SMTP_PRESETS, smtpFailureReason } from "@/domain/payments-smtp-presets";
+import { checkSmtpDestination, resolveSmtpDestination } from "./smtp-destination";
+export const SMTP_PASSWORD_REENTRY =
+  "Re-enter the password because the server or username changed.";
+/** Raised only after the revoking write has committed, so the UI can safely refresh. */
+export class SmtpPasswordRevoked extends PaymentError {
+  readonly code = "password_revoked";
+  constructor() {
+    super(SMTP_PASSWORD_REENTRY);
+  }
+}
+function encryptionKey(): Buffer {
+  const key = process.env.SETTINGS_ENCRYPTION_KEY ?? "";
+  if (!/^[a-fA-F0-9]{64}$/.test(key))
+    throw new PaymentError(
+      "SMTP encryption is unavailable. Configure SETTINGS_ENCRYPTION_KEY as 32 random bytes in hex.",
+      503,
+    );
+  return Buffer.from(key, "hex");
+}
+export function encryptSmtpPassword(password: string): string {
+  const iv = randomBytes(12),
+    cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  cipher.setAAD(Buffer.from("fte-payment-smtp:v1"));
+  const encrypted = Buffer.concat([cipher.update(password, "utf8"), cipher.final()]);
+  return [
+    "v1",
+    iv.toString("base64"),
+    cipher.getAuthTag().toString("base64"),
+    encrypted.toString("base64"),
+  ].join(".");
+}
+export function decryptSmtpPassword(ciphertext: string): string {
+  try {
+    const [version, iv, tag, data, extra] = ciphertext.split(".");
+    demand(version === "v1" && !extra && !!data, "Invalid ciphertext.");
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64"));
+    decipher.setAAD(Buffer.from("fte-payment-smtp:v1"));
+    decipher.setAuthTag(Buffer.from(tag, "base64"));
+    return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString(
+      "utf8",
+    );
+  } catch {
+    throw new PaymentError(
+      "The saved SMTP password could not be decrypted. Check the encryption key or replace the password.",
+      503,
+    );
+  }
+}
+function field(value: unknown, max = 254): string {
+  demand(
+    typeof value === "string" && value.length <= max && !/[\p{Cc}]/u.test(value),
+    "Check SMTP settings fields.",
+  );
+  return value.trim();
+}
+export function emailAddress(value: unknown): string {
+  const s = field(value);
+  demand(/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(s), "Enter a single valid email address.");
+  return s;
+}
+function parseConfig(v: Record<string, unknown>): StoredSmtp["config"] {
+  const host = field(v.host);
+  checkSmtpDestination(host, Number(v.port));
+  demand(
+    /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(host) &&
+      host.includes(".") &&
+      !host.endsWith(".local") &&
+      host !== "localhost",
+    "Enter an SMTP hostname.",
+  );
+  demand(
+    Number.isSafeInteger(v.port) && (v.port as number) >= 1 && (v.port as number) <= 65535,
+    "Enter a valid SMTP port.",
+  );
+  demand(v.security === "tls" || v.security === "starttls", "Choose SSL/TLS or STARTTLS.");
+  const username = field(v.username);
+  demand(username, "Enter the SMTP username.");
+  return {
+    host,
+    port: v.port as number,
+    security: v.security,
+    username,
+    fromName: field(v.fromName, 160),
+    fromAddress: emailAddress(v.fromAddress),
+    replyTo: v.replyTo ? emailAddress(v.replyTo) : "",
+  };
+}
+export async function publicSmtpSettings() {
+  const saved = await readSmtp();
+  return {
+    source: saved ? "database" : process.env.SMTP_HOST ? "environment" : "empty",
+    version: saved?.version ?? 0,
+    config: saved?.config ?? null,
+    passwordSaved: !!saved?.passwordCiphertext || (!saved && !!process.env.SMTP_PASSWORD),
+    encryptionAvailable:
+      paymentBackend().mode === "sandbox" ||
+      /^[a-fA-F0-9]{64}$/.test(process.env.SETTINGS_ENCRYPTION_KEY ?? ""),
+    presets: SMTP_PRESETS,
+  };
+}
+/** Whether receipts can be sent at all, without decrypting or contacting the server. */
+export async function smtpSetup(): Promise<"ready" | "off" | "key_missing"> {
+  const saved = await readSmtp();
+  const keyOk = /^[a-fA-F0-9]{64}$/.test(process.env.SETTINGS_ENCRYPTION_KEY ?? "");
+  if (saved) {
+    if (!saved.passwordCiphertext) return "off";
+    return paymentBackend().mode === "sandbox" || keyOk ? "ready" : "key_missing";
+  }
+  if (paymentBackend().mode === "sandbox") return "ready";
+  return process.env.SMTP_HOST && process.env.SMTP_PASSWORD ? "ready" : "off";
+}
+export async function saveSmtpSettings(input: Record<string, unknown>, actor: string) {
+  const config = parseConfig(input),
+    old = await readSmtp();
+  demand(input.version === (old?.version ?? 0), "SMTP settings changed. Refresh.");
+  const destinationChanged =
+    old &&
+    (["host", "port", "security", "username"] as const).some(
+      (key) => old.config[key] !== config[key],
+    );
+  if (destinationChanged && (input.password === undefined || input.password === "")) {
+    // Revoke the saved secret even though this incomplete save returns an error.
+    // Optimistic concurrency prevents stale requests from revoking a newer save.
+    await writeSmtp({ version: old.version + 1, config, passwordCiphertext: "" }, actor);
+    throw new SmtpPasswordRevoked();
+  }
+  let ciphertext = old?.passwordCiphertext;
+  if (input.password !== undefined) {
+    demand(
+      typeof input.password === "string" &&
+        input.password.length >= 1 &&
+        input.password.length <= 4096 &&
+        !/[\r\n\0]/.test(input.password),
+      "Enter a valid replacement SMTP password.",
+    );
+    ciphertext = encryptSmtpPassword(input.password);
+  }
+  demand(ciphertext, old ? SMTP_PASSWORD_REENTRY : "Enter an SMTP password.");
+  await writeSmtp(
+    { version: (old?.version ?? 0) + 1, config, passwordCiphertext: ciphertext },
+    actor,
+  );
+  return publicSmtpSettings();
+}
+async function smtpCredentials() {
+  const saved = await readSmtp();
+  if (saved) {
+    demand(saved.passwordCiphertext, SMTP_PASSWORD_REENTRY);
+    return { ...saved.config, password: decryptSmtpPassword(saved.passwordCiphertext) };
+  }
+  demand(process.env.SMTP_HOST, "Configure SMTP settings before sending email.");
+  const config = parseConfig({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT ?? "465"),
+    security: process.env.SMTP_SECURITY ?? "tls",
+    username: process.env.SMTP_USERNAME,
+    fromName: process.env.SMTP_FROM_NAME ?? "FTE-SSC",
+    fromAddress: process.env.SMTP_FROM_ADDRESS,
+    replyTo: process.env.SMTP_REPLY_TO ?? "",
+  });
+  demand(process.env.SMTP_PASSWORD, "Configure the SMTP password.");
+  return { ...config, password: process.env.SMTP_PASSWORD };
+}
+export async function sendPaymentMail(message: { to: string; subject: string; text: string }) {
+  // Sandbox selection happens before reading credentials or creating any network transport.
+  if (paymentBackend().mode === "sandbox") {
+    const saved = await readSmtp();
+    if (saved) demand(saved.passwordCiphertext, SMTP_PASSWORD_REENTRY);
+    if (upgradeSandbox().failMail) throw new Error("Synthetic transport failure");
+    upgradeSandbox().messages.push(structuredClone(message));
+    return;
+  }
+  const config = await smtpCredentials();
+  const address = await resolveSmtpDestination(config.host, config.port);
+  const transport = nodemailer.createTransport({
+    host: address,
+    port: config.port,
+    secure: config.security === "tls",
+    requireTLS: config.security === "starttls",
+    auth: { user: config.username, pass: config.password },
+    tls: { minVersion: "TLSv1.2", rejectUnauthorized: true, servername: config.host },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 10000,
+    dnsTimeout: 10000,
+    logger: false,
+    debug: false,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  });
+  try {
+    const result = await transport.sendMail({
+      from: { name: config.fromName, address: config.fromAddress },
+      replyTo: config.replyTo || undefined,
+      ...message,
+    });
+    if (!result.accepted?.length) throw new Error("SMTP recipient refused");
+  } finally {
+    transport.close();
+  }
+}
+export function receiptOrigin(): string {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new PaymentError("Configure the council website URL for receipts.", 503);
+  }
+  demand(
+    !url.username &&
+      !url.password &&
+      (url.protocol === "https:" ||
+        (paymentBackend().mode === "sandbox" && url.origin === "http://localhost:3002")),
+    "Configure an HTTPS council website URL.",
+  );
+  return url.origin;
+}
+export async function deliverReceipt(id: string, retry = false) {
+  const s = await getSubmission(id);
+  demand(s, "Submission not found.");
+  demand(
+    s.paymentStatus === "verified" && s.receiptEmailConsent && s.identity.email,
+    "A verified payment with an address eligible for receipt delivery is required.",
+  );
+  const claimed = await claimDelivery(id, retry);
+  if (!claimed) return;
+  try {
+    const p = await getPayable(s.payableId),
+      receipt = paymentReceipt(s, p);
+    demand(receipt.validity === "VALID", "Verification evidence is unavailable.");
+    await sendPaymentMail({
+      to: emailAddress(s.identity.email),
+      subject: `Council payment acknowledgement ${s.reference}`,
+      text: `${s.reference}\nCollection: ${s.payableTitle}\nVerified order value: ${money(s.totalCents)}\nStatus: ${receipt.paymentStatus}\n${receiptOrigin()}/pay/receipt/${encodeURIComponent(s.reference)}\nEnter your student ID on that page to check the current record.\n${receipt.amountNotice}\nThis does not confirm release of goods.`,
+    });
+  } catch (error) {
+    // Never persist SMTP/provider exception text: it can contain credentials or addresses.
+    await finishDelivery(id, {
+      ...claimed,
+      status: "failed",
+      reason: smtpFailureReason(error),
+      at: new Date().toISOString(),
+    });
+    return;
+  }
+  // An acknowledged send cannot be undone by a delivery-record failure.
+  // Keep the claimed attempt unconfirmed (or its applied sent result) intact.
+  try {
+    await finishDelivery(id, {
+      ...claimed,
+      status: "sent",
+      reason: "",
+      at: new Date().toISOString(),
+    });
+  } catch {
+    throw new PaymentError(
+      "Receipt send was accepted, but the delivery record could not be confirmed. The previous send may already have been accepted; resending can send another copy.",
+      503,
+    );
+  }
+}

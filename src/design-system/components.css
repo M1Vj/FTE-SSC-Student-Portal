@@ -1,0 +1,191 @@
+.public-experience
+  :is(.public-evidence-finder-clear, .public-evidence-finder-close, .funds-find-document) {
+  min-height: var(--ds-action-target-min);
+  min-width: var(--ds-action-target-min);
+  border-radius: var(--ds-radius-control);
+}
+
+.public-experience .public-evidence-finder-clear {
+  right: 2px;
+}
+
+.public-experience .ds-button {
+  display: inline-flex;
+  min-block-size: var(--ds-action-target-min);
+  min-inline-size: var(--ds-action-target-min);
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding-block: var(--ds-space-2);
+  padding-inline: var(--ds-space-4);
+  border: var(--ds-border-width-thin) solid transparent;
+  border-radius: var(--ds-radius-control);
+  appearance: none;
+  font: inherit;
+  font-size: var(--ds-type-body-sm-size);
+  font-weight: var(--ds-type-weight-semibold);
+  line-height: var(--ds-type-body-sm-leading);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  cursor: pointer;
+  transition:
+    color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    background-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    border-color var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    box-shadow var(--ds-motion-duration-fast) var(--ds-motion-ease-standard),
+    transform var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+}
+
+.public-experience .ds-button.ds-button--primary,
+.public-experience .ds-button.ds-button--secondary {
+  min-block-size: var(--ds-action-target-prominent);
+}
+
+.public-experience .ds-button.ds-button--primary {
+  border-color: var(--ds-action-primary-bg);
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+}
+
+.public-experience .ds-button.ds-button--secondary {
+  border-color: var(--ds-action-secondary-border);
+  background: transparent;
+  color: var(--ds-action-secondary-ink);
+}
+
+.public-experience .ds-button.ds-button--quiet {
+  background: transparent;
+  color: var(--ds-action-link-ink);
+}
+
+.public-experience .ds-button:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-color);
+  outline-offset: var(--ds-focus-offset);
+}
+
+@media (hover: hover) {
+  .public-experience
+    .ds-button.ds-button--primary:hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    ) {
+    border-color: var(--ds-action-primary-bg-hover);
+    background: var(--ds-action-primary-bg-hover);
+  }
+
+  .public-experience
+    .ds-button.ds-button--secondary:hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    ) {
+    border-color: var(--ds-action-link-ink);
+    background: var(--ds-action-secondary-bg-hover);
+    color: var(--ds-action-link-ink-hover);
+  }
+
+  .public-experience
+    .ds-button.ds-button--quiet:hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    ) {
+    background: var(--ds-surface-subtle);
+    color: var(--ds-action-link-ink-hover);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .public-experience
+    .ds-button:hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    ) {
+    transform: translateY(-1px);
+  }
+
+  .public-experience .ds-button[data-arrow] .ds-button__arrow {
+    transition: transform var(--ds-motion-duration-fast) var(--ds-motion-ease-standard);
+  }
+
+  .public-experience
+    .ds-button[data-arrow]:hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    )
+    .ds-button__arrow {
+    transform: translateX(2px);
+  }
+}
+
+.public-experience
+  .ds-button.ds-button--primary:active:not(
+    :disabled,
+    [aria-disabled="true"],
+    [data-state="disabled"],
+    [data-state="pending"],
+    [aria-busy="true"]
+  ) {
+  border-color: var(--ds-action-primary-bg-active);
+  background: var(--ds-action-primary-bg-active);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-experience
+    .ds-button:active:not(
+      :disabled,
+      [aria-disabled="true"],
+      [data-state="disabled"],
+      [data-state="pending"],
+      [aria-busy="true"]
+    ) {
+    transform: translateY(1px);
+    transition-duration: var(--ds-motion-duration-instant);
+  }
+}
+
+.public-experience
+  .ds-button:is(
+    :disabled,
+    [aria-disabled="true"],
+    [data-state="disabled"],
+    [data-state="pending"],
+    [aria-busy="true"]
+  ) {
+  border-color: var(--ds-border-default);
+  background: var(--ds-action-disabled-bg);
+  color: var(--ds-action-disabled-ink);
+  cursor: not-allowed;
+}
+
+.public-experience .ds-button:is([data-state="pending"], [aria-busy="true"]) {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-experience .ds-button,
+  .public-experience .ds-button[data-arrow] .ds-button__arrow {
+    transition-duration: 1ms;
+  }
+
+  .public-experience .ds-button:hover,
+  .public-experience .ds-button:active,
+  .public-experience .ds-button[data-arrow]:hover .ds-button__arrow {
+    transform: none;
+  }
+}
