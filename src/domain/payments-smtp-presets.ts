@@ -29,6 +29,56 @@ export const SMTP_PRESETS = [
   },
 ] as const;
 
+export type SmtpFailureDisposition = "definite_refusal" | "unconfirmed";
+
+const DEFINITE_PRE_ACCEPTANCE_CODES = new Set([
+  "EAUTH",
+  "EDNS",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ETLS",
+  "EENVELOPE",
+]);
+const POST_DATA_COMMANDS = new Set(["DATA", "DATA_END"]);
+
+/**
+ * Classifies an SMTP send failure per RFC 5321 §4.5.3.2.6.
+ * Only errors with concrete pre-acceptance or explicit SMTP 4xx/5xx refusal
+ * evidence are definite refusals. Generic timeouts, disconnects, or post-DATA
+ * reply loss remain unconfirmed because the server may have accepted the mail.
+ */
+export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
+  if (!error || typeof error !== "object") return "unconfirmed";
+  const e = error as {
+    name?: unknown;
+    code?: unknown;
+    command?: unknown;
+    responseCode?: unknown;
+    message?: unknown;
+    preAcceptance?: unknown;
+  };
+  if (e.preAcceptance === true || e.name === "PaymentError") return "definite_refusal";
+  const code = typeof e.code === "string" ? e.code : "";
+  const command = typeof e.command === "string" ? e.command.toUpperCase() : "";
+  const responseCode =
+    typeof e.responseCode === "number" && Number.isInteger(e.responseCode) ? e.responseCode : null;
+  if (responseCode !== null && responseCode >= 400 && responseCode < 600) {
+    return "definite_refusal";
+  }
+  if (POST_DATA_COMMANDS.has(command)) return "unconfirmed";
+  if (DEFINITE_PRE_ACCEPTANCE_CODES.has(code)) return "definite_refusal";
+  if (code === "ECONNECTION" && (!command || command === "CONN")) return "definite_refusal";
+  const message = typeof e.message === "string" ? e.message : "";
+  if (
+    /Configure (the )?SMTP|Re-enter the password|encryption is unavailable|decrypted/i.test(message)
+  ) {
+    return "definite_refusal";
+  }
+  return "unconfirmed";
+}
+
 /**
  * A short lower-case reason for officers, read after "Not sent:" or "Test failed:".
  * Built only from transport error codes; server text is never shown.

@@ -1,5 +1,10 @@
 import { demand, PaymentError } from "@/domain/payments";
-import { paymentReceipt, sectionReportCsv, PAYMENTS_SEPARATION_NOTE } from "@/domain/payments-up1";
+import {
+  paymentReceipt,
+  sectionReportCsv,
+  sectionReportMetadata,
+  PAYMENTS_SEPARATION_NOTE,
+} from "@/domain/payments-up1";
 import type { ReportFilter } from "@/domain/payments-up1";
 import { paymentAdmin, paymentFailure, paymentJson, PAYMENT_HEADERS } from "@/server/payments/http";
 import { getSubmission, getPayable, paymentBackend } from "@/server/payments/store";
@@ -44,7 +49,8 @@ export async function GET(request: Request) {
       );
     }
     const data = await collectionReport(id(url.searchParams.get("payableId")));
-    if (url.searchParams.get("export") === "csv")
+    const format = url.searchParams.get("export");
+    if (format === "csv")
       return new Response(sectionReportCsv(data.report, reportFilter(url.searchParams)), {
         headers: {
           ...PAYMENT_HEADERS,
@@ -52,6 +58,20 @@ export async function GET(request: Request) {
           "Content-Disposition": 'attachment; filename="council-program-report.csv"',
         },
       });
+    if (format === "metadata")
+      return Response.json(
+        {
+          payableId: data.payable.id,
+          termId: data.payable.termId ?? null,
+          ...sectionReportMetadata(data.report, reportFilter(url.searchParams)),
+        },
+        {
+          headers: {
+            ...PAYMENT_HEADERS,
+            "Content-Disposition": 'attachment; filename="council-program-report-metadata.json"',
+          },
+        },
+      );
     return Response.json(
       { ...data, separationNote: PAYMENTS_SEPARATION_NOTE },
       { headers: PAYMENT_HEADERS },

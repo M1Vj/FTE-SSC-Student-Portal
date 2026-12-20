@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_PROOF_BYTES, validateProof } from "../src/domain/payments";
 vi.mock("server-only", () => ({}));
+vi.mock("../src/components/public/public-site-settings", () => ({
+  getRenderedSiteSettings: vi.fn(),
+}));
+vi.mock("../src/lib/files/compress-pdf", () => ({ compressPdfBytes: vi.fn() }));
 const auth = vi.hoisted(() => ({
   actor: null as null | { actor: string },
   officer: null as null | { email: string; sections: string[] },
@@ -22,6 +26,9 @@ vi.mock("../src/lib/auth/local-auth", async (importOriginal) => ({
   allowedRequestOriginForAccount: (_a: unknown, origin: string) =>
     origin === "http://localhost:3002",
 }));
+import { POST as submitPayment } from "../app/api/pay/submit/route";
+import { POST as checkStatus } from "../app/api/pay/status/route";
+import { POST as getReceipt } from "../app/api/pay/receipt/route";
 import {
   checkPaymentRate,
   checkPublicRequest,
@@ -43,7 +50,74 @@ beforeEach(() => {
   backend.consume.mockReset();
   delete (globalThis as Record<string, unknown>).__ftePaymentRates;
 });
+afterEach(() => vi.unstubAllEnvs());
+
+const publicRoutes = [
+  { path: "submit", handle: submitPayment, budget: "submit" },
+  { path: "status", handle: checkStatus, budget: "lookup" },
+  { path: "receipt", handle: getReceipt, budget: "lookup" },
+];
+const paymentHost = "payments.example.test";
+const paymentOrigin = "https://payments.example.test";
+
+function proxyRequest(path: string, headers: Headers) {
+  if (path === "submit") {
+    const body = new FormData();
+    body.set("details", "{");
+    return new Request(`http://internal.invalid/api/pay/${path}`, {
+      method: "POST",
+      headers,
+      body,
+    });
+  }
+  headers.set("content-type", "application/json");
+  return new Request(`http://internal.invalid/api/pay/${path}`, {
+    method: "POST",
+    headers,
+    body: "{",
+  });
+}
+
 describe("payment HTTP boundary", () => {
+  it.each(publicRoutes)(
+    "allows the HTTPS origin through the $path proxy boundary",
+    async ({ path, handle, budget }) => {
+      vi.stubEnv("NODE_ENV", "production");
+      backend.live = true;
+      backend.consume.mockResolvedValue(true);
+      const request = proxyRequest(path, new Headers({ host: paymentHost, origin: paymentOrigin }));
+      const response = await handle(request);
+      // The malformed synthetic body proves the request reached parsing without payment I/O.
+      expect(response.status).toBe(400);
+      expect(request.bodyUsed).toBe(true);
+      expect(backend.consume).toHaveBeenCalledExactlyOnceWith(budget, expect.any(String));
+    },
+  );
+
+  it.each(publicRoutes)(
+    "rejects bad $path origins before parsing or spending budget",
+    async ({ path, handle }) => {
+      vi.stubEnv("NODE_ENV", "production");
+      backend.live = true;
+      backend.consume.mockResolvedValue(true);
+      const forwarded = { "x-forwarded-host": paymentHost, "x-forwarded-proto": "https" };
+      const cases = [
+        new Headers({ host: paymentHost }),
+        new Headers({ host: paymentHost, origin: "https://foreign.invalid" }),
+        new Headers({ host: paymentHost, origin: "http://internal.invalid" }),
+        new Headers({ ...forwarded, origin: paymentOrigin }),
+        new Headers({ ...forwarded, host: "internal.invalid", origin: paymentOrigin }),
+      ];
+      for (const headers of cases) {
+        const request = proxyRequest(path, headers);
+        const response = await handle(request);
+        expect(response.status).toBe(403);
+        expect(await response.json()).toEqual({ error: "Reload the payments page and try again." });
+        expect(request.bodyUsed).toBe(false);
+      }
+      expect(backend.consume).not.toHaveBeenCalled();
+    },
+  );
   it("Scenario: the largest proof plus multipart headroom fits the platform body limit", async () => {
     expect(MAX_PROOF_BYTES).toBe(4 * 1024 * 1024);
     expect(MAX_PROOF_BYTES + 65536).toBeLessThan(4_500_000);
@@ -79,9 +153,9 @@ describe("payment HTTP boundary", () => {
     await expect(paymentAdmin(req("https://evil.invalid"), true)).rejects.toMatchObject({
       status: 403,
     });
-    await expect(checkPublicRequest(req("https://evil.invalid"), "submit")).rejects.toThrow(
-      "origin",
-    );
+    await expect(checkPublicRequest(req("https://evil.invalid"), "submit")).rejects.toMatchObject({
+      status: 403,
+    });
     await expect(checkPublicRequest(req(), "submit")).resolves.toBeUndefined();
   });
   it("limits per-client and global attempts with expiry", () => {
@@ -97,7 +171,7 @@ describe("payment HTTP boundary", () => {
     const request = (ip: string) =>
       new Request("http://localhost:3002/api/pay/submit", {
         method: "POST",
-        headers: { origin: "http://localhost:3002", "x-forwarded-for": ip },
+        headers: { origin: "http://localhost:3002", host: "localhost:3002", "x-forwarded-for": ip },
       });
     for (let i = 0; i < 8; i++) await checkPublicRequest(request("192.0.2.1"), "submit");
     await expect(checkPublicRequest(request("192.0.2.1"), "submit")).rejects.toThrow("Too many");

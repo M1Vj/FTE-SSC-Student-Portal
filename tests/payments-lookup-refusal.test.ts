@@ -29,7 +29,7 @@ const RECEIPT_NOT_FOUND =
 const RECEIPT_UNAVAILABLE = "The receipt is unavailable right now. Try again in a moment.";
 const CONNECTION_ERROR = "We couldn't reach the server. Check your connection and try again.";
 const CLEARANCE_GUIDANCE =
-  "An officer has confirmed this payment. That does not confirm clearance. If you need clearance, check your council's instructions.";
+  "An officer has confirmed this payment. That does not confirm clearance.";
 
 const verifiedSubmission = {
   reference: "PAY-AAAA-BBBB",
@@ -439,7 +439,11 @@ describe.skipIf(!jsdomModule)("mounted payment status and receipt 403 refusal", 
       expect(document.activeElement).toBe(heading);
       expect(region.textContent).toContain(CLEARANCE_GUIDANCE);
       expect(studentId.value).toBe("");
-      expect(region.querySelector("a")?.getAttribute("href")).toBe("/pay/receipt/PAY-AAAA-BBBB");
+      const links = Array.from(region.querySelectorAll("a"));
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        "/contact",
+        "/pay/receipt/PAY-AAAA-BBBB",
+      ]);
     });
   });
 

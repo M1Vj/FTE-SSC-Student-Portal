@@ -12,8 +12,11 @@ export default async function PaymentsPage() {
     reportPayablesReadFailure(error);
     return (
       <section className="pay-panel">
-        <h1>Payments are unavailable</h1>
-        <p>Please contact the council or try again later.</p>
+        <h1>Couldn’t load open collections</h1>
+        <p>If you need to start a new payment, try again later or contact the council.</p>
+        <Link className="pay-task-link" href="/pay/status" prefetch={false}>
+          Already submitted? Check payment status
+        </Link>
       </section>
     );
   }

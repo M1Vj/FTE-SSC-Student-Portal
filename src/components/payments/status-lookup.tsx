@@ -197,7 +197,7 @@ export function StatusLookup() {
                 {
                   "Pending verification": `An officer still needs to check your payment. You don't need to pay again while you wait.${verifyPromise(result.verifyWithinDays) ? ` ${verifyPromise(result.verifyWithinDays)}` : ""}`,
                   Verified:
-                    "An officer has confirmed this payment. That does not confirm clearance. If you need clearance, check your council's instructions.",
+                    "An officer has confirmed this payment. That does not confirm clearance.",
                   Rejected:
                     "Contact the council for correction instructions. Give your council PAY code and keep your transaction proof. Check with an officer before sending another payment or submission.",
                   Cancelled:
@@ -208,6 +208,13 @@ export function StatusLookup() {
               )[result.paymentStatus]
             }
           </p>
+          {result.paymentStatus === "Verified" && (
+            <p>
+              <Link className="pay-task-link" href="/contact" prefetch={false}>
+                Contact the council about clearance
+              </Link>
+            </p>
+          )}
           {result.paymentStatus === "Verified" && result.fulfilmentStatus && (
             <>
               <p>{result.fulfilmentStatus}</p>

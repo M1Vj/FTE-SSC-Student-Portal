@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { AdminMessage } from "@/domain/admin-data";
 import {
@@ -103,7 +103,55 @@ export function MessagesView({
   usePageTitle({ title: "Messages" });
   const router = useRouter();
   const searchParams = useSearchParams();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const paramsKey = searchParams.toString();
   const query = searchParams.get("q") ?? "";
+  const [emptyClear, setEmptyClear] = useState({
+    generation: 0,
+    from: null as string | null,
+    target: "",
+    preserveDraft: false,
+    matchFallback: false,
+    timedOut: false,
+  });
+  if (emptyClear.from !== null && emptyClear.from !== paramsKey) {
+    const before = new URLSearchParams(emptyClear.from);
+    const after = new URLSearchParams(paramsKey);
+    const statusChanged = before.get("status") !== after.get("status");
+    for (const params of [before, after]) {
+      params.delete("status");
+      params.delete("page");
+      params.sort();
+    }
+    const preserveDraft =
+      emptyClear.target === paramsKey || (statusChanged && before.toString() === after.toString());
+    const expected = new URLSearchParams(emptyClear.target);
+    const landed = new URLSearchParams(paramsKey);
+    for (const params of [expected, landed]) {
+      params.delete("q");
+      params.delete("page");
+      params.sort();
+    }
+    setEmptyClear({
+      ...emptyClear,
+      from: null,
+      preserveDraft,
+      matchFallback: emptyClear.timedOut && expected.toString() === landed.toString(),
+      timedOut: false,
+    });
+  }
+  useEffect(() => {
+    if (emptyClear.from === null || emptyClear.timedOut) return;
+    const { generation } = emptyClear;
+    const timer = window.setTimeout(() => {
+      setEmptyClear((current) =>
+        current.generation === generation && current.from !== null
+          ? { ...current, timedOut: true }
+          : current,
+      );
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [emptyClear]);
   const allTopics = useMemo(() => listTopics(messages), [messages]);
   const selectedTopics = useMemo(
     () => parseMessageTopics(searchParams.get("topic"), allTopics),
@@ -114,12 +162,18 @@ export function MessagesView({
   const requestedPage = parseMessagePage(searchParams.get("page"));
   const selectedId = parseMessageId(searchParams.get("id"));
   const searchText = query;
+  // If Clear never settles, a fresh search can still proceed on the intended clear URL.
+  const fallbackSearchParams =
+    emptyClear.timedOut && emptyClear.from !== null ? emptyClear.target : null;
   const setSearchText = useCallback(
-    (value: string) =>
-      router.replace(messagesPageHref(searchParams, { q: clampQuery(value), page: 1 }), {
+    (value: string) => {
+      const params =
+        fallbackSearchParams === null ? searchParams : new URLSearchParams(fallbackSearchParams);
+      router.replace(messagesPageHref(params, { q: clampQuery(value), page: 1 }), {
         scroll: false,
-      }),
-    [router, searchParams],
+      });
+    },
+    [router, searchParams, fallbackSearchParams],
   );
 
   const filtered = useMemo(
@@ -237,17 +291,24 @@ export function MessagesView({
   const filtersActive = statusFilter !== "All" || selectedTopics.length > 0 || query.trim() !== "";
   const resultText = filtersActive ? `${filtered.length} of ${messages.length} messages` : "";
 
+  const clearHref = messagesPageHref(searchParams, { q: "", status: "All", topics: [], page: 1 });
   const clearAll = useCallback(() => {
-    router.replace(messagesPageHref(searchParams, { q: "", status: "All", topics: [], page: 1 }), {
-      scroll: false,
-    });
-  }, [router, searchParams]);
+    router.replace(clearHref, { scroll: false });
+  }, [router, clearHref]);
 
   return (
     <div className="adm-list-page">
       <PageToolbar
         label="Message filters"
         tourTarget="messages-toolbar"
+        searchInputRef={searchInputRef}
+        searchClear={{
+          generation: emptyClear.generation,
+          pending: emptyClear.from !== null,
+          preserveDraft: emptyClear.preserveDraft,
+          matchFallback: emptyClear.matchFallback,
+          timedOut: emptyClear.timedOut,
+        }}
         search={{
           label: "Search messages",
           placeholder: "Name, topic or words",
@@ -401,7 +462,23 @@ export function MessagesView({
               embedded
             >
               {messages.length === 0 ? null : (
-                <Button type="button" variant="secondary" onClick={clearAll}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={(event) => {
+                    const target = clearHref.split("?")[1] ?? "";
+                    setEmptyClear((current) => ({
+                      generation: current.generation + 1,
+                      from: target === paramsKey ? null : paramsKey,
+                      target,
+                      preserveDraft: false,
+                      matchFallback: false,
+                      timedOut: false,
+                    }));
+                    if (event.detail === 0) searchInputRef.current?.focus();
+                    clearAll();
+                  }}
+                >
                   Clear search and filters
                 </Button>
               )}

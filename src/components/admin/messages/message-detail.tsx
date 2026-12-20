@@ -125,6 +125,7 @@ export function MessageNotesSection({
   );
 }
 function focusAfterRefresh(selector: string) {
+  if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") return;
   window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
 }
 const REPLY_SENT_CONTROL = "#message-reply-sent";
@@ -162,6 +163,18 @@ export function useMessageNotes(message: AdminMessage | null) {
   };
 }
 
+export type MessageReplySent = {
+  testMode: boolean;
+  historyRecorded?: boolean;
+  to: string;
+  subject: string;
+  body: string;
+};
+
+function isUnconfirmedNoteError(error: { code?: string; mutationApplied?: boolean }): boolean {
+  return error.mutationApplied === true || error.code === "upstream_error";
+}
+
 export function MessageReplySection({
   message,
   senderEmail,
@@ -170,6 +183,10 @@ export function MessageReplySection({
   onSubjectChange,
   onBodyChange,
   onSent,
+  pending: controlledPending,
+  error: controlledError,
+  sent: controlledSent,
+  onSend,
 }: {
   message: AdminMessage;
   senderEmail: string;
@@ -178,51 +195,67 @@ export function MessageReplySection({
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   onSent: () => void;
+  pending?: boolean;
+  error?: string | null;
+  sent?: MessageReplySent | null;
+  onSend?: () => Promise<void> | void;
 }) {
   const toast = useToast();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{
-    testMode: boolean;
-    to: string;
-    subject: string;
-    body: string;
-  } | null>(null);
+  const [localPending, setLocalPending] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localSent, setLocalSent] = useState<MessageReplySent | null>(null);
   const busyRef = useRef(false);
 
+  const controlled = onSend !== undefined;
+  const pending = controlled ? (controlledPending ?? false) : localPending;
+  const error = controlled ? (controlledError ?? null) : localError;
+  const sent = controlled ? (controlledSent ?? null) : localSent;
+
   async function send() {
+    if (onSend) {
+      await onSend();
+      return;
+    }
     if (busyRef.current) return;
+    const rawSubject = subject;
+    const rawBody = body;
+    const sentSubject = rawSubject.trim();
+    const sentBody = rawBody.trim();
     busyRef.current = true;
-    setPending(true);
-    setError(null);
+    setLocalPending(true);
+    setLocalError(null);
     const form = new FormData();
     form.set("id", message.id);
-    form.set("subject", subject);
-    form.set("body", body);
+    form.set("subject", rawSubject);
+    form.set("body", rawBody);
+    let result;
     try {
       const { replyToMessageAction } = await import("@/server/admin/actions/email");
-      const result = await replyToMessageAction(null, form);
-      if (result.ok) {
-        setSent({
-          testMode: result.data.testMode,
-          to: senderEmail,
-          subject: subject.trim(),
-          body: body.trim(),
-        });
-        toast(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
-          tone: "success",
-        });
-        onSent();
-        focusAfterRefresh(REPLY_SENT_CONTROL);
-      } else {
-        setError(result.error.message);
-        toast(result.error.message, { tone: "danger" });
-      }
+      result = await replyToMessageAction(null, form);
     } catch {
-      setError("The reply could not be sent. Try again.");
-    } finally {
       busyRef.current = false;
-      setPending(false);
+      setLocalPending(false);
+      setLocalError("The reply could not be sent. Try again.");
+      return;
+    }
+    busyRef.current = false;
+    setLocalPending(false);
+    if (result.ok) {
+      setLocalSent({
+        testMode: result.data.testMode,
+        historyRecorded: result.data.historyRecorded,
+        to: senderEmail,
+        subject: sentSubject,
+        body: sentBody,
+      });
+      toast(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
+        tone: "success",
+      });
+      onSent();
+      focusAfterRefresh(REPLY_SENT_CONTROL);
+    } else {
+      setLocalError(result.error.message);
+      toast(result.error.message, { tone: "danger" });
     }
   }
 
@@ -250,6 +283,13 @@ export function MessageReplySection({
         ) : (
           <p>Reply sent to {sent.to}.</p>
         )}
+        {sent.historyRecorded === false ? (
+          <p>
+            {sent.testMode
+              ? "We couldn’t confirm this test reply was added to History."
+              : "We couldn’t confirm this reply was added to History. Don’t send it again."}
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -267,7 +307,10 @@ export function MessageReplySection({
         value={subject}
         maxLength={120}
         required
-        onChange={(event) => onSubjectChange(event.currentTarget.value)}
+        readOnly={pending}
+        onChange={(event) => {
+          if (!pending) onSubjectChange(event.currentTarget.value);
+        }}
       />
       <TextareaField
         id="message-reply-body"
@@ -275,7 +318,10 @@ export function MessageReplySection({
         value={body}
         maxLength={5000}
         required
-        onChange={(event) => onBodyChange(event.currentTarget.value)}
+        readOnly={pending}
+        onChange={(event) => {
+          if (!pending) onBodyChange(event.currentTarget.value);
+        }}
         error={error ?? undefined}
       />
       <p className="msg-reason-actions">
@@ -341,6 +387,18 @@ export function MessageDetailDialog({
   const [reason, setReason] = useState("");
   const [replySubject, setReplySubject] = useState(() => (message ? `Re: ${message.topic}` : ""));
   const [replyBody, setReplyBody] = useState("");
+  const [replyState, setReplyState] = useState<{
+    key: string | null;
+    pending: boolean;
+    error: string | null;
+    sent: MessageReplySent | null;
+  }>({ key: message?.id ?? null, pending: false, error: null, sent: null });
+  const replyBusyRef = useRef<Set<string>>(new Set());
+  if (replyState.key !== (message?.id ?? null)) {
+    setReplyState({ key: message?.id ?? null, pending: false, error: null, sent: null });
+  }
+  const [unconfirmedNotes, setUnconfirmedNotes] = useState<string[]>([]);
+  const [unconfirmedNotice, setUnconfirmedNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -348,7 +406,7 @@ export function MessageDetailDialog({
   const messageDirty =
     edit.status !== edit.savedStatus || stagedNotes.length > 0 || notes.draft.trim() !== "";
   const replyDirty = replyBody.trim() !== "" || replySubject !== `Re: ${message?.topic ?? ""}`;
-  const dirty = messageDirty || replyDirty;
+  const dirty = messageDirty || replyDirty || replyState.pending || unconfirmedNotes.length > 0;
   useUnsavedChangesGuard(open && dirty);
   type HistorySession = { cursor: string | null; inFlight: Promise<HistoryPage> | null };
   const historySession = useRef<HistorySession>({ cursor: null, inFlight: null });
@@ -444,13 +502,40 @@ export function MessageDetailDialog({
         const form = new FormData();
         form.set("id", active.id);
         form.set("note", note);
-        const result = await addMessageNoteAction(null, form);
-        if (!result.ok)
+        let result;
+        try {
+          result = await addMessageNoteAction(null, form);
+        } catch {
+          if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
+          else notes.setDraft("");
+          setUnconfirmedNotes((current) => [...current, note]);
+          setUnconfirmedNotice(
+            statusSaved
+              ? "Status saved. Couldn't confirm whether your note was saved. Check the saved notes before sending it again."
+              : "Couldn't confirm whether your note was saved. Check the saved notes before sending it again.",
+          );
+          if (wrote) onChanged();
+          return;
+        }
+        if (!result.ok) {
+          if (isUnconfirmedNoteError(result.error)) {
+            if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
+            else notes.setDraft("");
+            setUnconfirmedNotes((current) => [...current, note]);
+            setUnconfirmedNotice(
+              statusSaved
+                ? "Status saved. Couldn't confirm whether your note was saved. Check the saved notes before sending it again."
+                : "Couldn't confirm whether your note was saved. Check the saved notes before sending it again.",
+            );
+            if (wrote) onChanged();
+            return;
+          }
           throw new Error(
             statusSaved
               ? `Status saved. Your note wasn't saved. ${result.error.message}`
               : result.error.message,
           );
+        }
         wrote = true;
         notes.setNotes(() => result.data.internalNotes);
         if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
@@ -460,13 +545,87 @@ export function MessageDetailDialog({
       historySession.current = { cursor: null, inFlight: null };
       notify("Saved", { tone: "success" });
       onChanged();
-      if (!replyDirty) onOpenChange(false);
+      if (!replyDirty && !replyState.pending && unconfirmedNotes.length === 0) onOpenChange(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Couldn't save. Try again.");
       if (wrote) onChanged();
     } finally {
       busy.current = false;
       setPending(false);
+    }
+  }
+  async function sendReply() {
+    if (!safeSenderEmail) return;
+    const targetId = active.id;
+    const targetEmail = safeSenderEmail;
+    const targetTopic = active.topic;
+    if (replyBusyRef.current.has(targetId)) return;
+    const rawSubject = replySubject;
+    const rawBody = replyBody;
+    const sentSubject = rawSubject.trim();
+    const sentBody = rawBody.trim();
+    replyBusyRef.current.add(targetId);
+    setReplyState({ key: targetId, pending: true, error: null, sent: null });
+    const form = new FormData();
+    form.set("id", targetId);
+    form.set("subject", rawSubject);
+    form.set("body", rawBody);
+    let result;
+    try {
+      const { replyToMessageAction } = await import("@/server/admin/actions/email");
+      result = await replyToMessageAction(null, form);
+    } catch {
+      replyBusyRef.current.delete(targetId);
+      setReplyState((current) =>
+        current.key === targetId
+          ? {
+              key: targetId,
+              pending: false,
+              error: "The reply could not be sent. Try again.",
+              sent: null,
+            }
+          : current,
+      );
+      return;
+    }
+    replyBusyRef.current.delete(targetId);
+    if (result.ok) {
+      setReplyState((current) =>
+        current.key === targetId
+          ? {
+              key: targetId,
+              pending: false,
+              error: null,
+              sent: {
+                testMode: result.data.testMode,
+                historyRecorded: result.data.historyRecorded,
+                to: targetEmail,
+                subject: sentSubject,
+                body: sentBody,
+              },
+            }
+          : current,
+      );
+      setReplySubject(`Re: ${targetTopic}`);
+      setReplyBody("");
+      historySession.current = { cursor: null, inFlight: null };
+      notify(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
+        tone: "success",
+      });
+      onChanged();
+      focusAfterRefresh(REPLY_SENT_CONTROL);
+    } else {
+      setReplyState((current) =>
+        current.key === targetId
+          ? {
+              key: targetId,
+              pending: false,
+              error: result.error.message,
+              sent: null,
+            }
+          : current,
+      );
+      notify(result.error.message, { tone: "danger" });
     }
   }
   function requestClose(next: boolean) {
@@ -479,6 +638,7 @@ export function MessageDetailDialog({
       stack.pop();
       return;
     }
+    if (replyBusyRef.current.has(active.id)) return;
     if (dirty) {
       stack.push({ id: "discard", title: "Discard changes?", body: null });
       return;
@@ -557,6 +717,45 @@ export function MessageDetailDialog({
                   Reload
                 </Button>
               ) : null}
+            </div>
+          ) : null}
+          {unconfirmedNotes.length > 0 ? (
+            <div role="status" className="msg-note-unconfirmed">
+              <p>
+                {unconfirmedNotice ??
+                  "Couldn't confirm whether your note was saved. Check the saved notes before sending it again."}
+              </p>
+              <p className="admin-ui-hint">Unconfirmed note draft (not sent by ordinary Save):</p>
+              <ul className="msg-notes">
+                {unconfirmedNotes.map((text, index) => (
+                  <li key={`unconfirmed-${index}`} className="msg-note">
+                    {text}
+                  </li>
+                ))}
+              </ul>
+              <p className="msg-note-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => onChanged()}
+                >
+                  Check saved notes
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => {
+                    setUnconfirmedNotes([]);
+                    setUnconfirmedNotice(null);
+                  }}
+                >
+                  Dismiss unconfirmed draft
+                </Button>
+              </p>
             </div>
           ) : null}
           <MessageStatusSection
@@ -667,8 +866,16 @@ export function MessageDetailDialog({
           senderEmail={safeSenderEmail}
           subject={replySubject}
           body={replyBody}
-          onSubjectChange={setReplySubject}
-          onBodyChange={setReplyBody}
+          pending={replyState.pending}
+          error={replyState.error}
+          sent={replyState.sent}
+          onSubjectChange={(value) => {
+            if (!replyState.pending) setReplySubject(value);
+          }}
+          onBodyChange={(value) => {
+            if (!replyState.pending) setReplyBody(value);
+          }}
+          onSend={sendReply}
           onSent={() => {
             setReplySubject(`Re: ${message.topic}`);
             setReplyBody("");

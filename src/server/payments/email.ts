@@ -13,7 +13,11 @@ import {
   type StoredSmtp,
 } from "./upgrade-store";
 
-import { SMTP_PRESETS, smtpFailureReason } from "@/domain/payments-smtp-presets";
+import {
+  SMTP_PRESETS,
+  classifySmtpFailure,
+  smtpFailureReason,
+} from "@/domain/payments-smtp-presets";
 import { checkSmtpDestination, resolveSmtpDestination } from "./smtp-destination";
 export const SMTP_PASSWORD_REENTRY =
   "Re-enter the password because the server or username changed.";
@@ -182,7 +186,9 @@ export async function sendPaymentMail(message: { to: string; subject: string; te
   if (paymentBackend().mode === "sandbox") {
     const saved = await readSmtp();
     if (saved) demand(saved.passwordCiphertext, SMTP_PASSWORD_REENTRY);
-    if (upgradeSandbox().failMail) throw new Error("Synthetic transport failure");
+    if (upgradeSandbox().failMail) {
+      throw Object.assign(new Error("Synthetic transport failure"), { code: "ECONNREFUSED" });
+    }
     upgradeSandbox().messages.push(structuredClone(message));
     return;
   }
@@ -210,7 +216,9 @@ export async function sendPaymentMail(message: { to: string; subject: string; te
       replyTo: config.replyTo || undefined,
       ...message,
     });
-    if (!result.accepted?.length) throw new Error("SMTP recipient refused");
+    if (!result.accepted?.length) {
+      throw Object.assign(new Error("SMTP recipient refused"), { code: "EENVELOPE" });
+    }
   } finally {
     transport.close();
   }
@@ -252,12 +260,25 @@ export async function deliverReceipt(id: string, retry = false) {
     });
   } catch (error) {
     // Never persist SMTP/provider exception text: it can contain credentials or addresses.
-    await finishDelivery(id, {
-      ...claimed,
-      status: "failed",
-      reason: smtpFailureReason(error),
-      at: new Date().toISOString(),
-    });
+    const definite =
+      error instanceof PaymentError || classifySmtpFailure(error) === "definite_refusal";
+    if (definite) {
+      await finishDelivery(id, {
+        ...claimed,
+        status: "failed",
+        reason: smtpFailureReason(error),
+        at: new Date().toISOString(),
+      });
+    } else {
+      await finishDelivery(id, {
+        ...claimed,
+        status: "sending",
+        unconfirmed: true,
+        reason:
+          "The mail server response was lost after sending. The receipt may already have been accepted; check before sending another copy.",
+        at: new Date().toISOString(),
+      });
+    }
     return;
   }
   // An acknowledged send cannot be undone by a delivery-record failure.

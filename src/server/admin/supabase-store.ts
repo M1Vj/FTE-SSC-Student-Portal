@@ -2539,16 +2539,41 @@ export class SupabaseAdminStore implements AdminStore {
       body: { p_message_id: checkedId.value, p_note: checkedNote.value },
       ctx,
     });
-    if (!result.ok)
-      return fail("upstream_error", "Message note could not be saved. Contact the administrator.");
+    if (!result.ok) {
+      if (result.status === 400 || result.status === 422) {
+        const pgCode =
+          isRecord(result.data) && typeof result.data.code === "string" ? result.data.code : "";
+        if (pgCode === "54000")
+          return fail("conflict", "This message already has the maximum number of notes.");
+        if (pgCode === "22023")
+          return fail(
+            "upstream_error",
+            "Message note could not be saved. Contact the administrator.",
+          );
+        return fail("invalid_input", "Message note could not be saved.");
+      }
+      if (result.status === 403)
+        return fail("forbidden", "You do not have permission to add a message note.");
+      if (result.status === 404) return fail("not_found", "Message was not found.");
+      if (result.status === 409)
+        return fail("conflict", "This message changed. Reload and review before adding a note.");
+      return failAfterMutation(
+        "upstream_error",
+        "Could not confirm whether the note was saved. Reload to check before trying again.",
+      );
+    }
     const row = oneRow(result.data);
     if (!row) {
       return Array.isArray(result.data) && result.data.length === 0
         ? fail("not_found", "Message was not found.")
-        : fail("upstream_error", "The saved message could not be read. Contact the administrator.");
+        : failAfterMutation(
+            "upstream_error",
+            "The saved message could not be read. Contact the administrator.",
+          );
     }
     const message = parseAdminMessage(row);
-    if (!message) return fail("upstream_error", "The saved message could not be verified.");
+    if (!message)
+      return failAfterMutation("upstream_error", "The saved message could not be verified.");
     return ok(this.mode, message);
   }
 

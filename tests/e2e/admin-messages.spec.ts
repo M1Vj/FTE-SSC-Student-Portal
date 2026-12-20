@@ -415,16 +415,22 @@ test.describe.serial("messages v3", () => {
     await expect(page.getByRole("searchbox", { name: "Search messages" })).toHaveValue(
       "download button",
     );
-    await page.goto("/admin/messages?q=__no_match__");
+    await page.goto("/admin/messages?campaign=MSG&q=__no_match__");
     await expect(page.getByText("No messages match these filters")).toBeVisible();
-    await page.getByRole("button", { name: "Clear search and filters" }).click();
-    await expect(page).toHaveURL(/\/admin\/messages$/);
+    const clearNoMatches = page.getByRole("button", { name: "Clear search and filters" });
+    await page.getByRole("button", { name: /Remove filter Search:/ }).focus();
+    await page.keyboard.press("Tab");
+    await expect(clearNoMatches).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/admin\/messages\?campaign=MSG$/);
     // The whole list is back. The rows themselves are not asserted here: probe
     // rows from this lane's own runs sort first, so a phone's first page can be
     // all probes and the fixture rows sit on page two.
     const cleared = page.locator('a[href*="id="]:visible');
     await expect(cleared.first()).toBeVisible();
     expect(await cleared.count()).toBeGreaterThan(0);
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
 
     // Detail dialog: topic title, history entry point, divided sections. The
     // list is narrowed to this one row first, because a phone's first page can
