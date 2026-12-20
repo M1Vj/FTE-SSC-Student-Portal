@@ -34,6 +34,7 @@ pnpm test:e2e:feedback
 ```
 
 Do not run this against a shared or live server. The opt-in case does not replace
-the regular release suite or its native PDF checks. This staged replay was adapted
-from the private #246 archive by changing the helper import and formatting only.
+the regular release suite or its native PDF checks. This staged replay isolates
+the guarded retry journey using local fixtures and the repository's shared replay
+helpers.
 The prior browser results were for the pre-adaptation files.

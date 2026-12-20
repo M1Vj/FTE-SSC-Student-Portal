@@ -81,7 +81,18 @@ export async function POST(request: Request) {
       if (mediaType !== "application/json")
         return Response.json({ error: "JSON content type required." }, { status: 415, headers });
       if (input.deviceId == null) throw new Error("A device ID is required to prepare offline.");
-      return Response.json(await prepareOffline(code, actor, uuid(input.deviceId)), { headers });
+      const deviceId = uuid(input.deviceId);
+      try {
+        return Response.json(await prepareOffline(code, actor, deviceId), { headers });
+      } catch {
+        // prepareOffline can fail after markPreparedDevice admits the device (or on storage,
+        // fetch, or parse errors). Return 503 with a sanitized message so the scanner runs
+        // retired-device compensation without leaking raw error text.
+        return Response.json(
+          { error: "Attendance data is unavailable." },
+          { status: 503, headers },
+        );
+      }
     }
     if (input.action === "reconcile") {
       const a = object(input.attempt);

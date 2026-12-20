@@ -24,6 +24,8 @@ type ReceiptStatus =
 // A row can remount while its outgoing request is still in flight in this page.
 const pendingReceiptWrites = new Map<string, Promise<void>>();
 const UNCONFIRMED_DELIVERY = "Delivery is not confirmed yet. Reload the submission to check.";
+const COOLDOWN_NOTICE =
+  "A receipt send is still within its 1-minute protection window. Wait a moment, then check email status before trying again.";
 
 function readDelivery(data: unknown): Delivery {
   if (data === null || typeof data !== "object" || !("delivery" in data)) {
@@ -82,8 +84,10 @@ function ReceiptEmailCardForSubmission({
   const [busy, setBusy] = useState(false);
   const [recheckingKnown, setRecheckingKnown] = useState(false);
   const [confirmUnconfirmedResend, setConfirmUnconfirmedResend] = useState(false);
+  const [cooldownNotice, setCooldownNotice] = useState(false);
   const mounted = useRef<object | null>(null);
   const reading = useRef<AbortController | null>(null);
+  const loadSeq = useRef(0);
   const sending = useRef(false);
   const lastReloadNonce = useRef(reloadNonce);
   const retryRegion = useRef<HTMLDivElement>(null);
@@ -104,9 +108,18 @@ function ReceiptEmailCardForSubmission({
   }, []);
 
   const load = useCallback(
-    async (mode: "initial" | "unknown_retry" | "known_recheck" = "initial") => {
+    async (mode: "initial" | "unknown_retry" | "known_recheck" | "reload" = "initial") => {
       const instance = mounted.current;
-      if (!instance || reading.current || sending.current) return;
+      if (!instance || sending.current) return;
+      if (mode === "reload") {
+        // Keep the local outstanding-write fence intact: never start a fresh read while sending.
+        if (pendingReceiptWrites.has(submission.id)) return;
+        reading.current?.abort();
+        reading.current = null;
+      } else if (reading.current) {
+        return;
+      }
+      const seq = ++loadSeq.current;
       const controller = new AbortController();
       reading.current = controller;
       if (mode === "unknown_retry") setStatus({ kind: "unknown", rechecking: true });
@@ -115,7 +128,8 @@ function ReceiptEmailCardForSubmission({
         // Keep the new card read-only until its earlier send settles. Other rows are unaffected.
         const previousWrite = pendingReceiptWrites.get(submission.id);
         if (previousWrite) await previousWrite;
-        if (mounted.current !== instance || controller.signal.aborted) return;
+        if (mounted.current !== instance || controller.signal.aborted || loadSeq.current !== seq)
+          return;
         const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Receipt delivery status unavailable");
         const data = await response.json();
@@ -124,19 +138,23 @@ function ReceiptEmailCardForSubmission({
         if (setup !== "ready" && setup !== "off" && setup !== "key_missing") {
           throw new Error("Receipt email setup unavailable");
         }
-        if (mounted.current !== instance || controller.signal.aborted) return;
+        if (mounted.current !== instance || controller.signal.aborted || loadSeq.current !== seq)
+          return;
         if (mode === "unknown_retry" && retryRegion.current?.contains(document.activeElement))
           restoreFocus.current = "status";
         setConfirmUnconfirmedResend(false);
+        setCooldownNotice(false);
         setStatus({ kind: "known", delivery, setup });
       } catch {
-        if (mounted.current === instance && !controller.signal.aborted) {
+        if (mounted.current === instance && !controller.signal.aborted && loadSeq.current === seq) {
           setConfirmUnconfirmedResend(false);
+          setCooldownNotice(false);
           setStatus({ kind: "unknown", rechecking: false });
         }
       } finally {
         if (reading.current === controller) reading.current = null;
-        if (mounted.current === instance && mode === "known_recheck") setRecheckingKnown(false);
+        if (mounted.current === instance && (mode === "known_recheck" || loadSeq.current === seq))
+          setRecheckingKnown(false);
       }
     },
     [endpoint, submission.id],
@@ -152,7 +170,7 @@ function ReceiptEmailCardForSubmission({
     lastReloadNonce.current = reloadNonce;
     // Keep the local outstanding-write fence intact: never start a fresh read while sending.
     if (sending.current || pendingReceiptWrites.has(submission.id)) return;
-    void load("initial");
+    void load("reload");
   }, [reloadNonce, load, submission.id]);
 
   useLayoutEffect(() => {
@@ -193,17 +211,26 @@ function ReceiptEmailCardForSubmission({
         body: JSON.stringify({ action: "resend_receipt", submissionId: submission.id }),
       });
       if (!response.ok) throw new Error("Receipt delivery status unavailable");
-      const delivery = readDelivery(await response.json());
+      const payload = await response.json();
+      const delivery = readDelivery(payload);
       // A send response must describe the attempt; absence here is not a confirmed GET.
       if (!delivery) throw new Error("Receipt delivery status unavailable");
       if (mounted.current !== instance) return;
+      const cooldownBlocked =
+        payload !== null &&
+        typeof payload === "object" &&
+        "claimed" in payload &&
+        payload.claimed === false &&
+        delivery.status === "sending";
       if (delivery.status === "sending" && stillOwnsFocus()) restoreFocus.current = "status";
       setConfirmUnconfirmedResend(false);
+      setCooldownNotice(cooldownBlocked);
       setStatus({ kind: "known", delivery, setup: status.setup });
     } catch {
       if (mounted.current === instance) {
         if (stillOwnsFocus()) restoreFocus.current = "retry";
         setConfirmUnconfirmedResend(false);
+        setCooldownNotice(false);
         setStatus({ kind: "unknown", rechecking: false });
       }
     } finally {
@@ -284,7 +311,8 @@ function ReceiptEmailCardForSubmission({
   return (
     <Card title="Receipt email">
       <p ref={statusText} role="status" aria-atomic="true" tabIndex={-1}>
-        <StatusChip tone={chip.tone}>{chip.label}</StatusChip> {text}
+        <StatusChip tone={chip.tone}>{chip.label}</StatusChip>{" "}
+        {cooldownNotice && delivery?.status === "sending" ? COOLDOWN_NOTICE : text}
       </p>
       {emailOff && (
         <ButtonLink size="sm" variant="ghost" href="/admin/settings?tab=email">

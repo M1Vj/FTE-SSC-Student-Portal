@@ -86,9 +86,9 @@ export async function POST(request: Request) {
     const v = await paymentJson(request, 2_500_000);
     if (v.action === "resend_receipt") {
       const submissionId = id(v.submissionId);
-      await deliverReceipt(submissionId, true);
+      const { claimed } = await deliverReceipt(submissionId, true);
       return Response.json(
-        { delivery: await readDelivery(submissionId) },
+        { delivery: await readDelivery(submissionId), claimed },
         { headers: PAYMENT_HEADERS },
       );
     }

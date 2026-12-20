@@ -326,4 +326,62 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     expect(methods()).toEqual(["GET", "GET", "POST"]);
     expect(container.textContent).toContain("Sent to");
   });
+
+  it("supersedes an in-flight GET when reloadNonce increments so stale responses cannot overwrite fresh status", async () => {
+    const staleRead = deferred<Response>();
+    fetchMock.mockReturnValueOnce(staleRead.promise);
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery, emailSetup: "ready" }));
+
+    await mount(first, 0);
+    expect(container.textContent).toContain("Checking email status");
+
+    // Parent reload fires while the first GET is still pending -> must issue fresh GET and abort stale one.
+    await mount(first, 1);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(container.textContent).toContain("Sent to");
+    expect(actions()).toEqual(["Resend receipt"]);
+
+    // Older pending GET resolves late with stale "sending" status -> fresh post-reload status wins.
+    await act(async () =>
+      staleRead.resolve(
+        Response.json({ delivery: { ...delivery, status: "sending" }, emailSetup: "ready" }),
+      ),
+    );
+    expect(container.textContent).toContain("Sent to");
+    expect(container.textContent).not.toContain("Sending…");
+    expect(actions()).toEqual(["Resend receipt"]);
+    expect(methods()).toEqual(["GET", "GET"]);
+  });
+
+  it("explains the 1-minute protection window when a manual resend returns claimed: false", async () => {
+    const unconfirmed = {
+      status: "sending",
+      unconfirmed: true,
+      reason: "The mail server response was lost after sending.",
+      at: "2026-12-08T00:00:00Z",
+    };
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, emailSetup: "ready" }));
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, claimed: false }));
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery, emailSetup: "ready" }));
+
+    await mount(first, 0);
+    await click("Send another copy");
+    const confirmBtn = buttonByText("Send another copy anyway")!;
+    confirmBtn.focus();
+    await click("Send another copy anyway");
+
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toContain("Unconfirmed");
+    expect(status?.textContent).toContain(
+      "A receipt send is still within its 1-minute protection window. Wait a moment, then check email status before trying again.",
+    );
+    expect(document.activeElement).toBe(status);
+    expect(actions()).toEqual(["Check email status", "Send another copy"]);
+
+    // Rechecking email status clears the cooldown notice when the fresh GET resolves.
+    await click("Check email status");
+    expect(container.textContent).toContain("Sent to");
+    expect(container.textContent).not.toContain("1-minute protection window");
+    expect(methods()).toEqual(["GET", "POST", "GET"]);
+  });
 });

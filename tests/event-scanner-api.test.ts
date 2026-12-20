@@ -28,7 +28,11 @@ beforeEach(() => {
   mocks.access.mockResolvedValue({ accountId: "test-officer" });
   mocks.actor.mockResolvedValue("test-officer");
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 describe("officer scanner HTTP boundaries", () => {
   it("guards every private read and mutation; distinguishes actor throttling", async () => {
     mocks.access.mockRejectedValueOnce(new Error("No Events grant"));
@@ -272,5 +276,135 @@ describe("officer scanner HTTP boundaries", () => {
       (await postWithAdmission({ action: "clear-device", code: event.code, deviceId }, admB))
         .status,
     ).toBe(403);
+  });
+
+  it("maps post-admission prepareOffline storage/fetch/parse errors to sanitized 503 no-store while keeping 400/415/403 pre-checks", async () => {
+    const code = "c".repeat(32);
+    const eventId = randomUUID();
+    const sessionId = randomUUID();
+    const deviceId = randomUUID();
+    const now = Date.now();
+    const dbEventRow = [
+      {
+        id: eventId,
+        code,
+        revision: 1,
+        data: {
+          title: "Prepare Failure Event",
+          date: "2026-10-23",
+          venue: "",
+          description: "",
+          status: "open",
+          fields: ["name"],
+          sessions: [
+            {
+              id: sessionId,
+              title: "AM In",
+              opensAt: new Date(now - 60000).toISOString(),
+              closesAt: new Date(now + 60000).toISOString(),
+            },
+          ],
+          roster: [],
+          pinSecret: "synthetic-pin-secret",
+        },
+      },
+    ];
+
+    // Pre-admission input validation and media-type guards remain 400 / 415.
+    expect((await POST(body({ action: "prepare", code }))).status).toBe(400);
+    expect((await POST(body({ action: "prepare", code, deviceId: "not-a-uuid" }))).status).toBe(
+      400,
+    );
+    expect((await POST(body({ action: "prepare", code, deviceId }, "text/plain"))).status).toBe(
+      415,
+    );
+
+    vi.stubEnv("SUPABASE_URL", "https://fake.supabase.invalid");
+    vi.stubEnv("SUPABASE_ANON_KEY", "fake-anon-key");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fake-service-role-key");
+
+    // 1. Fetch rejection after markPreparedDevice admits the device -> 503 sanitized.
+    let admittedCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/rest/v1/event_attendance_events")) {
+          return Response.json(dbEventRow);
+        }
+        if (url.includes("/rest/v1/rpc/prepare_event_attendance_device")) {
+          admittedCalls++;
+          return Response.json({});
+        }
+        if (url.includes("/rest/v1/event_attendance_registrations")) {
+          throw new TypeError("socket hang up internal-upstream-host:5432");
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      }),
+    );
+
+    const rejectedRes = await POST(body({ action: "prepare", code, deviceId }));
+    expect(admittedCalls).toBe(1);
+    expect(rejectedRes.status).toBe(503);
+    expect(rejectedRes.headers.get("cache-control")).toBe("private, no-store");
+    const rejectedJson = await rejectedRes.json();
+    expect(rejectedJson).toEqual({ error: "Attendance data is unavailable." });
+    expect(JSON.stringify(rejectedJson)).not.toContain("internal-upstream-host");
+
+    // 2. Malformed upstream JSON after markPreparedDevice admits the device -> 503 sanitized.
+    admittedCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/rest/v1/event_attendance_events")) {
+          return Response.json(dbEventRow);
+        }
+        if (url.includes("/rest/v1/rpc/prepare_event_attendance_device")) {
+          admittedCalls++;
+          return Response.json({});
+        }
+        if (url.includes("/rest/v1/event_attendance_registrations")) {
+          return new Response("{malformed-json", {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      }),
+    );
+
+    const malformedRes = await POST(body({ action: "prepare", code, deviceId }));
+    expect(admittedCalls).toBe(1);
+    expect(malformedRes.status).toBe(503);
+    expect(malformedRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(await malformedRes.json()).toEqual({ error: "Attendance data is unavailable." });
+
+    // 3. Post-admission eventFor reload throws unexpected error -> 503 sanitized.
+    let eventReads = 0;
+    admittedCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/rest/v1/event_attendance_events")) {
+          eventReads++;
+          return Response.json(eventReads === 1 ? dbEventRow : []);
+        }
+        if (url.includes("/rest/v1/rpc/prepare_event_attendance_device")) {
+          admittedCalls++;
+          return Response.json({});
+        }
+        throw new Error(`Unexpected fetch ${url}`);
+      }),
+    );
+
+    const postAdmissionMissingRes = await POST(body({ action: "prepare", code, deviceId }));
+    expect(admittedCalls).toBe(1);
+    expect(postAdmissionMissingRes.status).toBe(503);
+    expect(postAdmissionMissingRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(await postAdmissionMissingRes.json()).toEqual({
+      error: "Attendance data is unavailable.",
+    });
   });
 });

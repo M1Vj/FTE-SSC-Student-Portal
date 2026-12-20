@@ -31,13 +31,17 @@ export const SMTP_PRESETS = [
 
 export type SmtpFailureDisposition = "definite_refusal" | "unconfirmed";
 
+const PRE_CONNECT_OS_CODES = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
 const DEFINITE_PRE_ACCEPTANCE_CODES = new Set([
   "EAUTH",
   "EDNS",
-  "ECONNREFUSED",
-  "ENOTFOUND",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
+  ...PRE_CONNECT_OS_CODES,
   "ETLS",
   "EENVELOPE",
 ]);
@@ -46,14 +50,16 @@ const POST_DATA_COMMANDS = new Set(["DATA", "DATA_END"]);
 /**
  * Classifies an SMTP send failure per RFC 5321 §4.5.3.2.6.
  * Only errors with concrete pre-acceptance or explicit SMTP 4xx/5xx refusal
- * evidence are definite refusals. Generic timeouts, disconnects, or post-DATA
- * reply loss remain unconfirmed because the server may have accepted the mail.
+ * evidence are definite refusals. Generic timeouts, disconnects, ECONNECTION
+ * without a pre-connect OS socket error, or post-DATA reply loss remain
+ * unconfirmed because the server may have accepted the mail.
  */
 export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
   if (!error || typeof error !== "object") return "unconfirmed";
   const e = error as {
     name?: unknown;
     code?: unknown;
+    originalCode?: unknown;
     command?: unknown;
     responseCode?: unknown;
     message?: unknown;
@@ -61,6 +67,7 @@ export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
   };
   if (e.preAcceptance === true || e.name === "PaymentError") return "definite_refusal";
   const code = typeof e.code === "string" ? e.code : "";
+  const originalCode = typeof e.originalCode === "string" ? e.originalCode : "";
   const command = typeof e.command === "string" ? e.command.toUpperCase() : "";
   const responseCode =
     typeof e.responseCode === "number" && Number.isInteger(e.responseCode) ? e.responseCode : null;
@@ -69,7 +76,9 @@ export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
   }
   if (POST_DATA_COMMANDS.has(command)) return "unconfirmed";
   if (DEFINITE_PRE_ACCEPTANCE_CODES.has(code)) return "definite_refusal";
-  if (code === "ECONNECTION" && (!command || command === "CONN")) return "definite_refusal";
+  if ((code === "ECONNECTION" || code === "ESOCKET") && PRE_CONNECT_OS_CODES.has(originalCode)) {
+    return "definite_refusal";
+  }
   const message = typeof e.message === "string" ? e.message : "";
   if (
     /Configure (the )?SMTP|Re-enter the password|encryption is unavailable|decrypted/i.test(message)
@@ -84,8 +93,14 @@ export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
  * Built only from transport error codes; server text is never shown.
  */
 export function smtpFailureReason(error: unknown): string {
-  const e = (error ?? {}) as { code?: unknown; responseCode?: unknown; message?: unknown };
+  const e = (error ?? {}) as {
+    code?: unknown;
+    originalCode?: unknown;
+    responseCode?: unknown;
+    message?: unknown;
+  };
   const code = typeof e.code === "string" ? e.code : "";
+  const originalCode = typeof e.originalCode === "string" ? e.originalCode : "";
   const message = typeof e.message === "string" ? e.message : "";
   if (
     /Configure (the )?SMTP|Re-enter the password|encryption is unavailable|decrypted/i.test(message)
@@ -95,7 +110,12 @@ export function smtpFailureReason(error: unknown): string {
   if (code === "ETIMEDOUT" || /timed? ?out/i.test(message)) return "the connection timed out";
   if (/certificate|tls|ssl/i.test(message) || code === "ETLS")
     return "the secure connection failed";
-  if (code === "ECONNECTION" || code === "EDNS" || code === "ECONNREFUSED")
+  if (
+    code === "ECONNECTION" ||
+    code === "EDNS" ||
+    code === "ECONNREFUSED" ||
+    PRE_CONNECT_OS_CODES.has(originalCode)
+  )
     return "the mail server could not be reached";
   if (code === "EENVELOPE" || /recipient refused/i.test(message))
     return "the mail server refused the recipient address";

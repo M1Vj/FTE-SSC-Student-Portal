@@ -1,9 +1,12 @@
+import net from "node:net";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sendMail, closeTransport, createTransport } = vi.hoisted(() => {
   const sendMail = vi.fn();
   const closeTransport = vi.fn();
-  const createTransport = vi.fn(() => ({ sendMail, close: closeTransport }));
+  const createTransport = vi.fn<
+    () => { sendMail: (options: Record<string, unknown>) => Promise<unknown>; close: () => void }
+  >(() => ({ sendMail, close: closeTransport }));
   return { sendMail, closeTransport, createTransport };
 });
 
@@ -109,14 +112,28 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
     expect(classifySmtpFailure({ code: "EAUTH", responseCode: 535 })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EDNS" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "ECONNREFUSED" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "ENOTFOUND" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "EAI_AGAIN" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "ENETUNREACH" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "EHOSTUNREACH" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "ETLS" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EENVELOPE" })).toBe("definite_refusal");
-    expect(classifySmtpFailure({ code: "ECONNECTION", command: "CONN" })).toBe("definite_refusal");
+    expect(
+      classifySmtpFailure({ code: "ESOCKET", originalCode: "ECONNREFUSED", command: "CONN" }),
+    ).toBe("definite_refusal");
+    expect(
+      classifySmtpFailure({ code: "ECONNECTION", originalCode: "ENOTFOUND", command: "CONN" }),
+    ).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EMESSAGE", command: "DATA", responseCode: 550 })).toBe(
       "definite_refusal",
     );
 
-    // Generic timeout/disconnect or post-DATA reply loss must remain unconfirmed.
+    // Ambiguous ECONNECTION/CONN, generic timeouts/disconnects, or post-DATA reply loss must remain unconfirmed.
+    expect(classifySmtpFailure({ code: "ECONNECTION", command: "CONN" })).toBe("unconfirmed");
+    expect(classifySmtpFailure({ code: "ECONNECTION" })).toBe("unconfirmed");
+    expect(
+      classifySmtpFailure({ code: "ESOCKET", originalCode: "ECONNRESET", command: "CONN" }),
+    ).toBe("unconfirmed");
     expect(classifySmtpFailure({ code: "ETIMEDOUT" })).toBe("unconfirmed");
     expect(classifySmtpFailure({ code: "ETIMEDOUT", command: "DATA" })).toBe("unconfirmed");
     expect(classifySmtpFailure({ code: "ECONNRESET", command: "DATA_END" })).toBe("unconfirmed");
@@ -166,8 +183,145 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
     });
     expect(String(record?.reason)).toMatch(/may already have been accepted/i);
     // Automatic deduplicated delivery must not resend while unconfirmed.
-    await deliverReceipt("sub-462", false);
+    await expect(deliverReceipt("sub-462", false)).resolves.toEqual({ claimed: false });
     expect(sendMail).toHaveBeenCalledOnce();
     expect(acceptedByRemoteServer).toBe(1);
+  });
+
+  it("keeps status='sending' with unconfirmed=true against real nodemailer when SMTP destroys socket after DATA before 250 OK", async () => {
+    const realNodemailer = (await vi.importActual<typeof import("nodemailer")>("nodemailer"))
+      .default;
+    const acceptedBodies: string[] = [];
+    let observedTransportError: unknown = null;
+
+    const server = net.createServer((socket) => {
+      let mode: "command" | "data" = "command";
+      let commandBuffer = "";
+      let dataBuffer = "";
+      socket.write("220 mock.smtp.test ESMTP\r\n");
+      socket.on("data", (chunk) => {
+        const text = chunk.toString("utf8");
+        if (mode === "command") {
+          commandBuffer += text;
+          while (commandBuffer.includes("\r\n")) {
+            const idx = commandBuffer.indexOf("\r\n");
+            const line = commandBuffer.slice(0, idx);
+            commandBuffer = commandBuffer.slice(idx + 2);
+            const upper = line.toUpperCase();
+            if (upper.startsWith("EHLO ") || upper.startsWith("HELO ")) {
+              socket.write("250-mock.smtp.test\r\n250 OK\r\n");
+            } else if (upper.startsWith("MAIL FROM:") || upper.startsWith("RCPT TO:")) {
+              socket.write("250 OK\r\n");
+            } else if (upper === "DATA") {
+              mode = "data";
+              dataBuffer = commandBuffer;
+              commandBuffer = "";
+              socket.write("354 End data with <CR><LF>.<CR><LF>\r\n");
+              if (dataBuffer.includes("\r\n.\r\n")) {
+                acceptedBodies.push(dataBuffer);
+                socket.destroy();
+                return;
+              }
+            } else if (upper === "QUIT") {
+              socket.end("221 Bye\r\n");
+            } else {
+              socket.write("250 OK\r\n");
+            }
+          }
+        } else {
+          dataBuffer += text;
+          if (dataBuffer.includes("\r\n.\r\n")) {
+            acceptedBodies.push(dataBuffer);
+            // Server received the full DATA terminator but drops TCP before sending 250 OK.
+            socket.destroy();
+          }
+        }
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP address");
+
+    try {
+      createTransport.mockImplementationOnce(() => {
+        const realTransport = realNodemailer.createTransport({
+          host: "127.0.0.1",
+          port: address.port,
+          secure: false,
+          ignoreTLS: true,
+          connectionTimeout: 5000,
+          greetingTimeout: 5000,
+          socketTimeout: 5000,
+        });
+        return {
+          sendMail: async (options: Parameters<typeof realTransport.sendMail>[0]) => {
+            try {
+              return await realTransport.sendMail(options);
+            } catch (error) {
+              observedTransportError = error;
+              throw error;
+            }
+          },
+          close: () => realTransport.close(),
+        };
+      });
+
+      const firstOutcome = await deliverReceipt("sub-462");
+      expect(firstOutcome).toEqual({ claimed: true });
+      expect(acceptedBodies).toHaveLength(1);
+      expect(acceptedBodies[0]).toContain("PAY-4620-TEST");
+      expect(observedTransportError).toBeTruthy();
+      expect(classifySmtpFailure(observedTransportError)).toBe("unconfirmed");
+
+      const record = liveState.deliveries.get("sub-462");
+      expect(record).toMatchObject({
+        status: "sending",
+        unconfirmed: true,
+      });
+      expect(record?.status).not.toBe("failed");
+
+      // Status recheck / automatic dedup send must not send a duplicate email.
+      await expect(deliverReceipt("sub-462", false)).resolves.toEqual({ claimed: false });
+      expect(acceptedBodies).toHaveLength(1);
+      expect(liveState.deliveries.get("sub-462")).toEqual(record);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("still records status='failed' against real nodemailer on pre-connect ECONNREFUSED", async () => {
+    const realNodemailer = (await vi.importActual<typeof import("nodemailer")>("nodemailer"))
+      .default;
+    const probe = net.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+    const address = probe.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP address");
+    const closedPort = address.port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+
+    createTransport.mockImplementationOnce(() => {
+      const realTransport = realNodemailer.createTransport({
+        host: "127.0.0.1",
+        port: closedPort,
+        secure: false,
+        ignoreTLS: true,
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 5000,
+      });
+      return {
+        sendMail: (options) => realTransport.sendMail(options),
+        close: () => realTransport.close(),
+      };
+    });
+
+    const outcome = await deliverReceipt("sub-462");
+    expect(outcome).toEqual({ claimed: true });
+    expect(liveState.deliveries.get("sub-462")).toMatchObject({
+      status: "failed",
+      reason: "the mail server could not be reached",
+    });
+    expect(liveState.deliveries.get("sub-462")?.unconfirmed).toBeUndefined();
   });
 });

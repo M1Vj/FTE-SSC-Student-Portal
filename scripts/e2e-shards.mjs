@@ -95,7 +95,7 @@ export function shardPlan(script) {
         args: [...runArgs, "--retries=0", "--grep", nativeGrep, pdf],
       });
     }
-    // Keep the baseline's four focused files and their shared grep together.
+    // Keep the baseline's focused files and their shared grep together.
     if (index === 1) {
       groups.push({
         name: "focused",

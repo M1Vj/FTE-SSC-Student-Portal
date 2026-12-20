@@ -240,7 +240,7 @@ export function receiptOrigin(): string {
   );
   return url.origin;
 }
-export async function deliverReceipt(id: string, retry = false) {
+export async function deliverReceipt(id: string, retry = false): Promise<{ claimed: boolean }> {
   const s = await getSubmission(id);
   demand(s, "Submission not found.");
   demand(
@@ -248,7 +248,7 @@ export async function deliverReceipt(id: string, retry = false) {
     "A verified payment with an address eligible for receipt delivery is required.",
   );
   const claimed = await claimDelivery(id, retry);
-  if (!claimed) return;
+  if (!claimed) return { claimed: false };
   try {
     const p = await getPayable(s.payableId),
       receipt = paymentReceipt(s, p);
@@ -279,7 +279,7 @@ export async function deliverReceipt(id: string, retry = false) {
         at: new Date().toISOString(),
       });
     }
-    return;
+    return { claimed: true };
   }
   // An acknowledged send cannot be undone by a delivery-record failure.
   // Keep the claimed attempt unconfirmed (or its applied sent result) intact.
@@ -296,4 +296,5 @@ export async function deliverReceipt(id: string, retry = false) {
       503,
     );
   }
+  return { claimed: true };
 }

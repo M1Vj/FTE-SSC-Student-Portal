@@ -441,13 +441,31 @@ describe("PAY UP1 route acceptance", () => {
     expect(wrong.status).toBe(404);
     expect(await wrong.json()).toEqual(await absent.json());
     upgradeSandbox().failMail = false;
-    expect(
-      (
-        await reportPOST(
-          request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
-        )
-      ).status,
-    ).toBe(200);
+    const resendOk = await reportPOST(
+      request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
+    );
+    expect(resendOk.status).toBe(200);
+    expect(await resendOk.json()).toMatchObject({
+      claimed: true,
+      delivery: { status: "sent" },
+    });
+    expect(upgradeSandbox().messages).toHaveLength(1);
+    // While inside the 1-minute sending protection window, resend_receipt reports claimed: false.
+    upgradeSandbox().deliveries.set(s.id, {
+      status: "sending",
+      unconfirmed: true,
+      reason: "The mail server response was lost after sending.",
+      at: new Date().toISOString(),
+      attempt: "cooldown-attempt",
+    });
+    const resendBlocked = await reportPOST(
+      request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
+    );
+    expect(resendBlocked.status).toBe(200);
+    expect(await resendBlocked.json()).toMatchObject({
+      claimed: false,
+      delivery: { status: "sending", unconfirmed: true },
+    });
     expect(upgradeSandbox().messages).toHaveLength(1);
     await paymentPOST(
       request("/api/admin/payments", {
