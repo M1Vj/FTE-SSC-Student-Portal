@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { collect, verifyBrowserCoverage as verify } from "../scripts/check-browser-coverage.mjs";
+import {
+  collect,
+  match,
+  verifyBrowserCoverage as verify,
+} from "../scripts/check-browser-coverage.mjs";
 
 const file = "document-pdf-preview.spec.ts";
 const native = [1440, 390].map(
@@ -51,7 +55,7 @@ function report(file, titles, list = false) {
       ],
       shard: null,
       version: "1.65.1",
-      projects: [{ id: "chromium", name: "chromium" }],
+      projects: [{ id: "chromium", name: "chromium", retries: 2 }],
     },
     suites: [{ title: file, file, specs }],
     stats,
@@ -350,7 +354,7 @@ test("reports an opaque stable fingerprint for the three ambiguous rejection sha
     [
       "expected",
       [passed, { ...passed, retry: 1 }],
-      true,
+      false,
       "status=expected; count=2; attempts=0:passed,1:passed",
     ],
     [
@@ -435,4 +439,79 @@ test("bounds malformed value and attempt diagnostics without changing exit polic
   r.stats.flaky = 1;
   assert.equal(collect(r, false, true).size, 1);
   assert.throws(() => collect(r, false, false), /not a first-attempt pass or permitted retry/);
+});
+
+test("accepts recovered serial neighbors only when the lane allows retries", () => {
+  const titles = ["before failure", "recovers", "after failure"];
+  const clean = report(file, titles);
+  const recovered = report(file, titles);
+  const [before, failure, after] = recovered.suites[0].specs.map((spec) => spec.tests[0]);
+  before.results.push({ status: "passed", retry: 1, errors: [] });
+  failure.status = "flaky";
+  failure.results = [
+    { status: "failed", retry: 0, errors: [{ message: "fixture failure" }] },
+    { status: "passed", retry: 1, errors: [] },
+  ];
+  after.results = [
+    { status: "skipped", retry: 0, errors: [] },
+    { status: "passed", retry: 1, errors: [] },
+  ];
+  recovered.stats.expected = 2;
+  recovered.stats.flaky = 1;
+
+  assert.deepEqual(collect(recovered, false, true), collect(clean, false));
+  assert.throws(() => collect(recovered, false), /permitted retry/);
+
+  const twice = structuredClone(recovered);
+  const [first, second, third] = twice.suites[0].specs.map((spec) => spec.tests[0]);
+  first.status = "flaky";
+  first.results[0].status = "failed";
+  second.results = [
+    { status: "skipped", retry: 0, errors: [] },
+    { status: "failed", retry: 1, errors: [{ message: "fixture failure" }] },
+  ];
+  third.results[1].status = "skipped";
+  for (const item of [first, second, third]) {
+    item.results.push({ status: "passed", retry: 2, errors: [] });
+  }
+  twice.stats.expected = 1;
+  twice.stats.flaky = 2;
+  assert.deepEqual(collect(twice, false, true), collect(clean, false));
+  assert.throws(() => collect(twice, false), /permitted retry/);
+
+  const malformed = [
+    (cases) => (cases[0].results[0].status = "failed"),
+    (cases) => (cases[1].results[0].status = "skipped"),
+    (cases) => (cases[0].results[0].errors = [{ message: "not a clean pass" }]),
+    (cases) => (cases[2].results[0].retry = 1),
+    (cases) => (cases[2].results[0].errors = [{ message: "skipped with an error" }]),
+    (cases) => (cases[1].results[1].status = "failed"),
+  ];
+  for (const change of malformed) {
+    const invalid = structuredClone(recovered);
+    change(invalid.suites[0].specs.map((spec) => spec.tests[0]));
+    assert.throws(() => collect(invalid, false, true));
+  }
+
+  const noFailure = structuredClone(recovered);
+  noFailure.suites[0].specs.splice(1, 1);
+  noFailure.stats.flaky = 0;
+  assert.throws(() => collect(noFailure, false, true), /no matching failure/);
+
+  const aboveConfiguredLimit = structuredClone(twice);
+  aboveConfiguredLimit.config.projects[0].retries = 1;
+  assert.throws(() => collect(aboveConfiguredLimit, false, true), /retry limit exceeded/);
+
+  const aboveLimit = structuredClone(twice);
+  aboveLimit.config.projects[0].retries = 3;
+  for (const spec of aboveLimit.suites[0].specs) {
+    spec.tests[0].results.push({ status: "passed", retry: 3, errors: [] });
+  }
+  assert.throws(() => collect(aboveLimit, false, true), /retry limit exceeded/);
+
+  const omitted = structuredClone(recovered);
+  omitted.suites[0].specs.pop();
+  omitted.stats.expected--;
+  const actual = collect(omitted, false, true);
+  assert.throws(() => match(collect(clean, false), actual, "case coverage"), /1 missing/);
 });

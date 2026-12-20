@@ -6,7 +6,7 @@ Implemented paths do not establish production acceptance. See [requirements trac
 
 ## Run locally
 
-Requirements: Node.js 22.23.5 and pnpm 11.9.0.
+Requirements: Node.js 22.24.0 and pnpm 11.9.0.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -65,8 +65,9 @@ source/artifact guard. The runner
 checks both modules before execution and sets all three test module variables,
 so missing dependencies fail rather than silently skipping coverage. Machine-readable
 Vitest and Node reports must show all collected tests passed, with no skipped or
-unimplemented tests; missing or incomplete reports also fail. Vitest uses
-two workers to bound memory. In CI (`.github/workflows/ci.yml`), `unit-integration`,
+unimplemented tests; missing or incomplete reports also fail. Vitest defaults to
+two to four workers based on available CPUs. Set `FTE_UNIT_WORKERS` to a positive
+integer to override that count. In CI (`.github/workflows/ci.yml`), `unit-integration`,
 `static-checks`, and the 4 `e2e` Chromium shards run in parallel (45-minute timeout
 each), and the final `verify` job requires all of them to succeed. No live database or credentials are
 required. `pnpm test` remains the quick local suite; SQL and mounted tests are

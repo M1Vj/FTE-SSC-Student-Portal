@@ -1,8 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, expect } from "@playwright/test";
+import {
+  isExpectedSeedRestRefusal,
+  isExpectedSeedSqlRefusal,
+  seedRunInputs,
+  withSeedCleanup,
+} from "../../scripts/seed-sandbox-targets.mjs";
 import { testTempPath } from "../fixtures/temporary-directory";
 
 /**
@@ -11,15 +16,14 @@ import { testTempPath } from "../fixtures/temporary-directory";
  * Run with playwright.seed.config.ts (testDir ./tests/e2e-live has no global
  * setup, no dev server and no network dependency; it needs only the local
  * postgres container, plus a PostgREST for the REST matrix). Requires a fresh
- * database: migrations, then supabase/seed.sql, then supabase/seed-demo.sql.
- *   SUPABASE_URL=http://127.0.0.1:54321 \
- *   SEED_REST_URL=http://127.0.0.1:3999 SEED_ANON_JWT=<local test jwt> \
- *   npx playwright test --config=playwright.seed.config.ts
+ * database: 111 migrations, then supabase/seed.sql, then supabase/seed-demo.sql.
+ * First verify a newly created, run-owned database and its local connections.
+ * Set DOCKER_HOST and LIVE_PG_CONTAINER to the verified targets explicitly.
+ * Then set FTE_SEED_DISPOSABLE=1 and use the Playwright seed config.
  *
- * The suite owns its database: "the seed builds the board from an empty
- * database" truncates the content tables, applies the seed and restores the
- * starting state in finally, so the tests do not depend on a human having
- * applied the seed in the right order first.
+ * Verify the suite owns its fresh database before opting in. The from-empty
+ * test truncates the content tables, then checks that the seed rebuilds them.
+ * Cleanup is best effort; discard the disposable database afterward.
  *
  * The idempotency gate compares a per-table CONTENT HASH, not only row counts,
  * so a seed that rewrites identical values is still caught. admin_audit_log is
@@ -30,6 +34,17 @@ import { testTempPath } from "../fixtures/temporary-directory";
 const REPO = resolve(dirname(new URL(import.meta.url).pathname), "..", "..");
 const COUNCIL = "fte-ssc";
 const CURRENT_TERM = "TERM-2026-2027-FIRST";
+const anonJwt = process.env.SEED_ANON_JWT;
+const restTokenState =
+  anonJwt === undefined ? "absent" : anonJwt.trim() && !/\s/.test(anonJwt) ? "present" : "invalid";
+const seedTargets = seedRunInputs({
+  disposable: process.env.FTE_SEED_DISPOSABLE,
+  dockerHost: process.env.DOCKER_HOST,
+  container: process.env.LIVE_PG_CONTAINER,
+  restUrl: process.env.SEED_REST_URL,
+  sqlOnly: process.env.FTE_SEED_SQL_ONLY,
+  restTokenState,
+});
 
 /**
  * The file under test. SEED_SQL_PATH exists so a mutation harness can point
@@ -128,7 +143,7 @@ const ANON_EXPOSED_COLUMNS: Readonly<Record<string, string[]>> = Object.freeze({
 });
 
 function container(): string {
-  return process.env.LIVE_PG_CONTAINER ?? "supabase_db_fte-ssc-student-portal";
+  return seedTargets.container;
 }
 
 function dockerEnv(): NodeJS.ProcessEnv {
@@ -137,12 +152,11 @@ function dockerEnv(): NodeJS.ProcessEnv {
     NODE_ENV: process.env.NODE_ENV ?? "test",
   };
   env.DOCKER_CONFIG = process.env.DOCKER_CONFIG ?? testTempPath("fte-orc/docker-cfg");
-  env.DOCKER_HOST =
-    process.env.DOCKER_HOST ?? `unix://${join(homedir(), ".colima/fte-ssc/docker.sock")}`;
+  env.DOCKER_HOST = seedTargets.dockerHost;
   return env;
 }
 
-/** Run SQL against the LOCAL postgres container. Never touches any remote. */
+/** Run SQL only after the local-target guard. The operator owns freshness and isolation. */
 function psql(query: string): string {
   try {
     return execFileSync(
@@ -151,6 +165,7 @@ function psql(query: string): string {
         "exec",
         container(),
         "psql",
+        "-X",
         "-U",
         "postgres",
         "-d",
@@ -162,7 +177,7 @@ function psql(query: string): string {
         "-c",
         query,
       ],
-      { env: dockerEnv(), encoding: "utf8", timeout: 60_000 },
+      { env: dockerEnv(), encoding: "utf8", stdio: "pipe", timeout: 60_000 },
     ).trim();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -187,6 +202,7 @@ function applySqlFile(path: string): void {
       "-i",
       container(),
       "psql",
+      "-X",
       "-U",
       "postgres",
       "-d",
@@ -211,8 +227,9 @@ function applySeed(): void {
   applySqlFile(SEED_SQL);
 }
 
-/** Run SQL expecting it to fail, and return the combined error text. */
-function psqlFails(sql: string): boolean {
+/** Only count the intended SQL guard, not an arbitrary process failure. */
+function applySeedFails(expectedMessage: string): boolean {
+  const sql = readFileSync(SEED_SQL, "utf8");
   try {
     execFileSync(
       "docker",
@@ -221,12 +238,15 @@ function psqlFails(sql: string): boolean {
         "-i",
         container(),
         "psql",
+        "-X",
         "-U",
         "postgres",
         "-d",
         "postgres",
         "-v",
         "ON_ERROR_STOP=1",
+        "-v",
+        "VERBOSITY=verbose",
         "-tA",
         "-q",
         "-f",
@@ -240,15 +260,19 @@ function psqlFails(sql: string): boolean {
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
-  } catch {
-    return true;
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !("status" in error) ||
+      error.status !== 3 ||
+      !("stderr" in error) ||
+      typeof error.stderr !== "string"
+    ) {
+      return false;
+    }
+    return isExpectedSeedSqlRefusal(error.status, error.stderr, expectedMessage);
   }
   return false;
-}
-
-/** Apply the seed expecting the refusal guards to abort it. */
-function applySeedFails(): boolean {
-  return psqlFails(readFileSync(SEED_SQL, "utf8"));
 }
 
 function tableCounts(): Record<string, number> {
@@ -304,12 +328,12 @@ function anonRefused(statement: string): boolean {
   }
 }
 
-const restBase = process.env.SEED_REST_URL;
-const anonJwt = process.env.SEED_ANON_JWT;
+const restBase = seedTargets.restOrigin;
 
 async function restGet(path: string, jwt: string): Promise<{ status: number; body: unknown }> {
   const response = await fetch(`${restBase}${path}`, {
     headers: { apikey: jwt, Authorization: `Bearer ${jwt}` },
+    redirect: "error",
   });
   const text = await response.text();
   let body: unknown = text;
@@ -340,14 +364,17 @@ function expectOk(
 }
 
 test.beforeAll(() => {
-  // Probe once so a missing stack skips with one clear message.
+  const sqlOnly = seedTargets.mode === "sql-only";
+  if (!existsSync(SEED_SQL)) {
+    if (!sqlOnly) throw new Error("Complete SEED requires the configured seed file.");
+    test.skip(true, "SQL-only diagnostic: seed file is missing");
+    return;
+  }
   try {
     psql("select 1;");
   } catch {
-    test.skip(true, "local postgres unavailable - start the lane's local stack first");
-  }
-  if (!existsSync(SEED_SQL)) {
-    test.skip(true, `${SEED_SQL} is missing`);
+    if (!sqlOnly) throw new Error("Complete SEED requires a reachable disposable PostgreSQL.");
+    test.skip(true, "SQL-only diagnostic: disposable PostgreSQL is unavailable");
   }
 });
 
@@ -525,7 +552,10 @@ test.describe.serial("seed-demo", () => {
   });
 
   test("anon PostgREST receives exactly the documented column set", async () => {
-    test.skip(!restBase || !anonJwt, "SEED_REST_URL / SEED_ANON_JWT not set");
+    test.skip(
+      seedTargets.mode === "sql-only",
+      "Explicit SQL-only diagnostic; not complete SEED acceptance",
+    );
     for (const [table, expected] of Object.entries(ANON_EXPOSED_COLUMNS)) {
       const response = await restGet(`/${table}?select=*&limit=1`, anonJwt as string);
       expectOk(response, `REST ${table}`);
@@ -537,7 +567,10 @@ test.describe.serial("seed-demo", () => {
   });
 
   test("anon REST reads the published board and refuses the private inbox", async () => {
-    test.skip(!restBase || !anonJwt, "SEED_REST_URL / SEED_ANON_JWT not set");
+    test.skip(
+      seedTargets.mode === "sql-only",
+      "Explicit SQL-only diagnostic; not complete SEED acceptance",
+    );
     const jwt = anonJwt as string;
     const head = await restGet("/projects?select=id&limit=1", jwt);
     expectOk(head, "REST projects");
@@ -551,30 +584,28 @@ test.describe.serial("seed-demo", () => {
 
     for (const table of PRIVATE_TABLES) {
       const { status, body } = await restGet(`/${table}?select=*&limit=1`, jwt);
-      // PostgREST answers 401 for a role it may not read (the role came from the
-      // presented token), 403 when authenticated-but-forbidden, and 404 when the
-      // schema cache hides the relation. Any of those is a refusal; 200 is a
-      // leak, and a 200 carrying an empty array would also be a leak.
-      expect(status, `REST anon read of ${table} must not succeed`).not.toBe(200);
-      expect([401, 403, 404], `REST anon read of ${table} must be refused`).toContain(status);
-      // The refusal must be a privilege decision, not an accident: PostgREST
-      // reports SQLSTATE 42501 for a missing table grant.
-      expect(JSON.stringify(body), `REST refusal reason for ${table}`).toMatch(
-        /42501|permission denied|PGRST/,
-      );
+      // A privilege refusal or schema-hidden table is acceptable. A broken
+      // token, invalid route, or successful empty result is not a refusal.
+      expect(
+        isExpectedSeedRestRefusal(status, body),
+        `REST anon read of ${table} must return a documented refusal`,
+      ).toBe(true);
     }
   });
   test("the seed refuses a target it does not own", () => {
-    try {
+    function checkFixture() {
       // Two loud guards, and each is proved to bite by breaking its own
       // precondition and reading the raised error, then restoring the state.
       // psql() throws when a statement fails, so an empty result proves the
-      // delete succeeded; psqlFails() returns true only when the server refused.
+      // delete succeeded; applySeedFails() checks the specific guard error.
       const withoutSettings = psql(
         `delete from public.site_settings where council_id = 'fte-ssc';`,
       );
       expect(withoutSettings).toBe("");
-      expect(applySeedFails(), "the seed must refuse to run with no site_settings row").toBe(true);
+      expect(
+        applySeedFails("seed-demo.sql expects the site_settings row from supabase/seed.sql"),
+        "the seed must refuse to run with no site_settings row",
+      ).toBe(true);
       applySqlFile(resolve(REPO, "supabase", "seed.sql"));
       expect(
         Number(psql(`select count(*) from public.site_settings;`)),
@@ -589,8 +620,10 @@ test.describe.serial("seed-demo", () => {
         ),
       ).toBe("");
       expect(
-        applySeedFails(),
-        "the seed must refuse to seed over a project from another term",
+        applySeedFails(
+          "seed-demo.sql refuses to seed over existing content: 1 project row(s) and 0 term row(s) are not part of the demo dataset.",
+        ),
+        "the seed must refuse to seed over a project outside the demo fixture",
       ).toBe(true);
       psql(`delete from public.projects where id = 'ZZ-FOREIGN-1';`);
       applySeed();
@@ -598,12 +631,16 @@ test.describe.serial("seed-demo", () => {
         Number(psql(`select count(*) from public.projects;`)),
         "the foreign row is gone and the board is whole again",
       ).toBe(FIXTURE_COUNTS.projects);
-    } finally {
-      // Never leave the shared local demo board without its precondition row.
+    }
+
+    function cleanupFixture() {
+      // Attempt to restore the disposable fixture on exit.
       applySqlFile(resolve(REPO, "supabase", "seed.sql"));
       psql(`delete from public.projects where id = 'ZZ-FOREIGN-1';`);
       applySeed();
     }
+
+    withSeedCleanup(checkFixture, cleanupFixture);
   });
 
   test("the seed builds the board from an empty database", () => {
@@ -614,7 +651,7 @@ test.describe.serial("seed-demo", () => {
     // This test truncates, so it is deliberately the LAST one in the file. Run
     // earlier it would rebuild the board underneath the tests after it and
     // silently undo any data mutation a fault-injection harness had applied.
-    try {
+    function checkFixture() {
       psql(
         `truncate ${SEEDED_CONTENT_TABLES.map((t) => `public.${t}`).join(", ")} restart identity cascade;`,
       );
@@ -627,10 +664,8 @@ test.describe.serial("seed-demo", () => {
       for (const [table, expected] of Object.entries(FIXTURE_COUNTS)) {
         expect(seeded[table], `${table} rebuilt from empty`).toBe(expected);
       }
-    } finally {
-      // Restore the exact starting state even when the seed is broken, so a
-      // failure here cannot leave the shared local demo board empty.
-      applySeed();
     }
+
+    withSeedCleanup(checkFixture, applySeed);
   });
 });

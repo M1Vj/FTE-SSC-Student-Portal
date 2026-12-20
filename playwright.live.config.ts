@@ -19,6 +19,7 @@ const baseURL = "http://localhost:3004";
 
 export default defineConfig({
   testDir: "./tests/e2e-live",
+  testIgnore: /(?:^|[/\\])seed-demo\.spec\.ts$/,
   outputDir: "/tmp/fte-LIVE/playwright-results",
   globalSetup: "./tests/e2e-live/live-global-setup.ts",
   workers: 1,

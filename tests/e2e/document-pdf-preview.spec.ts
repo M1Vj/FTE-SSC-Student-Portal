@@ -61,11 +61,80 @@ for (const width of [1440, 390]) {
     const popup = await popupEvent;
     await expect(popup).toHaveURL(new URL(source!, page.url()).href);
     await popup.close();
+    await page.bringToFront();
 
     await expect(dialog.getByRole("separator")).toHaveCount(0);
-    await dialog.locator(".responsive-dialog-close").focus();
+    const closeButton = dialog.locator(".responsive-dialog-close");
+    await closeButton.focus();
+    await expect
+      .poll(() => page.evaluate(() => document.hasFocus()), {
+        message: "original tab did not regain document focus after popup.close()",
+      })
+      .toBe(true);
+    await expect(closeButton).toBeFocused();
+
+    // Capture bounded focus and Escape/cancel/close diagnostics on the synthetic fixture dialog.
+    await page.evaluate(() => {
+      const dialogEl = document.querySelector("dialog.public-document-viewer-dialog[open]");
+      const probe = {
+        escapeKeydownCount: 0,
+        escapeDefaultPrevented: false,
+        cancelCount: 0,
+        closeCount: 0,
+      };
+      (
+        window as unknown as {
+          __ftePdfEscapeProbe?: typeof probe;
+        }
+      ).__ftePdfEscapeProbe = probe;
+      if (!(dialogEl instanceof HTMLDialogElement)) return;
+      dialogEl.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          probe.escapeKeydownCount++;
+          probe.escapeDefaultPrevented = event.defaultPrevented;
+        }
+      });
+      dialogEl.addEventListener("cancel", () => {
+        probe.cancelCount++;
+      });
+      dialogEl.addEventListener("close", () => {
+        probe.closeCount++;
+      });
+    });
+
     await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    try {
+      await expect(dialog).toHaveCount(0);
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => {
+        const dialogEl = document.querySelector("dialog.public-document-viewer-dialog");
+        const active = document.activeElement;
+        const probe = (
+          window as unknown as {
+            __ftePdfEscapeProbe?: {
+              escapeKeydownCount: number;
+              escapeDefaultPrevented: boolean;
+              cancelCount: number;
+              closeCount: number;
+            };
+          }
+        ).__ftePdfEscapeProbe;
+        return {
+          hasFocus: document.hasFocus(),
+          visibilityState: document.visibilityState,
+          activeTag: active?.tagName ?? null,
+          activeIsClose: active?.classList.contains("responsive-dialog-close") ?? false,
+          dialogPresent: dialogEl instanceof HTMLDialogElement,
+          dialogOpen: dialogEl instanceof HTMLDialogElement ? dialogEl.open : false,
+          morphPhase: dialogEl?.getAttribute("data-morph-phase") ?? null,
+          probe: probe ?? null,
+        };
+      });
+      throw new Error(
+        `PDF viewer dialog stayed open after Escape at ${width}px (${JSON.stringify(diagnostics)})`,
+        { cause: error },
+      );
+    }
     await expect(page.locator(".document-viewer-iframe")).toHaveCount(0);
     await expect(trigger).toBeFocused();
   });
