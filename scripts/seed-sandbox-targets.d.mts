@@ -14,6 +14,8 @@ export function seedRunInputs(
 
 export function isExpectedSeedRestRefusal(status: number, body: unknown): boolean;
 
+export function isExpectedSeedRpcRefusal(status: number, body: unknown): boolean;
+
 export function isExpectedSeedSqlRefusal(
   status: unknown,
   stderr: unknown,

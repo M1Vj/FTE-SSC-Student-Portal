@@ -95,11 +95,23 @@ export type SiteSettingsResult = Readonly<{
 const SITE_SETTINGS_CACHE_KEY = "site-settings-v2";
 
 function isAmountMasking(value: unknown): value is AmountMasking {
-  return AMOUNT_MASKING_MODES.some((mode) => mode === value);
+  return typeof value === "string" && AMOUNT_MASKING_MODES.some((mode) => mode === value);
 }
 
-function readStoredAmountMasking(record: Record<string, unknown>): unknown {
-  return Object.hasOwn(record, "amount_masking") ? record.amount_masking : record.amountMasking;
+function hasMatchingLiveCouncilId(
+  record: Record<string, unknown>,
+  expectedCouncilId: string,
+): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(record, "council_id") &&
+    typeof record.council_id === "string" &&
+    record.council_id === expectedCouncilId
+  );
+}
+
+function readLiveAmountMasking(record: Record<string, unknown>): AmountMasking | undefined {
+  if (!Object.prototype.hasOwnProperty.call(record, "amount_masking")) return undefined;
+  return isAmountMasking(record.amount_masking) ? record.amount_masking : undefined;
 }
 
 function configuredFallbackSettings(councilId: string): SiteSettings {
@@ -127,7 +139,11 @@ export async function getSiteSettings(
   if (!isSupabaseConfigured()) return (await getSiteSettingsWithSource(councilId)).settings;
   try {
     const result = await cachedSiteSettings(councilId);
-    if (result?.source !== "supabase" || !isAmountMasking(result.settings?.amountMasking)) {
+    if (
+      result?.source !== "supabase" ||
+      result.settings?.councilId !== councilId ||
+      !isAmountMasking(result.settings?.amountMasking)
+    ) {
       return configuredFallbackSettings(councilId);
     }
     return result.settings;
@@ -173,12 +189,18 @@ export async function getSiteSettingsWithSource(
       logger.warn("site_settings_fallback", { councilId, reason: "invalid_row" });
       return { settings: fallback, source: "fixture" };
     }
-    const parsed = parseSiteSettings(row, councilId);
-    if (!isAmountMasking(readStoredAmountMasking(row as Record<string, unknown>))) {
+    const record = row as Record<string, unknown>;
+    if (!hasMatchingLiveCouncilId(record, councilId)) {
+      logger.warn("site_settings_fallback", { councilId, reason: "mismatched_council_id" });
+      return { settings: fallback, source: "fixture" };
+    }
+    const liveAmountMasking = readLiveAmountMasking(record);
+    const parsed = parseSiteSettings(record, councilId);
+    if (!isAmountMasking(liveAmountMasking)) {
       logger.warn("site_settings_fallback", { councilId, reason: "invalid_amount_masking" });
       return { settings: { ...parsed, amountMasking: "all" }, source: "fixture" };
     }
-    return { settings: parsed, source: "supabase" };
+    return { settings: { ...parsed, amountMasking: liveAmountMasking }, source: "supabase" };
   } catch {
     logger.warn("site_settings_fallback", { councilId, reason: "supabase_error" });
     return { settings: fallback, source: "fixture" };

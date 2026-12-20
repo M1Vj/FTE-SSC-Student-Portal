@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isExpectedSeedRestRefusal,
+  isExpectedSeedRpcRefusal,
   isExpectedSeedSqlRefusal,
   seedSandboxTargets,
   withSeedCleanup,
@@ -82,6 +83,34 @@ describe("seed REST refusal evidence", () => {
     [403, null],
   ])("rejects unrelated or malformed evidence at HTTP %s", (status, body) => {
     expect(isExpectedSeedRestRefusal(status, body)).toBe(false);
+  });
+});
+
+describe("seed RPC permission refusal evidence", () => {
+  it.each([
+    [401, { code: "42501" }],
+    [403, { code: "42501" }],
+  ])("accepts structured PostgreSQL 42501 refusal at HTTP %s", (status, body) => {
+    expect(isExpectedSeedRpcRefusal(status, body)).toBe(true);
+  });
+
+  it.each([
+    [200, { code: "42501" }],
+    [200, []],
+    [401, { code: "PGRST301" }],
+    [401, { code: "PGRST303" }],
+    [404, { code: "PGRST202" }],
+    [404, { code: "PGRST205" }],
+    [404, { code: "42501" }],
+    [403, { code: "PGRST202" }],
+    [403, { code: "PGRST205" }],
+    [500, { code: "42501" }],
+    [403, { message: "permission denied" }],
+    [403, Object.create({ code: "42501" })],
+    [403, null],
+    [403, []],
+  ])("rejects missing-RPC, bad-auth, or malformed evidence at HTTP %s", (status, body) => {
+    expect(isExpectedSeedRpcRefusal(status, body)).toBe(false);
   });
 });
 

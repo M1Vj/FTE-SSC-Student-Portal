@@ -431,6 +431,10 @@ describe("configured live site_settings amountMasking fail-closed policy", () =>
         source: "supabase",
       },
       {
+        settings: { ...DEFAULT_SITE_SETTINGS, councilId: "other-council", amountMasking: "off" },
+        source: "supabase",
+      },
+      {
         settings: { ...DEFAULT_SITE_SETTINGS, amountMasking: "leading" },
         source: "fixture",
       },
@@ -441,6 +445,144 @@ describe("configured live site_settings amountMasking fail-closed policy", () =>
       });
       expect((await getSiteSettings()).amountMasking).toBe("all");
     }
+  });
+
+  it("rejects live REST rows with camelCase-only amountMasking or mismatched council_id and recovers on a healthy row", async () => {
+    const warning = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const liveRequests: string[] = [];
+
+    let phase: "camel-only" | "wrong-council" | "missing-council" | "healthy-off" = "camel-only";
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SUPABASE_URL", SUPABASE_URL);
+    vi.stubEnv("SUPABASE_ANON_KEY", ANON_KEY);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", SERVICE_KEY);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input));
+        const table = url.pathname.split("/rest/v1/")[1] ?? "";
+        if (table === "site_settings") {
+          liveRequests.push(`${url.pathname}${url.search}`);
+          if (phase === "camel-only") {
+            return Response.json([
+              {
+                council_id: "fte-ssc",
+                board_title: "CamelCase Only Row",
+                amountMasking: "off",
+              },
+            ]);
+          }
+          if (phase === "wrong-council") {
+            return Response.json([
+              {
+                council_id: "other-council",
+                board_title: "Foreign Council Board",
+                amount_masking: "off",
+              },
+            ]);
+          }
+          if (phase === "missing-council") {
+            return Response.json([
+              {
+                board_title: "No Council Row",
+                amount_masking: "off",
+              },
+            ]);
+          }
+          return settingsResponse({ boardTitle: "Healthy Off Board", amountMasking: "off" });
+        }
+        if (table === "academic_terms") return Response.json([termRow]);
+        if (table === "term_funds") return Response.json(fundRows);
+        if (table === "expenses") return Response.json(expenseRows);
+        if (table === "rpc/public_project_details") return Response.json(projectRows);
+        return Response.json([]);
+      }),
+    );
+
+    // 1. Missing snake_case amount_masking with camelCase amountMasking: "off" -> fail closed & uncached
+    const camelDirect = await getSiteSettingsWithSource("fte-ssc");
+    expect(camelDirect.source).toBe("fixture");
+    expect(camelDirect.settings.amountMasking).toBe("all");
+    const camelBoard = await getPublicBoardWithSettings("mask19-proof", "fte-ssc");
+    expect(camelBoard.board.state).toBe("ready");
+    if (camelBoard.board.state !== "ready") throw new Error("Expected ready live board");
+    expect(camelBoard.settings.amountMasking).toBe("all");
+    assertAllHiddenMoney(
+      publicPublication(camelBoard.board.publication, camelBoard.settings.amountMasking)
+        .expenses[0]!.amountCents,
+      11_126_480,
+    );
+    expect(warning).toHaveBeenCalledWith("site_settings_fallback", {
+      councilId: "fte-ssc",
+      reason: "invalid_amount_masking",
+    });
+    expect([...cache.entries.keys()].some((key) => key.includes("site-settings"))).toBe(false);
+
+    // 2. Wrong council_id with amount_masking: "off" -> fail closed & uncached (and ignore foreign title)
+    warning.mockClear();
+    phase = "wrong-council";
+    const wrongCouncilDirect = await getSiteSettingsWithSource("fte-ssc");
+    expect(wrongCouncilDirect.source).toBe("fixture");
+    expect(wrongCouncilDirect.settings.councilId).toBe("fte-ssc");
+    expect(wrongCouncilDirect.settings.boardTitle).toBe(DEFAULT_SITE_SETTINGS.boardTitle);
+    expect(wrongCouncilDirect.settings.amountMasking).toBe("all");
+    const wrongCouncilBoard = await getPublicBoardWithSettings("mask19-proof", "fte-ssc");
+    expect(wrongCouncilBoard.board.state).toBe("ready");
+    if (wrongCouncilBoard.board.state !== "ready") throw new Error("Expected ready live board");
+    expect(wrongCouncilBoard.settings.amountMasking).toBe("all");
+    expect(wrongCouncilBoard.settings.boardTitle).toBe(DEFAULT_SITE_SETTINGS.boardTitle);
+    assertAllHiddenMoney(
+      publicPublication(
+        wrongCouncilBoard.board.publication,
+        wrongCouncilBoard.settings.amountMasking,
+      ).expenses[0]!.amountCents,
+      11_126_480,
+    );
+    expect(warning).toHaveBeenCalledWith("site_settings_fallback", {
+      councilId: "fte-ssc",
+      reason: "mismatched_council_id",
+    });
+    expect([...cache.entries.keys()].some((key) => key.includes("site-settings"))).toBe(false);
+
+    // 3. Missing council_id with amount_masking: "off" -> fail closed & uncached
+    warning.mockClear();
+    phase = "missing-council";
+    const missingCouncilDirect = await getSiteSettingsWithSource("fte-ssc");
+    expect(missingCouncilDirect.source).toBe("fixture");
+    expect(missingCouncilDirect.settings.amountMasking).toBe("all");
+    expect(missingCouncilDirect.settings.boardTitle).toBe(DEFAULT_SITE_SETTINGS.boardTitle);
+    expect(warning).toHaveBeenCalledWith("site_settings_fallback", {
+      councilId: "fte-ssc",
+      reason: "mismatched_council_id",
+    });
+    expect([...cache.entries.keys()].some((key) => key.includes("site-settings"))).toBe(false);
+
+    // 4. Healthy live REST response with matching council_id and amount_masking: "off" -> recovers immediately
+    phase = "healthy-off";
+    const healthyDirect = await getSiteSettingsWithSource("fte-ssc");
+    expect(healthyDirect.source).toBe("supabase");
+    expect(healthyDirect.settings.councilId).toBe("fte-ssc");
+    expect(healthyDirect.settings.amountMasking).toBe("off");
+    const healthyBoard = await getPublicBoardWithSettings("mask19-proof", "fte-ssc");
+    expect(healthyBoard.board.state).toBe("ready");
+    if (healthyBoard.board.state !== "ready") throw new Error("Expected ready live board");
+    expect(healthyBoard.settings.boardTitle).toBe("Healthy Off Board");
+    expect(healthyBoard.settings.amountMasking).toBe("off");
+    const projectedHealthy = publicPublication(
+      healthyBoard.board.publication,
+      healthyBoard.settings.amountMasking,
+    );
+    expect(projectedHealthy.expenses[0]!.amountCents).toEqual({
+      text: "₱111,264.80",
+      accessible: "₱111,264.80",
+      masked: false,
+      cents: 11_126_480,
+    });
+    expect(liveRequests.every((req) => req.includes("council_id=eq.fte-ssc"))).toBe(true);
+
+    // Fixture/domain camelCase parsing remains intact outside live REST reads
+    expect(parseSiteSettings({ amountMasking: "off" }).amountMasking).toBe("off");
   });
 
   it("isolates public site-settings cache key from prior releases while retaining SITE_SETTINGS_TAG invalidation", async () => {

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { test, expect } from "@playwright/test";
 import {
   isExpectedSeedRestRefusal,
+  isExpectedSeedRpcRefusal,
   isExpectedSeedSqlRefusal,
   seedRunInputs,
   withSeedCleanup,
@@ -16,7 +17,8 @@ import { testTempPath } from "../fixtures/temporary-directory";
  * Run with playwright.seed.config.ts (testDir ./tests/e2e-live has no global
  * setup, no dev server and no network dependency; it needs only the local
  * postgres container, plus a PostgREST for the REST matrix). Requires a fresh
- * database: 111 migrations, then supabase/seed.sql, then supabase/seed-demo.sql.
+ * database: the complete candidate migration inventory in supabase/migrations/
+ * (in filename order), then supabase/seed.sql, then supabase/seed-demo.sql.
  * First verify a newly created, run-owned database and its local connections.
  * Set DOCKER_HOST and LIVE_PG_CONTAINER to the verified targets explicitly.
  * Then set FTE_SEED_DISPOSABLE=1 and use the Playwright seed config.
@@ -353,7 +355,7 @@ function expectOk(
   if (response.status !== 200) {
     throw new Error(
       `${label} expected 200 but got ${response.status}: ${JSON.stringify(response.body).slice(0, 240)}. ` +
-        `A 401/403 here almost always means an expired or wrongly signed SEED_ANON_JWT.`,
+        `A 401/403 here almost always means an expired or wrongly signed SEED_ANON_JWT / SEED_SERVICE_ROLE_JWT.`,
     );
   }
   if (!Array.isArray(response.body)) {
@@ -597,14 +599,41 @@ test.describe.serial("seed-demo", () => {
       seedTargets.mode === "sql-only",
       "Explicit SQL-only diagnostic; not complete SEED acceptance",
     );
+    const serviceJwt = process.env.SEED_SERVICE_ROLE_JWT;
+    expect(
+      typeof serviceJwt === "string" && serviceJwt.trim().length > 0 && !/\s/.test(serviceJwt),
+      "Complete SEED requires SEED_SERVICE_ROLE_JWT to verify service_role access to rpc/public_project_details",
+    ).toBe(true);
+
+    const expectedCurrentTermProjects = Number(
+      psql(
+        `select count(*) from public.projects where term_id = ${literal(CURRENT_TERM)} and published;`,
+      ),
+    );
+    expect(expectedCurrentTermProjects).toBeGreaterThan(0);
+
+    // Positive control: prove rpc/public_project_details exists, is exposed by
+    // PostgREST, and succeeds for service_role with the expected rows.
+    const serviceRpc = await restGet(
+      `/rpc/public_project_details?p_term_key=${encodeURIComponent(CURRENT_TERM)}`,
+      serviceJwt as string,
+    );
+    expectOk(serviceRpc, "REST service_role rpc/public_project_details");
+    expect(serviceRpc.body.length, "REST service_role rpc/public_project_details row count").toBe(
+      expectedCurrentTermProjects,
+    );
+
+    // Negative control: anon must receive structured PostgreSQL 42501
+    // permission-denial evidence (rejecting 404/PGRST202 missing-RPC and
+    // 401/PGRST301 bad-auth responses).
     const rpc = await restGet(
-      "/rpc/public_project_details?p_term_key=TERM-2026-2027-FIRST",
+      `/rpc/public_project_details?p_term_key=${encodeURIComponent(CURRENT_TERM)}`,
       anonJwt as string,
     );
-    expect([401, 403, 404], "REST anon read of rpc/public_project_details").toContain(rpc.status);
-    expect(JSON.stringify(rpc.body), "REST refusal reason for rpc/public_project_details").toMatch(
-      /42501|permission denied|PGRST/,
-    );
+    expect(
+      isExpectedSeedRpcRefusal(rpc.status, rpc.body),
+      `REST anon read of rpc/public_project_details must return structured PostgreSQL 42501 refusal, got HTTP ${rpc.status}: ${JSON.stringify(rpc.body).slice(0, 240)}`,
+    ).toBe(true);
   });
   test("the seed refuses a target it does not own", () => {
     function checkFixture() {
