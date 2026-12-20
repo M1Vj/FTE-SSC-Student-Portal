@@ -4,11 +4,11 @@
  */
 
 .reference-shell {
-  --brand-ink: #081a46;
+  --brand-ink: var(--ds-ink-strong);
   --brand-royal: #094bc9;
   --brand-indigo: #1a1f94;
   --brand-sky: #5b8cff;
-  --brand-muted: #4a5a78;
+  --brand-muted: var(--ds-ink-muted);
   --control-radius: 12px;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -33,10 +33,7 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(850px 650px at 13% 12%, rgb(91 140 255 / 14%), transparent 68%),
-    radial-gradient(900px 700px at 91% 54%, rgb(31 87 188 / 10%), transparent 72%),
-    linear-gradient(155deg, #f8fbff 0%, #eaf2ff 54%, #f5f8ff 100%);
+  background: var(--ds-surface-page);
 }
 
 .brand-backdrop-glow {
@@ -116,17 +113,8 @@
   mix-blend-mode: normal;
 }
 
-.reference-shell > #fluid-bg,
-.reference-shell:not(:has(.public-board-story)) > #fluid-bg {
-  opacity: 0.32;
-  mix-blend-mode: normal;
-}
-
 [data-theme="dark"] .brand-backdrop {
-  background:
-    radial-gradient(900px 670px at 9% 6%, rgb(64 103 165 / 16%), transparent 70%),
-    radial-gradient(900px 720px at 95% 57%, rgb(33 76 141 / 13%), transparent 72%),
-    linear-gradient(155deg, #0b1830 0%, #0b1a32 52%, #081529 100%);
+  background: var(--ds-surface-page);
 }
 
 [data-theme="dark"] .brand-backdrop-glow {
@@ -746,14 +734,37 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   border: 0;
 }
 
-.reference-shell.reference-shell .event-index-heading h1 {
+.reference-shell.reference-shell .event-index:not(.public-service-page) .event-index-heading h1,
+.reference-shell.reference-shell .event-article h1,
+.reference-shell.reference-shell
+  .public-project-story[data-project-story-page]
+  .public-project-story-masthead
+  h1 {
   margin: 0;
   color: var(--brand-ink);
-  font-size: var(--section-title-size);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: var(--section-title-tracking);
+  font-size: var(--ds-type-heading-xl-size);
+  font-weight: var(--ds-type-weight-heading-xl);
+  line-height: var(--ds-type-heading-xl-leading);
+  letter-spacing: var(--ds-type-heading-xl-tracking);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.reference-shell.reference-shell .event-index:not(.public-service-page) .event-index-heading h1 {
   animation: hero-line-in 1s var(--ease-out-expo) 80ms backwards;
+}
+
+.reference-shell.reference-shell :is(.event-article-prose, .public-project-story-body) p {
+  max-width: 68ch;
+  font-size: 16px;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.reference-shell.reference-shell
+  :is(.event-article-cover, .public-project-story-cover, .public-project-photo-frame)
+  img {
+  border-radius: var(--ds-radius-media);
 }
 
 .reference-shell.reference-shell .event-index-heading p {
@@ -1066,22 +1077,6 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 /* Section polish                                                      */
 /* ------------------------------------------------------------------ */
 
-:root
-  .reference-shell.reference-shell
-  :is(#projects-heading, #funds-title, #documents-title, #officers-title) {
-  font-size: var(--section-title-size);
-  font-weight: 800;
-  letter-spacing: var(--section-title-tracking);
-  line-height: 0.95;
-  color: var(--brand-ink);
-}
-
-:root[data-theme="dark"]
-  .reference-shell.reference-shell
-  :is(#projects-heading, #funds-title, #documents-title, #officers-title) {
-  color: #f1f5ff;
-}
-
 .reference-shell.reference-shell #officers {
   border: 0;
   background: none;
@@ -1179,25 +1174,26 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 /* ------------------------------------------------------------------ */
 
 .reference-shell.reference-shell #documents .public-documents-panel {
-  padding: 0;
+  --document-inset: 24px;
+  padding: var(--document-inset);
   overflow: hidden;
   border: 1px solid var(--ds-public-panel-border);
   border-radius: var(--ds-public-panel-radius);
   background: var(--ds-public-panel-glow) no-repeat padding-box border-box
     var(--ds-public-panel-background);
   box-shadow: var(--ds-public-panel-shadow);
-  backdrop-filter: blur(14px);
+  backdrop-filter: none;
 }
 
-.reference-shell.reference-shell #documents .docs-tools {
+.reference-shell.reference-shell #documents .public-documents-panel .docs-tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px 170px;
   gap: 10px;
   align-items: stretch;
   margin: 0;
-  padding: 16px;
+  padding: 0 0 16px;
   border-bottom: 1px solid rgb(9 75 201 / 10%);
-  background: rgb(246 249 255 / 80%);
+  background: transparent;
 }
 
 .reference-shell.reference-shell #documents .docs-tools > * {
@@ -1272,10 +1268,10 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 
   .reference-shell #documents .public-documents-type-field select::picker(select) {
-    margin-top: 6px;
+    margin-top: 8px;
     padding: 6px;
     border: 1px solid rgb(9 75 201 / 14%);
-    border-radius: 14px;
+    border-radius: var(--ds-radius-control);
     background: rgb(255 255 255 / 97%);
     box-shadow: 0 24px 60px -18px rgb(8 26 70 / 30%);
     opacity: 0;
@@ -1304,7 +1300,8 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 40px;
+    min-height: 44px;
+    line-height: 20px;
     padding: 0 12px;
     border-radius: 9px;
     color: var(--brand-ink);
@@ -1319,8 +1316,8 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 
   .reference-shell #documents .public-documents-type-field option:checked {
-    background: rgb(9 75 201 / 10%);
-    color: var(--brand-royal);
+    background: var(--ds-choice-surface);
+    color: var(--ds-action-link-ink);
   }
 
   .reference-shell #documents .public-documents-type-field option::checkmark {
@@ -1428,13 +1425,31 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 
 .reference-shell.reference-shell #documents .record-title strong {
   color: var(--brand-ink);
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.reference-shell.reference-shell #documents :is(.record-type, .record-date) {
-  color: #5d6d8a;
+.reference-shell.reference-shell #documents #docTable :is(.record-type, .record-date) {
+  color: var(--ds-ink-muted);
   font-size: 13px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.reference-shell.reference-shell #documents .public-documents-panel .public-documents-list-region {
+  padding: 0;
+}
+
+.reference-shell.reference-shell
+  #documents
+  #docTable
+  > :is(.public-documents-column-headings, .record-row) {
+  padding-inline: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 160px) 120px 136px;
 }
 
 .reference-shell.reference-shell #documents .record-open {
@@ -1472,9 +1487,12 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 }
 
 @media (max-width: 767px) {
-  .reference-shell.reference-shell #documents .docs-tools {
-    grid-template-columns: 1fr 1fr;
-    padding: 12px;
+  .reference-shell.reference-shell #documents .public-documents-panel {
+    --document-inset: 16px;
+  }
+
+  .reference-shell.reference-shell #documents .public-documents-panel .docs-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .reference-shell.reference-shell #documents .public-documents-search-field {
@@ -1485,14 +1503,15 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     display: none;
   }
 
-  .reference-shell.reference-shell #documents .record-row {
+  .reference-shell.reference-shell #documents #docTable > .record-row.record-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "title action"
-      "meta action";
+      "type action"
+      "date action";
     gap: 4px 12px;
     min-height: 0;
-    padding: 14px 10px;
+    padding: 14px 0;
   }
 
   .reference-shell.reference-shell #documents .record-row:hover {
@@ -1512,14 +1531,14 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     overflow-wrap: anywhere;
   }
 
-  .reference-shell.reference-shell #documents .record-type {
-    grid-area: meta;
-    display: inline;
-    font-size: 12.5px;
+  .reference-shell.reference-shell #documents #docTable .record-type {
+    grid-area: type;
+    display: block;
   }
 
-  .reference-shell.reference-shell #documents .record-date {
-    display: none;
+  .reference-shell.reference-shell #documents #docTable .record-date {
+    grid-area: date;
+    display: block;
   }
 
   .reference-shell.reference-shell #documents .record-open {
@@ -2235,11 +2254,36 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   opacity: 0.22;
 }
 
-.reference-shell.reference-shell .public-site-header[data-over-hero="true"] .public-header-surface {
-  background: rgb(5 22 63 / 88%);
-  border-color: rgb(255 255 255 / 16%);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 10%);
-  backdrop-filter: blur(18px);
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .reference-shell.reference-shell .public-site-header {
+    background: transparent;
+  }
+
+  .reference-shell.reference-shell .public-site-header .public-header-surface {
+    background: #fff;
+    border-bottom-color: var(--ds-border-default);
+    box-shadow: var(--ds-shadow-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme="dark"] .reference-shell .public-site-header .public-header-surface {
+    background: linear-gradient(180deg, rgb(8 20 38 / 97%), rgb(8 20 38 / 90%))
+      var(--ds-surface-base);
+  }
+
+  :root
+    .reference-shell.reference-shell
+    .public-site-header[data-over-hero="true"]
+    .public-header-surface {
+    background: #061847;
+    border-color: rgb(255 255 255 / 16%);
+    box-shadow: none;
+  }
+
+  :root .reference-shell.reference-shell .public-site-header[data-over-hero="true"] .public-nav a {
+    color: #fff;
+  }
 }
 
 .reference-shell.reference-shell
@@ -2399,9 +2443,10 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 .reference-shell.reference-shell .home-hero .event-hero {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
   width: 100%;
-  min-height: calc(100svh - 88px);
+  min-height: min(76svh, 680px);
   margin: 0;
   padding: clamp(24px, 3vw, 44px) clamp(24px, 3.6vw, 52px) 28px;
   overflow: hidden;
@@ -3020,59 +3065,62 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 }
 
-.reference-shell.reference-shell > #fluid-bg {
-  display: block;
-  opacity: 0.055;
-  mix-blend-mode: normal;
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .reference-shell.reference-shell > #fluid-bg {
+    display: block;
+    opacity: 0.015;
+    mix-blend-mode: normal;
+    filter: none;
+  }
+
+  :root[data-theme="dark"] .reference-shell.reference-shell > #fluid-bg {
+    opacity: 0.025;
+  }
 }
 
-:root[data-theme="dark"] .reference-shell.reference-shell > #fluid-bg {
-  display: block;
-  opacity: 0.1;
-  mix-blend-mode: normal;
-}
-
-.brand-backdrop {
-  background:
-    radial-gradient(850px 650px at 13% 12%, rgb(91 140 255 / 8%), transparent 68%),
-    radial-gradient(900px 700px at 91% 54%, rgb(31 87 188 / 6%), transparent 72%),
-    linear-gradient(155deg, #f8fbff 0%, #edf3fc 54%, #f5f8ff 100%);
-}
-
+.brand-backdrop,
 :root[data-theme="dark"] .brand-backdrop {
-  background:
-    radial-gradient(900px 670px at 9% 6%, rgb(64 103 165 / 10%), transparent 70%),
-    radial-gradient(900px 720px at 95% 57%, rgb(33 76 141 / 8%), transparent 72%),
-    linear-gradient(155deg, #0b1830 0%, #0b1a32 52%, #081529 100%);
+  background: var(--ds-surface-page);
+}
+
+.reference-shell .brand-backdrop :is(.brand-backdrop-glow, .brand-backdrop-grain) {
+  opacity: 0;
 }
 
 .reference-shell.reference-shell .home-hero {
   width: 100vw;
   margin-inline: calc(50% - 50vw);
   margin-top: 0;
-  border-radius: 0 0 38px 38px;
+  border-radius: 0 0 var(--ds-radius-hero) var(--ds-radius-hero);
 }
 
 .reference-shell.reference-shell .home-hero .event-hero {
-  min-height: 100svh;
+  height: auto;
   border-top: 0;
   border-bottom: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 0 0 38px 38px;
+  border-radius: 0 0 var(--ds-radius-hero) var(--ds-radius-hero);
 }
 
 .reference-shell.reference-shell .home-hero h1 {
   font-family: var(--ds-type-family-sans, var(--font-jakarta));
-  /* A2/A3: the longest headline word plus the 0.7em hanging indent must
-     fit the text column (~641px): 6.33em max -> 98px cap keeps ~20px of
-     clearance so wrapped lines never slide under the event card. */
-  font-size: min(clamp(60px, 7.2vw, 98px), 18cqi);
-  font-weight: 800;
-  letter-spacing: var(--section-title-tracking);
-  line-height: 0.95;
+  width: 100%;
+  font-size: min(var(--ds-type-display-size), 15cqi);
+  font-weight: var(--ds-type-weight-display);
+  letter-spacing: var(--ds-type-display-tracking);
+  line-height: var(--ds-type-display-leading);
+  overflow-wrap: anywhere;
 }
 
 .reference-shell.reference-shell .home-hero .hero-inner {
-  padding-block: clamp(30px, 4vw, 54px);
+  padding-block: 24px;
+}
+
+.reference-shell.reference-shell .home-hero .home-hero-lede {
+  max-width: 48ch;
+  margin-top: 16px;
+  font-size: clamp(16px, 1.25vw, 18px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .reference-shell.reference-shell > .public-footer {
@@ -3228,12 +3276,12 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     min-height: 100svh;
     margin: 0;
     padding: 96px clamp(18px, 4vw, 34px) 28px;
-    border-radius: 0 0 38px 38px;
+    border-radius: 0 0 var(--ds-radius-hero) var(--ds-radius-hero);
   }
 
   .reference-shell.reference-shell .home-hero .hero-inner {
     align-content: center;
-    gap: clamp(20px, 3.6vw, 28px);
+    gap: 20px;
     padding-block: 0;
   }
 
@@ -3245,17 +3293,15 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 
   .reference-shell.reference-shell .home-hero h1 {
     width: 100%;
-    font-size: clamp(46px, 12.6vw, 88px);
-    line-height: 0.98;
     text-align: left;
   }
 
-  /* Same hanging-indent mechanism as desktop: wrapped continuation words
-     ("governance.", "students.") sit indented, driven by real wrapping. */
+  /* Flush-left hero lines so short default phrases stay balanced and wrapped
+     custom headlines never pick up an asymmetric hanging indent. */
   .reference-shell.reference-shell .home-hero h1 .line {
     white-space: normal;
-    padding-left: 0.7em;
-    text-indent: -0.7em;
+    padding-left: 0;
+    text-indent: 0;
   }
 
   .reference-shell.reference-shell .home-hero h1 .line > .word,
@@ -3264,12 +3310,10 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     width: auto;
     max-width: none;
     margin: 0;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   .reference-shell.reference-shell .home-hero .home-hero-lede {
-    max-width: 46ch;
-    margin: 20px 0 0;
     text-align: left;
   }
 
@@ -3280,12 +3324,11 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 
 @media (max-width: 540px) {
   .reference-shell.reference-shell .home-hero .event-hero {
-    padding: 94px 18px 28px;
+    padding: 94px clamp(16px, 5vw, 24px) 28px;
   }
 
   .reference-shell.reference-shell .home-hero h1 {
-    font-size: clamp(42px, 12.4vw, 58px);
-    line-height: 0.98;
+    font-size: clamp(2rem, 9.5vw, 2.5rem);
   }
 
   .reference-shell.reference-shell .home-hero .event-stage-wrap {
@@ -3312,12 +3355,11 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
    indented under its opening word. Mobile/tablet reuse the same mechanism
    in the max-width:900px block above. */
 @media (min-width: 901px) {
-  /* A3: hanging indent, exactly 0.7em at every size. First line starts
-     flush (padding + negative indent cancel); only wrapped continuation
-     lines sit indented. Single-line phrases show no indent. */
+  /* Flush-left lines preserve full column width so balanced two-line hero
+     headlines fit cleanly without an orphaned indented third line. */
   .reference-shell.reference-shell .home-hero h1 .line {
-    padding-left: 0.7em;
-    text-indent: -0.7em;
+    padding-left: 0;
+    text-indent: 0;
   }
 
   .reference-shell.reference-shell .home-hero h1 .line > .word,
@@ -3328,7 +3370,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     margin-left: 0;
     /* Emergency break for custom settings headlines whose single word
        exceeds the column; normal words always break at the space first. */
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -3338,7 +3380,8 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
    centered content via the 1fr row. Mobile keeps its full-viewport hero. */
 @media (min-width: 901px) {
   .reference-shell.reference-shell .home-hero .event-hero {
-    min-height: calc(100svh - 88px);
+    min-height: min(76svh, 680px);
+    padding-block: 76px 24px;
   }
 
   .reference-shell.reference-shell .home-hero .hero-inner {

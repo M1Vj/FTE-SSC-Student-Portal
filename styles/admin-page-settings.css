@@ -13,6 +13,8 @@
   display: flex;
   justify-content: flex-end;
   grid-area: 1 / 2;
+  align-items: center;
+  align-self: stretch;
 }
 
 .admin-shell .admin-settings-form {
@@ -48,6 +50,11 @@
 
 .admin-shell .admin-settings-tabs [role="tab"] {
   flex: 0 0 auto;
+}
+@media (min-width: 1024px) {
+  .admin-shell .admin-settings-tabs [role="tab"] {
+    padding-inline: 8px;
+  }
 }
 
 .admin-shell .admin-settings-tabs [role="tab"]:focus-visible {
@@ -190,6 +197,7 @@
 .admin-shell .admin-settings-content > .admin-kit-card {
   min-width: 0;
   scroll-margin-top: calc(var(--adm-topbar-h) + 24px);
+  padding: 20px;
 }
 
 .admin-shell .admin-settings-content > .admin-kit-card:not(.admin-settings-reset-card),
@@ -201,7 +209,7 @@
 .admin-shell .admin-settings-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: 16px;
 }
 
 .admin-shell .admin-settings-field {
@@ -244,15 +252,19 @@
   line-height: 20px;
 }
 
-.admin-shell .admin-settings-hint,
+.admin-shell .admin-settings .admin-ui-field.admin-kit-field .admin-kit-field__hint,
+.admin-shell .admin-settings-hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--adm-ink-muted);
+}
+.admin-shell .admin-settings-hint {
+  margin: 0;
+}
 .admin-shell .admin-settings-readonly-term {
   margin: 0;
-  color: var(--adm-ink-muted);
-  font-size: 0.875rem;
+  font-size: 14px;
   line-height: 20px;
-}
-
-.admin-shell .admin-settings-readonly-term {
   color: var(--adm-ink);
   font-weight: 600;
 }
@@ -517,7 +529,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 8px;
 }
 
 .admin-shell .admin-settings-term-dialog {
@@ -799,8 +811,10 @@
 
 .admin-shell .admin-settings-saved {
   margin: 0;
-  color: var(--adm-ink-muted);
+  color: var(--adm-success);
   font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
 }
 
 .admin-shell .admin-settings-reset-card {

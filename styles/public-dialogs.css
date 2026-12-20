@@ -1234,3 +1234,310 @@ dialog.public-admin-login-dialog[data-morph]::backdrop {
     min-height: 44px;
   }
 }
+
+/* Keep access forms identical in the standalone entry, setup and modal. */
+:root
+  :is(.public-admin-login-dialog .admin-login-dialog-body, .public-access-entry)
+  .public-access-form {
+  gap: 16px;
+}
+
+:root :is(.public-admin-login-dialog, .public-access-entry) .public-access-floating-field input {
+  min-height: 54px;
+  padding: 24px 14px 6px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+:root :is(.public-admin-login-dialog, .public-access-entry) .public-access-password-wrap input {
+  padding-inline-end: 64px;
+}
+
+:root
+  :is(.public-admin-login-dialog, .public-access-entry)
+  .public-access-floating-field:is(
+    .has-value,
+    .is-focused,
+    :focus-within,
+    :has(input:not(:placeholder-shown))
+  )
+  label {
+  top: 6px;
+  transform: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+:root :is(.public-admin-login-dialog, .public-access-entry) .public-access-password-toggle {
+  right: 4px;
+  width: 56px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-action-link-ink);
+}
+
+:root
+  :is(.public-admin-login-dialog, .public-access-entry)
+  .public-access-password-toggle-icon:has(svg) {
+  display: none;
+}
+
+:root
+  dialog:is(
+    .public-admin-login-dialog,
+    .public-document-viewer-dialog,
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  ) {
+  --dialog-inset: 24px;
+  border-radius: var(--ds-radius-panel);
+  box-shadow: var(--ds-layer-shadow);
+}
+
+:root
+  dialog:is(
+    .public-admin-login-dialog,
+    .public-document-viewer-dialog,
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  ):not([data-suspended="true"])::backdrop {
+  background: var(--ds-layer-scrim);
+  backdrop-filter: none;
+}
+
+:root dialog.public-admin-login-dialog .feedback-head,
+:root
+  dialog:is(
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  )
+  .responsive-dialog-header {
+  padding: 16px var(--dialog-inset);
+  gap: 16px;
+  border-bottom: 1px solid var(--ds-layer-line);
+}
+
+:root dialog.public-admin-login-dialog .feedback-head h2,
+:root
+  dialog:is(
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  )
+  .responsive-dialog-heading
+  h2 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  letter-spacing: var(--ds-type-heading-md-tracking);
+  overflow-wrap: anywhere;
+}
+
+:root dialog.public-admin-login-dialog .admin-login-dialog-body,
+:root
+  dialog:is(
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  )
+  .responsive-dialog-body {
+  padding: var(--dialog-inset);
+  gap: 16px;
+}
+
+:root
+  dialog:is(
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  )
+  .responsive-dialog-footer {
+  gap: 8px;
+  padding: 16px var(--dialog-inset);
+  border-top: 1px solid var(--ds-layer-line);
+}
+
+:root dialog.public-project-photo-dialog .public-project-photo-dialog-frame img {
+  object-fit: contain;
+}
+
+:root dialog.public-admin-login-dialog .admin-login-dialog-note,
+:root
+  dialog:is(
+    .project-quick-view-dialog,
+    .public-project-dialog,
+    .public-project-photo-dialog,
+    .public-more-dialog
+  )
+  :is(.responsive-dialog-heading p, .public-project-photo-dialog-context),
+:root dialog.public-document-viewer-dialog .document-viewer-no-file p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ds-ink-muted);
+}
+
+/* Document viewers also mount in the officer shell. Keep the fitted PDF
+   track independent of the summary grid used when there is no file. */
+:root dialog.public-document-viewer-dialog:not(.has-context-title) .responsive-dialog-heading h2,
+:root dialog.public-document-viewer-dialog.has-context-title .responsive-dialog-heading p {
+  max-width: none;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-content:has(.document-viewer-no-file) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: center;
+  gap: 16px;
+}
+
+:root
+  dialog.public-document-viewer-dialog
+  .document-viewer-content:has(.document-viewer-no-file)
+  > :not(.document-viewer-summary, .document-viewer-primary-actions) {
+  grid-column: 1 / -1;
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-no-file {
+  padding: 12px;
+  border-inline-start: 3px solid var(--ds-control-border);
+  background: var(--ds-surface-muted);
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-meta-grid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--ds-layer-line);
+  border-radius: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-meta-grid :is(dt, dd) {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+:root dialog.public-document-viewer-dialog .document-viewer-meta-grid dt {
+  color: var(--ds-ink-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+@media (min-width: 768px) {
+  :root
+    dialog.public-document-viewer-dialog
+    .document-viewer-frame-container:not(.is-failed)
+    .document-viewer-preview {
+    min-height: clamp(360px, 100dvh - 420px, 480px);
+  }
+}
+
+@media (max-width: 767px) {
+  :root
+    dialog:is(
+      .public-admin-login-dialog,
+      .public-document-viewer-dialog,
+      .project-quick-view-dialog,
+      .public-project-dialog,
+      .public-project-photo-dialog,
+      .public-more-dialog
+    ) {
+    --dialog-inset: 16px;
+  }
+
+  :root dialog.public-document-viewer-dialog .document-viewer-content:has(.document-viewer-no-file),
+  :root dialog.public-document-viewer-dialog .document-viewer-meta-grid,
+  :root dialog.project-quick-view-dialog .project-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 440px) {
+  :root
+    dialog:is(
+      .public-admin-login-dialog,
+      .public-document-viewer-dialog,
+      .project-quick-view-dialog,
+      .public-project-dialog,
+      .public-project-photo-dialog,
+      .public-more-dialog
+    )[open]:not(.is-morphing) {
+    overflow-y: auto;
+  }
+
+  :root dialog.public-admin-login-dialog .admin-login-dialog-content {
+    max-height: none;
+  }
+
+  :root
+    dialog:is(
+      .public-document-viewer-dialog,
+      .project-quick-view-dialog,
+      .public-project-dialog,
+      .public-project-photo-dialog,
+      .public-more-dialog
+    )
+    :is(.responsive-dialog-header, .responsive-dialog-body, .responsive-dialog-footer) {
+    position: static;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+}
+
+.toast[role="status"],
+.document-viewer-copy-error {
+  padding: 12px;
+  border-radius: var(--ds-radius-control);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.toast[role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  pointer-events: none;
+}
+
+.toast[role="status"]::before {
+  content: "ⓘ" / "";
+  flex: none;
+}
+
+.document-viewer-copy-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ds-ink-strong);
+  background: var(--ds-surface-muted);
+}

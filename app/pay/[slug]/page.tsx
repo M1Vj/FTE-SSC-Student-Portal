@@ -47,8 +47,10 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
           </span>
         </div>
         {p.description && <p className="pay-payable-description">{p.description}</p>}
-        {open && online && (
-          <p className="pay-payable-hint">Enter your details, then send and report your payment.</p>
+        {open && online && !p.description && (
+          <p className="pay-payable-hint">
+            Enter your details, pay using the instructions below, then submit proof.
+          </p>
         )}
       </header>
       {open ? (

@@ -4,12 +4,12 @@
  */
 
 .reference-shell {
-  --section-title-size: clamp(2.75rem, 1.9rem + 3.4vw, 4.75rem);
-  --section-title-tracking: -0.058em;
-  --section-gutter: clamp(12px, 3.2vw, 32px);
+  --section-title-size: var(--ds-type-heading-xl-size);
+  --section-title-tracking: var(--ds-type-heading-xl-tracking);
+  --section-gutter: clamp(12px, 5vw - var(--section-edge), 32px);
   --section-edge: 4px;
-  --section-space: clamp(72px, 9vw, 120px);
-  --section-title-gap: clamp(20px, 2.4vw, 32px);
+  --section-space: clamp(40px, 5vw, 72px);
+  --section-title-gap: 24px;
 }
 
 .reference-shell .public-sections > :is(#services, #projects, #funds, #documents, #officers) {
@@ -24,11 +24,36 @@
   margin-bottom: 0;
 }
 
-.reference-shell .student-services-content {
-  padding-inline: var(--section-edge);
+.reference-shell #services .student-services-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  padding: 24px var(--section-edge) 28px;
+  border-bottom: 1px solid var(--ds-border-default);
+}
+
+.reference-shell #services .public-section-eyebrow {
+  margin: 0 0 8px;
+  color: var(--ds-ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.reference-shell #services .student-services-actions > a {
+  min-height: 44px;
+}
+
+.reference-shell #services .hds-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ds-action-link-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .reference-shell .student-services .public-section-heading {
+  margin: 0;
   text-align: left;
 }
 
@@ -37,7 +62,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--ds-space-3);
-  margin-top: var(--ds-space-6);
+  margin-top: 0;
 }
 
 @media (max-width: 767px) {
@@ -54,7 +79,7 @@
 .reference-shell > .public-footer {
   width: min(var(--reference-shell-width, 1160px), 100% - 2 * var(--section-gutter));
   min-height: 0;
-  margin-top: 72px;
+  margin-top: 48px;
   margin-bottom: var(--section-gutter);
 }
 
@@ -98,16 +123,6 @@
 
 .reference-shell .council-opening.hero .event-hero-orbits {
   display: none;
-}
-
-.reference-shell .council-opening.hero .event-hero .event-hero-content {
-  padding-left: var(--section-edge);
-}
-
-@media (max-width: 820px) {
-  .reference-shell .council-opening.hero .event-hero .event-hero-content {
-    padding: 56px var(--section-edge) 28px;
-  }
 }
 
 .reference-shell .event-hero .event-hero-all-events {
@@ -165,21 +180,18 @@
   color: #cfe0ff;
 }
 
-.reference-shell.reference-shell
-  :is(#services-title, #projects-heading, #funds-title, #documents-title, #officers-title) {
-  margin: 0;
-  color: var(--reference-navy, #081a46);
-  font-size: var(--section-title-size);
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: var(--section-title-tracking);
-  text-wrap: balance;
-}
-
-:root[data-theme="dark"]
+:root
   .reference-shell.reference-shell
   :is(#services-title, #projects-heading, #funds-title, #documents-title, #officers-title) {
-  color: #f1f5ff;
+  margin: 0;
+  max-width: none;
+  color: var(--ds-ink-strong);
+  font-size: var(--section-title-size);
+  font-weight: var(--ds-type-weight-heading-xl);
+  line-height: var(--ds-type-heading-xl-leading);
+  overflow-wrap: anywhere;
+  letter-spacing: var(--section-title-tracking);
+  text-wrap: balance;
 }
 
 .reference-shell.reference-shell
@@ -192,24 +204,13 @@
   ) {
   display: block;
   max-width: 58ch;
-  margin: 14px 0 0;
-  color: #4a5a78;
-  font-size: clamp(15px, 0.9rem + 0.25vw, 18px);
+  margin: 10px 0 0;
+  color: var(--ds-ink-muted);
+  font-size: 16px;
+  overflow-wrap: anywhere;
   font-weight: 450;
   line-height: 1.5;
   letter-spacing: -0.005em;
-}
-
-:root[data-theme="dark"]
-  .reference-shell.reference-shell
-  :is(
-    #services .student-services-lede,
-    #projects .project-showcase-heading > .hero-copy,
-    #funds .funds-section-heading > p,
-    #documents .docs-section-head > div > p,
-    #officers .section-head > p
-  ) {
-  color: #a9b8cc;
 }
 
 .reference-shell .project-showcase-heading.hero {
@@ -241,7 +242,7 @@
 }
 
 .reference-shell #documents .docs-section-head {
-  padding: 0 var(--section-edge) 18px;
+  padding: 0 var(--section-edge) var(--section-title-gap);
 }
 
 .reference-shell #officers {

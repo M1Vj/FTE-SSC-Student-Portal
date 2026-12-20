@@ -44,8 +44,7 @@ export function PaymentsList({ payables }: { payables: PayableSummary[] }) {
     <div className="pay-admin-stack pay-payables-list">
       <PaymentsSeparationNote />
       <p className="pay-list-intro">
-        Create collections and verify payment submissions. Submitted and verified figures are order
-        values, not actual receipts or net cash received.
+        Submitted and verified totals show order values. Actual receipts and net cash may differ.
       </p>
       <p
         className="admin-kit-sr-only"

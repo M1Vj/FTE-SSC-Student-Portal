@@ -5,10 +5,11 @@ import { useState } from "react";
 export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
   const [fabMissing, setFabMissing] = useState(false);
 
-  const openDialog = () => {
+  const openDialog = (event: React.MouseEvent<HTMLButtonElement>) => {
     const trigger = document.getElementById("feedback");
     if (trigger) {
       setFabMissing(false);
+      event.currentTarget.focus({ preventScroll: true });
       trigger.click();
       return;
     }
@@ -23,6 +24,8 @@ export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
         type="button"
         className="public-information-action"
         data-testid="feedback-page-open-dialog"
+        aria-haspopup="dialog"
+        aria-controls="public-feedback-dialog"
         onClick={openDialog}
       >
         Share feedback <span aria-hidden="true">↗</span>

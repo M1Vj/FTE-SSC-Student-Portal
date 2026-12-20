@@ -1,12 +1,17 @@
+:global(.admin-kit-empty-state):has(.steps) > p {
+  max-width: 62ch;
+  line-height: 22px;
+}
+
 .steps {
   box-sizing: border-box;
   color: var(--adm-ink);
   display: grid;
   font-size: 14px;
-  gap: 14px;
-  line-height: 21px;
+  gap: 16px;
+  line-height: 22px;
   margin: 12px 0 0;
-  max-width: 30rem;
+  max-width: 36rem;
   padding-inline-start: 1.35rem;
   text-align: start;
   width: 100%;

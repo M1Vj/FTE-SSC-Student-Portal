@@ -458,3 +458,130 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
       inset 0 0 0 4px rgba(9, 75, 201, 0.38);
   }
 }
+
+/* The portal mounts the sort menu on body, outside the documents panel. */
+.reference-shell .public-mobile-menu,
+.reference-shell .term-selector-menu,
+#docSortPopover.sort-popover {
+  padding: 6px;
+  border-radius: var(--ds-radius-control);
+}
+
+.reference-shell .public-mobile-menu nav {
+  gap: 0;
+}
+
+.reference-shell .public-mobile-menu nav :is(a, button),
+.reference-shell .public-mobile-menu nav .public-mobile-admin-trigger {
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-family: var(--ds-type-family-sans);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.reference-shell .term-selector-option[aria-selected="true"],
+#docSortPopover .sort-option.active {
+  background: var(--ds-choice-surface);
+}
+
+.reference-shell .term-selector-option-check {
+  color: var(--ds-action-link-ink);
+}
+
+#docSortPopover .sort-option strong {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@supports (appearance: base-select) {
+  :root #documents select#public-documents-scope.public-motion-select::picker(select),
+  :root #funds-explorer-dialog select#funds-explorer-category.public-motion-select::picker(select) {
+    margin-block-start: 8px;
+    padding: 6px;
+    border-radius: var(--ds-radius-control);
+  }
+
+  :root #documents select#public-documents-scope.public-motion-select option,
+  :root #funds-explorer-dialog select#funds-explorer-category.public-motion-select option {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+/* Preserve the existing fixed frame and scroll only the ledger at normal heights. */
+#funds-explorer-dialog .funds-explorer-dialog-header,
+#funds-explorer-dialog .funds-explorer-controls,
+#funds #funds-explorer-dialog .funds-explorer-transactions {
+  padding: 16px;
+}
+
+#funds-explorer-dialog .funds-explorer-dialog-header h2 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: var(--ds-type-heading-md-tracking);
+}
+
+#funds-explorer-dialog .funds-explorer-dialog-header .funds-explorer-status {
+  font-size: 14px;
+  line-height: 21px;
+}
+
+#funds-explorer-dialog .funds-explorer-controls {
+  align-items: center;
+  gap: 8px;
+}
+
+#funds-explorer-dialog .funds-explorer-transactions-list {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 12px;
+}
+
+#funds-explorer-dialog .funds-transaction {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--ds-layer-line);
+  overflow-wrap: anywhere;
+}
+
+#funds-explorer-dialog .funds-transaction-header strong,
+#funds-explorer-dialog .funds-amount-value {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+#funds-explorer-dialog .funds-transaction-meta {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (max-width: 700px) {
+  #funds-explorer-dialog .funds-transaction {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "description" "amount" "evidence";
+    row-gap: 8px;
+  }
+
+  #funds-explorer-dialog .funds-transaction-evidence {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-height: 520px) {
+  #funds-explorer-dialog .funds-explorer-dialog-content {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  #funds #funds-explorer-dialog .funds-explorer-transactions {
+    flex: none;
+    min-height: 180px;
+  }
+
+  #funds-explorer-dialog .funds-explorer-transactions-list {
+    flex: none;
+  }
+}

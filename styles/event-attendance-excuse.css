@@ -1,26 +1,23 @@
 .ea-excuse :is(input:not([type="checkbox"]), select, textarea) {
-  border-color: #64748b;
-}
-[data-theme="dark"] .ea-excuse :is(input:not([type="checkbox"]), select, textarea) {
-  border-color: #94a3b8;
+  border-color: var(--ea-field-border, var(--ds-control-border));
 }
 .ea-excuse textarea {
   width: 100%;
   min-width: 0;
   min-height: 120px;
   padding: 0.65rem 0.8rem;
-  border: 1px solid #64748b;
-  border-radius: 8px;
+  border: 1px solid var(--ea-field-border, var(--ds-control-border));
+  border-radius: var(--ds-radius-control);
   background: var(--ds-surface-page);
   color: var(--ds-ink-strong);
   font: inherit;
   line-height: 1.5;
   resize: vertical;
 }
-[data-theme="dark"] .ea-excuse textarea {
-  border-color: #94a3b8;
-}
 .ea-excuse input[type="file"] {
+  min-width: 0;
+  border: 1px solid var(--ea-field-border, var(--ds-control-border));
+  border-radius: var(--ds-radius-control);
   padding: 0.55rem 0.6rem;
 }
 .ea-excuse :is(textarea, a, [tabindex="-1"]):focus-visible {

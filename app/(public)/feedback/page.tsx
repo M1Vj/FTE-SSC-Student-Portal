@@ -48,11 +48,10 @@ export default async function FeedbackPage({ searchParams }: FeedbackPageProps =
       <Link className="event-back" href={`/${termQuery}`}>
         ← Student Portal
       </Link>
-      <h1>Suggestions &amp; feedback</h1>
-      <p>
-        Share a suggestion, concern, or question about the Student Portal. Sent privately to the
-        student council.
-      </p>
+      <header className="public-information-hero">
+        <h1>Suggestions &amp; feedback</h1>
+        <p>Send a suggestion, concern, or question privately to the student council.</p>
+      </header>
       <FeedbackDialogTrigger termQuery={termQuery} />
       <p className="public-information-note">
         Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.

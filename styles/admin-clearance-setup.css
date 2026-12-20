@@ -171,7 +171,7 @@
   min-height: 2.75rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--adm-control-border);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface);
   color: var(--adm-ink);
   font: inherit;
@@ -227,7 +227,7 @@
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--adm-border-strong);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface-sunken);
   color: var(--adm-ink);
 }
@@ -265,7 +265,7 @@
   gap: 0.375rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--adm-border);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface-sunken);
   color: var(--adm-ink);
   font-size: 0.875rem;
@@ -281,6 +281,14 @@
   line-height: 1.5rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.clearance-operator-setup .clearance-operator-setup__grid {
+  gap: 16px;
+}
+
+.clearance-operator-setup__grid > * {
+  min-width: 0;
 }
 
 @media (min-width: 48rem) {
@@ -350,7 +358,7 @@
 .roster-import-preview {
   overflow-x: auto;
   border: 1px solid var(--adm-border);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface);
 }
 
@@ -401,7 +409,7 @@
   min-height: 2.5rem;
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--adm-control-border);
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface);
   color: var(--adm-ink);
   font: inherit;

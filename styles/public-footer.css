@@ -1,11 +1,12 @@
-/* SET/P11: public footer statement, four centred lines.
- *
- * Typography is inherited from `.public-footer-signature p` on purpose: this
- * sheet centres the statement and pins each accent line (2 and 4) to its
- * own visual line. The mobile `clamp()` keeps the default phrases on one
- * line each; break-word wrapping keeps a
- * 280-character admin line inside a 320px viewport without overflow.
- */
+.reference-shell.reference-shell > .public-footer {
+  margin-top: 48px;
+  border-radius: var(--ds-radius-hero) var(--ds-radius-hero) 0 0;
+}
+
+.reference-shell.reference-shell .public-footer-inner,
+.reference-shell.reference-shell .public-footer-signature {
+  padding-block: 32px;
+}
 .public-footer-signature {
   justify-content: center;
 }
@@ -26,13 +27,15 @@
   display: block;
 }
 
-/* The live footer renders inside .reference-shell, whose statement rule
-   (specificity 0,2,1) pins left alignment. This 0,3,1 override centres the
-   four lines while inheriting that rule's typography (size, line-height). */
+/* Keep both authored lines and their emphasized endings centered. */
 .reference-shell .public-footer-signature > p.public-footer-statement {
   inline-size: min(100%, 34em);
   max-width: 100%;
   overflow-wrap: break-word;
+  font-size: clamp(1.25rem, 3vw, 2.5rem);
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
   text-align: center;
 }
 

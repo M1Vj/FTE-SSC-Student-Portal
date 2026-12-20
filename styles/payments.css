@@ -118,9 +118,6 @@
   align-items: center;
   min-height: 44px;
 }
-.reference-shell.reference-shell .pay-site .pay-payable-header {
-  margin-block: 16px 24px;
-}
 .pay-payable-meta {
   display: flex;
   flex-wrap: wrap;
@@ -747,5 +744,193 @@
     align-items: center;
     gap: 16px;
     padding-block: 8px;
+  }
+}
+
+/* The officer cash form shares this sheet. Only public routes get the order layout. */
+.public-service-page.pay-site .pay-cards {
+  gap: 16px;
+}
+.public-service-page.pay-site .pay-card {
+  padding: 20px;
+  gap: 8px;
+}
+.public-service-page.pay-site .pay-card strong {
+  margin-block-start: auto;
+  padding-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.reference-shell.reference-shell
+  .public-service-page.pay-site
+  .pay-payable-header:has(+ .pay-form--student) {
+  margin-bottom: 8px;
+}
+.public-service-page.pay-site .pay-payable-meta {
+  margin-top: 8px;
+  line-height: 1.2;
+}
+.reference-shell.reference-shell .public-service-page.pay-site .pay-payable-header p {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.public-service-page.pay-site .pay-form {
+  --pay-input-border: var(--ds-control-border);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.pay-form--student .pay-draft-note {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+.pay-form--student .pay-order-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.pay-form--student .pay-grid {
+  gap: 12px;
+}
+.pay-form--student .pay-grid > :is(label:not(.pay-honeypot), .pay-static-field),
+.public-service-page.pay-site .pay-form.pay-panel > label:not(.pay-honeypot) {
+  margin: 0;
+}
+.public-service-page.pay-site .pay-form :is(label, .pay-static-field, .pay-plan-group, .pay-grid) {
+  min-width: 0;
+}
+.public-service-page.pay-site .pay-form label:not(.pay-honeypot) {
+  line-height: 1.25rem;
+}
+.public-service-page.pay-site .pay-form :is(input:not([type="checkbox"], [type="radio"]), select) {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.pay-form--student fieldset.pay-selection {
+  border-top: 4px solid var(--ds-brand-royal);
+  border-radius: var(--ds-radius-card);
+  background: var(--ds-surface-base);
+}
+.pay-form--student .pay-selection .pay-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.pay-form--student :is(.pay-plan-options, .pay-methods) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pay-form--student :is(.pay-plan-options, .pay-methods) label:not(.pay-honeypot) {
+  flex: 1 1 max-content;
+  min-height: 56px;
+  max-width: 100%;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.public-service-page.pay-site .pay-form--student .pay-methods label:not(.pay-honeypot) {
+  min-width: min(100%, max(40%, 10rem));
+}
+.pay-form--student .pay-methods input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+.pay-form--student :is(.pay-plan-options, .pay-methods) label:not(.pay-honeypot):has(:checked) {
+  background: var(--ds-choice-surface);
+  color: var(--ds-ink-strong);
+  border-color: var(--ds-choice-stroke);
+  box-shadow: inset 0 0 0 1px var(--ds-choice-stroke);
+}
+.pay-form--student .pay-order-slip {
+  margin-top: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.pay-form--student .pay-order-slip dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 0.875rem;
+}
+.pay-form--student .pay-order-slip dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 12px;
+}
+.pay-form--student .pay-order-slip dt {
+  color: var(--ds-ink-muted);
+}
+.pay-form--student .pay-order-slip dd {
+  margin: 0;
+  text-align: end;
+  font-weight: 650;
+}
+.pay-form--student .pay-total {
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding-block: 12px;
+  border-top: 1px dashed var(--ds-control-border);
+  border-bottom: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pay-form--student .pay-total strong {
+  margin-inline-start: auto;
+  text-align: end;
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  letter-spacing: -0.02em;
+}
+.public-service-page.pay-site .pay-reference {
+  font-size: 1rem;
+  line-height: 1.5;
+  user-select: text;
+}
+.reference-shell.reference-shell.reference-shell
+  .public-service-page.pay-site:has(#pay-lookup-help)
+  > * {
+  max-width: 560px;
+}
+.reference-shell.reference-shell .public-service-page.pay-site .event-index-heading .pay-eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--ds-ink-muted);
+}
+.public-service-page.pay-site .pay-form.pay-panel + section[aria-label="Payment status"] {
+  margin-top: 20px;
+}
+@media (max-width: 767px) {
+  .public-service-page.pay-site:has(.pay-form--student) .event-crumb {
+    row-gap: 16px;
+  }
+  .public-service-page.pay-site:has(.pay-form--student) .event-crumb a {
+    margin-block: -8px;
+  }
+  .public-service-page.pay-site .pay-form .pay-panel,
+  .public-service-page.pay-site .pay-form.pay-panel {
+    padding: 16px;
+  }
+}
+@media (min-width: 1200px) {
+  .public-service-page.pay-site:has(.pay-form--student) {
+    container: student-payment / inline-size;
+  }
+  @container student-payment (min-width: 1104px) {
+    .reference-shell.reference-shell.reference-shell
+      .public-service-page.pay-site:has(.pay-form--student)
+      > :is(.event-crumb, .pay-payable-header, .pay-form--student, .pay-collection-details) {
+      max-width: 1104px;
+    }
+    .pay-form--student .pay-order-grid {
+      grid-template-columns: minmax(0, 648px) minmax(0, 416px);
+      gap: 40px;
+    }
+    .pay-form--student > :not(.pay-order-grid) {
+      width: 100%;
+      max-width: 648px;
+      justify-self: start;
+    }
+    .pay-form--student fieldset.pay-selection {
+      padding: 20px;
+    }
   }
 }

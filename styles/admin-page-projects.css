@@ -25,8 +25,10 @@
 
 .admin-shell .admin-projects-name__title {
   display: block;
-  font-weight: 500;
+  font-weight: 600;
   overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .admin-shell [data-projects-register] :is(.admin-projects-name__title, .adm-scroll-list__primary) {
@@ -39,7 +41,7 @@
   display: block;
   color: var(--adm-ink-muted);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -62,11 +64,7 @@
   width: 100%;
   height: 4px;
   border-radius: var(--adm-radius-chip);
-  /* The track must read against the surface: surface-sunken measured
-     1.05:1 and was invisible; border-strong is the strongest existing
-     token. A true 3:1 track still needs a new token (reported). The fill
-     carries the value; an over-budget row tints the fill, never the track. */
-  background: var(--adm-border-strong);
+  background: var(--adm-track);
   overflow: hidden;
 }
 

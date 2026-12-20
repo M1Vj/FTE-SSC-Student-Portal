@@ -1405,7 +1405,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                   >
                     Categorical Spending
                   </h3>
-                  <p>Breakdown of published spending by category.</p>
+                  <p>Choose a category to see its published expenses.</p>
                   {itemizedSpendNote ? (
                     <p
                       className="funds-detail-note"
@@ -1827,8 +1827,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             id="metricPopoverDescription"
             style={{
               margin: "6px 0 0",
-              fontSize: "11px",
-              lineHeight: 1.35,
               color: "var(--ds-ink-subtle)",
             }}
           >

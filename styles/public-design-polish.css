@@ -60,15 +60,76 @@
   padding-inline: var(--section-edge);
 }
 
-.reference-shell .public-contact-page.public-information-page {
+.reference-shell .public-information-page {
   width: 100%;
   max-width: none;
   margin-inline: 0;
-  padding-inline: var(--section-edge);
+  padding: 24px var(--section-edge) 48px;
+  overflow-wrap: anywhere;
 }
 
-.reference-shell .public-contact-page :is(.public-information-hero, .public-information-note) {
+.reference-shell .public-information-page > .event-back {
+  min-height: 44px;
+  margin-bottom: 16px;
+}
+
+.reference-shell .public-information-page .public-information-hero {
   max-width: 720px;
+  padding-bottom: 24px;
+}
+
+.reference-shell .public-information-page .public-information-kicker {
+  margin-bottom: 8px;
+  color: var(--ds-ink-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.reference-shell .public-information-page .public-information-hero h1 {
+  margin: 0 0 8px;
+  font-size: var(--ds-type-heading-xl-size);
+  font-weight: var(--ds-type-weight-heading-xl);
+  line-height: var(--ds-type-heading-xl-leading);
+  letter-spacing: var(--ds-type-heading-xl-tracking);
+}
+
+.reference-shell .public-information-page p {
+  max-width: 68ch;
+  font-size: 1rem;
+  line-height: 1.625;
+}
+
+.reference-shell .public-information-page .public-information-section {
+  max-width: 880px;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  padding-block: 24px;
+}
+
+.reference-shell .public-information-page .public-information-action {
+  margin-top: 20px;
+  border: 0;
+  cursor: pointer;
+}
+
+.reference-shell .public-information-page .public-information-note {
+  margin: 16px 0 0;
+}
+
+.reference-shell .public-information-page .public-information-note a {
+  color: var(--ds-action-link-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 767px) {
+  .reference-shell .public-information-page .public-information-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
 }
 
 .reference-shell .public-project-story[data-project-story-page] .public-project-story-breadcrumb {
@@ -108,6 +169,107 @@
   letter-spacing: -0.04em;
 }
 
+:root dialog.public-feedback-dialog {
+  --feedback-inset: 20px;
+  border-color: var(--ds-layer-line);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-layer-surface);
+  box-shadow: var(--ds-layer-shadow);
+}
+
+:root .public-feedback-dialog .feedback-form {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(7rem, 1fr) auto auto;
+  gap: 0;
+  overflow-y: auto;
+}
+
+.public-feedback-dialog .feedback-form > [role="status"] {
+  margin: 0;
+  color: var(--ds-ink-strong);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.public-feedback-dialog .feedback-form > [role="status"]:not(:empty) {
+  padding: 0 var(--feedback-inset) 16px;
+}
+
+:root .public-feedback-dialog .feedback-head {
+  padding: var(--feedback-inset);
+  align-items: start;
+  gap: 12px;
+  background: var(--ds-brand-navy);
+  color: #fff;
+}
+
+:root .public-feedback-dialog .feedback-head h2 {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+:root .public-feedback-dialog .feedback-description {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
+  color: #d5e3f8;
+}
+
+:root dialog.public-feedback-dialog .feedback-close:focus-visible {
+  outline-color: #fff;
+}
+
+:root .public-feedback-dialog .feedback-body {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 16px;
+  overflow-y: auto;
+  scroll-padding-block: var(--feedback-inset);
+  padding: var(--feedback-inset);
+  background: var(--ds-surface-base);
+}
+
+.public-feedback-dialog :is(.feedback-type, .feedback-field, .identity-collapse) {
+  min-width: 0;
+  gap: 8px;
+}
+
+.public-feedback-dialog .anonymous-row {
+  min-height: 44px;
+}
+
+.public-feedback-dialog :is(.feedback-type legend, .feedback-field > span, .anonymous-copy strong) {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+.public-feedback-dialog .feedback-field small {
+  font-size: 0.75rem;
+}
+
+:root .public-feedback-dialog :is(.feedback-input, .feedback-textarea, .feedback-select) {
+  min-width: 0;
+  border-color: var(--ds-control-border);
+  color: var(--ds-ink-strong);
+  background: var(--ds-surface-page);
+  font-size: 1rem;
+}
+
+:root .public-feedback-dialog :is(.feedback-input, .feedback-textarea, .feedback-select):focus {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 3px;
+}
+
+:root .public-feedback-dialog .identity-grid .feedback-input:focus {
+  /* Keep the ring inside the animated identity disclosure's clipping edge. */
+  outline-offset: -3px;
+}
+
 .public-feedback-dialog .feedback-type legend {
   margin-bottom: 8px;
 }
@@ -124,6 +286,11 @@
 
 :root .public-feedback-dialog .feedback-actions {
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px var(--feedback-inset) calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ds-border-default);
+  background: var(--ds-surface-base);
 }
 
 :root .public-feedback-dialog :is(.feedback-submit, .public-feedback-cancel) {
@@ -132,7 +299,35 @@
 }
 
 :root .public-feedback-dialog .public-feedback-cancel {
-  border-color: transparent;
+  border-color: var(--ds-control-border);
+}
+
+@media (max-width: 767px) {
+  :root dialog.public-feedback-dialog {
+    --feedback-inset: 16px;
+  }
+}
+
+@media (max-width: 540px) {
+  :root .public-feedback-dialog .feedback-body {
+    max-height: 65dvh;
+  }
+
+  .public-feedback-dialog .identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-height: 360px) {
+  :root .public-feedback-dialog .feedback-form {
+    grid-template-rows: auto auto auto auto;
+  }
+
+  :root .public-feedback-dialog .feedback-body {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 .reference-shell #documents .public-documents-search-field::before {

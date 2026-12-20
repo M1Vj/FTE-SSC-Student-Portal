@@ -47,7 +47,7 @@ The admin will be used by student council officers who are not technical, change
 
 ```text
 Page                                               | Route                           | Elements | Dialogs | Rev     | Fix     | Easy    | Ver
-Everywhere                                         | Everywhere                      | 250      | 10      | 18/281  | 9/281   | 7/281   | 2/281
+Everywhere                                         | Everywhere                      | 250      | 10      | 18/282  | 9/282   | 7/282   | 2/282
 Dashboard                                          | /admin                          | 39       | 0       | 9/54    | 9/54    | 9/54    | 7/54
 Messages                                           | /admin/messages                 | 28       | 0       | 3/32    | 3/32    | 0/32    | 0/32
 Projects                                           | /admin/projects                 | 84       | 3       | 6/101   | 6/101   | 6/101   | 6/101
@@ -70,7 +70,7 @@ Admin implementation map                           | Behind the scenes          
 UI kit                                             | /admin/ui-kit                   | 43       | 0       | 0/51    | 0/51    | 0/51    | 0/51
 Approvals                                          | /admin/approvals                | 21       | 3       | 0/26    | 0/26    | 0/26    | 0/26
 Trash                                              | /admin/trash                    | 16       | 3       | 0/21    | 0/21    | 0/21    | 0/21
-Total                                              | —                               | 1273     | 45      | 94/1479 | 73/1479 | 44/1479 | 17/1479
+Total                                              | —                               | 1273     | 45      | 94/1480 | 73/1480 | 44/1480 | 17/1480
 ```
 
 Progress fractions count DONE marks over every page, region, dialog, and element; the Elements and Dialogs columns count only those node types.
@@ -591,7 +591,7 @@ Notes: The dialog is conditional on a dirty form and a Cancel action.
 
 ### Region: Shared admin foundation styles
 
-Defines shared admin colors, layout, navigation, focus indicators, responsive breakpoints, and page-entry motion.
+Keeps the 240px sidebar or 72px rail within the viewport, with a 56px brand row and fixed utilities. Only the navigation scrolls to reveal current and focused links.
 Source: styles/admin-foundation.css
 Status: [ ☐ ☐ ☐ ☐ ]
 
@@ -601,7 +601,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 ### Region: Shared admin kit styles
 
-Defines shared admin theme tokens and visual treatments for reusable interface components.
+Defines light and dark workspace surfaces, control borders and focus colors. Aligns navigation, menus, dialogs, tables and notifications across officer pages.
 Source: styles/admin-kit.css
 Status: [ ☐ ☐ ☐ ☐ ]
 
@@ -653,6 +653,16 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Defines the shared admin page headers, cards, buttons, fields, tables, and responsive controls.
 Source: styles/admin-ui.css
+Status: [ ☐ ☐ ☐ ☐ ]
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | — | — | — | — | — | — |
+
+### Region: Messages page styles
+
+Keeps status and date details together, wraps message text, and separates notes and reply previews with a divider.
+Source: styles/admin-page-messages.css
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
@@ -1748,7 +1758,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CLR-107 | ClearancePage | feature | ClearancePage | Shows the setup overview to hosted primary administrators; environment-only super administrators see that Clearance requires a hosted officer or primary administrator account. Hosted primary administrators enter the signing desk via /admin/clearance?view=desk when the desk is released; other accounts need the Clearance section and go to the desk, or to setup when it is available. The endpoint checks current permissions. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/clearance/page.tsx |
 | CLR-108 | Sign in with your officer account | notice | Sign in with your officer account | Shown to environment-only super administrators on the Clearance and setup pages: explains that Clearance requires a hosted officer or primary administrator account and that the built-in administrator login can't set up or sign clearance. Lists three steps to switch accounts with the existing Sign out item: step 1 gives computer (your initial at the top right) and phone (More > Account) as alternative paths to Sign out, step 2 explains to choose Cancel and sync first if Sign out warns about unsynced attendance, and step 3 directs signing back in and opening Clearance. The notice has no sign-out control of its own. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/hosted-account-notice.tsx |
-| CLR-109 | steps | feature | steps | Styles the hosted-account notice ordered list with start-aligned text, measured width, and comfortable vertical gaps between steps and alternative device paths. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/hosted-account-notice.module.css |
+| CLR-109 | steps | feature | steps | Sets a 62ch maximum width for the account notice and spaces the switch-account steps 16px apart, including desktop and phone sign-out paths and the offline sync warning. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/hosted-account-notice.module.css |
 | CLR-110 | Set up this term | notice | Set up this term | Shows the four setup steps (student roster, checklist, approval and publishing, records) and links to Set up clearance and Manage student roster. Saving a draft does not release clearance. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/clearance-setup.tsx |
 
 ### Region: Student clearance queue
@@ -1764,7 +1774,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | CLR-113 | ClearanceRecoveryDesk | feature | ClearanceRecoveryDesk | Checks original request status before enabling each case and isolates account/session scope. Unknown outcomes do not authorize replay. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/clearance-recovery-desk.tsx |
 | CLR-114 | Verify off-system | button | Verify off-system | Available only to durable primary administrators where policy allows it. Requires evidence, reason and identity confirmation; cannot replace payment under the all-payables policy. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/clearance-workspace.tsx |
 | CLR-115 | Revoke sign-off | button | Revoke sign-off | Lets an officer revoke their own recorded sign-off with a reason and explicit confirmation. Only durable primary administrators can revoke another person's signature; a regular Clearance officer revokes only their own recorded sign-off. Revokes only the selected student's recorded sign-off; unknown outcomes remain locked for original-request recovery. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/clearance-workspace.tsx |
-| CLR-116 | clearance-desk | feature | clearance-desk | Applies light and dark theme token overrides so the officer clearance queue and workspace meet contrast targets across themes. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-clearance.css |
+| CLR-116 | clearance-desk | feature | clearance-desk | Separates the clearance queue and detail surfaces with a 16px gap. Both columns can shrink and use the shared light and dark workspace colors. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-clearance.css |
 
 ## 9. CLS Clearance operator setup (`/admin/clearance/setup`)
 
@@ -1802,7 +1812,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | CLS-109 | Open student roster | link | Open student roster | Navigates to /admin/settings/roster for term student verification and import. Access requires a super administrator, an admin with Settings access, or an account with clearance access; clearance and primary accounts need no added roster grant. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: /admin/settings/roster<br>Source: src/components/admin/clearance/operator-setup.tsx |
 | CLS-110 | operatorRuntime | feature | operatorRuntime | Delegates POST /api/admin/clearance/setup to the scoped operator HTTP runtime using single-transaction readSetupBootstrap() for bootstrap/reload, exports explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders, and fails closed with 503 and private no-store/no-referrer/noindex headers when unavailable. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/clearance/setup/route.ts |
 | CLS-111 | createOperatorClient | feature | createOperatorClient | Sends non-retrying 15-second AbortController JSON POST requests and preserves HTTP status codes via OperatorRequestError so definitive 4xx/409 validation errors are separated from uncertain timeouts. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/clearance/operator-client.ts |
-| CLS-112 | clearance-operator-setup | feature | clearance-operator-setup | Styles shared operator setup and student roster forms with 44px touch targets, accessible inline link underlines, 3:1 control borders, and distinct alert/status callout contrast. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-clearance-setup.css |
+| CLS-112 | clearance-operator-setup | feature | clearance-operator-setup | Spaces setup columns 16px apart and lets each shrink. Setup and roster forms retain 44px touch targets, underlined links, contrasting controls and distinct alerts. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-clearance-setup.css |
 | CLS-113 | Clear unfinished request | button | Clear unfinished request | When recover_initialization returns "unknown", clears the stale plan, confirmation and recovery state without repeating initialize. Requires "I checked the existing records and want to clear this unfinished request without repeating it". | On screen only | ☐ | ☐ | ☐ | ☐ | Available only with an original request ID and an unknown recovery result.<br>Source: src/components/admin/clearance/operator-setup.tsx |
 
 ## 10. CLO Clearance signing offices (compatibility redirect) (`/admin/clearance/setup/offices`)
@@ -2216,7 +2226,7 @@ Elements listed: 33 (0 dialogs)
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-115 | Payables | table | Payables | Lists collections with submitted and verified totals, separate from public Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
+| PAY-115 | Payables | table | Payables | Lists submitted and verified order values in separate labeled rows with aligned amounts. Actual receipts and net cash may differ. Payments remain separate from Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
 
 ### Page items
 
@@ -3736,7 +3746,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | TRS-107 | Deletes in N days | chip/badge | Deletes in N days | Counts Manila calendar days until the item can no longer be restored. Turns amber on the last two days. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-108 | Restore | button | Restore | Opens the restore confirmation for this item. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-109 | Delete forever… | menu item | Delete forever… | Opens the confirmation to remove this item for good. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
-| TRS-110 | Trash is empty | empty state | Trash is empty | Shows when nothing has been deleted in the last 7 days. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-110 | Trash is empty | empty state | Trash is empty | Shows “Deleted items will appear here.” when Trash is empty. The introduction explains the seven-day retention period. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-111 | Nothing in Trash matches | empty state | Nothing in Trash matches | Shows when the search or filters hide every item, with Clear filters. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 
 ### Page items

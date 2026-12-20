@@ -38,9 +38,36 @@
 @media (min-width: 960px) {
   .admin-shell .fin-top-grid:has(> :nth-child(2)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--adm-region-gap, 24px);
-    align-items: start;
+    align-items: stretch;
   }
+  .admin-shell .fin-top-grid > * > .adm-surface {
+    height: 100%;
+  }
+  .admin-shell .fin-top-grid .adm-surface__header {
+    align-items: flex-start;
+  }
+}
+
+.admin-shell .fin-top-grid p {
+  overflow-wrap: anywhere;
+}
+
+#legacy-finance-documents .adm-surface__header:has([aria-expanded="false"]) {
+  padding-block: 12px;
+}
+
+#legacy-finance-documents
+  .adm-surface__header:has([aria-expanded="false"])
+  + .adm-surface__body:empty {
+  padding: 0;
+}
+
+#fin-expense-form .adm-form-grid--pairs > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+#fin-expense-form > .admin-kit-field--checkbox {
+  margin-block-start: 12px;
 }
 
 .fin-public-funds__term,

@@ -21,8 +21,8 @@
   overflow: hidden;
   border: 0;
   color: #094bc9;
-  background: rgb(243 247 255 / 95%);
-  backdrop-filter: blur(12px);
+  background: var(--ds-surface-page);
+  backdrop-filter: none;
   pointer-events: auto;
 }
 
@@ -64,7 +64,7 @@ body:has(.public-loader--portal:popover-open) .public-loader--inline {
   inset: -25%;
   z-index: -1;
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(9 75 201 / 18%), transparent 65%);
+  background: radial-gradient(circle, rgb(9 75 201 / 6%), transparent 65%);
   animation: public-loader-glow 2.6s ease-in-out infinite;
 }
 
@@ -88,20 +88,23 @@ body:has(.public-loader--portal:popover-open) .public-loader--inline {
 
 .public-loader-caption {
   margin-top: 15px;
-  color: #435d87;
-  font-size: 12px;
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: var(--ds-type-label-tracking);
 }
 
 [data-theme="dark"] .public-loader {
   color: #92b8fa;
-  background: rgb(6 17 42 / 95%);
+}
+
+.public-loader--portal {
+  background: var(--ds-surface-page);
 }
 
 [data-theme="dark"] .public-loader-glow {
-  background: radial-gradient(circle, rgb(95 147 240 / 15%), transparent 65%);
+  background: radial-gradient(circle, rgb(95 147 240 / 7%), transparent 65%);
 }
 
 [data-theme="dark"] .public-loader-progress {

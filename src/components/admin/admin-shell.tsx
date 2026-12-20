@@ -835,6 +835,27 @@ function NavCount({ item }: { item: NavItem }) {
   ) : null;
 }
 
+function revealNavItem(nav: HTMLElement, item: Element | null) {
+  if (!item || !nav.clientHeight || !nav.clientWidth) return;
+  const bounds = nav.getBoundingClientRect();
+  const row = item.getBoundingClientRect();
+  if (!row.height || !row.width) return;
+
+  // Only the rail moves. Leave a fully visible destination and manual scroll alone.
+  const delta =
+    row.top < bounds.top
+      ? row.top - bounds.top - 4
+      : row.bottom > bounds.bottom
+        ? row.bottom - bounds.bottom + 4
+        : 0;
+  if (delta) {
+    nav.scrollTop = Math.max(
+      0,
+      Math.min(nav.scrollTop + delta, nav.scrollHeight - nav.clientHeight),
+    );
+  }
+}
+
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
   if (active) {
@@ -958,6 +979,18 @@ function ShellBody({
         .map((item) => (item.section === "trash" ? { ...item, count: trashCount } : item)),
     }))
     .filter((group) => group.items.length > 0);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const revealCurrent = () =>
+      revealNavItem(nav, nav.querySelector('.admin-nav-item[aria-current="page"]'));
+    revealCurrent();
+    const observer = new ResizeObserver(revealCurrent);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [pathname, railExpanded]);
+
   const mainColumnRef = useRef<HTMLDivElement>(null);
   const [compactDock, setCompactDock] = useState(false);
   useEffect(() => {
@@ -1064,7 +1097,15 @@ function ShellBody({
                 <strong>FTE-SSC</strong> <span className="brand-subtitle">Officer workspace</span>
               </span>
             </GuardedLink>
-            <nav id="admin-nav" aria-label="Admin sections" className="admin-nav">
+            <nav
+              id="admin-nav"
+              aria-label="Admin sections"
+              className="admin-nav"
+              ref={navRef}
+              onFocusCapture={(event) =>
+                revealNavItem(event.currentTarget, event.target.closest(".admin-nav-item"))
+              }
+            >
               {groups.map((group) => (
                 <div className="admin-nav-group" key={`${groupId}-${group.id}`}>
                   <h2 className="admin-nav-heading">{group.label}</h2>

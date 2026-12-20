@@ -29,15 +29,25 @@
 }
 .public-privacy__details dl {
   display: grid;
-  gap: 20px;
+  gap: 16px;
   margin: 8px 0 14px;
   padding: 16px 18px;
   border-left: 3px solid var(--ds-border-default);
   background: var(--ds-surface-page);
   border-radius: 0 var(--ds-radius-control) var(--ds-radius-control) 0;
 }
+.public-privacy__details :is(dt, dd),
+.public-service-page.pay-site :is(.pay-privacy-full, .pay-transfer) {
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
+}
+.public-service-page.pay-site :is(.pay-privacy-full, .pay-transfer) p {
+  margin-block: 16px;
+}
+.public-service-page.pay-site .pay-transfer .pay-steps {
+  gap: 16px;
+}
 .public-privacy__details dt {
-  font-size: 13px;
   font-weight: 650;
   color: #475569;
 }

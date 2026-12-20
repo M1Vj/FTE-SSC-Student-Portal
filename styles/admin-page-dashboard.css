@@ -13,18 +13,18 @@
 }
 
 .admin-shell .dash-greeting__line {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 24px;
   margin: 0;
   overflow-wrap: break-word;
 }
 
 .admin-shell .dash-greeting__date {
   color: var(--adm-ink-muted);
-  font-size: 0.875rem;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 1.43;
+  line-height: 20px;
   margin: 0;
   overflow-wrap: break-word;
 }
@@ -146,11 +146,11 @@
 
 .admin-shell .dash-quiet {
   color: var(--adm-ink-muted);
-  font-size: 0.875rem;
-  line-height: 1.43;
+  font-size: 14px;
+  line-height: 20px;
   margin: 0;
-  padding-block: var(--ds-space-6);
   text-align: center;
+  padding: 16px;
 }
 
 .admin-shell .dash-todo-list {
@@ -371,7 +371,7 @@
 
 .admin-shell .dash-spend-head .dash-balance__amount {
   color: var(--adm-ink);
-  font-size: 1.25rem;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1.4;

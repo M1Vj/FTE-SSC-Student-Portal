@@ -585,7 +585,7 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
             variant="true-empty"
             embedded
             title="Trash is empty"
-            description="Deleted items stay here for 7 days before they are removed for good."
+            description="Deleted items will appear here."
           />
         ) : (
           <EmptyState

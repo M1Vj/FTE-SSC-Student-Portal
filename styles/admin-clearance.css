@@ -1,12 +1,12 @@
 .clearance-desk {
   --cd-ink: var(--adm-ink, #0a102d);
   --cd-muted: var(--adm-ink-muted, #475569);
-  --cd-line: var(--adm-border, #e3e8f0);
+  --cd-line: var(--adm-border, #dce2eb);
   --cd-accent: var(--adm-primary, #03038a);
   --cd-accent-hover: var(--adm-primary-hover, #005ad4);
   --cd-link: var(--adm-link, #005ad4);
   --cd-surface: var(--adm-surface, #ffffff);
-  --cd-surface-sunken: var(--adm-surface-sunken, #f8fafc);
+  --cd-surface-sunken: var(--adm-surface-sunken, #f6f7fa);
   --cd-control-border: var(--adm-control-border, #697a90);
   --cd-primary-ink: var(--adm-primary-ink, #ffffff);
   color: var(--cd-ink);
@@ -79,16 +79,20 @@
 .clearance-desk__notice {
   min-height: 28px;
   padding: 8px 0;
-  color: var(--cd-accent);
+  color: var(--cd-link);
   line-height: 1.4;
 }
 .clearance-desk__layout {
   display: grid;
   grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 16px;
   border: 1px solid var(--cd-line);
   border-radius: 16px;
   background: var(--cd-surface);
   overflow: clip;
+}
+.clearance-desk__layout > * {
+  min-width: 0;
 }
 .clearance-desk__queue {
   background: var(--cd-surface-sunken);
@@ -483,12 +487,12 @@
 [data-theme="dark"] .clearance-desk {
   --cd-ink: var(--adm-ink, #f1f6fd);
   --cd-muted: var(--adm-ink-muted, #aebfd4);
-  --cd-line: var(--adm-border, #1e2a42);
+  --cd-line: var(--adm-border, #2b4567);
   --cd-accent: var(--adm-primary, #4d8dff);
   --cd-accent-hover: var(--adm-primary-hover, #6aa1ff);
   --cd-link: var(--adm-link, #9cc2ff);
-  --cd-surface: var(--adm-surface, #0f1a2e);
-  --cd-surface-sunken: var(--adm-surface-sunken, #0c1628);
+  --cd-surface: var(--adm-surface, #102540);
+  --cd-surface-sunken: var(--adm-surface-sunken, #0d1d33);
   --cd-control-border: var(--adm-control-border, #7895b6);
   --cd-primary-ink: var(--adm-primary-ink, #06122a);
 }

@@ -146,9 +146,10 @@
 .pay-editor-title {
   overflow: hidden;
   font-size: 16px;
-  line-height: 24px;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 650;
 }
 .pay-editor-title-row {
   display: flex;
@@ -247,7 +248,7 @@
 .admin-shell[data-theme="dark"] .pay-editor-save {
   border-color: var(--adm-border-strong);
   background: var(--adm-panel-surface, var(--adm-surface));
-  box-shadow: 0 -8px 24px -4px rgb(0 0 0 / 0.55);
+  box-shadow: none;
 }
 /* Snug /pay/ prefix: override kit generic 0,4,0 field-control padding so no gap opens. */
 .admin-shell .pay-editor .pay-slug-input .admin-kit-field__money {
@@ -302,7 +303,7 @@
   background: var(--adm-surface-sunken);
 }
 .pay-editor-upload--cover {
-  gap: 12px;
+  gap: 16px;
 }
 .pay-editor-upload .admin-kit-field {
   display: grid;
@@ -314,13 +315,13 @@
   border-radius: 6px;
   background: var(--adm-warning-bg);
   color: var(--adm-ink);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
 }
 .pay-editor-upload .pay-admin-hint {
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 18px;
   color: var(--adm-ink-muted);
 }
 .pay-editor-upload .admin-kit-field > :is(img, p) {
@@ -444,14 +445,14 @@
   max-width: 100%;
   justify-self: start;
   align-self: flex-start;
-  min-height: 36px;
+  min-height: var(--adm-control-h);
   padding: 6px 12px;
   border: 1px solid color-mix(in srgb, var(--adm-danger) 28%, transparent);
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   background: color-mix(in srgb, var(--adm-danger-bg) 45%, transparent);
   color: var(--adm-danger);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -504,19 +505,26 @@
 }
 .pay-list-totals {
   display: grid;
-  gap: 3px;
-  font-size: 13px;
+  gap: 4px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  line-height: 20px;
+  min-width: 0;
 }
-.pay-list-totals > span,
+.pay-list-totals > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+}
+.pay-list-totals strong {
+  text-align: end;
+}
 .pay-list-meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 2px 6px;
-}
-.pay-list-meta {
   align-items: center;
 }
 .pay-list-totals strong,
@@ -528,6 +536,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 .pay-detail-actions {
   display: flex;
@@ -538,6 +550,8 @@
 .admin-shell .pay-detail-actions :is(.admin-kit-button, .adm-btn) {
   min-height: var(--adm-control-h, 40px);
   height: var(--adm-control-h, 40px);
+  font-size: 14px;
+  line-height: 20px;
 }
 .pay-review-action {
   display: inline-flex;
@@ -670,7 +684,7 @@
 }
 .pay-option-groups {
   display: grid;
-  gap: 20px;
+  gap: 16px;
   border: 0;
   margin: 0;
   padding: 0;
@@ -729,10 +743,10 @@
 }
 .pay-variant-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: center;
   gap: 16px;
-  border-top: 1px solid var(--ds-border-default);
+  border-top: 1px solid var(--adm-border);
   padding-block: 12px;
 }
 .pay-admin-stack p {
@@ -748,6 +762,10 @@
   max-width: 100%;
   max-height: 420px;
   object-fit: contain;
+  display: block;
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--adm-radius-surface);
 }
 .pay-admin-stack pre {
   max-width: 100%;
@@ -785,17 +803,21 @@
   .pay-admin-actions:not(.pay-list-toolbar):not(.pay-detail-actions) > * {
     flex: 1 1 auto;
   }
-  .pay-list-search {
-    flex: 1 1 100%;
-    max-width: none;
+}
+
+@media (max-width: 767.98px) {
+  .pay-admin-actions.pay-list-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
-  .pay-list-status {
-    flex: 1 1 180px;
-    min-width: 0;
-  }
+  .pay-list-search,
+  .pay-list-status,
   .admin-shell .pay-list-toolbar .pay-list-new {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
     margin-inline-start: 0;
-    flex: 0 0 auto;
   }
 }
 /* UX round: review layout, explainer, class cash list. */
@@ -961,7 +983,9 @@
 }
 .pay-class-error {
   color: var(--adm-danger, #b42318);
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 .pay-review-ref {
   font-family: var(--ds-type-family-mono);
@@ -969,12 +993,11 @@
   overflow-wrap: anywhere;
 }
 .pay-admin-note {
-  background: var(--adm-info-bg);
+  background: var(--adm-primary-softer);
   border: 1px solid var(--adm-border);
-  border-inline-start: 3px solid var(--adm-primary);
   border-radius: var(--adm-control-radius);
   padding: 12px 16px;
-  color: var(--adm-ink);
+  color: var(--adm-ink-2);
 }
 .pay-admin-note p {
   margin: 0;
@@ -1298,21 +1321,9 @@
     gap: 6px;
   }
   .admin-shell .pay-payables-list .adm-scroll-list__trailing {
-    align-self: flex-start;
+    align-self: stretch;
     margin-inline: 0;
     max-width: 100%;
-  }
-  .pay-admin-actions.pay-list-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  .pay-list-toolbar > :first-child {
-    grid-column: 1 / -1;
-  }
-  .admin-shell .pay-list-toolbar .pay-list-new {
-    width: 100%;
-    margin-inline-start: 0;
   }
   .admin-shell .pay-admin-stack .adm-key-figures {
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));

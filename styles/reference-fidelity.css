@@ -1,20 +1,9 @@
-/* Light-only remap: :not([data-theme="dark"]) keeps this file (loaded after
-   tokens.css) from clobbering the [data-theme="dark"] token overrides. */
+/* Keep the existing light brand surfaces independent of the action palette. */
 :root:not([data-theme="dark"]) {
-  --ds-type-family-sans:
-    var(--font-jakarta, "Plus Jakarta Sans"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
   --ds-brand-royal: #061847;
-  --ds-brand-electric: #005ad4;
   --ds-brand-navy: #061847;
-  --ds-ink-strong: #081a46;
-  --ds-surface-page: #f7f9ff;
   --ds-surface-brand: #061847;
-  --ds-surface-action: #094bc9;
-  --ds-action-primary-bg: #094bc9;
-  --ds-action-primary-bg-hover: #155dff;
-  --ds-action-link-ink: #094bc9;
-  --ds-focus-color: #094bc9;
+  --ds-surface-action: var(--ds-action-primary-bg);
 
   /* FTE-SSC Projects Status Colors & Ambient Bloom Tokens */
   --project-status-all: #094bc9;
@@ -27,12 +16,34 @@
   --project-status-proposed-rgb: 226 160 118;
 }
 
-/* Body type: Jakarta owns body (styles/globals.css + tokens.css). No Inter
-   override here — fidelity remaps color/surface only. */
 .public-experience.reference-shell {
   --reference-blue: #094bc9;
   --reference-navy: #061847;
-  --reference-paper: #f7f9ff;
+  --reference-paper: var(--ds-surface-page);
+}
+
+.public-experience :focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-color);
+  outline-offset: var(--ds-focus-offset);
+}
+
+.reference-shell .public-footer :focus-visible {
+  outline-color: var(--ds-focus-color-on-dark);
+}
+
+.public-experience .public-document-viewer-dialog .document-viewer-skeleton {
+  background: var(--ds-surface-subtle);
+}
+
+.public-experience .public-document-viewer-dialog .document-viewer-skeleton-label,
+.public-loader .public-loader-caption {
+  color: var(--ds-ink-muted);
+  font-family: var(--ds-type-family-sans);
+  font-size: var(--ds-type-body-sm-size);
+  font-weight: var(--ds-type-weight-medium);
+  line-height: var(--ds-type-body-sm-leading);
+  letter-spacing: var(--ds-type-body-sm-tracking);
+  text-transform: none;
 }
 
 .reference-shell > [data-public-main] {
@@ -193,6 +204,8 @@ html[data-initial-section-hash]
 
 .reference-shell .public-navigation-fallback-links a {
   padding: 0;
+  font-family: var(--ds-type-family-sans);
+  font-weight: var(--ds-type-weight-nav);
 }
 
 .reference-shell .public-navigation-fallback-context {
@@ -395,31 +408,26 @@ html[data-initial-section-hash]
 }
 .reference-shell .event-hero h1 {
   max-width: none;
-  color: #081a46;
-  font-size: clamp(56px, 5.15vw, 86px);
-  line-height: 0.84;
-  letter-spacing: -0.073em;
-  font-weight: 760;
+  color: var(--ds-ink-strong);
+  font-size: var(--ds-type-display-size);
+  font-weight: var(--ds-type-weight-display);
+  line-height: var(--ds-type-display-leading);
+  letter-spacing: var(--ds-type-display-tracking);
 }
 .reference-shell .event-hero h1 > span + span {
   margin-top: 0.18em;
 }
-.reference-shell .event-hero h1 > span:last-child {
-  color: #094bc9;
-}
 .reference-shell .event-hero h1 > span {
   display: block;
-  white-space: nowrap;
-  transform-origin: left center;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.reference-shell .event-hero h1 > span:first-child {
-  transform: translate3d(calc(var(--type-x) * 10px), calc(var(--type-y) * 5px), 0)
-    rotateX(calc(var(--type-y) * -1.2deg)) rotateY(calc(var(--type-x) * 1.4deg));
+.reference-shell .event-hero h1 > span:first-child,
+.reference-shell .event-hero h1 > span:last-child {
+  transform: none;
 }
 .reference-shell .event-hero h1 > span:last-child {
-  transform: translate3d(calc(var(--type-x) * -7px), calc(var(--type-y) * -3px), 0)
-    rotateX(calc(var(--type-y) * 0.8deg)) rotateY(calc(var(--type-x) * -0.9deg));
+  color: var(--ds-action-link-ink);
 }
 .reference-shell .event-hero-all-events {
   position: absolute;
@@ -604,8 +612,8 @@ html[data-initial-section-hash]
 }
 .reference-shell .event-hero-footer :is(a, button):focus-visible,
 .reference-shell .event-hero-all-events:focus-visible {
-  outline: 3px solid white;
-  outline-offset: 4px;
+  outline: var(--ds-focus-width) solid var(--ds-focus-color-on-dark);
+  outline-offset: var(--ds-focus-offset);
 }
 
 .reference-shell .public-footer {
@@ -816,38 +824,35 @@ html[data-initial-section-hash]
 .all-projects-heading h1,
 .public-information-page h1 {
   margin: 0;
-  color: #061847;
-  font-size: clamp(48px, 6vw, 80px);
-  line-height: 1;
-  letter-spacing: -0.06em;
+  color: var(--ds-ink-strong);
+  font-size: var(--ds-type-heading-xl-size);
+  font-weight: var(--ds-type-weight-heading-xl);
+  line-height: var(--ds-type-heading-xl-leading);
+  letter-spacing: var(--ds-type-heading-xl-tracking);
 }
 .public-information-page h2 {
   margin: 2.5rem 0 0.75rem;
-  color: #0a2050;
-  font-size: clamp(24px, 3vw, 32px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  color: var(--ds-ink-strong);
+  font-size: var(--ds-type-heading-lg-size);
+  font-weight: var(--ds-type-weight-heading-lg);
+  line-height: var(--ds-type-heading-lg-leading);
+  letter-spacing: var(--ds-type-heading-lg-tracking);
 }
 .public-information-page h2:first-child {
   margin-top: 0;
 }
-[data-theme="dark"] .public-information-page h2 {
-  color: #e8eefb;
-}
+[data-theme="dark"] .public-information-page h2,
 [data-theme="dark"] .public-information-page h1 {
-  color: #f2f6ff;
+  color: var(--ds-ink-strong);
 }
-/* Loop-2 dark theme: info pages are transparent over the always-light ambient
-   canvas, so white dark-token headings wash out. Opaque dark well, full-bleed
-   via box-shadow (no layout shift). */
+/* Keep dark text surfaces opaque over the ambient canvas. */
 [data-theme="dark"] .public-information-page {
-  background-color: #0a1729;
-  box-shadow: 0 0 0 100vmax #0a1729;
-  color: #d5e0ef;
+  background-color: var(--ds-surface-page);
+  box-shadow: 0 0 0 100vmax var(--ds-surface-page);
+  color: var(--ds-ink-default);
 }
 [data-theme="dark"] .public-information-page > p {
-  color: #d5e0ef;
+  color: var(--ds-ink-default);
 }
 .all-projects-heading p {
   margin: 0;
@@ -951,22 +956,22 @@ html[data-initial-section-hash]
 }
 .public-information-page > p {
   max-width: 65ch;
-  color: #52617a;
-  font-size: 17px;
-  line-height: 1.65;
+  color: var(--ds-ink-default);
+  font-size: var(--ds-type-body-md-size);
+  line-height: var(--ds-type-body-md-leading);
+  overflow-wrap: anywhere;
 }
 .public-information-page .public-information-note {
   margin-top: 40px;
-  font-size: 13px;
+  font-size: var(--ds-type-body-sm-size);
+  line-height: var(--ds-type-body-sm-leading);
 }
 /* The public link reset removes underlines; preserve a visible link cue in prose. */
 .public-contact-page .public-information-note a {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* R-NEW-3: .public-experience a (0-1-1) overrode this rule (0-1-0), forcing
-   inherited dark text on the #094bc9 fill (2.33:1). The scoped (0-2-0)
-   selector below restores white text inside .public-experience. */
+/* Keep the action ink above the public link reset in the cascade. */
 .public-experience .public-information-action,
 .public-information-action {
   display: inline-flex;
@@ -975,14 +980,14 @@ html[data-initial-section-hash]
   min-height: 48px;
   margin-top: 18px;
   padding: 12px 22px;
-  border-radius: 12px;
-  background: #094bc9;
-  color: white;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
   font-weight: 700;
   text-decoration: none;
 }
 .public-information-action:hover {
-  background: #155dff;
+  background: var(--ds-action-primary-bg-hover);
 }
 
 /* F-D1: short information / access / event pages sit above the footer's
@@ -1022,8 +1027,8 @@ html[data-initial-section-hash]
     padding: 42px 26px;
   }
   .reference-shell .event-hero h1 {
-    font-size: clamp(46px, 10vw, 66px);
-    line-height: 0.98;
+    font-size: var(--ds-type-display-size);
+    line-height: var(--ds-type-display-leading);
   }
   .reference-shell .event-hero-images,
   .reference-shell .event-hero-wash {

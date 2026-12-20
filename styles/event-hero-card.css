@@ -250,45 +250,102 @@
   }
 }
 
+/* The caption participates in sizing. The photo fills the stage behind it,
+   and the arrows share a track above the text even on a long slide. */
+.reference-shell.reference-shell .home-hero .event-stage-wrap {
+  display: grid;
+  height: auto;
+  min-height: clamp(360px, 57svh, 590px);
+  min-width: 0;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-images {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(136px, 1fr) auto;
+  height: auto;
+  border-radius: var(--ds-radius-media);
+}
+
+.reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
+  position: relative;
+  inset: auto;
+  grid-area: 1 / 1;
+  align-self: end;
+  margin: 0 12px 8px;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-next {
+  justify-self: end;
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-previous {
+  justify-self: start;
+}
+
+.reference-shell .home-hero .event-hero-wash {
+  background: linear-gradient(180deg, transparent, rgb(6 24 71 / 30%));
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-footer {
+  position: relative;
+  inset: auto;
+  grid-area: 2 / 1;
+  padding: 12px clamp(16px, 2vw, 28px) 24px;
+  overflow-wrap: anywhere;
+  background: linear-gradient(180deg, rgb(6 24 71 / 75%), rgb(6 24 71 / 95%));
+}
+
+.reference-shell .home-hero .event-hero-footer::before {
+  content: "";
+  position: absolute;
+  inset: -64px 0 100%;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgb(6 24 71 / 75%));
+}
+
+.reference-shell.reference-shell .home-hero .event-topline {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.reference-shell.reference-shell .home-hero .event-title {
+  font-size: 30px;
+  line-height: 35px;
+  font-weight: 700;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
+}
+
+.reference-shell.reference-shell .home-hero .event-hero-summary {
+  display: block;
+  -webkit-line-clamp: unset;
+  color: #fff;
+  font-size: 14px;
+  line-height: 21px;
+}
+
 @media (min-width: 541px) and (max-width: 1120px) {
   .reference-shell.reference-shell .home-hero .event-stage-wrap {
-    height: clamp(440px, 54svh, 520px);
-  }
-
-  .reference-shell .home-hero .event-title {
-    font-size: clamp(30px, 4.2vw, 38px);
-    line-height: 1.02;
-  }
-
-  .reference-shell .home-hero .event-hero-summary {
-    font-size: 14px;
-    line-height: 1.5;
+    min-height: clamp(440px, 54svh, 520px);
   }
 }
 
 @media (max-width: 540px) {
   .reference-shell.reference-shell .home-hero .event-stage-wrap {
-    height: clamp(350px, 46svh, 420px);
+    min-height: clamp(350px, 46svh, 420px);
   }
 
-  .reference-shell.reference-shell .home-hero :is(.event-hero-previous, .event-hero-next) {
-    top: calc(38% - 22px);
+  .reference-shell.reference-shell .home-hero .event-title {
+    font-size: 24px;
+    line-height: 29px;
   }
 
   .reference-shell.reference-shell .home-hero .event-hero-footer {
-    padding-right: 0;
-  }
-
-  .reference-shell .home-hero .event-title {
-    font-size: clamp(27px, 7.4vw, 32px);
-    line-height: 1.03;
-  }
-
-  .reference-shell .home-hero .event-hero-summary {
-    display: block;
-    -webkit-line-clamp: unset;
-    font-size: 14px;
-    line-height: 1.5;
+    padding-inline-end: 64px;
   }
 }
 

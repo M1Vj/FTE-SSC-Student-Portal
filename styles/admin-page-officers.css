@@ -194,8 +194,8 @@
 .admin-shell .admin-officers-name__email {
   color: var(--adm-muted);
   font-weight: 400;
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 13px;
+  line-height: 18px;
   /* break-word still refuses to overflow, but it only splits a word that cannot
      fit on its own line, so addresses stay readable. */
   overflow-wrap: break-word;
@@ -224,14 +224,14 @@
   gap: 0.25rem;
   min-width: 3.75rem;
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .admin-shell .admin-officers-attendance__track {
   display: block;
   width: 100%;
-  height: 0.25rem;
+  height: 4px;
   overflow: hidden;
-  border: 1px solid var(--adm-border);
   border-radius: var(--adm-radius-chip);
   background: var(--adm-track);
 }

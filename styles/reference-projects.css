@@ -21,7 +21,7 @@
        button radius 6px, :1617 more-button radius 6px, 3-col grid, 450ms zoom).
    - H5: the gallery shell is transparent here so the #e9f1fa page gutters show;
      white surfaces appear ONLY on cards (overrides patterns surface-page bg).
-   - M4: detail-page cover radius (~14px) is the single rule at the file end,
+   - M4: detail-page cover radius is the single rule at the file end,
      applied via the `fte-story-cover` affordance class (no stories.css touch).
    - TSX keeps the unit-asserted `public-project-gallery-*` classes as aliases
      alongside these `fte-*` hooks; visuals are driven from this file only. */
@@ -431,12 +431,11 @@
 /* Owner/status facts. */
 .fte-projects[data-project-gallery="true"] .fte-project-facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
   margin: 12px 0 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--fte-panel);
+  padding-block: 16px;
+  border-block: 1px solid var(--ds-border-default);
 }
 
 .fte-projects[data-project-gallery="true"] .fte-project-facts > div {
@@ -728,10 +727,10 @@
   }
 }
 
-/* ---------- M4: detail-page cover radius (~14px) ---------- */
+/* ---------- M4: detail-page cover radius ---------- */
 
 .public-project-story[data-project-story-page] .public-project-story-cover.fte-story-cover {
-  border-radius: 14px;
+  border-radius: var(--ds-radius-media);
 }
 
 /* E-BG lane: toned icon chip (#e9f1fe->#e3e9f2) + full dark variants.
@@ -833,4 +832,10 @@
   .public-project-mobile-sections a {
     transition: none;
   }
+}
+
+.reference-shell .public-project-story[data-project-story-page] .public-project-detail-section {
+  gap: 16px;
+  border-top: 1px solid var(--ds-border-default);
+  overflow-wrap: anywhere;
 }

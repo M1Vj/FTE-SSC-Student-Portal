@@ -60,13 +60,13 @@
   position: absolute;
   z-index: 20;
   inset-inline: 0;
-  top: calc(100% + 4px);
+  top: calc(100% + 8px);
   max-height: 240px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px;
-  border: 1px solid var(--adm-control-border);
-  border-radius: var(--adm-control-radius);
+  padding: 6px;
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
   background: var(--adm-surface);
   box-shadow: var(--adm-shadow-md);
 }
@@ -76,7 +76,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
+  min-height: var(--adm-control-h);
+  font-size: 14px;
+  line-height: 20px;
   padding: 8px 12px;
   border-radius: var(--adm-control-radius);
   color: var(--adm-ink);
@@ -89,6 +91,23 @@
 
 .admin-shell .admin-term-picker-option > .adm-status-chip {
   flex-shrink: 0;
+}
+
+.admin-shell .admin-term-picker-option[aria-selected="true"] {
+  color: var(--adm-link);
+  background: var(--adm-primary-soft);
+  font-weight: 600;
+}
+
+.admin-shell .admin-term-picker-option[aria-selected="true"] > span:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 9px;
+  margin-inline: 3px 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 .admin-shell .admin-term-picker-option:hover,
@@ -104,6 +123,8 @@
 .admin-shell .adm-dialog__foot-actions:has(.admin-terms-discard-actions),
 .admin-shell .adm-dialog__foot .admin-terms-discard-actions {
   width: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 @media (max-width: 767px) {

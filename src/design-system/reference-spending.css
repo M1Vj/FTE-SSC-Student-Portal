@@ -47,13 +47,14 @@
   position: relative;
   overflow: hidden;
   display: block;
+  --finance-inset: 24px;
   padding: 0;
   border: 1px solid var(--ds-public-panel-border);
   border-radius: var(--ds-public-panel-radius);
   background: var(--ds-public-panel-background);
   box-shadow: var(--ds-public-panel-shadow);
-  backdrop-filter: blur(12px) saturate(1.04);
-  -webkit-backdrop-filter: blur(12px) saturate(1.04);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .public-experience #funds .finance-panel::before {
@@ -76,7 +77,7 @@
   grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.2fr);
   gap: 34px;
   align-items: end;
-  padding: 28px 30px 20px;
+  padding: var(--finance-inset);
 }
 
 .public-experience #funds .available-label {
@@ -113,17 +114,17 @@
 }
 
 .public-experience #funds .balance-figure {
-  font-size: clamp(44px, 6.5vw, 76px);
-  line-height: 0.9;
-  letter-spacing: -0.07em;
-  font-weight: 800;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  line-height: 1.12;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
+  font-weight: 740;
   color: #08328f;
   font-variant-numeric: tabular-nums;
 }
 
 .public-experience #funds .balance-figure .funds-money-cents,
 .public-experience #funds .balance-figure sup {
-  font-size: 0.34em;
+  font-size: 0.55em;
   vertical-align: top;
   position: relative;
   top: 0.12em;
@@ -189,7 +190,7 @@
 
 .public-experience #funds .summary-line {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-top: 1px solid rgba(211, 223, 241, 0.8);
   border-bottom: 1px solid rgba(211, 223, 241, 0.8);
 }
@@ -222,20 +223,23 @@
 
 .public-experience #funds .summary-item > span {
   display: block;
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: #8391a7;
-  font-weight: 800;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ds-ink-muted);
+  font-weight: 600;
+  line-height: 16px;
   margin-bottom: 5px;
 }
 
 .public-experience #funds .summary-item strong {
   font-size: 17px;
-  letter-spacing: -0.04em;
+  letter-spacing: normal;
+  line-height: 22px;
   color: #172949;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .public-experience #funds .summary-item.primary strong {
@@ -278,29 +282,32 @@
 }
 
 .metric-popover-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
+  font-size: 13px;
+  line-height: 18px;
+  text-transform: none;
+  letter-spacing: normal;
   color: #7c8ba1;
   font-weight: 800;
 }
 
 .metric-popover-value {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
   margin-top: 4px;
 }
 
 .metric-popover-value strong {
-  font-size: 18px;
-  letter-spacing: -0.055em;
+  font-size: 20px;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
   color: #0c2f76;
   font-variant-numeric: tabular-nums;
 }
 
 .metric-popover-value span {
-  font-size: 10px;
+  font-size: 14px;
+  line-height: 21px;
   color: #8492a7;
   font-weight: 700;
 }
@@ -332,7 +339,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  padding: 13px 30px;
+  padding: 13px var(--finance-inset);
   border: 0;
   border-top: 1px solid rgba(211, 223, 241, 0.5);
   border-bottom: 1px solid rgba(211, 223, 241, 0.6);
@@ -869,7 +876,7 @@
 .public-experience #funds .spending-shell {
   position: relative;
   z-index: 1;
-  padding: 24px 30px 30px;
+  padding: var(--finance-inset);
 }
 
 .public-experience #funds .spend-head {
@@ -883,16 +890,18 @@
 .public-experience #funds .spend-head h3,
 .public-experience #funds .funds-categorical-title {
   margin: 6px 0 0;
-  font-size: 26px;
-  letter-spacing: -0.055em;
-  font-weight: 800;
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: var(--ds-type-heading-md-tracking);
+  font-weight: 700;
   color: #172949;
 }
 
 .public-experience #funds .spend-head p {
   margin: 4px 0 0;
-  color: #7c8aa0;
-  font-size: 12px;
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .public-experience #funds .spend-actions {
@@ -1222,9 +1231,12 @@
 }
 
 .public-experience #funds .folder-amount {
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 20px;
+  justify-self: end;
+  text-align: end;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: #15315c;
@@ -1501,7 +1513,7 @@
 /* Responsive Breakpoints */
 @media (max-width: 1050px) {
   .public-experience #funds .balance-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
   .public-experience #funds .summary-line {
@@ -1541,13 +1553,11 @@
 }
 
 @media (max-width: 720px) {
-  .public-experience #funds .balance-strip,
-  .public-experience #funds .spending-shell {
-    padding-left: 18px;
-    padding-right: 18px;
+  .public-experience #funds .finance-panel {
+    --finance-inset: 16px;
   }
   .public-experience #funds .summary-line {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .public-experience #funds .summary-item:nth-child(3) {
     grid-column: 1 / -1;
@@ -1559,13 +1569,8 @@
     border-top: 1px solid rgba(211, 223, 241, 0.8);
     text-align: center;
   }
-  .public-experience #funds .reconcile-toggle {
-    padding-left: 18px;
-    padding-right: 18px;
-  }
   .public-experience #funds .reconcile-body {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-inline: var(--finance-inset);
   }
   .public-experience #funds .reconcile-body.open {
     padding-left: 16px;
@@ -1601,23 +1606,15 @@
   .public-experience #funds .folder-name {
     font-size: 12px;
   }
-  .public-experience #funds .folder-amount {
-    font-size: 13px;
-  }
+
   .public-experience #funds .connector-path {
     stroke-width: 1.4;
   }
 }
 
 @media (max-width: 460px) {
-  .public-experience #funds .balance-figure {
-    font-size: 46px;
-  }
   .public-experience #funds .summary-item {
-    padding: 11px 12px;
-  }
-  .public-experience #funds .summary-item strong {
-    font-size: 15px;
+    padding: 11px 6px;
   }
   .public-experience #funds .focus-layout {
     grid-template-columns: 46px minmax(0, 1fr);
@@ -1630,8 +1627,9 @@
     padding-left: 10px;
     padding-right: 8px;
   }
-  .public-experience #funds .folder-amount {
-    font-size: 12.5px;
+  .public-experience #funds .folder-toggle {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
   .public-experience #funds .folder-mark {
     width: 8px;
@@ -1662,7 +1660,8 @@
 
 .public-experience #funds > .funds-section-heading {
   display: block;
-  margin: 0 0 20px;
+  padding-inline: var(--section-edge);
+  margin: 0 0 var(--section-title-gap);
 }
 
 .public-experience #funds .funds-section-heading h2 {
@@ -1720,8 +1719,8 @@
 }
 
 .funds-explorer-dialog::backdrop {
-  background: rgba(12, 28, 54, 0.54);
-  backdrop-filter: blur(5px);
+  background: var(--ds-layer-scrim);
+  backdrop-filter: none;
 }
 
 @keyframes fundsExplorerEnter {
@@ -2472,10 +2471,10 @@
   border-radius: var(--control-radius, 12px);
 }
 
-.public-experience #funds .balance-figure {
-  font-size: clamp(38px, 5.5vw, 76px);
-  letter-spacing: -0.055em;
-  white-space: nowrap;
+.public-experience #funds :is(.balance-figure, .summary-item) .funds-money {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .public-experience #funds .commit-popover {
@@ -2487,8 +2486,8 @@
 }
 
 .public-experience #funds .metric-popover {
-  width: 188px;
-  max-width: min(200px, calc(100vw - 20px));
+  width: 236px;
+  max-width: min(236px, calc(100vw - 24px));
   margin: 0;
   padding: 9px 11px;
   box-sizing: border-box;
@@ -2501,15 +2500,25 @@
   box-shadow: 0 12px 32px rgb(7 32 78 / 17%);
 }
 
-.commit-popover-head strong,
-.commit-popover-head span {
-  font-size: 11px;
-  white-space: nowrap;
+.commit-popover-head {
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
+.commit-popover-head strong {
+  font-size: 13px;
+}
+
+.commit-popover-head span {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.metric-popover p,
 .commit-popover p {
-  margin: 5px 0 7px;
-  line-height: 1.35;
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .commit-facts div {
@@ -2725,9 +2734,6 @@
 }
 
 @media (max-width: 460px) {
-  .public-experience #funds .balance-figure {
-    font-size: clamp(34px, 11vw, 46px);
-  }
   .public-experience #funds .reconcile-body.open {
     padding: 10px 12px 12px;
   }

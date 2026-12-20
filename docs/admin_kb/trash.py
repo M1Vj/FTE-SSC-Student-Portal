@@ -33,7 +33,7 @@ PAGE = Page(
                 Element("TRS-107", Kind.CHIP, "Deletes in N days", "Counts Manila calendar days until the item can no longer be restored. Turns amber on the last two days.", source=CLIENT),
                 Element("TRS-108", Kind.BUTTON, "Restore", "Opens the restore confirmation for this item.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
                 Element("TRS-109", Kind.MENU_ITEM, "Delete forever…", "Opens the confirmation to remove this item for good.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element("TRS-110", Kind.EMPTY_STATE, "Trash is empty", "Shows when nothing has been deleted in the last 7 days.", source=CLIENT),
+                Element("TRS-110", Kind.EMPTY_STATE, "Trash is empty", "Shows “Deleted items will appear here.” when Trash is empty. The introduction explains the seven-day retention period.", source=CLIENT),
                 Element("TRS-111", Kind.EMPTY_STATE, "Nothing in Trash matches", "Shows when the search or filters hide every item, with Clear filters.", source=CLIENT),
             ],
         ),

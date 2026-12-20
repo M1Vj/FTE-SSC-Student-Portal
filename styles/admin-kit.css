@@ -2,10 +2,10 @@
    Built from --ds-* tokens plus the ART canvas values. Older names survive
    below as aliases; pages must use the canonical names, never raw colours. */
 .admin-shell {
-  --adm-bg: #f5f7fb;
+  --adm-bg: #fbfaf7;
   --adm-surface: #ffffff;
-  --adm-surface-sunken: #f8fafc;
-  --adm-border: #e3e8f0;
+  --adm-surface-sunken: #f6f7fa;
+  --adm-border: #dce2eb;
   --adm-border-strong: var(--ds-border-strong);
   --adm-ink: var(--ds-ink-strong);
   --forest-deep: var(--adm-ink);
@@ -18,7 +18,10 @@
   --adm-primary-softer: color-mix(in oklab, var(--adm-primary) 6%, var(--adm-surface));
   --adm-link: var(--ds-action-link-ink);
   --adm-focus: var(--adm-primary);
-  --adm-control-border: #697a90;
+  --adm-control-border: var(--ds-control-border);
+  --adm-panel-border: var(--adm-border);
+  --adm-panel-surface: var(--adm-surface);
+  --adm-panel-control-border: var(--ds-control-border);
   --adm-selected: var(--ds-action-secondary-bg-hover);
   --adm-disabled: var(--ds-action-disabled-ink);
   --adm-disabled-surface: #f1f1f1;
@@ -38,8 +41,8 @@
   --adm-shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
   --adm-shadow-md: 0 8px 24px -8px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.06);
   --adm-shadow-lg: 0 24px 64px -16px rgb(15 23 42 / 0.28);
-  --adm-radius-surface: 12px;
-  --adm-radius-control: 8px;
+  --adm-radius-surface: 16px;
+  --adm-radius-control: 10px;
   --adm-radius-checkbox: 4px;
   --adm-radius-chip: 999px;
   --admin-topbar-height: 56px;
@@ -79,10 +82,11 @@
 
 [data-theme="dark"] .admin-shell,
 .admin-shell[data-theme="dark"] {
-  --adm-bg: #0a1222;
-  --adm-surface: #0f1a2e;
-  --adm-surface-sunken: #0c1628;
-  --adm-border: #1e2a42;
+  color-scheme: dark;
+  --adm-bg: #0a1729;
+  --adm-surface: #102540;
+  --adm-surface-sunken: #0d1d33;
+  --adm-border: #2b4567;
   --adm-border-strong: #2b4567;
   --adm-ink: #f1f6fd;
   --adm-ink-2: #d5e0ef;
@@ -94,7 +98,7 @@
   --adm-primary-softer: color-mix(in oklab, var(--adm-primary) 10%, var(--adm-surface));
   --adm-link: #9cc2ff;
   --adm-focus: #9cc2ff;
-  --adm-control-border: #7895b6;
+  --adm-control-border: var(--ds-control-border);
   --adm-selected: rgb(77 141 255 / 16%);
   --adm-disabled: #8ba2c1;
   --adm-disabled-surface: #142138;
@@ -111,9 +115,9 @@
   --adm-track: var(--adm-control-border);
   --adm-info-bg: #1a2745;
   --adm-neutral-bg: #283443;
-  --adm-panel-border: #364861;
-  --adm-panel-surface: #142138;
-  --adm-panel-control-border: #697e99;
+  --adm-panel-border: var(--adm-border);
+  --adm-panel-surface: var(--adm-surface);
+  --adm-panel-control-border: var(--ds-control-border);
   /* Dark mode: borders carry depth; only dialogs keep a shadow. */
   --adm-shadow-xs: none;
   --adm-shadow-md: none;
@@ -209,9 +213,9 @@
 }
 .admin-shell .admin-kit-card__title {
   color: var(--adm-ink);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 650;
-  line-height: 24px;
+  line-height: 22px;
   margin: 0;
 }
 .admin-shell .admin-kit-card__description {
@@ -548,8 +552,8 @@
 .admin-shell .admin-kit-empty-state h3 {
   color: var(--adm-ink);
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
   margin: 0;
 }
 .admin-shell .admin-kit-empty-state p {
@@ -1405,18 +1409,41 @@
   width: min(100% - var(--ds-space-8), 720px);
 }
 .admin-shell .admin-kit-dialog::backdrop {
-  background: rgb(10 20 40 / 58%);
+  background: var(--adm-backdrop);
+  backdrop-filter: none;
   opacity: 1;
   transition: opacity 200ms var(--adm-ease);
 }
 .admin-shell .admin-kit-dialog.is-closing::backdrop {
   opacity: 0;
 }
+.admin-shell .drawer-backdrop {
+  background: var(--adm-backdrop);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.admin-shell .admin-drawer {
+  color: var(--adm-ink);
+  background: var(--adm-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--adm-shadow-lg);
+}
+.admin-shell .admin-drawer > :is(header, footer) {
+  background: var(--adm-surface);
+  border-color: var(--adm-border);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-shell .adm-dialog__body .admin-drawer-body {
+  padding: 0;
+  overflow: visible;
+}
 .admin-shell .admin-kit-dialog__panel {
   background: var(--adm-surface);
   border: 1px solid var(--adm-border-strong);
-  border-radius: var(--adm-card-radius);
-  box-shadow: var(--adm-shadow-2);
+  border-radius: 12px;
+  box-shadow: var(--adm-shadow-lg);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: min(90dvh, 760px);
@@ -1446,19 +1473,20 @@
   display: flex;
   gap: var(--ds-space-3);
   justify-content: space-between;
-  padding: var(--ds-space-5) var(--ds-space-6);
+  padding: 20px;
 }
+.admin-shell .admin-drawer > header h2,
 .admin-shell .admin-kit-dialog__header h2 {
   color: var(--adm-ink);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 24px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 22px;
   margin: 0;
 }
 .admin-shell .admin-kit-dialog__header p {
   color: var(--adm-muted);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 14px;
+  line-height: 20px;
   margin: var(--ds-space-1) 0 0;
 }
 .admin-shell .admin-kit-dialog__close {
@@ -1468,14 +1496,19 @@
   color: var(--adm-ink-2);
   min-height: 0;
   overflow-y: auto;
-  padding: var(--ds-space-6);
+  padding: 20px;
 }
 .admin-shell .admin-kit-dialog__footer {
   background: var(--adm-surface);
   border-block-start: 1px solid var(--adm-border);
   bottom: 0;
-  padding: var(--ds-space-3) var(--ds-space-6);
+  padding: 16px 20px;
   position: sticky;
+}
+.admin-shell :is(.admin-kit-dialog__footer, .adm-dialog__foot) .admin-ui-dialog-actions {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 0;
 }
 .admin-shell .admin-kit-sheet__handle {
   background: var(--adm-border-strong);
@@ -1584,16 +1617,17 @@
   align-items: start;
   background: var(--adm-ink);
   border: 1px solid var(--adm-border-strong);
-  border-radius: var(--adm-control-radius);
+  border-radius: 12px;
   box-shadow: var(--adm-shadow-card);
   color: var(--adm-surface);
   display: flex;
   font-size: 14px;
-  gap: var(--ds-space-3);
+  gap: 8px;
   justify-content: space-between;
   line-height: 20px;
-  padding: var(--ds-space-3) var(--ds-space-4);
+  padding: 12px;
   pointer-events: auto;
+  min-width: 0;
 }
 .admin-shell .admin-kit-toast--danger {
   background: var(--adm-danger-bg);
@@ -1610,7 +1644,7 @@
   border-color: var(--ds-status-archived-border);
   color: var(--adm-warning);
 }
-[data-theme="dark"] .admin-shell .admin-kit-toast {
+:is([data-theme="dark"] .admin-shell, .admin-shell[data-theme="dark"]) .admin-kit-toast {
   background: var(--adm-surface-raised);
   color: var(--adm-ink);
 }
@@ -1618,6 +1652,7 @@
   flex: 1 1 auto;
   align-self: center;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .admin-shell .admin-kit-toast__action {
   align-self: center;
@@ -1743,7 +1778,7 @@
   :is(.admin-kit-field__control, .admin-kit-field__check, .admin-kit-field__switch):focus-visible,
 .admin-shell .admin-kit-dialog :focus-visible,
 .admin-shell a.admin-kit-back:focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 .admin-shell
@@ -1759,7 +1794,7 @@
     .admin-account-button,
     .admin-menu-item
   ):focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 .admin-shell .admin-tabbar :is(a, button):focus-visible {
@@ -1954,7 +1989,7 @@
    ADMIN V2 (KIT2 lane, 2026-09-29). Implements v2-DESIGN §1-§9.
    Spacing uses only the 4px grid (4/8/12/16/20/24/32/40).
    Type uses only: 12/16/500 meta, 14/20/400 body, 14/20/500
-   label, 16/24/600 section, 20/28/600 page.
+   label (600 for fields), 16/22/650 section, 20/26/650 page.
    ============================================================ */
 
 .admin-shell {
@@ -1990,17 +2025,17 @@
 .admin-shell .adm-t-label {
   font-size: 14px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .admin-shell .adm-t-section {
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
 }
 .admin-shell .adm-t-page {
   font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
+  line-height: 26px;
+  font-weight: 650;
 }
 
 /* ---- shell grid + rail ---- */
@@ -2013,7 +2048,6 @@
   }
   .admin-shell.is-rail-collapsed .admin-sidebar {
     width: 72px;
-    padding: 16px 8px;
   }
   .admin-shell.is-rail-collapsed .admin-nav-heading,
   .admin-shell.is-rail-collapsed .admin-nav-label,
@@ -2043,7 +2077,6 @@
   }
   .admin-shell .admin-sidebar {
     width: 72px;
-    padding: 16px 8px;
   }
   .admin-shell .admin-nav-heading,
   .admin-shell .admin-nav-label,
@@ -2075,8 +2108,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: var(--adm-control-h);
-    margin-inline: 12px;
+    min-height: 44px;
+    flex: none;
+    margin-inline: 4px;
     padding-inline: 12px;
     border-top: 1px solid var(--adm-border);
     border-radius: var(--adm-radius-control);
@@ -2099,6 +2133,7 @@
 /* ---- top bar (56px) ---- */
 .admin-shell .admin-topbar {
   container: admin-topbar / inline-size;
+  padding-inline: var(--adm-page-gutter);
   z-index: 55;
   height: 56px;
   min-height: 56px;
@@ -2158,8 +2193,8 @@
   margin: 0;
   color: var(--adm-ink);
   font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
+  line-height: 26px;
+  font-weight: 650;
   letter-spacing: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -2287,8 +2322,8 @@
   color: var(--adm-ink);
 }
 .admin-shell .admin-menu-testmode__body {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--adm-ink-muted);
 }
 .admin-shell .admin-term-chip {
@@ -2538,7 +2573,7 @@
 
 @media (max-width: 359px) {
   .admin-shell .admin-topbar {
-    padding-inline: 8px;
+    padding-inline: var(--adm-page-gutter);
     gap: 4px;
   }
   .admin-shell .admin-topbar-title h1 {
@@ -2609,10 +2644,18 @@
   }
 }
 
+.admin-shell .admin-account-menu,
+.admin-shell .admin-more-list {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
 .admin-shell .admin-menu {
   display: grid;
   gap: 4px;
-  min-width: 200px;
+  min-width: min(200px, 100%);
+  overflow-wrap: anywhere;
 }
 .admin-shell .admin-menu-item {
   display: flex;
@@ -2638,6 +2681,7 @@
 .admin-shell .admin-menu-item--signout {
   min-height: 44px;
   color: var(--adm-danger);
+  border-block-start: 1px solid var(--adm-border);
 }
 .admin-shell .admin-menu-item--signout svg {
   width: 20px;
@@ -2649,8 +2693,8 @@
 }
 .admin-shell .admin-menu-email {
   padding: 8px 12px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--adm-muted);
   margin: 0;
   overflow-wrap: anywhere;
@@ -2686,8 +2730,8 @@
   color: var(--adm-ink);
 }
 .admin-shell .admin-menu-testmode__body {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--adm-ink-muted);
 }
 .admin-shell .admin-menu-form,
@@ -2730,15 +2774,22 @@
   display: flex;
   flex-direction: column;
   width: auto;
-  padding-bottom: 16px;
   background: var(--adm-surface);
 }
-.admin-shell .admin-nav {
-  flex: 1 1 auto;
-  min-height: 0;
+.admin-shell > aside.admin-sidebar > #admin-nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-block-size: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+  padding-block: 4px;
+  gap: 12px;
 }
 .admin-shell .brand {
+  flex: none;
   height: 56px;
   min-height: 56px;
   max-height: 56px;
@@ -2768,10 +2819,11 @@
   height: 28px;
 }
 .admin-shell .admin-nav-group {
-  padding-inline: 12px;
+  flex: none;
+  padding-inline: 4px;
 }
 .admin-shell .admin-nav-group + .admin-nav-group {
-  margin-top: 24px;
+  margin-top: 0;
 }
 .admin-shell .admin-nav-heading {
   font-size: 12px;
@@ -2794,7 +2846,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: var(--adm-control-h);
+  min-height: 44px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--adm-radius-control);
@@ -2825,6 +2877,7 @@
 }
 .admin-shell .admin-nav .admin-nav-item.is-active {
   background: var(--adm-primary-soft);
+  box-shadow: none;
   /* Text-safe blue: identical to primary in light, but keeps 4.5:1 on the
      soft tint in dark where raw primary drops to ~3.2:1 as text. */
   color: var(--adm-link);
@@ -2870,9 +2923,9 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: var(--adm-control-h);
+    min-height: 44px;
     padding: 0 12px;
-    margin: 12px 12px 0;
+    margin: 0 4px;
     border: 0;
     border-radius: var(--adm-radius-control);
     box-sizing: border-box;
@@ -2962,7 +3015,7 @@
 /* ---- surfaces ---- */
 .admin-shell .adm-surface {
   border: 1px solid var(--adm-border);
-  border-radius: 12px;
+  border-radius: var(--adm-radius-surface);
   background: var(--adm-surface);
   padding: 0;
   display: grid;
@@ -3009,8 +3062,8 @@
 .admin-shell .adm-surface__header h2 {
   margin: 0;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3426,9 +3479,12 @@
   border-radius: var(--adm-control-radius);
   background: var(--adm-surface);
   color: var(--adm-link);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  line-height: 20px;
+  min-height: var(--adm-control-h);
+  padding-block: calc((var(--adm-control-h) - 22px) / 2);
 }
 .admin-shell .adm-editor-section-picker summary::-webkit-details-marker {
   display: none;
@@ -3440,21 +3496,25 @@
 .admin-shell .adm-editor-section-picker > ul {
   display: grid;
   gap: 0;
-  margin: 4px 0 0;
-  padding: 0;
+  margin: 8px 0 0;
+  padding: 6px;
   list-style: none;
   border: 1px solid var(--adm-control-border);
-  border-radius: var(--adm-control-radius);
+  border-radius: 12px;
   background: var(--adm-surface);
+  max-block-size: 45dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .admin-shell .adm-editor-section-picker li > a {
   display: flex;
-  min-height: 26px;
-  padding: 4px 8px;
+  min-height: var(--adm-control-h);
+  padding: 8px 12px;
   align-items: center;
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: 14px;
+  line-height: 20px;
   white-space: normal;
+  border-radius: 8px;
 }
 .admin-shell .adm-editor-section-picker a[aria-current="location"] {
   background: var(--adm-primary-softer);
@@ -3471,7 +3531,7 @@
   gap: 8px;
   height: var(--adm-control-h);
   padding: 0 16px;
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
@@ -3605,13 +3665,14 @@
   border-radius: 12px;
   background: var(--adm-surface);
   box-shadow: var(--adm-shadow-md);
-  padding: 12px;
+  padding: 6px;
   max-inline-size: calc(100vw - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 :is([data-theme="dark"] .admin-shell, .admin-shell[data-theme="dark"]) .adm-popover__panel {
-  border-color: rgb(148 179 219 / 28%);
-  box-shadow: var(--adm-shadow-lg);
+  border-color: var(--adm-border);
+  box-shadow: none;
 }
 @keyframes adm-pop-in {
   from {
@@ -3637,7 +3698,7 @@
   gap: 0;
   width: 100%;
 }
-/* The filter popover is a fixed 320px card; the menu fills it inside the 12px panel padding. */
+/* The filter popover is a fixed 320px card; the menu fills it inside the panel padding. */
 .admin-shell .adm-popover__panel:has(.adm-filter-menu) {
   display: flex;
   flex-direction: column;
@@ -3732,15 +3793,32 @@
   transform: rotate(-45deg) translateY(-1px);
   box-sizing: border-box;
 }
+.admin-shell .adm-filter-menu__row:has(:checked),
+.admin-shell .adm-sort-menu__option[aria-checked="true"] {
+  background: var(--adm-primary-soft);
+  color: var(--adm-link);
+}
+.admin-shell .adm-filter-menu__control[type="radio"]:checked {
+  border: 2px solid var(--adm-link);
+  background: var(--adm-surface);
+}
 .admin-shell .adm-filter-menu__control[type="radio"]:checked::after {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
-  background: var(--adm-primary-ink);
+  background: var(--adm-link);
+}
+@media (forced-colors: active) {
+  .admin-shell .adm-filter-menu__control {
+    appearance: auto;
+  }
+  .admin-shell .adm-filter-menu__control:is([type="radio"], [type="checkbox"]):checked::after {
+    content: none;
+  }
 }
 .admin-shell .adm-filter-menu__control:focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 .admin-shell .adm-filter-menu__label {
@@ -3816,7 +3894,8 @@
 .admin-shell .adm-sort-menu {
   display: grid;
   gap: 4px;
-  min-width: 200px;
+  min-width: min(200px, 100%);
+  overflow-wrap: anywhere;
 }
 .admin-shell .adm-sort-menu__option {
   display: flex;
@@ -4136,7 +4215,7 @@
 }
 .admin-shell .adm-help-tip:hover {
   background: var(--adm-info-bg);
-  color: var(--adm-ink);
+  color: var(--adm-link);
 }
 .admin-shell .adm-help-tip__glyph {
   display: grid;
@@ -4337,8 +4416,8 @@
 .admin-shell .adm-dialog__head h2 {
   margin: 0;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
   flex: 1 1 auto;
   display: flex;
   align-items: center;
@@ -4353,7 +4432,7 @@
   min-height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   background: transparent;
   color: var(--adm-ink);
   cursor: pointer;
@@ -4467,7 +4546,7 @@
   min-height: var(--adm-control-h);
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   background: transparent;
   color: var(--adm-ink);
   font-size: 14px;
@@ -4489,6 +4568,8 @@
   margin-left: auto;
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .admin-shell .adm-dialog__foot .admin-kit-form-actions {
   border-block-start: 0;
@@ -4531,7 +4612,7 @@
 .admin-shell .adm-field-label {
   font-size: 14px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 600;
   margin-bottom: 8px;
   display: flex;
   align-items: center;
@@ -4558,8 +4639,8 @@
 .admin-shell .adm-field input[type="text"],
 .admin-shell .adm-field textarea {
   min-height: var(--adm-control-h);
-  border: 1px solid var(--adm-border);
-  border-radius: 8px;
+  border: 1px solid var(--adm-control-border);
+  border-radius: var(--adm-radius-control);
   padding: 8px 12px;
   font-size: 14px;
   line-height: 20px;
@@ -4681,8 +4762,8 @@
 .admin-shell .adm-tour__pop h2 {
   margin: 0;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
 }
 .admin-shell .adm-tour__pop p {
   margin: 0;
@@ -4699,8 +4780,8 @@
 .admin-shell .adm-tour__title {
   margin: 0;
   font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+  line-height: 22px;
+  font-weight: 650;
 }
 .admin-shell .adm-tour__body {
   margin: 0;
@@ -4751,6 +4832,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 @media (max-width: 767.98px) {
   .admin-shell .adm-tour-invite {
@@ -4873,6 +4955,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .admin-shell .adm-permanent-delete-submit.admin-kit-button--danger {
   background: #b91c1c;
@@ -5354,13 +5437,15 @@
   line-height: 20px;
   color: var(--adm-muted);
 }
-.admin-shell .adm-kit-field__label-row {
+.admin-shell .adm-kit-field__label-row,
+.admin-shell .admin-kit-field__label-row {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
 }
-.admin-shell .adm-kit-field__label-row .admin-kit-field__label {
+.admin-shell .adm-kit-field__label-row .admin-kit-field__label,
+.admin-shell .admin-kit-field__label-row .admin-kit-field__label {
   margin: 0;
 }
 .admin-shell .admin-ui-field.admin-kit-field {
@@ -5424,7 +5509,7 @@
 .admin-shell .admin-ui-field.admin-kit-field .admin-kit-field__label {
   font-size: 14px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--adm-ink-2);
 }
 .admin-shell .admin-ui-field.admin-kit-field .admin-kit-field__control {
@@ -5520,7 +5605,7 @@
   gap: 8px;
   align-items: center;
   border: 1px solid var(--adm-control-border);
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface);
   padding-inline: 12px;
 }
@@ -5542,7 +5627,7 @@
   gap: var(--ds-space-2);
   min-height: var(--adm-control-h);
   border: 1px solid var(--adm-control-border);
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   background: var(--adm-surface);
   padding-inline: var(--ds-space-3);
 }
@@ -5622,7 +5707,8 @@
    full-bleed to the panel edge so the hover/focus surface reads as a row. */
 .admin-shell .adm-more-actions {
   display: grid;
-  min-width: 200px;
+  min-width: min(200px, 100%);
+  overflow-wrap: anywhere;
 }
 .admin-shell .adm-more-actions__item {
   display: flex;
@@ -5649,9 +5735,11 @@
   outline-offset: -2px;
 }
 /* A destructive entry keeps the danger token and never a fill. */
+.admin-shell .adm-more-actions__item.is-danger,
 .admin-shell .adm-more-actions__item--danger {
   color: var(--adm-danger);
 }
+.admin-shell .adm-more-actions__item.is-danger:hover,
 .admin-shell .adm-more-actions__item--danger:hover {
   background: var(--adm-danger-bg);
 }
@@ -5698,7 +5786,7 @@
   color: var(--adm-ink);
 }
 .admin-shell .adm-filter-date__nav-btn:focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 .admin-shell .adm-filter-date__title {
@@ -5770,7 +5858,7 @@
   background: var(--adm-primary-softer);
 }
 .admin-shell .adm-filter-date__day:focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 .admin-shell .adm-filter-date__day[data-today]:not([aria-pressed="true"]) {
@@ -5780,7 +5868,7 @@
   background: var(--adm-primary);
   color: var(--adm-primary-ink);
 }
-.admin-shell .adm-filter-date__day[data-outside] {
+.admin-shell .adm-filter-date__day[data-outside]:not([aria-pressed="true"]) {
   color: var(--adm-muted);
 }
 .admin-shell .adm-filter-date__day:disabled {
@@ -5811,7 +5899,7 @@
   background: var(--adm-primary-softer);
 }
 .admin-shell .adm-filter-date__clear:focus-visible {
-  outline: 2px solid var(--adm-primary);
+  outline: 2px solid var(--adm-focus);
   outline-offset: 2px;
 }
 @media (pointer: coarse) {

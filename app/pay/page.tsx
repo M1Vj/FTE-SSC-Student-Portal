@@ -23,12 +23,8 @@ export default async function PaymentsPage() {
   return (
     <>
       <div className="pay-intro event-index-heading">
-        <p className="pay-eyebrow">Student council collections</p>
         <h1>Council payments</h1>
-        <p>
-          Choose a payable, follow its payment instructions, then send your receipt for
-          verification.
-        </p>
+        <p>Choose a collection to see how to pay and send proof.</p>
         <Link className="pay-task-link" href="/pay/status">
           Already submitted? Check your status →
         </Link>

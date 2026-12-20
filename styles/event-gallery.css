@@ -19,7 +19,7 @@
   padding: 0;
   border: 1px solid var(--event-line);
   background: var(--event-surface);
-  border-radius: var(--control-radius, 12px);
+  border-radius: var(--ds-radius-media);
   overflow: hidden;
   cursor: pointer;
 }
@@ -39,14 +39,35 @@
   outline: 2px solid var(--event-ink);
   outline-offset: 4px;
 }
+.event-lightbox-content {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  max-height: 74dvh;
+  gap: 16px;
+  color: var(--ds-ink-strong);
+}
+
+.event-lightbox-content figure {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.event-lightbox figcaption {
+  font-size: 14px;
+  line-height: 21px;
+}
+
 .event-lightbox-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-layer-line);
 }
 .event-lightbox-controls button {
+  min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
   font: inherit;

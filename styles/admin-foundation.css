@@ -37,11 +37,7 @@
   min-width: 0;
 }
 .admin-shell .admin-sidebar {
-  position: sticky;
-  top: 0;
   align-self: start;
-  height: 100dvh;
-  overflow-y: auto;
   width: auto;
   background: var(--admin-surface);
 }
@@ -211,7 +207,7 @@
 .admin-shell .admin-nav a,
 .admin-shell .admin-nav a[aria-current="page"] {
   min-height: 44px;
-  border-radius: var(--ds-radius-control);
+  border-radius: var(--adm-radius-control);
 }
 .admin-shell .admin-nav a[aria-current="page"] {
   background: var(--admin-blue);
@@ -772,8 +768,6 @@
 .admin-shell .admin-sidebar {
   z-index: 30;
   width: auto;
-  padding: var(--ds-space-6) var(--ds-space-4);
-  gap: var(--ds-space-6);
   border-right: 1px solid var(--adm-border);
   background: var(--adm-surface);
   box-shadow: none;
@@ -925,7 +919,6 @@
   }
   .admin-shell > aside.admin-sidebar {
     width: 72px;
-    padding: 16px 8px;
   }
 }
 .admin-shell .admin-mobile-nav {
@@ -962,17 +955,16 @@
   top: 8px;
 }
 
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .admin-shell .admin-sidebar {
-    overflow: visible;
-    padding-inline: var(--ds-space-3);
+@media (min-width: 768px) {
+  .admin-shell > aside.admin-sidebar {
     position: sticky;
-  }
-  .admin-shell .admin-nav {
-    flex: 1 1 auto;
+    top: 0;
+    height: 100dvh;
+    box-sizing: border-box;
     min-height: 0;
-    overflow-x: visible;
-    overflow-y: auto;
+    padding: 0 8px 8px;
+    gap: 8px;
+    overflow: hidden;
   }
 }
 

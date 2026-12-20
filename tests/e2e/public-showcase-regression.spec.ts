@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { Payable } from "../../src/domain/payments";
+import { paymentFixtures } from "../../src/domain/payments-fixture";
+import { adminLogin, sandboxOrigin } from "./helpers/admin-login.mjs";
+import { afterPaymentRateLimit } from "./helpers/payments-rate-limit";
 
 test("Escape cancels the finance showcase and restores interaction", async ({ page }) => {
   await page.goto("/#funds");
@@ -122,5 +128,158 @@ test("footer reveal stays readable and feedback returns focus to its page action
   await expect(page.locator("footer")).toHaveAttribute("data-visible", "true");
   for (const line of await page.locator("footer .reveal-line").all()) {
     expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});
+
+async function checkVisibleLabels(page: Page) {
+  const scan = await new AxeBuilder({ page })
+    .include("main")
+    .withRules(["label-content-name-mismatch"])
+    .analyze();
+  expect(scan.violations).toEqual([]);
+}
+
+for (const width of [320, 1440]) {
+  test(`Given a selected term at ${width}px, feedback has one opener and restores focus and the home launcher`, async ({
+    page,
+  }) => {
+    const term = "ay-2025-2026-second-semester";
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/feedback?term=${term}`);
+    await page.locator('[data-public-shell-ready="true"]').waitFor();
+    const launcher = page.locator("#feedback");
+    await expect(launcher).toHaveCount(1);
+    await expect(launcher).toBeHidden();
+    const opener = page.getByRole("button", { name: "Share feedback", exact: true });
+    await expect(opener).toHaveCount(1);
+    await expect(opener).toBeVisible();
+    await expect(
+      page.locator("footer").getByRole("button", { name: /feedback/i, includeHidden: true }),
+    ).toHaveCount(0);
+    await checkVisibleLabels(page);
+    const dialog = page.locator("#public-feedback-dialog");
+    for (const input of ["pointer", "keyboard"]) {
+      if (input === "pointer") await opener.click();
+      else await opener.press("Enter");
+      await expect(dialog).toHaveCount(1);
+      await expect(dialog).toBeVisible();
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
+      await expect(dialog.locator("#feedbackType")).toBeFocused();
+      if (input === "pointer") await checkVisibleLabels(page);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(opener).toBeFocused();
+    }
+    const home = page.getByRole("link", { name: "Return to the Student Portal" });
+    await expect(home).toHaveAttribute("href", `/?term=${term}`);
+    await home.click();
+    await expect(page.locator("#hero")).toHaveAttribute("data-term", term);
+    await expect(launcher).toBeVisible();
+    await expect(launcher).toHaveAccessibleName("Suggestions & feedback");
+  });
+}
+
+async function expectOrderAmount(page: Page, amount: string) {
+  const summary = page.locator(".pay-order-slip");
+  await expect(summary).toHaveCount(1);
+  await expect(page.locator(".pay-form--student .pay-total")).toHaveCount(1);
+  await expect(summary.locator(".pay-total strong")).toHaveText(amount);
+  await expect(page.locator(".pay-transfer .pay-to-amount")).toHaveText(amount);
+}
+
+test("Given the shirt form, tab order follows the fields and invalid quantity clears the order details", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/pay/org-shirt");
+  await page.locator('[data-public-shell-ready="true"]').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const form = page.locator(".pay-form--student");
+  const identity = form.locator(".pay-order-grid > fieldset").first();
+  await expect(identity.locator("legend")).toHaveText("Your details");
+  expect((await identity.boundingBox())!.y).toBeLessThanOrEqual(360);
+  await expect(identity.locator("input").first()).toBeInViewport({ ratio: 1 });
+  await expect(form.locator(".pay-plan-options")).toHaveCount(0);
+  await expectOrderAmount(page, "₱450.00");
+  const options = form.locator(".pay-selection select");
+  const quantity = form.getByRole("spinbutton", { name: "Quantity" });
+  await identity.locator("input").last().focus();
+  for (const field of [
+    options.first(),
+    options.nth(1),
+    quantity,
+    form.locator(".pay-copy").first(),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(field).toBeFocused();
+  }
+  await options.first().selectOption("M");
+  await options.nth(1).selectOption("Round");
+  await quantity.fill("2");
+  const slip = form.locator(".pay-order-slip");
+  await expect(slip.locator("dd")).toHaveText(["M", "Round", "2", "Full payment"]);
+  await expectOrderAmount(page, "₱600.00");
+  await checkVisibleLabels(page);
+  await quantity.fill("0");
+  await expect(slip.locator("dl")).toHaveCount(0);
+  await expect(slip.locator(".pay-total strong")).toHaveText("Unavailable");
+  await expect(form.locator(".pay-transfer")).toHaveCount(0);
+  await expect(form.getByRole("button", { name: "Submit payment" })).toBeDisabled();
+  await quantity.fill("1");
+  await expectOrderAmount(page, "₱300.00");
+
+  await page.goto("/pay/council-contribution");
+  await expect(form.locator(".pay-selection select, #pay-quantity, .pay-plan-options")).toHaveCount(
+    0,
+  );
+  await expect(slip.locator("dd")).toHaveText(["Full payment"]);
+  await expectOrderAmount(page, "₱50.00");
+});
+
+test("Given a shirt with half payment enabled, switching plans updates the single total and transfer", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // The stock shirt is full-only. Use a separate local fixture and leave it archived.
+  await adminLogin(page);
+  const save = async (payable: Payable) => {
+    const response = await afterPaymentRateLimit(page, () =>
+      page.request.post(`${sandboxOrigin}/api/admin/payments`, {
+        headers: { Origin: sandboxOrigin },
+        data: { action: "save_payable", payable },
+      }),
+    );
+    expect(response.ok()).toBe(true);
+    return (await response.json()).payable as Payable;
+  };
+  const shirt = paymentFixtures().find((item) => item.slug === "org-shirt")!;
+  const fixture = await save({
+    ...shirt,
+    id: "",
+    version: 0,
+    slug: `plan-${randomUUID()}`,
+    title: "Synthetic shirt plan",
+    allowHalfPayment: true,
+  });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/pay/${fixture.slug}`);
+    await page.locator('[data-public-shell-ready="true"]').waitFor();
+    const plans = page.getByRole("radiogroup", { name: "Payment option" });
+    const full = plans.getByRole("radio", { name: /Full payment/ });
+    await expect(full).toBeChecked();
+    await expectOrderAmount(page, "₱450.00");
+    await page.locator("#pay-quantity").press("Tab");
+    await expect(full).toBeFocused();
+    await full.press("ArrowRight");
+    await expect(plans.getByRole("radio", { name: /Half payment/ })).toBeChecked();
+    await expect(page.locator(".pay-order-slip dd").last()).toHaveText("Half payment");
+    await expectOrderAmount(page, "₱225.00");
+    await checkVisibleLabels(page);
+    await full.check();
+    await expectOrderAmount(page, "₱450.00");
+  } finally {
+    await save({ ...fixture, status: "archived" });
   }
 });

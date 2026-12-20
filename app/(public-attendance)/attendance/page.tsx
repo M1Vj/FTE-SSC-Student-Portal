@@ -81,7 +81,7 @@ export default async function AttendancePage(props: AttendancePageProps) {
       ) : (
         <section className="public-service-empty" role="status">
           <h2>No attendance or excuse forms open</h2>
-          <p>Check back later or ask the council for help.</p>
+          <p>Check back when your event opens, or ask the council for help.</p>
         </section>
       )}
     </PublicServiceFrame>

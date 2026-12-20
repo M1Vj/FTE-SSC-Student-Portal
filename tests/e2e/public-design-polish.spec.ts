@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 for (const width of [1440, 390]) {
@@ -191,6 +192,161 @@ for (const width of [1440, 390]) {
             await expect(page.locator("#public-feedback-dialog")).toBeVisible();
           });
         }
+    });
+  }
+}
+
+for (const width of [320, 390, 1440]) {
+  for (const theme of ["light", "dark"] as const) {
+    test.describe(`Home typography at ${width}px in ${theme}`, () => {
+      test.use({ viewport: { width, height: 844 }, hasTouch: width < 768 });
+
+      test("Given normal and long copy, settled headings fit and visible text clears the feedback button", async ({
+        page,
+      }) => {
+        const initial = theme === "light" ? "dark" : "light";
+        await page.emulateMedia({ colorScheme: initial, reducedMotion: "reduce" });
+        await page.addInitScript((value) => localStorage.setItem("fte-ssc-theme", value), initial);
+        await page.goto("/");
+        await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", initial);
+        await page
+          .locator(
+            "header.public-site-header:not(.public-navigation-fallback) .public-theme-toggle",
+          )
+          .click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(page.locator("html")).not.toHaveAttribute("data-theme-transition");
+        await expect
+          .poll(() => page.evaluate(() => localStorage.getItem("fte-ssc-theme")))
+          .toBe(theme);
+        await expect(page.locator(".public-loader--portal:popover-open")).toHaveCount(0);
+        const headings = page.locator(
+          "#hero-title, #services-title, #projects-heading, #funds-title, #documents-title, #officers-title",
+        );
+        await expect(headings).toHaveCount(6);
+        if (width < 768) await expect(page.locator("#feedback")).toBeVisible();
+
+        const pageColor = await page.evaluate(() => {
+          const probe = document.createElement("span");
+          probe.style.backgroundColor = "var(--ds-surface-page)";
+          document.body.append(probe);
+          const color = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return color;
+        });
+        await expect(page.locator("[data-brand-backdrop]")).toHaveCSS(
+          "background-color",
+          pageColor,
+        );
+        await expect(page.locator("[data-brand-backdrop]")).toHaveCSS("background-image", "none");
+
+        for (const copy of ["normal", "long"] as const) {
+          if (copy === "long") {
+            // Exercise the configured copy slots without writing shared site settings.
+            await page.evaluate(() => {
+              const lines = document.querySelectorAll("#hero-title .line");
+              const phrases = [
+                ["InterdepartmentalCollaboration", "across our college."],
+                ["Student", "representatives working together."],
+              ];
+              lines.forEach((line, index) => {
+                const [word, continuation] = phrases[index];
+                line.querySelector(".word")!.textContent = word;
+                line.querySelector(".continuation")!.textContent = continuation;
+              });
+              document
+                .querySelector("#hero-title")!
+                .setAttribute("aria-label", phrases.flat().join(" "));
+              document.querySelector(".home-hero-lede")!.textContent =
+                "Follow the student council’s projects and spending, browse published documents and find upcoming events for your semester.";
+              for (const title of document.querySelectorAll(
+                "#projects-heading, #funds-title, #documents-title, #officers-title",
+              )) {
+                title.append(
+                  " for student representatives across the College of Teacher Education",
+                );
+              }
+            });
+          }
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            );
+          });
+          const geometry = await headings.evaluateAll((elements) =>
+            elements.map((element) => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              return {
+                id: element.id,
+                leading: Number(
+                  (parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(4),
+                ),
+                overflow: Math.max(
+                  element.scrollWidth - element.clientWidth,
+                  -rect.left,
+                  rect.right - innerWidth,
+                ),
+              };
+            }),
+          );
+          for (const { id, leading, overflow } of geometry) {
+            expect(leading, `${copy} #${id}`).toBeGreaterThanOrEqual(1.08);
+            expect(overflow, `${copy} #${id}`).toBeLessThanOrEqual(1);
+          }
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+            copy,
+          ).toBeLessThanOrEqual(1);
+          if (width < 768) {
+            const intersections = await page.locator("#feedback").evaluate((fab) => {
+              const box = fab.getBoundingClientRect();
+              const overlaps: string[] = [];
+              for (const element of document.querySelectorAll(
+                "#hero-title, .home-hero-lede, .event-topline, .event-title, .event-hero-summary, #services-title, .student-services-lede, .student-services-actions",
+              )) {
+                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                const range = document.createRange();
+                while (walker.nextNode()) {
+                  const node = walker.currentNode;
+                  if (
+                    !node.textContent?.trim() ||
+                    node.parentElement?.closest(".sr-only, [aria-hidden=true]")
+                  )
+                    continue;
+                  range.selectNodeContents(node);
+                  if (
+                    [...range.getClientRects()].some(
+                      (rect) =>
+                        rect.left < box.right &&
+                        rect.right > box.left &&
+                        rect.top < box.bottom &&
+                        rect.bottom > box.top,
+                    )
+                  )
+                    overlaps.push(element.id || element.className);
+                }
+              }
+              return overlaps;
+            });
+            expect(intersections, copy).toEqual([]);
+          }
+          if (copy === "normal") {
+            const scan = await new AxeBuilder({ page })
+              .exclude(".public-brand")
+              .exclude(".public-footer-brand")
+              .exclude(".term-selector-trigger")
+              .exclude("button[data-metric]")
+              .exclude("button[data-funds-category]")
+              .exclude(".funds-csv-trigger")
+              .withRules(["label-content-name-mismatch"])
+              .analyze();
+            expect(scan.violations).toEqual([]);
+          }
+        }
+      });
     });
   }
 }

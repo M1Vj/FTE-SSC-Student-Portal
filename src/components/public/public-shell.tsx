@@ -1335,7 +1335,7 @@ export function PublicShell({
               showFeedback={taskPage}
             />
           </Suspense>
-          <FeedbackDialog hideTrigger={taskPage} />
+          <FeedbackDialog hideTrigger={taskPage || pathname === "/feedback"} />
           <AdminLoginDialogHost />
           <Suspense fallback={null}>
             <LoginIntentOpener />

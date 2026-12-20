@@ -7,7 +7,7 @@
 
   --ds-ink-strong: #0a102d;
   --ds-ink-default: #334155;
-  --ds-ink-muted: #64748b;
+  --ds-ink-muted: #475569;
   --ds-ink-subtle: #475569;
   --ds-ink-inverse: var(--ds-brand-white);
   --ds-ink-inverse-muted: #c3cfdf;
@@ -18,30 +18,34 @@
 
   --ds-surface-page: var(--ds-brand-paper);
   --ds-surface-base: var(--ds-brand-white);
-  --ds-surface-subtle: #f6f9fc;
+  --ds-surface-subtle: #f6f7fa;
   --ds-surface-muted: #f1f5f9;
   --ds-surface-inverse: var(--ds-brand-navy);
   --ds-surface-brand: var(--ds-brand-royal);
   --ds-surface-action: var(--ds-brand-electric);
 
-  --ds-border-default: #e2e8f0;
+  --ds-border-default: #dce2eb;
+  --ds-control-border: #697a90;
   --ds-border-subtle: #f1f5f9;
   --ds-border-quiet: #e5edf5;
   --ds-border-strong: #cbd5e1;
   --ds-border-accent: var(--ds-brand-electric);
-  --ds-focus-color: var(--ds-brand-electric);
+  --ds-focus-color: #094bc9;
   --ds-focus-color-on-dark: var(--ds-brand-white);
   --ds-focus-width: 3px;
   --ds-focus-offset: 3px;
 
-  --ds-action-primary-bg: var(--ds-brand-royal);
-  --ds-action-primary-bg-hover: var(--ds-brand-electric);
+  --ds-choice-surface: #edf3ff;
+  --ds-choice-stroke: #005ad4;
+  --ds-service-action: #03038a;
+  --ds-action-primary-bg: #094bc9;
+  --ds-action-primary-bg-hover: #0649b0;
   --ds-action-primary-bg-active: var(--ds-brand-navy);
   --ds-action-primary-ink: var(--ds-brand-white);
   --ds-action-secondary-ink: var(--ds-brand-royal);
   --ds-action-secondary-border: var(--ds-brand-electric);
   --ds-action-secondary-bg-hover: #e9f1ff;
-  --ds-action-link-ink: var(--ds-brand-electric);
+  --ds-action-link-ink: #094bc9;
   --ds-action-link-ink-hover: var(--ds-brand-royal);
   --ds-action-disabled-ink: var(--ds-ink-muted);
   --ds-action-disabled-bg: var(--ds-surface-muted);
@@ -112,8 +116,8 @@
   --ds-layout-header-height-scrolled: 58px;
 
   --ds-type-family-sans:
-    var(--font-jakarta, "Plus Jakarta Sans"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+    var(--font-jakarta, "Plus Jakarta Sans Variable"), "Jakarta Fallback", -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --ds-type-family-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   --ds-type-weight-light: 300;
@@ -121,44 +125,53 @@
   --ds-type-weight-medium: 500;
   --ds-type-weight-semibold: 600;
   --ds-type-weight-bold: 700;
-  /* Type truth scale: hero display renders at 760 (reference-hero-handoff.css),
-     small/feedback roles at 650, emphasis at 800. --ds-type-weight-display
-     stays 850 scoped to display-only roles; never body/nav. */
-  --ds-type-weight-display: 850;
+  /* Display and navigation use the variable Jakarta face's 200–800 weight range. */
+  --ds-type-weight-display: 760;
   --ds-type-weight-nav: 650;
-  --ds-type-display-size: clamp(2.5rem, 7vw, 5.25rem);
-  --ds-type-display-leading: 0.96;
-  --ds-type-display-tracking: -0.055em;
-  --ds-type-heading-xl-size: clamp(2rem, 4.5vw, 3.5rem);
-  --ds-type-heading-xl-leading: 1.02;
-  --ds-type-heading-xl-tracking: -0.045em;
-  --ds-type-heading-lg-size: clamp(1.625rem, 3vw, 2.25rem);
-  --ds-type-heading-lg-leading: 1.08;
-  --ds-type-heading-lg-tracking: -0.03em;
-  --ds-type-heading-md-size: 1.5rem;
-  --ds-type-heading-md-leading: 1.14;
-  --ds-type-heading-md-tracking: -0.02em;
+  --ds-type-weight-heading-xl: 740;
+  --ds-type-weight-heading-lg: var(--ds-type-weight-bold);
+  --ds-type-weight-heading-md: var(--ds-type-weight-bold);
+  --ds-type-weight-heading-sm: 650;
+  --ds-type-weight-label: var(--ds-type-weight-semibold);
+  --ds-type-weight-metadata: var(--ds-type-weight-medium);
+  --ds-type-display-size: clamp(2.25rem, 1.5rem + 3.4vw, 4.5rem);
+  --ds-type-display-leading: 1.08;
+  --ds-type-display-tracking: -0.025em;
+  --ds-type-heading-xl-size: clamp(1.875rem, 1.5rem + 1.7vw, 3rem);
+  --ds-type-heading-xl-leading: 1.14;
+  --ds-type-heading-xl-tracking: -0.02em;
+  --ds-type-heading-lg-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  --ds-type-heading-lg-leading: 1.18;
+  --ds-type-heading-lg-tracking: -0.015em;
+  --ds-type-heading-md-size: 1.375rem;
+  --ds-type-heading-md-leading: 1.25;
+  --ds-type-heading-md-tracking: -0.01em;
   --ds-type-heading-sm-size: 1.125rem;
-  --ds-type-heading-sm-leading: 1.25;
-  --ds-type-heading-sm-tracking: -0.01em;
+  --ds-type-heading-sm-leading: 1.3;
+  --ds-type-heading-sm-tracking: 0;
   --ds-type-body-lg-size: 1.125rem;
   --ds-type-body-lg-leading: 1.5;
   --ds-type-body-md-size: 1rem;
   --ds-type-body-md-leading: 1.5;
+  --ds-type-body-md-tracking: 0;
   --ds-type-body-sm-size: 0.875rem;
   --ds-type-body-sm-leading: 1.45;
-  --ds-type-label-size: 0.75rem;
-  --ds-type-label-leading: 1.3;
-  --ds-type-label-tracking: 0.02em;
+  --ds-type-body-sm-tracking: 0;
+  --ds-type-label-size: 0.875rem;
+  --ds-type-label-leading: 1.25rem;
+  --ds-type-label-tracking: 0;
+  --ds-type-metadata-size: 0.75rem;
+  --ds-type-metadata-leading: 1rem;
+  --ds-type-metadata-tracking: 0.01em;
 
   --ds-radius-none: 0px;
   --ds-radius-control: 12px;
   --control-radius: 12px;
   --control-chip-radius: 10px;
   --ds-radius-media: 16px;
-  --ds-radius-card: 22px;
-  --ds-radius-panel: 24px;
-  --ds-radius-hero: 28px;
+  --ds-radius-card: 16px;
+  --ds-radius-panel: 20px;
+  --ds-radius-hero: 24px;
   --ds-radius-pill: 9999px;
   --ds-border-width-thin: 1px;
   --ds-border-width-strong: 2px;
@@ -166,20 +179,19 @@
 
   --ds-shadow-none: none;
   --ds-shadow-subtle: 0 1px 3px rgb(6 27 56 / 6%);
-  --ds-shadow-card: 0 8px 28px rgba(19, 66, 145, 0.09);
-  --ds-shadow-floating: 0 20px 60px rgba(19, 66, 145, 0.12);
+  --ds-shadow-card: 0 2px 8px rgb(6 27 56 / 5%);
+  --ds-shadow-floating: var(--ds-layer-shadow);
 
-  --ds-public-panel-background: rgb(255 255 255 / 76%);
-  --ds-public-panel-border: rgb(205 219 241 / 86%);
-  --ds-public-panel-radius: 32px;
-  --ds-public-panel-shadow: 0 18px 58px rgb(7 42 117 / 8.5%);
-  --ds-public-panel-glow: linear-gradient(
-    135deg,
-    rgb(9 75 201 / 5%),
-    transparent 26%,
-    transparent 72%,
-    rgb(9 75 201 / 3.5%)
-  );
+  --ds-public-panel-background: var(--ds-surface-base);
+  --ds-public-panel-border: var(--ds-border-default);
+  --ds-public-panel-radius: var(--ds-radius-panel);
+  --ds-public-panel-shadow: var(--ds-shadow-card);
+  --ds-public-panel-glow: linear-gradient(135deg, rgb(9 75 201 / 2%), transparent 32%);
+
+  --ds-layer-surface: var(--ds-surface-base);
+  --ds-layer-line: var(--ds-border-default);
+  --ds-layer-shadow: 0 12px 32px rgb(6 27 56 / 14%);
+  --ds-layer-scrim: rgb(3 17 43 / 52%);
 
   --ds-motion-ease-linear: linear;
   --ds-motion-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -193,8 +205,7 @@
 
 @media (max-width: 720px) {
   :root {
-    --ds-public-panel-background: rgb(255 255 255 / 78%);
-    --ds-public-panel-radius: var(--ds-radius-panel);
+    --ds-public-panel-radius: var(--ds-radius-card);
   }
 }
 
@@ -348,6 +359,7 @@
   --ds-surface-overlay: rgb(4 10 20 / 72%);
 
   --ds-border-default: #2b4567;
+  --ds-control-border: #7895b6;
   --ds-border-subtle: #1d3550;
   --ds-border-quiet: #162942;
   --ds-border-strong: #41608a;
@@ -355,8 +367,11 @@
 
   --ds-focus-color: #9cc2ff;
 
-  --ds-action-primary-bg: #2f6fed;
-  --ds-action-primary-bg-hover: #4a82f2;
+  --ds-choice-surface: #1a3a5c;
+  --ds-choice-stroke: #9cc2ff;
+  --ds-service-action: #005ad4;
+  --ds-action-primary-bg: #005ad4;
+  --ds-action-primary-bg-hover: #0055c9;
   --ds-action-primary-bg-active: #2559c4;
   --ds-action-primary-ink: #ffffff;
   --ds-action-secondary-ink: #dbe7ff;
@@ -404,7 +419,14 @@
   --ds-shadow-lift: 0 2px 4px rgb(0 0 0 / 50%), 0 16px 40px -16px rgb(0 0 0 / 70%);
   --ds-shadow-overlay: 0 24px 64px -16px rgb(0 0 0 / 75%);
 
-  --ds-public-panel-background: rgb(12 26 52 / 92%);
-  --ds-public-panel-border: rgb(130 160 210 / 22%);
-  --ds-public-panel-shadow: 0 18px 58px rgb(0 0 0 / 45%);
+  --ds-public-panel-background: var(--ds-surface-base);
+  --ds-public-panel-border: var(--ds-border-default);
+  --ds-public-panel-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  --ds-public-panel-glow: linear-gradient(135deg, rgb(156 194 255 / 3%), transparent 32%);
+
+  --ds-layer-surface: var(--ds-surface-base);
+  --ds-layer-line: var(--ds-border-default);
+  --ds-layer-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+  --ds-layer-scrim: rgb(1 8 19 / 72%);
+  --ds-shadow-floating: var(--ds-layer-shadow);
 }

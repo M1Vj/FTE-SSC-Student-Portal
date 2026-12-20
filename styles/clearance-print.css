@@ -1,10 +1,10 @@
 .clearance-print-unavailable {
   --print-card: #ffffff;
-  --print-ink: #0f172a;
-  --print-border: #cbd5e1;
-  --print-control-border: #64748b;
+  --print-ink: #081a46;
+  --print-border: #dce2eb;
+  --print-control-border: #697a90;
   --print-action: #094bc9;
-  --print-action-hover: #073ca1;
+  --print-action-hover: #0649b0;
   --print-action-ink: #ffffff;
   --print-focus: #094bc9;
   box-sizing: border-box;
@@ -18,12 +18,12 @@
   text-align: center;
 }
 [data-theme="dark"] .clearance-print-unavailable {
-  --print-card: #0f1a2e;
-  --print-ink: #f1f5f9;
-  --print-border: #304663;
-  --print-control-border: #7185a3;
-  --print-action: #60a5fa;
-  --print-action-hover: #93c5fd;
+  --print-card: #102540;
+  --print-ink: #f1f6fd;
+  --print-border: #2b4567;
+  --print-control-border: #7895b6;
+  --print-action: #4d8dff;
+  --print-action-hover: #6aa1ff;
   --print-action-ink: #06122a;
   --print-focus: #9cc2ff;
 }
@@ -49,7 +49,7 @@
   min-height: 44px;
   padding: 0.5rem 1rem;
   border: 1px solid var(--print-control-border);
-  border-radius: 0.5rem;
+  border-radius: 10px;
   color: var(--print-ink);
   font-weight: 600;
   text-decoration: none;
@@ -236,8 +236,8 @@
 .clearance-print-view {
   min-height: 100dvh;
   padding: 1.5rem 1rem 2.5rem;
-  color: #0f172a;
-  background: #f5f7fb;
+  color: #081a46;
+  background: #fbfaf7;
 }
 .clearance-print-view :is(h1, h2, h3) {
   color: inherit;
@@ -247,10 +247,10 @@
   max-width: 7.5in;
   margin: 0 auto 1.25rem;
   padding: 1.25rem;
-  border: 1px solid #d5dfea;
-  border-radius: 12px;
+  border: 1px solid #dce2eb;
+  border-radius: 16px;
   background: #ffffff;
-  color: #0f172a;
+  color: #081a46;
 }
 .clearance-print-controls h1 {
   margin: 0.5rem 0 0.75rem;
@@ -283,7 +283,7 @@
   text-underline-offset: 0.2em;
 }
 .clearance-print-controls a:hover {
-  color: #073ca1;
+  color: #0649b0;
 }
 .clearance-print-controls__actions {
   display: flex;
@@ -295,9 +295,9 @@
   min-height: 44px;
   padding: 0.55rem 1rem;
   border: 1px solid #697a90;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #ffffff;
-  color: #0f172a;
+  color: #081a46;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -311,8 +311,8 @@
   color: #ffffff;
 }
 .clearance-print-controls button.clearance-print-controls__primary:not(:disabled):hover {
-  background: #073ca1;
-  border-color: #073ca1;
+  background: #0649b0;
+  border-color: #0649b0;
 }
 .clearance-print-controls button:disabled {
   opacity: 0.55;
@@ -323,11 +323,11 @@
   outline-offset: 2px;
 }
 [data-theme="dark"] .clearance-print-view {
-  background: #0a1222;
+  background: #0a1729;
   color: #f1f6fd;
 }
 [data-theme="dark"] .clearance-print-controls {
-  background: #111c33;
+  background: #102540;
   border-color: #2b4567;
   color: #f1f6fd;
 }
@@ -346,7 +346,7 @@
   color: #c0d9ff;
 }
 [data-theme="dark"] .clearance-print-controls button {
-  background: #192e4b;
+  background: #0d1d33;
   border-color: #7895b6;
   color: #f1f6fd;
 }
@@ -354,15 +354,15 @@
   background: #233e63;
 }
 [data-theme="dark"] .clearance-print-controls button.clearance-print-controls__primary {
-  background: #60a5fa;
-  border-color: #60a5fa;
+  background: #4d8dff;
+  border-color: #4d8dff;
   color: #06122a;
 }
 [data-theme="dark"]
   .clearance-print-controls
   button.clearance-print-controls__primary:not(:disabled):hover {
-  background: #93c5fd;
-  border-color: #93c5fd;
+  background: #6aa1ff;
+  border-color: #6aa1ff;
 }
 [data-theme="dark"] .clearance-print-controls :is(a, button):focus-visible {
   outline-color: #9cc2ff;

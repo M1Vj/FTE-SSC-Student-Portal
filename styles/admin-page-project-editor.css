@@ -16,7 +16,7 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   margin-block-end: 16px;
   min-width: 0;
 }

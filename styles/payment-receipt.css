@@ -189,6 +189,74 @@
     width: 100%;
   }
 }
+/* Only the public sheet uses paper colors. Keep the gate and officer view themed. */
+@media screen {
+  .reference-shell.reference-shell.reference-shell
+    .public-service-page.pay-site:has(.pay-receipt-gate)
+    > :is(.event-crumb, .pay-receipt-gate, .pay-receipt) {
+    max-width: 640px;
+  }
+  .public-service-page.pay-site .pay-receipt {
+    --ds-ink-strong: #081a46;
+    --ds-ink-muted: #475569;
+    --ds-action-link-ink: #094bc9;
+    --ds-focus-color: #697a90;
+    --ds-border-default: #dce2eb;
+    --ds-status-completed-ink: #087847;
+    --ds-status-completed-bg: #e9fbf2;
+    --ds-status-completed-border: #bcebd1;
+    --ds-status-ongoing-ink: #a45d00;
+    --ds-status-ongoing-bg: #fff5dc;
+    --ds-status-ongoing-border: #f4d291;
+    --ds-status-unexcused-ink: #b42318;
+    --ds-status-unexcused-bg: #fde8e8;
+    --ds-status-unexcused-border: #ffc6cc;
+    color-scheme: light;
+    color: var(--ds-ink-strong);
+    background: #fff;
+    margin-top: 0;
+    padding: clamp(20px, 3vw, 28px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .public-service-page.pay-site .pay-receipt__head {
+    padding: 16px;
+    border-radius: var(--ds-radius-control);
+    background: #061b38;
+    color: #fff;
+  }
+  .public-service-page.pay-site .pay-receipt__head :is(h2, p) {
+    color: inherit;
+  }
+  .public-service-page.pay-site .pay-receipt__head h2:focus-visible {
+    outline-color: #fff;
+  }
+  .public-service-page.pay-site .pay-receipt__ref {
+    font-size: 1rem;
+    line-height: 1.5;
+    user-select: text;
+  }
+  .public-service-page.pay-site .pay-receipt__facts {
+    align-items: baseline;
+  }
+  .public-service-page.pay-site .pay-receipt__items tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .public-service-page.pay-site .pay-receipt__items tfoot :is(th, td) {
+    border-top: 1px dashed #697a90;
+    white-space: normal;
+  }
+}
+@media screen and (min-width: 541px) {
+  .public-service-page.pay-site .pay-receipt__facts dd {
+    text-align: end;
+  }
+}
+@media screen and (max-width: 540px) {
+  .public-service-page.pay-site .pay-receipt__items :is(th, td) {
+    padding-inline: 4px;
+    white-space: normal;
+  }
+}
 @media print {
   @page {
     size: A4;

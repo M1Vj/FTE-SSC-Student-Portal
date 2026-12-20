@@ -962,13 +962,13 @@ PAGE.children.extend(
         Region(
             id="G-R20",
             title="Shared admin foundation styles",
-            does="Defines shared admin colors, layout, navigation, focus indicators, responsive breakpoints, and page-entry motion.",
+            does="Keeps the 240px sidebar or 72px rail within the viewport, with a 56px brand row and fixed utilities. Only the navigation scrolls to reveal current and focused links.",
             source="styles/admin-foundation.css",
         ),
         Region(
             id="G-R21",
             title="Shared admin kit styles",
-            does="Defines shared admin theme tokens and visual treatments for reusable interface components.",
+            does="Defines light and dark workspace surfaces, control borders and focus colors. Aligns navigation, menus, dialogs, tables and notifications across officer pages.",
             source="styles/admin-kit.css",
         ),
         Region(
@@ -1000,6 +1000,12 @@ PAGE.children.extend(
             title="Admin component styles",
             does="Defines the shared admin page headers, cards, buttons, fields, tables, and responsive controls.",
             source="styles/admin-ui.css",
+        ),
+        Region(
+            id="G-R27",
+            title="Messages page styles",
+            does="Keeps status and date details together, wraps message text, and separates notes and reply previews with a divider.",
+            source="styles/admin-page-messages.css",
         ),
     ]
 )

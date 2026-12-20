@@ -224,8 +224,7 @@ const ProjectCarouselCard = memo(function ProjectCarouselCard({
               aria-label={`Read the project story for ${title}`}
               tabIndex={active && !duplicate ? undefined : -1}
             >
-              <span>{title}</span>
-              <ActionArrow className="project-card-title-arrow" />
+              <span>{title}</span> <ActionArrow className="project-card-title-arrow" />
             </Link>
           ) : (
             <span className="project-card-title-text">{title}</span>
@@ -522,7 +521,7 @@ export function ReferenceProjectsCarousel({
               id="searchInput"
               ref={searchRef}
               type="search"
-              placeholder="Search projects…"
+              placeholder="Search projects"
               value={query}
               onChange={(event) => changeQuery(event.target.value)}
               autoComplete="off"

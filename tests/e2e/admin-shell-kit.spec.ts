@@ -1,4 +1,10 @@
-import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { prepareAdmin } from "./helpers/admin";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3002";
@@ -47,6 +53,154 @@ test.beforeEach(async ({ page }) => {
       if (key.startsWith("fte-admin-tour:")) window.localStorage.removeItem(key);
     }
   });
+});
+
+test("Settings reveals current and focused destinations inside the rail only", async ({ page }) => {
+  await page.goto("/admin/settings");
+  const rail = page.locator(".admin-sidebar");
+  const nav = rail.locator("#admin-nav");
+  const current = nav.locator('[aria-current="page"]');
+  const links = nav.getByRole("link");
+  const toggle = rail.locator(".admin-rail-toggle");
+  await expect(current).toHaveAccessibleName("Settings");
+  await expect(links.last()).toHaveAccessibleName(/^Trash/);
+  await expect(page.locator("#homepage-hero")).toBeVisible();
+
+  async function expectInside(item: Locator, scrollY: number) {
+    await expect
+      .poll(() =>
+        item.evaluate((link) => {
+          const nav = link.closest("#admin-nav")!;
+          const bounds = nav.getBoundingClientRect();
+          const rect = link.getBoundingClientRect();
+          const utilities = nav.parentElement!.querySelectorAll(
+            ".admin-sidebar-public-link, .admin-rail-toggle",
+          );
+          return (
+            rect.height >= 44 &&
+            rect.top >= bounds.top &&
+            rect.bottom <= bounds.bottom &&
+            rect.left >= bounds.left &&
+            rect.right <= bounds.right &&
+            Array.from(utilities).every((control) => {
+              const box = control.getBoundingClientRect();
+              return !box.height || (bounds.bottom <= box.top && box.bottom <= window.innerHeight);
+            })
+          );
+        }),
+      )
+      .toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  }
+
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [1024, 600],
+    [1023, 768],
+  ] as const) {
+    const scrollY = await page.evaluate(() => window.scrollY);
+    await page.setViewportSize({ width, height });
+    await expect(rail).toHaveCSS("width", width >= 1024 ? "240px" : "72px");
+    await expectInside(current, scrollY);
+    if (height === 900) {
+      await expectInside(links.last(), scrollY);
+      expect(await nav.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+    }
+    if (width >= 1024) {
+      for (const expanded of [false, true]) {
+        await toggle.press("Space");
+        await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+        await expectInside(current, scrollY);
+      }
+    } else {
+      await expect(toggle).toBeHidden();
+    }
+
+    if (height === 600) {
+      // Suppress native focus scrolling to isolate the rail's own focus guard.
+      await current.evaluate((element) => {
+        const nav = element.closest("#admin-nav")!;
+        nav.scrollTop +=
+          element.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom - 12;
+        (element as HTMLElement).focus({ preventScroll: true });
+      });
+      await expectInside(current, scrollY);
+    }
+    await rail.locator(".brand").focus();
+    for (const link of await links.all()) {
+      await page.keyboard.press("Tab");
+      await expect(link).toBeFocused();
+      await expectInside(link, scrollY);
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(rail).toBeHidden();
+  const lastControl = page
+    .locator(
+      '.admin-settings [role="tabpanel"]:visible :is(button:enabled, a[href], input:enabled, select:enabled, textarea:enabled):visible',
+    )
+    .last();
+  await expect(lastControl).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(lastControl).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      lastControl.evaluate((control) => {
+        const dock = document.querySelector(".admin-tabbar")!.getBoundingClientRect();
+        return dock.top - control.getBoundingClientRect().bottom;
+      }),
+    )
+    .toBeGreaterThanOrEqual(16);
+});
+
+test("officer theme persists from Settings to Payments and through reload", async ({ page }) => {
+  const { AxeBuilder } = await import("@axe-core/playwright");
+  const root = page.locator("html");
+  const shell = page.locator(".admin-shell");
+  await page.goto("/admin/settings");
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await expect(page.locator("#homepage-hero")).toBeVisible();
+  // Exercise the shell-local dark selector independently of the real document theme.
+  const localDark = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.className = "admin-shell";
+    probe.dataset.theme = "dark";
+    probe.hidden = true;
+    const panel = probe.appendChild(document.createElement("section"));
+    panel.className = "adm-surface";
+    document.body.append(probe);
+    try {
+      return [getComputedStyle(probe).backgroundColor, getComputedStyle(panel).backgroundColor];
+    } finally {
+      probe.remove();
+    }
+  });
+  expect(localDark).toEqual(["rgb(10, 23, 41)", "rgb(16, 37, 64)"]);
+  for (const theme of ["dark", "light"] as const) {
+    const background = theme === "dark" ? "rgb(10, 23, 41)" : "rgb(251, 250, 247)";
+    const surface = theme === "dark" ? "rgb(16, 37, 64)" : "rgb(255, 255, 255)";
+    const assertTheme = async (panel: Locator) => {
+      await expect(root).toHaveAttribute("data-theme", theme);
+      await expect(page.locator("html[data-theme-transition]")).toHaveCount(0);
+      await expect(shell).toHaveCSS("background-color", background);
+      await expect(panel).toHaveCSS("background-color", surface);
+    };
+    await page.getByRole("button", { name: `Switch to ${theme} theme`, exact: true }).click();
+    await assertTheme(page.locator("#homepage-hero"));
+    const payments = page.locator(".pay-payables-list .adm-surface");
+    await page.locator('#admin-nav a[href="/admin/payments"]').click();
+    await assertTheme(payments);
+    await page.reload();
+    await assertTheme(payments);
+    const result = await new AxeBuilder({ page })
+      .withRules(["label-content-name-mismatch"])
+      .analyze();
+    expect(result.violations).toEqual([]);
+    await page.locator('#admin-nav a[href="/admin/settings"]').click();
+    await assertTheme(page.locator("#homepage-hero"));
+  }
 });
 
 test("one h1 in the top bar and no page hero", async ({ page }) => {

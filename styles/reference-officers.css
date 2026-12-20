@@ -6,7 +6,7 @@
   --officers-paper: #f7faff;
   --officers-line: #dce7fb;
   --officers-ease: cubic-bezier(0.2, 0.75, 0.15, 1);
-  --officer-card-height: min(clamp(460px, 46vw, 600px), calc(100svh - 150px));
+  --officer-card-height: min(clamp(420px, 39vw, 520px), calc(100svh - 150px));
   position: relative;
   isolation: isolate;
   min-height: 0;
@@ -231,19 +231,17 @@
   pointer-events: none;
 }
 
-.public-officers-section .officer-initials,
+.public-officers-section .portrait-wrap .officer-initials,
 .public-officers-section .dialog-photo-fallback {
   display: grid;
   width: 100%;
   height: 100%;
   place-items: center;
-  background:
-    radial-gradient(circle at 28% 25%, rgb(129 181 255 / 38%), transparent 32%),
-    linear-gradient(140deg, #3d6ca8, #102e67 70%);
+  background: #17386a;
   color: white;
-  font-size: clamp(72px, 11vw, 150px);
+  font-size: clamp(56px, 6vw, 88px);
   font-weight: 700;
-  letter-spacing: -0.09em;
+  letter-spacing: -0.015em;
 }
 
 .public-officers-section .card-glow {
@@ -474,8 +472,8 @@
 }
 
 .public-officers-section .officer-profile-dialog::backdrop {
-  background: rgb(4 18 47 / 44%);
-  backdrop-filter: blur(8px);
+  background: var(--ds-layer-scrim);
+  backdrop-filter: none;
 }
 
 dialog.officer-profile-dialog[open]::backdrop {
@@ -535,7 +533,7 @@ dialog.officer-profile-dialog.is-closing::backdrop {
 .public-officers-section .dialog-photo-fallback {
   position: absolute;
   inset: 0;
-  font-size: 112px;
+  font-size: 64px;
 }
 
 .public-officers-section .dialog-close {
@@ -616,20 +614,22 @@ dialog.officer-profile-dialog.is-closing::backdrop {
 .public-officers-section .dialog-panel h2 {
   margin: 0;
   color: var(--officers-ink);
-  font-size: clamp(40px, 5vw, 66px);
-  font-weight: 650;
-  letter-spacing: -0.055em;
-  line-height: 0.94;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
+  line-height: 34px;
+  overflow-wrap: anywhere;
 }
 
 .public-officers-section .dialog-role {
   margin: 10px 0 0;
   color: #66748d;
-  font-size: 18px;
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .public-officers-section .profile-details {
-  margin-top: 30px;
+  margin-top: 16px;
   border-top: 1px solid #dbe6f7;
 }
 
@@ -648,8 +648,9 @@ dialog.officer-profile-dialog.is-closing::backdrop {
 }
 
 .public-officers-section .detail-label {
-  color: #71809a;
-  font-size: 12px;
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .public-officers-section .detail-value {
@@ -657,7 +658,7 @@ dialog.officer-profile-dialog.is-closing::backdrop {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.012em;
-  line-height: 1.4;
+  line-height: 21px;
   overflow-wrap: anywhere;
 }
 
@@ -1023,10 +1024,6 @@ html.profile-scroll-locked {
     margin-bottom: 10px;
   }
 
-  .public-officers-section .dialog-panel h2 {
-    font-size: clamp(38px, 10vw, 54px);
-  }
-
   .public-officers-section .profile-details {
     margin-top: 20px;
   }
@@ -1159,11 +1156,9 @@ html.profile-scroll-locked {
   background: #274264;
 }
 
-[data-theme="dark"] .public-officers-section .officer-initials,
+[data-theme="dark"] .public-officers-section .portrait-wrap .officer-initials,
 [data-theme="dark"] .public-officers-section .dialog-photo-fallback {
-  background:
-    radial-gradient(circle at 28% 25%, rgb(129 181 255 / 22%), transparent 32%),
-    linear-gradient(140deg, #24467a, #0b1e3d 70%);
+  background: #102a50;
 }
 
 .public-officers-section {
@@ -1177,11 +1172,21 @@ html.profile-scroll-locked {
 }
 
 .public-officers-section #officersRail .officer-card .card-copy h3 {
-  font-weight: 800;
+  font-size: 24px;
+  line-height: 29px;
+  font-weight: 700;
+  letter-spacing: var(--ds-type-heading-lg-tracking);
+  overflow-wrap: anywhere;
+}
+
+#officersRail .officer-card .card-copy .role {
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 
 .reference-shell.reference-shell #officers .section-head {
-  padding-bottom: clamp(24px, 4vw, 48px);
+  padding-bottom: 0;
 }
 
 .reference-shell.reference-shell #officers .carousel-wrap {
@@ -1237,20 +1242,48 @@ html.profile-scroll-locked {
   box-shadow: 0 22px 54px rgb(8 28 72 / 17%);
 }
 
-.public-officers-section .officer-card.is-active {
-  box-shadow: 0 30px 76px rgb(8 28 72 / 25%);
+.public-officers-section #officersRail .officer-card.is-active {
+  border-color: var(--ds-border-default);
+  box-shadow: var(--ds-shadow-card);
 }
 
-.public-officers-section #officersRail .officer-card .attendance-label {
-  color: #d5e2ff;
-  font-size: 11px;
+.public-officers-section #officersRail .officer-card::after,
+.public-officers-section #officersRail .portrait-wrap:has(.officer-initials) .card-glow {
+  display: none;
 }
 
-.public-officers-section .attendance-label {
-  color: #d5e2ff;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.public-officers-section #officersRail .officer-card:focus-visible {
+  outline: var(--ds-focus-width) solid var(--ds-focus-color);
+  outline-offset: var(--ds-focus-offset);
+}
+
+.public-officers-section #officersRail .officer-card :is(.attendance-label, .attendance-legend) {
+  color: #e3edff;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#profileDialog .attendance-disclosure {
+  border: 0;
+  border-top: 1px solid var(--ds-layer-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#profileDialog #dialogMetricToggle {
+  min-height: 44px;
+  padding: 12px 0;
+  border-radius: 0;
+}
+
+#dialogMetricToggle .metric-head {
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 44px;
+  gap: 8px;
 }
 
 .public-officers-section .officer-profile-dialog.is-morphing {
@@ -1572,14 +1605,6 @@ dialog.officer-profile-dialog.is-closing::backdrop {
 
 [data-theme="dark"] #officersRail .officer-card::after {
   box-shadow: inset 0 0 0 9px rgb(8 22 44 / 55%);
-}
-
-[data-theme="dark"] #officersRail .officer-card.is-active {
-  border-color: rgb(177 205 244 / 48%);
-  box-shadow:
-    0 38px 96px -18px rgb(0 0 0 / 65%),
-    0 0 60px -10px rgb(93 156 255 / 32%),
-    0 2px 0 rgb(255 255 255 / 14%) inset;
 }
 
 [data-theme="dark"] #officersRail .officer-card:not(.is-active) {

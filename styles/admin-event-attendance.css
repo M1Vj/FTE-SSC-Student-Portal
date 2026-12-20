@@ -1,7 +1,7 @@
 .ea-admin {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 16px;
   padding-bottom: 2rem;
   min-width: 0;
 }
@@ -22,6 +22,9 @@
   padding-bottom: 1rem;
   container-name: ea-scanner;
 }
+.admin-shell #ea-scanner-station .admin-kit-radio-option {
+  min-height: 44px;
+}
 @container ea-scanner (max-width: 300px) {
   .ea-scanner-top #ea-scanner-station {
     grid-column: 1 / -1;
@@ -32,7 +35,6 @@
   }
   .admin-shell #ea-scanner-station .admin-kit-radio-option {
     justify-content: start;
-    min-height: 44px;
     border-inline-start: 0;
     overflow-wrap: anywhere;
   }
@@ -83,21 +85,16 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.ea-connectivity {
-  font-size: 0.8rem;
-  font-weight: 700;
+.ea-scanner-top .ea-connectivity {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
 }
 .ea-connectivity.is-online {
-  color: #12603b;
+  color: var(--adm-success);
 }
 .ea-connectivity.is-offline {
-  color: #805507;
-}
-[data-theme="dark"] .ea-connectivity.is-online {
-  color: #8ee3b2;
-}
-[data-theme="dark"] .ea-connectivity.is-offline {
-  color: #ffcd80;
+  color: var(--adm-warning);
 }
 .ea-scanner-top p {
   margin: 0;

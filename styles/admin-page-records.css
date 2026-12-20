@@ -2,6 +2,7 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
+  line-height: 20px;
 }
 
 .admin-shell .rec-page > * {
@@ -57,9 +58,13 @@
   overflow-wrap: anywhere;
 }
 
+.admin-shell .rec-primary-cell__title {
+  line-height: 20px;
+}
+
 .admin-shell .rec-primary-cell__number {
   color: var(--adm-ink-muted);
-  line-height: 1rem;
+  line-height: 18px;
 }
 
 .admin-shell .rec-file-link {

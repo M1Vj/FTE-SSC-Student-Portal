@@ -651,8 +651,34 @@ export function PaymentForm({
   const verificationWindow = verifyPromise(p.verifyWithinDays);
   const hasSelectionGrid = p.pricing === "variants" || p.pricing === "contribution" || showQuantity;
   const hasStockTracking = p.pricing === "variants" || p.goods;
+  const orderTotal = (
+    <>
+      <p className="pay-total">
+        <span>{effectivePlan === "half" ? "Amount due (50% half payment)" : "Total"}</span>
+        <strong>
+          {invalidContribution
+            ? "Enter a valid contribution"
+            : selectionUnavailable || quantityError
+              ? "Unavailable"
+              : money(dueCents)}
+        </strong>
+      </p>
+      <small>
+        {showQuantity
+          ? `You can order up to ${p.maxQuantity} at a time, and ${p.perPayerLimit} in total.`
+          : p.perPayerLimit === 1
+            ? "Limited to 1 payment per student."
+            : `Up to ${p.perPayerLimit} submissions per student.`}
+        {hasStockTracking
+          ? cash
+            ? " We confirm stock when you submit."
+            : " Stock can change before you submit; we'll tell you if an item runs out."
+          : ""}
+      </small>
+    </>
+  );
   const selectionFields = (
-    <fieldset className="pay-panel" disabled={busy}>
+    <fieldset className={cash ? "pay-panel" : "pay-panel pay-selection"} disabled={busy}>
       <legend>{cash ? "Your selection" : "Items"}</legend>
       {hasSelectionGrid && (
         <div className="pay-grid">
@@ -814,28 +840,35 @@ export function PaymentForm({
           </div>
         </div>
       )}
-      <p className="pay-total">
-        <span>{effectivePlan === "half" ? "Amount due (50% half payment)" : "Total"}</span>
-        <strong>
-          {invalidContribution
-            ? "Enter a valid contribution"
-            : selectionUnavailable || quantityError
-              ? "Unavailable"
-              : money(dueCents)}
-        </strong>
-      </p>
-      <small>
-        {showQuantity
-          ? `You can order up to ${p.maxQuantity} at a time, and ${p.perPayerLimit} in total.`
-          : p.perPayerLimit === 1
-            ? "Limited to 1 payment per student."
-            : `Up to ${p.perPayerLimit} submissions per student.`}
-        {hasStockTracking
-          ? cash
-            ? " We confirm stock when you submit."
-            : " Stock can change before you submit; we'll tell you if an item runs out."
-          : ""}
-      </small>
+      {cash ? (
+        orderTotal
+      ) : (
+        <div className="pay-order-slip">
+          <strong>Order summary</strong>
+          {!paymentCorrection && (
+            <dl>
+              {p.pricing === "variants" &&
+                p.optionGroups.map((group, index) => (
+                  <div key={group.name}>
+                    <dt>{group.name}</dt>
+                    <dd>{options[index]}</dd>
+                  </div>
+                ))}
+              {showQuantity && (
+                <div>
+                  <dt>Quantity</dt>
+                  <dd>{quantity}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Plan</dt>
+                <dd>{effectivePlan === "half" ? "Half payment" : "Full payment"}</dd>
+              </div>
+            </dl>
+          )}
+          {orderTotal}
+        </div>
+      )}
     </fieldset>
   );
   const identityFields = (
@@ -950,7 +983,7 @@ export function PaymentForm({
   );
   return (
     <form
-      className="pay-form"
+      className={cash ? "pay-form" : "pay-form pay-form--student"}
       method="post"
       onSubmit={submit}
       onInput={saveDraftSoon}
@@ -981,9 +1014,17 @@ export function PaymentForm({
           the details are yours before continuing.
         </p>
       )}
-      {cash && selectionFields}
-      {identityFields}
-      {!cash && selectionFields}
+      {cash ? (
+        <>
+          {selectionFields}
+          {identityFields}
+        </>
+      ) : (
+        <div className="pay-order-grid">
+          {identityFields}
+          {selectionFields}
+        </div>
+      )}
       <fieldset className="pay-panel" disabled={busy}>
         <legend>{cash ? "Cash receipt" : "Send your payment"}</legend>
         {cash ? (
