@@ -26,16 +26,24 @@ export const DOCUMENT_OBJECT_PATH =
 const shared = globalThis as typeof globalThis & {
   fteDocumentObjects?: Map<string, Uint8Array<ArrayBuffer>>;
   fteDocumentSigningKey?: Buffer;
+  fteDocumentReturnHolds?: Set<string>;
 };
 const objects = (shared.fteDocumentObjects ??= new Map());
+const returnHolds = (shared.fteDocumentReturnHolds ??= new Set());
+
+export function hasSandboxDocumentBytes(path: string) {
+  return objects.has(path);
+}
 
 export function takeSandboxDocumentBytes(path: string) {
+  returnHolds.add(path);
   const bytes = objects.get(path);
   if (!bytes) return;
   objects.delete(path);
   return () => {
     if (objects.has(path)) throw new Error("A file already exists at this path.");
     objects.set(path, bytes);
+    returnHolds.delete(path);
   };
 }
 
@@ -211,7 +219,7 @@ export function sandboxDocumentResponse(path: string, url: URL): Response {
   const type = Object.entries(DOCUMENT_TYPES).find(([, value]) =>
     path.endsWith(`.${value.extension}`),
   )?.[0];
-  if (!bytes || !type) return notFound();
+  if (!bytes || !type || returnHolds.has(path)) return notFound();
   return new Response(bytes, {
     headers: {
       "Cache-Control": "private, no-store",
@@ -225,7 +233,8 @@ export function sandboxDocumentResponse(path: string, url: URL): Response {
 export async function signDocument(document: PublishedDocument) {
   const path = documentObjectPath(document);
   if (getDataMode() === "sandbox") {
-    if (!objects.has(path)) throw new DocumentError("Document was not found.", "not_found");
+    if (!objects.has(path) || returnHolds.has(path))
+      throw new DocumentError("Document was not found.", "not_found");
     const expires = String(Math.floor(Date.now() / 1000) + DOCUMENT_LINK_SECONDS);
     const query = new URLSearchParams({
       expires,

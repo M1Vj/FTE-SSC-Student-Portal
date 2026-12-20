@@ -1,7 +1,7 @@
 "use server";
 
 import type { DocumentParent } from "@/domain/document-uploads";
-import { DocumentError, signDocument } from "@/server/admin/document-storage";
+import { DocumentError } from "@/server/admin/document-storage";
 import {
   documentScope,
   findDocument,
@@ -9,6 +9,7 @@ import {
   parseDocumentParent,
   removeDocument,
   setDocumentVisibility,
+  signUploadedDocument,
 } from "@/server/admin/document-uploads";
 import { getAdminAccess } from "@/server/admin/permissions";
 import { fail, ok } from "@/server/admin/result";
@@ -27,7 +28,7 @@ export async function documentDownloadAction(parent: DocumentParent, id: string)
     if (!guard.ok) return guard;
     const document = await findDocument(await documentScope(checked), id);
     if (document.removing) return fail("not_found", "Document was not found.");
-    return ok(guard.mode, await signDocument(document));
+    return ok(guard.mode, await signUploadedDocument(document));
   } catch (error) {
     return documentFailure(error);
   }

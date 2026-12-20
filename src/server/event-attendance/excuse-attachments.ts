@@ -103,6 +103,10 @@ export function removeSandboxExcuseFile(key: string) {
   files.delete(key);
 }
 
+export function hasSandboxExcuseFile(key: string) {
+  return files.has(key);
+}
+
 export function takeSandboxExcuseFile(key: string) {
   const bytes = files.get(key);
   if (!bytes) return;

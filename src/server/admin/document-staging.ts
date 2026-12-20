@@ -45,7 +45,7 @@ export async function acceptDocumentPart(
   )
     throw new DocumentError("The upload is incomplete. Try again.", "invalid_input");
   if (size <= DOCUMENT_CHUNK_BYTES)
-    return { id, upload: validateDocumentBytes(part.bytes, part.type) };
+    return { token: id, upload: validateDocumentBytes(part.bytes, part.type) };
   if (index === 0) validateDocumentBytes(part.bytes, part.type, true);
 
   const key = createHash("sha256")
@@ -80,5 +80,5 @@ export async function acceptDocumentPart(
     });
     bytes = complete === null ? null : Uint8Array.from(Buffer.from(complete, "base64"));
   }
-  return { id, upload: bytes ? validateDocumentBytes(bytes, part.type) : null };
+  return { token: id, upload: bytes ? validateDocumentBytes(bytes, part.type) : null };
 }

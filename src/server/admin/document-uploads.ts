@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   DOCUMENT_ID,
   documentNeedsCorrection,
@@ -23,6 +23,7 @@ import {
   removeDocumentBytes,
   safeDocumentName,
   storeDocumentBytes,
+  signDocument,
 } from "./document-storage";
 import { getAdminStore } from "./get-store";
 import { guardMutation } from "./guard";
@@ -160,19 +161,23 @@ function parseRow(row: Row, section: DocumentSection): UploadedDocument {
   };
 }
 
+function sandboxDocument({
+  id,
+  name,
+  type,
+  bytes,
+  isPublic,
+  wasPublic,
+  removing,
+}: UploadedDocument): UploadedDocument {
+  return { id, name, type, bytes, isPublic, wasPublic, removing };
+}
+
 export async function listDocuments(scope: Scope, id?: string): Promise<UploadedDocument[]> {
   if (getDataMode() === "sandbox")
     return [...sandboxRows.values()]
       .filter((row) => sameScope(row.scope, scope) && (id === undefined || id === row.id))
-      .map(({ id, name, type, bytes, isPublic, wasPublic, removing }) => ({
-        id,
-        name,
-        type,
-        bytes,
-        isPublic,
-        wasPublic,
-        removing,
-      }));
+      .map(sandboxDocument);
   const { table, filter } = query(scope, id);
   filter.set("order", "created_at.asc,id.asc");
   return (await documentRest(`${table}?${filter}`, "GET")).map((row) =>
@@ -211,79 +216,133 @@ async function sandboxAudit(
   );
 }
 
+const sandboxIdentityState = globalThis as typeof globalThis & {
+  fteReservedDocumentIds?: Set<string>;
+};
+const sandboxReservedIds = (sandboxIdentityState.fteReservedDocumentIds ??= new Set());
+
+async function reserveDocumentId() {
+  if (getDataMode() !== "sandbox") {
+    const id = await documentRest<string>("rpc/admin_reserve_document_id", "POST", {});
+    if (typeof id !== "string" || !DOCUMENT_ID.test(id))
+      throw new DocumentError("The upload identifier could not be reserved.", "upstream_error");
+    return id;
+  }
+  let id: string;
+  do id = randomUUID();
+  while (sandboxReservedIds.has(id) || sandboxRows.has(id));
+  sandboxReservedIds.add(id);
+  return id;
+}
+
 export async function saveDocument(
   scope: Scope,
   filename: string,
   upload: ReturnType<typeof validateDocumentBytes>,
   ctx: MutationCtx,
-  id: string = randomUUID(),
+  uploadToken: string,
 ) {
   const { type } = upload;
   const bytes = await compressDocumentBytes(upload.bytes, type);
+  const name = safeDocumentName(filename, type);
+  const requestKey = createHash("sha256")
+    .update(
+      JSON.stringify([scope.section, scope.termId, scope.id, ctx.actor, uploadToken.toLowerCase()]),
+    )
+    .digest("hex");
+  const sandbox = getDataMode() === "sandbox";
+  const { table, filter } = query(scope);
+  filter.set("upload_request_key", `eq.${requestKey}`);
+  async function findRetry() {
+    if (sandbox) {
+      const row = [...sandboxRows.values()].find((row) => row.requestKey === requestKey);
+      return row && sandboxDocument(row);
+    }
+    const [row] = await documentRest(`${table}?${filter}`, "GET");
+    if (row) return parseRow(row, scope.section);
+  }
+  function verifyRetry(existing: UploadedDocument) {
+    if (
+      existing.name === name &&
+      existing.type === type &&
+      existing.bytes === bytes.byteLength &&
+      !existing.removing
+    )
+      return existing;
+    throw new DocumentError("This upload has already been used.", "conflict");
+  }
+
+  const existing = await findRetry();
+  if (existing) return verifyRetry(existing);
+
+  const id = await reserveDocumentId();
   const document: UploadedDocument = {
     id,
-    name: safeDocumentName(filename, type),
+    name,
     type,
     bytes: bytes.byteLength,
     isPublic: false,
     wasPublic: false,
     removing: false,
   };
-  const [existing] = await listDocuments(scope, id);
-  if (existing) {
-    if (
-      existing.name === document.name &&
-      existing.type === type &&
-      existing.bytes === document.bytes &&
-      !existing.removing
-    )
-      return existing;
-    throw new DocumentError("This upload has already been used.", "conflict");
-  }
   await storeDocumentBytes(document, bytes);
-  if (getDataMode() === "sandbox") {
-    if (!sandboxHasDocumentParent(scope) || sandboxRows.has(id)) {
+  if (sandbox) {
+    // No asynchronous work between the last retry check and inserting metadata.
+    const saved = [...sandboxRows.values()].find((row) => row.requestKey === requestKey);
+    if (saved || !sandboxHasDocumentParent(scope)) {
       await removeDocumentBytes(documentObjectPath(document));
-      throw new DocumentError("The document parent or upload has changed.", "conflict");
+      if (saved) return verifyRetry(sandboxDocument(saved));
+      throw new DocumentError("The document parent has changed.", "conflict");
     }
-    sandboxRows.set(document.id, { ...document, scope });
+    sandboxRows.set(id, { ...document, scope, requestKey });
     await sandboxAudit(scope, "insert", null, document, ctx);
     return document;
   }
-  const common = { id: document.id, term_id: scope.termId };
-  const finance = scope.section === "finances";
-  const body = finance
-    ? {
-        ...common,
-        council_id: "fte-ssc",
-        title: document.name,
-        format: type,
-        upload_bytes: document.bytes,
-        status: "Draft",
-      }
-    : {
-        ...common,
-        [scope.section === "projects" ? "project_id" : "meeting_id"]: scope.id,
-        name: document.name,
-        mime: type,
-        bytes: document.bytes,
-      };
+  const common = { id, term_id: scope.termId, upload_request_key: requestKey };
+  const body =
+    scope.section === "finances"
+      ? {
+          ...common,
+          council_id: "fte-ssc",
+          title: name,
+          format: type,
+          upload_bytes: document.bytes,
+          status: "Draft",
+        }
+      : {
+          ...common,
+          [scope.section === "projects" ? "project_id" : "meeting_id"]: scope.id,
+          name,
+          mime: type,
+          bytes: document.bytes,
+        };
   try {
-    await documentRest(query(scope).table, "POST", body, ctx);
+    await documentRest(table, "POST", body, ctx);
   } catch (error) {
+    let saved: UploadedDocument | undefined;
     try {
-      const [saved] = await listDocuments(scope, document.id);
-      if (saved) return saved;
+      const [own] = await listDocuments(scope, id);
+      if (own) return own;
+      saved = await findRetry();
       await removeDocumentBytes(documentObjectPath(document));
     } catch {
-      logger.warn("admin_document_upload_reconciliation_failed", {
-        requestId: ctx.requestId,
-        id: document.id,
-      });
+      logger.warn("admin_document_upload_reconciliation_failed", { requestId: ctx.requestId, id });
     }
+    if (saved) return verifyRetry(saved);
     throw error;
   }
   return document;
+}
+
+export async function signUploadedDocument(document: PublishedDocument) {
+  if (
+    getDataMode() !== "sandbox" &&
+    (await documentRest<boolean>("rpc/admin_document_download_ready", "POST", {
+      p_path: documentObjectPath(document),
+    })) !== true
+  )
+    throw new DocumentError("The download is unavailable.", "not_found");
+  return signDocument(document);
 }
 
 export async function setDocumentVisibility(
@@ -303,7 +362,7 @@ export async function setDocumentVisibility(
     if (!matchesDocument(scope, current, doc) || current.removing)
       throw new DocumentError("This document changed. Reload and retry.", "conflict");
     const updated = { ...doc, isPublic, wasPublic: doc.wasPublic || doc.isPublic || isPublic };
-    sandboxRows.set(doc.id, { ...updated, scope });
+    sandboxRows.set(doc.id, { ...current, ...updated });
     await sandboxAudit(scope, "update", doc, updated, ctx);
     return updated;
   }

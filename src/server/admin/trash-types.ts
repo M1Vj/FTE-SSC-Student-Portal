@@ -40,3 +40,11 @@ export type TrashRestoreResult = {
 
 export type TrashPurgeResult = { purgedIds: string[]; keptPaths: string[] };
 export type TrashDeleteResult = { trashId: string; storageCleanupIncomplete?: true };
+export type TrashEmptyConfirmation = {
+  confirmationId: string | null;
+  itemIds: string[];
+  itemCount: number;
+  totalEligible: number;
+  hasMore: boolean;
+  expiresAt: string | null;
+};
