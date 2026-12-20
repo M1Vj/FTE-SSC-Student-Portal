@@ -40,6 +40,20 @@ export type EmailDelivery = {
   attempt: string;
   unconfirmed?: boolean;
 };
+export type ExpectedDeliverySnapshot =
+  | {
+      expectedStatus: "none";
+      expectedAttempt: null;
+      expectedUnconfirmed: false;
+    }
+  | {
+      expectedStatus: "sending" | "sent" | "failed";
+      expectedAttempt: string;
+      expectedUnconfirmed: boolean;
+    };
+export type CheckedClaimResult =
+  | { claimed: true; reason: null; delivery: EmailDelivery }
+  | { claimed: false; reason: "stale" | "cooldown"; delivery: EmailDelivery | null };
 export type StoredSmtp = {
   version: number;
   config: {
@@ -272,7 +286,57 @@ export async function readDelivery(id: string): Promise<EmailDelivery | null> {
     )[0]?.data ?? null
   );
 }
-export async function claimDelivery(id: string, retry: boolean): Promise<EmailDelivery | null> {
+function isEmailDelivery(value: unknown): value is EmailDelivery {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    (candidate.status === "sending" ||
+      candidate.status === "sent" ||
+      candidate.status === "failed") &&
+    typeof candidate.reason === "string" &&
+    typeof candidate.at === "string" &&
+    Number.isFinite(Date.parse(candidate.at)) &&
+    typeof candidate.attempt === "string" &&
+    candidate.attempt.length > 0 &&
+    (candidate.unconfirmed === undefined || typeof candidate.unconfirmed === "boolean")
+  );
+}
+function parseCheckedClaimResult(value: unknown): CheckedClaimResult {
+  if (typeof value !== "object" || value === null) {
+    throw new PaymentError("Receipt delivery status unavailable.", 503);
+  }
+  const candidate = value as Record<string, unknown>;
+  if (
+    candidate.claimed === true &&
+    candidate.reason === null &&
+    isEmailDelivery(candidate.delivery)
+  ) {
+    return { claimed: true, reason: null, delivery: candidate.delivery };
+  }
+  if (
+    candidate.claimed === false &&
+    (candidate.reason === "stale" || candidate.reason === "cooldown") &&
+    (candidate.delivery === null || isEmailDelivery(candidate.delivery))
+  ) {
+    return {
+      claimed: false,
+      reason: candidate.reason,
+      delivery: candidate.delivery,
+    };
+  }
+  throw new PaymentError("Receipt delivery status unavailable.", 503);
+}
+export async function claimDelivery(id: string, retry: boolean): Promise<EmailDelivery | null>;
+export async function claimDelivery(
+  id: string,
+  retry: boolean,
+  expected: ExpectedDeliverySnapshot,
+): Promise<CheckedClaimResult>;
+export async function claimDelivery(
+  id: string,
+  retry: boolean,
+  expected?: ExpectedDeliverySnapshot,
+): Promise<EmailDelivery | null | CheckedClaimResult> {
   const data: EmailDelivery = {
     status: "sending",
     reason:
@@ -280,16 +344,91 @@ export async function claimDelivery(id: string, retry: boolean): Promise<EmailDe
     at: new Date().toISOString(),
     attempt: randomUUID(),
   };
-  if (paymentBackend().mode !== "sandbox")
-    return paymentRemote<EmailDelivery | null>("rpc/council_payment_email_claim", {
+  if (paymentBackend().mode !== "sandbox") {
+    if (expected === undefined) {
+      return paymentRemote<EmailDelivery | null>("rpc/council_payment_email_claim", {
+        method: "POST",
+        body: JSON.stringify({ p_id: id, p_data: data, p_retry: retry }),
+      });
+    }
+    const raw = await paymentRemote<unknown>("rpc/council_payment_email_claim", {
       method: "POST",
-      body: JSON.stringify({ p_id: id, p_data: data, p_retry: retry }),
+      body: JSON.stringify({
+        p_id: id,
+        p_data: data,
+        p_retry: retry,
+        p_expected_attempt: expected.expectedAttempt,
+        p_expected_status: expected.expectedStatus,
+        p_expected_unconfirmed: expected.expectedUnconfirmed,
+        p_require_match: true,
+      }),
     });
-  const old = upgradeSandbox().deliveries.get(id);
-  if (old && (!retry || (old.status === "sending" && Date.now() - Date.parse(old.at) < 60000)))
-    return null;
+    return parseCheckedClaimResult(raw);
+  }
+  const old = upgradeSandbox().deliveries.get(id) ?? null;
+  if (expected === undefined) {
+    if (old && (!retry || (old.status === "sending" && Date.now() - Date.parse(old.at) < 60000)))
+      return null;
+    upgradeSandbox().deliveries.set(id, data);
+    return structuredClone(data);
+  }
+  const current = structuredClone(old);
+  const rawExpected = expected as unknown as Record<string, unknown>;
+  if (
+    !rawExpected ||
+    typeof rawExpected !== "object" ||
+    typeof rawExpected.expectedStatus !== "string"
+  ) {
+    return { claimed: false, reason: "stale", delivery: current };
+  }
+  if (rawExpected.expectedStatus === "none") {
+    if (
+      (rawExpected.expectedAttempt !== null && rawExpected.expectedAttempt !== undefined) ||
+      (rawExpected.expectedUnconfirmed !== false &&
+        rawExpected.expectedUnconfirmed !== null &&
+        rawExpected.expectedUnconfirmed !== undefined) ||
+      old !== null
+    ) {
+      return { claimed: false, reason: "stale", delivery: current };
+    }
+  } else if (
+    rawExpected.expectedStatus === "sending" ||
+    rawExpected.expectedStatus === "sent" ||
+    rawExpected.expectedStatus === "failed"
+  ) {
+    if (
+      typeof rawExpected.expectedAttempt !== "string" ||
+      rawExpected.expectedAttempt.length === 0 ||
+      typeof rawExpected.expectedUnconfirmed !== "boolean" ||
+      old === null
+    ) {
+      return { claimed: false, reason: "stale", delivery: current };
+    }
+    const oldUnconfirmed = typeof old.unconfirmed === "boolean" ? old.unconfirmed : false;
+    if (
+      old.attempt !== rawExpected.expectedAttempt ||
+      old.status !== rawExpected.expectedStatus ||
+      oldUnconfirmed !== rawExpected.expectedUnconfirmed
+    ) {
+      return { claimed: false, reason: "stale", delivery: current };
+    }
+  } else {
+    return { claimed: false, reason: "stale", delivery: current };
+  }
+  if (old !== null && !retry) {
+    return { claimed: false, reason: "stale", delivery: current };
+  }
+  if (old !== null && old.status === "sending" && Date.now() - Date.parse(old.at) < 60000) {
+    return { claimed: false, reason: "cooldown", delivery: current };
+  }
   upgradeSandbox().deliveries.set(id, data);
-  return structuredClone(data);
+  return { claimed: true, reason: null, delivery: structuredClone(data) };
+}
+export async function claimDeliveryChecked(
+  id: string,
+  expected: ExpectedDeliverySnapshot,
+): Promise<CheckedClaimResult> {
+  return claimDelivery(id, true, expected);
 }
 export async function finishDelivery(id: string, data: EmailDelivery) {
   if (paymentBackend().mode !== "sandbox")

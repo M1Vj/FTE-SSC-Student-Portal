@@ -44,6 +44,7 @@ const delivery = {
   status: "sent",
   reason: "Fictional provider accepted the receipt",
   at: "2026-12-08T00:00:00Z",
+  attempt: "attempt-1",
 };
 
 function deferred<T>() {
@@ -114,6 +115,8 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     {},
     { emailSetup: "ready" },
     { emailSetup: "ready", delivery: { status: "sent" } },
+    { emailSetup: "ready", delivery: { ...delivery, attempt: undefined } },
+    { emailSetup: "ready", delivery: { ...delivery, attempt: "" } },
     { emailSetup: "ready", delivery: { ...delivery, status: ["sent"] } },
     { emailSetup: "ready", delivery: { ...delivery, status: "sending", unconfirmed: "yes" } },
   ])("does not assume invalid status payload %j means no receipt", async (payload) => {
@@ -302,6 +305,7 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
       unconfirmed: true,
       reason: "The mail server response was lost after sending.",
       at: "2026-12-08T00:00:00Z",
+      attempt: "attempt-unconfirmed-1",
     };
     fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, emailSetup: "ready" }));
     fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, emailSetup: "ready" }));
@@ -323,9 +327,16 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     expect(container.textContent).toContain("may already have been accepted");
     expect(actions()).toContain("Send another copy anyway");
 
-    // Confirming the warned action issues the single POST.
+    // Confirming the warned action issues the single checked POST with reviewed snapshot.
     await click("Send another copy anyway");
     expect(methods()).toEqual(["GET", "GET", "POST"]);
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "sending",
+      expectedAttempt: "attempt-unconfirmed-1",
+      expectedUnconfirmed: true,
+    });
     expect(container.textContent).toContain("Sent to");
   });
 
@@ -355,15 +366,18 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     expect(methods()).toEqual(["GET", "GET"]);
   });
 
-  it("explains the 1-minute protection window when a manual resend returns claimed: false", async () => {
+  it("explains the 1-minute protection window when a manual resend returns claimed: false with reason: cooldown", async () => {
     const unconfirmed = {
       status: "sending",
       unconfirmed: true,
       reason: "The mail server response was lost after sending.",
       at: "2026-12-08T00:00:00Z",
+      attempt: "attempt-cooldown-1",
     };
     fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, emailSetup: "ready" }));
-    fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, claimed: false }));
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ delivery: unconfirmed, claimed: false, reason: "cooldown" }),
+    );
     fetchMock.mockResolvedValueOnce(Response.json({ delivery, emailSetup: "ready" }));
 
     await mount(first, 0);
@@ -372,11 +386,19 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     confirmBtn.focus();
     await click("Send another copy anyway");
 
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "sending",
+      expectedAttempt: "attempt-cooldown-1",
+      expectedUnconfirmed: true,
+    });
     const status = container.querySelector('[role="status"]');
     expect(status?.textContent).toContain("Unconfirmed");
     expect(status?.textContent).toContain(
       "A receipt send is still within its 1-minute protection window. Wait a moment, then check email status before trying again.",
     );
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(status);
     expect(actions()).toEqual(["Check email status", "Send another copy"]);
 
@@ -387,12 +409,150 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     expect(methods()).toEqual(["GET", "POST", "GET"]);
   });
 
+  it("sends versioned resend_receipt_checked with reviewed snapshot for absence and pre-#462 rows (#449)", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: null, emailSetup: "ready" }));
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery, claimed: true }));
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        delivery: { ...delivery, attempt: "attempt-2" },
+        claimed: true,
+      }),
+    );
+
+    await mount(first, 0);
+    await click("Send receipt now");
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "none",
+      expectedAttempt: null,
+      expectedUnconfirmed: false,
+    });
+
+    // delivery fixture omits `unconfirmed` (pre-#462 row) and normalizes to false.
+    await click("Resend receipt");
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "sent",
+      expectedAttempt: "attempt-1",
+      expectedUnconfirmed: false,
+    });
+    expect(container.textContent).toContain("Sent to");
+  });
+
+  it("handles HTTP 409 stale-status conflicts by refreshing status, showing alert, moving focus, and updating next snapshot (#449)", async () => {
+    const failed = {
+      status: "failed",
+      reason: "SMTP refused",
+      at: "2026-12-08T00:00:00Z",
+      attempt: "attempt-failed-1",
+    };
+    const newerSent = {
+      status: "sent",
+      reason: "",
+      at: "2026-12-08T00:02:00Z",
+      attempt: "attempt-sent-2",
+      unconfirmed: false,
+    };
+    const staleError =
+      "Receipt email status changed. Review the current status before sending another copy.";
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: failed, emailSetup: "ready" }));
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          error: staleError,
+          delivery: newerSent,
+          stale: true,
+          claimed: false,
+          reason: "stale",
+        },
+        { status: 409 },
+      ),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        delivery: { ...newerSent, attempt: "attempt-sent-3" },
+        claimed: true,
+      }),
+    );
+
+    await mount(first, 0);
+    const retryBtn = buttonByText("Retry sending")!;
+    retryBtn.focus();
+    await click("Retry sending");
+
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "failed",
+      expectedAttempt: "attempt-failed-1",
+      expectedUnconfirmed: false,
+    });
+    const status = container.querySelector('[role="status"]');
+    const alert = container.querySelector('[role="alert"]');
+    expect(status?.textContent).toContain("Sent to");
+    expect(alert?.textContent).toContain(staleError);
+    expect(document.activeElement).toBe(status);
+    expect(actions()).toEqual(["Resend receipt"]);
+
+    // Subsequent resend uses the refreshed attempt from the 409 response and clears the alert.
+    await click("Resend receipt");
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      action: "resend_receipt_checked",
+      submissionId: first.id,
+      expectedStatus: "sent",
+      expectedAttempt: "attempt-sent-2",
+      expectedUnconfirmed: false,
+    });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("handles HTTP 409 with delivery: null and fails closed on malformed 409 payloads (#449)", async () => {
+    const failed = {
+      status: "failed",
+      reason: "SMTP refused",
+      at: "2026-12-08T00:00:00Z",
+      attempt: "attempt-failed-1",
+    };
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: failed, emailSetup: "ready" }));
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          error: "",
+          delivery: null,
+          stale: true,
+          claimed: false,
+          reason: "stale",
+        },
+        { status: 409 },
+      ),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ error: "malformed", delivery: null }, { status: 409 }),
+    );
+
+    await mount(first, 0);
+    await click("Retry sending");
+    expect(container.textContent).toContain("No receipt has been sent");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Receipt email status changed. Review the current status before sending another copy.",
+    );
+    expect(actions()).toEqual(["Send receipt now"]);
+
+    // Malformed 409 missing stale/claimed/reason contract fails closed to unknown.
+    await click("Send receipt now");
+    expect(container.textContent).toContain("Email status unavailable");
+    expect(actions()).toEqual(["Check email status again"]);
+  });
+
   it("keeps Check email status busy when reloadNonce aborts an in-flight known_recheck until the superseding reload settles", async () => {
     const unconfirmed = {
       status: "sending",
       unconfirmed: true,
       reason: "The mail server response was lost after sending.",
       at: "2026-12-08T00:00:00Z",
+      attempt: "attempt-recheck-1",
     };
     const knownRecheck = deferred<Response>();
     const slowerReload = deferred<Response>();

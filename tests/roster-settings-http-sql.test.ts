@@ -55,6 +55,7 @@ import {
   WHOLE_TERM_ROSTER_GROUP,
 } from "../src/server/clearance/operator-context";
 import {
+  isOperatorUuid,
   operatorHttpResponse,
   operatorSessionKey,
   type OperatorScope,
@@ -264,7 +265,8 @@ describe("rosterSettingsHttpResponse and route boundary checks", () => {
               ],
             };
           }
-          if (sql.includes("clearance_roster_journal")) return { rows: [{ result: [] }] };
+          if (sql.includes("clearance_roster_setup_read") && sql.includes("NULL::uuid"))
+            return { rows: [{ result: [] }] };
           return { rows: [] };
         },
         release: () => {},
@@ -1088,44 +1090,7 @@ describe("createRosterSettingsRuntime synthetic SQL boundary checks", () => {
     };
   }
 
-  function makeJournalEntry(
-    handle: string,
-    sessionScope: string,
-    overrides: Record<string, unknown> = {},
-  ) {
-    return {
-      handle,
-      actor,
-      sessionScope,
-      epoch: 1,
-      termId: unitScope.termId,
-      stageId: "00000000-0000-4000-8000-000000000501",
-      applicationId: "00000000-0000-4000-8000-000000000502",
-      application: null,
-      ...overrides,
-    };
-  }
-
-  function validReviewRead(item: ReturnType<typeof makeJournalEntry>) {
-    return {
-      status: "review",
-      handle: item.handle,
-      digest: validDigest,
-      expiresAt: "2099-01-01T00:00:00.000Z",
-      rows: [{ sourceRow: 1, studentId: "S-1", name: "Synthetic One" }],
-      newIdentities: 1,
-      newMemberships: 1,
-      journal: item,
-      request: {
-        termId: item.termId,
-        requestId: item.applicationId,
-        planId: "00000000-0000-4000-8000-000000000503",
-        digest: validDigest,
-      },
-    };
-  }
-
-  it("filters pendingHandles to review/pending only, validates journal/read shapes + RFC 4122 UUIDs, fails closed on 250-page overflow (503) & insufficient grants (403), and returns 401 on mid-request epoch rotation", async () => {
+  it("validates the bounded discovery response and fences session rotation", async () => {
     const token = createAccountSession(account);
     const sessionScope = createHash("sha256").update(token).digest("hex");
     mocks.jar.set(SECURE_SESSION_COOKIE, token);
@@ -1139,89 +1104,10 @@ describe("createRosterSettingsRuntime synthetic SQL boundary checks", () => {
         }),
       );
 
-    // 1. Keeps only "review" and "pending" handles (excluding "expired", "unknown", "applied").
-    const hReview = "00000000-0000-4000-8000-000000000401";
-    const hPending = "00000000-0000-4000-8000-000000000402";
-    const hExpired = "00000000-0000-4000-8000-000000000403";
-    const hUnknown = "00000000-0000-4000-8000-000000000404";
-    const hApplied = "00000000-0000-4000-8000-000000000405";
-    const planId = "00000000-0000-4000-8000-000000000503";
-
-    const reviewItem = makeJournalEntry(hReview, sessionScope, {
-      stageId: "00000000-0000-4000-8000-000000000511",
-      applicationId: "00000000-0000-4000-8000-000000000521",
-    });
-    const pendingAppId = "00000000-0000-4000-8000-000000000522";
-    const pendingItem = makeJournalEntry(hPending, sessionScope, {
-      stageId: "00000000-0000-4000-8000-000000000512",
-      applicationId: pendingAppId,
-      application: {
-        termId: unitScope.termId,
-        requestId: pendingAppId,
-        planId,
-        digest: validDigest,
-      },
-    });
-    const expiredItem = makeJournalEntry(hExpired, sessionScope, {
-      stageId: "00000000-0000-4000-8000-000000000513",
-      applicationId: "00000000-0000-4000-8000-000000000523",
-    });
-    const unknownItem = makeJournalEntry(hUnknown, sessionScope, {
-      stageId: "00000000-0000-4000-8000-000000000514",
-      applicationId: "00000000-0000-4000-8000-000000000524",
-    });
-    const appliedAppId = "00000000-0000-4000-8000-000000000525";
-    const appliedItem = makeJournalEntry(hApplied, sessionScope, {
-      stageId: "00000000-0000-4000-8000-000000000515",
-      applicationId: appliedAppId,
-      application: {
-        termId: unitScope.termId,
-        requestId: appliedAppId,
-        planId,
-        digest: validDigest,
-      },
-    });
-    const readMap = new Map<string, unknown>([
-      [hReview, validReviewRead(reviewItem)],
-      [
-        hPending,
-        {
-          status: "pending",
-          handle: hPending,
-          receipt: { status: "unknown", automaticRetryAllowed: false },
-          automaticRetryAllowed: false,
-        },
-      ],
-      [hExpired, { status: "expired", automaticRetryAllowed: false }],
-      [hUnknown, { status: "unknown", automaticRetryAllowed: false }],
-      [
-        hApplied,
-        {
-          status: "applied",
-          handle: hApplied,
-          receipt: {
-            status: "applied",
-            requestId: appliedAppId,
-            planId,
-            digest: validDigest,
-            revision: 1,
-            insertedIdentities: 1,
-            insertedMemberships: 1,
-            historicalReceipt: true,
-          },
-          automaticRetryAllowed: false,
-        },
-      ],
-    ]);
-
-    let journalHandler: (values?: readonly unknown[]) => unknown = () => [
-      reviewItem,
-      pendingItem,
-      expiredItem,
-      unknownItem,
-      appliedItem,
-    ];
-    let readHandler: (handle: string) => unknown = (handle) => readMap.get(handle);
+    const first = "00000000-0000-4000-8000-000000000401";
+    const second = "00000000-0000-4000-8000-000000000402";
+    let discover: () => unknown = () => [first, second];
+    const queries: Array<readonly unknown[] | undefined> = [];
     let contextHandler: () => unknown = () => makeContextResult();
     const txCommands: string[] = [];
 
@@ -1232,12 +1118,15 @@ describe("createRosterSettingsRuntime synthetic SQL boundary checks", () => {
           if (sql.includes("clearance_assert_operator_acl")) return { rows: [{ allowed: true }] };
           if (sql.includes("clearance_operator_context"))
             return { rows: [{ result: contextHandler() }] };
-          if (sql.includes("clearance_roster_journal")) {
-            return { rows: [{ result: journalHandler(values) }] };
+          if (sql.includes("clearance_roster_setup_read") && sql.includes("NULL::uuid")) {
+            queries.push(values);
+            return { rows: [{ result: discover() }] };
           }
-          if (sql.includes("clearance_roster_setup_read")) {
-            return { rows: [{ result: readHandler(String(values?.[3])) }] };
-          }
+          if (
+            sql.includes("clearance_roster_journal") ||
+            sql.includes("clearance_roster_setup_read")
+          )
+            throw new Error("Unexpected per-draft query");
           return { rows: [] };
         },
         release: () => {},
@@ -1252,71 +1141,28 @@ describe("createRosterSettingsRuntime synthetic SQL boundary checks", () => {
 
     const filteredRes = await postBootstrap(runtime);
     expect(filteredRes.status).toBe(200);
-    expect((await filteredRes.json()).result.pendingHandles).toEqual([hReview, hPending]);
+    expect((await filteredRes.json()).result.pendingHandles).toEqual([first, second]);
+    expect(queries).toEqual([[actor, sessionScope, 1, unitScope.termId]]);
 
-    // 2. Malformed SQL journal payloads fail closed with 503.
-    const badJournalCases: unknown[] = [
-      { notAnArray: true },
-      Array.from({ length: 21 }, (_, idx) =>
-        makeJournalEntry(
-          `00000000-0000-4000-8000-${(idx + 1).toString(16).padStart(12, "0")}`,
-          sessionScope,
-        ),
-      ),
-      [makeJournalEntry("00000000-0000-0000-8000-000000000401", sessionScope)], // non-RFC-4122 version nibble 0
-      [makeJournalEntry("00000000-0000-4000-0000-000000000401", sessionScope)], // non-RFC-4122 variant nibble 0
-      [
-        makeJournalEntry(hReview, sessionScope, {
-          actor: "officer:00000000-0000-4000-8000-000000000099",
-        }),
-      ],
-      [makeJournalEntry(hReview, sessionScope, { epoch: 2 })],
-      [makeJournalEntry(hReview, "b".repeat(64))],
-      [reviewItem, reviewItem], // duplicate / non-ascending handle
-    ];
-    for (const bad of badJournalCases) {
-      journalHandler = () => bad;
-      const res = await postBootstrap(runtime);
-      expect(res.status, JSON.stringify(bad)).toBe(503);
-      expectPrivacyHeaders(res);
-    }
-
-    // 3. Malformed clearance_roster_setup_read payloads fail closed with 503.
-    journalHandler = () => [reviewItem];
-    for (const badRead of [
+    for (const malformed of [
       null,
-      { status: "bogus", automaticRetryAllowed: false },
-      { status: "expired", automaticRetryAllowed: true },
-      { ...validReviewRead(reviewItem), digest: "bad-digest" },
-      {
-        ...validReviewRead(reviewItem),
-        journal: { ...reviewItem, actor: "officer:00000000-0000-4000-8000-000000000099" },
-      },
-      { ...validReviewRead(reviewItem), extraField: true },
+      { status: "unknown", automaticRetryAllowed: false },
+      ["00000000-0000-0000-8000-000000000401"],
+      ["00000000-0000-4000-0000-000000000401"],
+      [first, first],
+      [second, first],
+      Array.from(
+        { length: 5000 },
+        (_, idx) => `00000000-0000-4000-8000-${String(idx).padStart(12, "0")}`,
+      ),
     ]) {
-      readHandler = () => badRead;
+      discover = () => malformed;
       const res = await postBootstrap(runtime);
-      expect(res.status, JSON.stringify(badRead)).toBe(503);
+      expect(res.status).toBe(503);
       expectPrivacyHeaders(res);
     }
 
-    // 4. 250-page overflow (250 full pages of 20 items) fails closed with 503.
-    let journalPages = 0;
-    journalHandler = () => {
-      const pageIdx = journalPages++;
-      return Array.from({ length: 20 }, (_, i) => {
-        const seq = pageIdx * 20 + i + 1;
-        const h = `00000000-0000-4000-8000-${seq.toString(16).padStart(12, "0")}`;
-        return makeJournalEntry(h, sessionScope, { termId: "other-term" });
-      });
-    };
-    const overflowRes = await postBootstrap(runtime);
-    expect(overflowRes.status).toBe(503);
-    expectPrivacyHeaders(overflowRes);
-    expect(journalPages).toBe(250);
-
-    // 5. Insufficient grants returned from clearance_operator_context fail closed with 403.
-    journalHandler = () => [];
+    discover = () => [];
     for (const grants of [
       [],
       [{ subject: actor, termId: unitScope.termId, action: "read", role: null, active: true }],
@@ -1334,45 +1180,149 @@ describe("createRosterSettingsRuntime synthetic SQL boundary checks", () => {
       expectPrivacyHeaders(deniedRes);
     }
 
-    // 6. Mid-request epoch rotation during journal/read returns 401 (not 503) and rolls back.
     contextHandler = () => makeContextResult();
-    txCommands.length = 0;
-    journalHandler = () => {
-      mocks.primary.mockResolvedValue([{ ...account, sessionEpoch: "2" }]);
-      return [reviewItem];
-    };
-    readHandler = () => validReviewRead(reviewItem);
-    const rotatedJournalRes = await postBootstrap(runtime);
-    expect(rotatedJournalRes.status).toBe(401);
-    expectPrivacyHeaders(rotatedJournalRes);
-    expect(txCommands).toEqual(["ROLLBACK"]);
-
-    mocks.primary.mockResolvedValue([account]);
-    txCommands.length = 0;
-    journalHandler = () => [reviewItem];
-    readHandler = () => {
-      mocks.primary.mockResolvedValue([{ ...account, sessionEpoch: "2" }]);
-      return validReviewRead(reviewItem);
-    };
-    const rotatedReadRes = await postBootstrap(runtime);
-    expect(rotatedReadRes.status).toBe(401);
-    expectPrivacyHeaders(rotatedReadRes);
-    expect(txCommands).toEqual(["ROLLBACK"]);
-
-    // Mid-request sessionScope / cookie disappearance returns 401 (not 503) and rolls back.
-    mocks.primary.mockResolvedValue([account]);
-    txCommands.length = 0;
-    journalHandler = () => [reviewItem];
-    readHandler = () => {
-      mocks.jar.set(SECURE_SESSION_COOKIE, createAccountSession(account));
-      return validReviewRead(reviewItem);
-    };
-    const rotatedScopeRes = await postBootstrap(runtime);
-    expect(rotatedScopeRes.status).toBe(401);
-    expectPrivacyHeaders(rotatedScopeRes);
-    expect(txCommands).toEqual(["ROLLBACK"]);
+    for (const rotate of [
+      () => mocks.primary.mockResolvedValue([{ ...account, sessionEpoch: "2" }]),
+      () => mocks.jar.set(SECURE_SESSION_COOKIE, createAccountSession(account)),
+    ]) {
+      mocks.primary.mockResolvedValue([account]);
+      txCommands.length = 0;
+      discover = () => {
+        rotate();
+        return [first];
+      };
+      const response = await postBootstrap(runtime);
+      expect(response.status).toBe(401);
+      expectPrivacyHeaders(response);
+      expect(txCommands).toEqual(["ROLLBACK"]);
+    }
 
     await runtime.close();
+  });
+
+  it("keeps both discovery and per-handle SQL planId predicates aligned with isOperatorUuid", () => {
+    const sql = readFileSync(
+      new URL(
+        "../supabase/migrations/20261216130527_bound_roster_draft_discovery.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const matches = Array.from(
+      sql.matchAll(/j\.application->>'planId'\s*~\s*'([^']+)'/g),
+      (match) => match[1],
+    );
+    expect(matches).toHaveLength(2);
+    for (const pattern of matches) {
+      expect(pattern).toBe(
+        "^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",
+      );
+      const regex = new RegExp(pattern);
+      for (const candidate of [
+        "00000000-0000-0000-0000-000000000000",
+        "00000000-0000-0000-8000-000000000401",
+        "00000000-0000-4000-0000-000000000401",
+        "00000000-0000-6000-8000-000000000401",
+        "00000000-0000-4000-c000-000000000401",
+        "00000000-0000-4000-8000-00000000040A",
+        "00000000-0000-1000-8000-000000000001",
+        "00000000-0000-4000-9000-000000000002",
+        "00000000-0000-5000-b000-000000000003",
+      ]) {
+        expect(regex.test(candidate), candidate).toBe(isOperatorUuid(candidate));
+      }
+    }
+  });
+
+  it("documents app-first rollback retaining upgraded SQL because 20261110000011 reverts NULL-claim matching receipts", () => {
+    const oldSql = readFileSync(
+      new URL("../supabase/migrations/20261110000011_roster_setup_requests.sql", import.meta.url),
+      "utf8",
+    );
+    const newSql = readFileSync(
+      new URL(
+        "../supabase/migrations/20261216130527_bound_roster_draft_discovery.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const deployment = readFileSync(new URL("../docs/DEPLOYMENT.md", import.meta.url), "utf8");
+
+    const oldClaimGuard = oldSql.indexOf("if journal->'application'<>'null'::jsonb then");
+    const oldRecover = oldSql.indexOf("public.clearance_recover_roster_import(");
+    const oldEndIf = oldSql.indexOf("end if;", oldRecover);
+    expect(oldClaimGuard).toBeGreaterThan(-1);
+    expect(oldEndIf).toBeGreaterThan(oldRecover);
+    expect(oldSql.indexOf("clearance_roster_import_receipts", oldEndIf)).toBe(-1);
+    expect(oldSql.indexOf("clearance_recover_roster_import", oldEndIf)).toBe(-1);
+
+    const newNullReceipt = newSql.indexOf(
+      "and plan_id=draft.id and payload_digest=draft.payload_digest",
+    );
+    const newExpired = newSql.indexOf("if draft.expires_at<=now() then", newNullReceipt);
+    expect(newNullReceipt).toBeGreaterThan(-1);
+    expect(newExpired).toBeGreaterThan(newNullReceipt);
+
+    const entry = deployment
+      .split("\n")
+      .find((line) => line.includes("20261216130527_bound_roster_draft_discovery.sql"));
+    expect(entry).toBeDefined();
+    expect(entry).toMatch(/Roll back app-first and retain the upgraded SQL/);
+    expect(entry).toMatch(/Do not restore the prior `20261110000011`/);
+    expect(entry).not.toMatch(/Drop `clearance_roster_recovery_discovery_scope` and restore/);
+  });
+
+  it("gates legacy app rollback in docs/DEPLOYMENT.md because 20261130000501 list filters receipts against divergent journal claims", () => {
+    const legacyJournalSql = readFileSync(
+      new URL(
+        "../supabase/migrations/20261130000501_clearance_remove_offices.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const discoverySql = readFileSync(
+      new URL(
+        "../supabase/migrations/20261216130527_bound_roster_draft_discovery.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const deployment = readFileSync(new URL("../docs/DEPLOYMENT.md", import.meta.url), "utf8");
+
+    const listStart = legacyJournalSql.indexOf("if p_op='list' then");
+    const listEnd = legacyJournalSql.indexOf("return answer;", listStart);
+    expect(listStart).toBeGreaterThan(-1);
+    expect(listEnd).toBeGreaterThan(listStart);
+    const listBranch = legacyJournalSql.slice(listStart, listEnd);
+    expect(listBranch).toContain(
+      "and not exists(select 1 from public.clearance_roster_import_receipts a where a.actor=j.actor and a.term_id=j.term_id",
+    );
+    expect(listBranch).toContain(
+      "and a.request_id=j.application_id::text and a.plan_id::text=j.application->>'planId' and a.payload_digest=j.application->>'digest')",
+    );
+    expect(listBranch).not.toContain("clearance_roster_plans");
+
+    expect(discoverySql).toContain("join public.clearance_roster_plans p");
+    expect(discoverySql).toContain("and a.plan_id=p.id and a.payload_digest=p.payload_digest");
+
+    const entry = deployment
+      .split("\n")
+      .find((line) => line.includes("20261216130527_bound_roster_draft_discovery.sql"));
+    expect(entry).toBeDefined();
+    expect(entry).not.toMatch(/remains backward-compatible/i);
+    expect(entry).toMatch(/compatibility gate/i);
+    expect(entry).toMatch(/quiesce/i);
+    expect(entry).toMatch(/divergent or malformed/i);
+    expect(entry).toMatch(/20261130000501/);
+    expect(entry).toMatch(/clearance_roster_journal\(\.\.\., 'list', \.\.\.\)/);
+    expect(entry).toMatch(/incompatible results/i);
+    expect(entry).toMatch(/pagination limit/i);
+    expect(entry).toMatch(/fewer than 5,000 rows/i);
+    expect(entry).toMatch(/per `\(actor, session_scope, epoch\)` across accessible terms/i);
+    expect(entry).not.toMatch(/exceed its 250 × 20 \(5,000-row\) pagination limit across scopes/i);
+    expect(entry).toMatch(/withhold legacy roster access/i);
+    expect(entry).toMatch(/recover a compatible build/i);
+    expect(entry).toMatch(/retain(?:ing)? the upgraded SQL/i);
   });
 });
 
@@ -1420,7 +1370,11 @@ create table storage.objects(id uuid primary key,bucket_id text,name text,create
 
       const directory = new URL("../supabase/migrations/", import.meta.url);
       for (const file of readdirSync(directory)
-        .filter((name) => name.endsWith(".sql") && name < "20261130000501")
+        .filter(
+          (name) =>
+            name === "20261216130527_bound_roster_draft_discovery.sql" ||
+            (name.endsWith(".sql") && name < "20261130000501"),
+        )
         .sort()) {
         await db.exec(readFileSync(new URL(file, directory), "utf8"));
       }
@@ -1858,6 +1812,7 @@ grant fte_clearance_operator to journey_operator;`);
   async function openMigratedRosterDb(
     primaryAccount: typeof account,
     extraTerms: Array<{ id: string; slug: string; name: string }> = [],
+    options: { beforeMigration?: string } = {},
   ) {
     const { PGlite } = await import(/* @vite-ignore */ pgliteModule!);
     const db = new PGlite();
@@ -1871,7 +1826,10 @@ create table storage.buckets(id text primary key,name text,public boolean,file_s
 create table storage.objects(id uuid primary key,bucket_id text,name text,created_at timestamptz default now());`);
     const directory = new URL("../supabase/migrations/", import.meta.url);
     for (const file of readdirSync(directory)
-      .filter((name) => name.endsWith(".sql"))
+      .filter(
+        (name) =>
+          name.endsWith(".sql") && (!options.beforeMigration || name < options.beforeMigration),
+      )
       .sort()) {
       await db.exec(readFileSync(new URL(file, directory), "utf8"));
     }
@@ -2495,7 +2453,7 @@ grant fte_clearance_operator to journey_operator;`);
     }
   }, 60_000);
 
-  it("paginates > 20 pending handles across journal pages while excluding other-term and expired drafts", async () => {
+  it("discovers handles without reading draft payloads and excludes other-term and expired drafts", async () => {
     const testPrimaryId = "00000000-0000-4000-8000-000000000011";
     const testActor = `primary:${testPrimaryId}`;
     const testAccount = { ...account, primaryId: testPrimaryId, username: "paging-primary" };
@@ -2592,6 +2550,15 @@ grant fte_clearance_operator to journey_operator;`);
         [expiredHandle],
       );
 
+      // A payload that cannot be parsed must not prevent metadata discovery.
+      await db.query(
+        `update clearance_roster_plans p set payload_text = 'not JSON'
+         from clearance_roster_recovery_journal j
+         where j.handle = $1
+           and p.actor = j.actor and p.term_id = j.term_id and p.request_id = j.stage_id::text`,
+        [activeHandles[0]],
+      );
+
       const runtimeFresh = createRosterSettingsRuntime({
         connectionString: "postgres://synthetic-operator",
         scope,
@@ -2609,6 +2576,13 @@ grant fte_clearance_operator to journey_operator;`);
       expect(reloadAfter.response.status).toBe(200);
       expect(reloadAfter.body.result.pendingHandles).toEqual(activeHandles);
 
+      const corruptInspect = await postRosterSettings(runtimeFresh, {
+        action: "inspect_roster",
+        sessionKey: bootAfter.body.sessionKey,
+        handle: activeHandles[0],
+      });
+      expect(corruptInspect.response.status).toBe(503);
+
       const expiredInspect = await postRosterSettings(runtimeFresh, {
         action: "inspect_roster",
         sessionKey: bootAfter.body.sessionKey,
@@ -2624,6 +2598,1515 @@ grant fte_clearance_operator to journey_operator;`);
       await runtimeTerm.close();
       await runtimeOther.close();
       await runtimeFresh.close();
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  const operatorClaims = (
+    actorId: string,
+    sessionScope: string,
+    epoch = 1,
+    termId = "term",
+  ): Record<string, unknown> => ({
+    role: "authenticated",
+    sub: actorId,
+    clearance_subject: actorId,
+    clearance_session_epoch: String(epoch),
+    clearance_term: termId,
+    clearance_recovery_scope: sessionScope,
+  });
+
+  async function callSetupReadViaSql(
+    db: Awaited<ReturnType<typeof openMigratedRosterDb>>["db"],
+    p: {
+      actor: string | null;
+      scope: string | null;
+      epoch: number | null;
+      handle: string | null;
+      term: string | null;
+      claims: Record<string, unknown> | null;
+    },
+  ) {
+    await db.exec("SET SESSION AUTHORIZATION journey_operator; BEGIN");
+    try {
+      await db.exec("SET LOCAL ROLE fte_clearance_operator");
+      await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
+        p.claims === null ? "" : JSON.stringify(p.claims),
+      ]);
+      const res = await db.query(
+        "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,$4::uuid,$5::text) AS result",
+        [p.actor, p.scope, p.epoch, p.handle, p.term],
+      );
+      return (res.rows[0] as { result: unknown }).result;
+    } finally {
+      await db.exec("ROLLBACK; SET SESSION AUTHORIZATION postgres; RESET ROLE");
+    }
+  }
+
+  const discoverHandlesViaSql = (
+    db: Awaited<ReturnType<typeof openMigratedRosterDb>>["db"],
+    actorId: string,
+    sessionScope: string,
+    termId = "term",
+  ) =>
+    callSetupReadViaSql(db, {
+      actor: actorId,
+      scope: sessionScope,
+      epoch: 1,
+      handle: null,
+      term: termId,
+      claims: operatorClaims(actorId, sessionScope, 1, termId),
+    }) as Promise<string[]>;
+
+  async function claimDraftViaSql(
+    pool: Awaited<ReturnType<typeof openMigratedRosterDb>>["pool"],
+    actor: string,
+    sessionScope: string,
+    handle: string,
+    planId: string,
+    digest: string,
+  ) {
+    return withClearanceOperatorTransaction(
+      pool,
+      async () => ({ subject: actor, primaryEpoch: 1 }),
+      { actor, termId: "term", sessionScope },
+      async (c) => {
+        const sql =
+          "SELECT public.clearance_roster_journal($1::text,$2::text,$3::bigint,$4,$5::jsonb) AS result";
+        const run = (op: string, body: unknown) =>
+          c.query(sql, [actor, sessionScope, 1, op, JSON.stringify(body)]);
+        const record = (await run("read", { handle })).rows[0].result as {
+          termId: string;
+          applicationId: string;
+        };
+        const request = { termId: record.termId, requestId: record.applicationId, planId, digest };
+        return (await run("claim", { handle, record, request })).rows[0].result;
+      },
+    );
+  }
+
+  it("enforces SQL draft discovery limit at 4,999 active handles and fails closed on the 5,000th", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000018";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "limit-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount, [
+      { id: "other-term", slug: "other-term", name: "Second Semester" },
+    ]);
+    try {
+      for (const term of ["term", "other-term"]) {
+        for (const action of ["read", "configure"]) {
+          await db.query(
+            "insert into clearance_access_grants(subject,term_id,action) values($1,$2,$3)",
+            [testActor, term, action],
+          );
+        }
+      }
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      // Seed 4,999 active unresolved drafts for 'term' plus 3 non-qualifying drafts (total 5,002).
+      await db.query(
+        `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+         select $1, 'term', ('00000000-0000-4000-8200-' || lpad(n::text, 12, '0')), '{}', repeat('a', 64)
+         from generate_series(1, 4999) as n`,
+        [testActor],
+      );
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+         select
+           ('00000000-0000-4000-8100-' || lpad(n::text, 12, '0'))::uuid,
+           $1,
+           $2,
+           1,
+           'term',
+           ('00000000-0000-4000-8200-' || lpad(n::text, 12, '0'))::uuid,
+           ('00000000-0000-4000-8300-' || lpad(n::text, 12, '0'))::uuid
+         from generate_series(1, 4999) as n`,
+        [testActor, sessionScope],
+      );
+
+      // 1. Expired unclaimed draft (excluded from active count)
+      const expiredHandle = "00000000-0000-4000-8100-000000009001";
+      const expiredStage = "00000000-0000-4000-8200-000000009001";
+      const expiredApp = "00000000-0000-4000-8300-000000009001";
+      await db.query(
+        `insert into public.clearance_roster_plans
+           (actor, term_id, request_id, payload_text, payload_digest, created_at, expires_at)
+         values ($1, 'term', $2, '{}', repeat('a', 64), now() - interval '25 hours', now() - interval '1 hour')`,
+        [testActor, expiredStage],
+      );
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+         values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid)`,
+        [expiredHandle, testActor, sessionScope, expiredStage, expiredApp],
+      );
+
+      // 2. Applied draft with matching receipt (excluded from active count)
+      const appliedHandle = "00000000-0000-4000-8100-000000009002";
+      const appliedStage = "00000000-0000-4000-8200-000000009002";
+      const appliedApp = "00000000-0000-4000-8300-000000009002";
+      const appliedPlanId = (
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'term', $2, '{}', repeat('a', 64)) returning id`,
+          [testActor, appliedStage],
+        )
+      ).rows[0].id as string;
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id, application)
+         values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid, $6::jsonb)`,
+        [
+          appliedHandle,
+          testActor,
+          sessionScope,
+          appliedStage,
+          appliedApp,
+          JSON.stringify({
+            termId: "term",
+            requestId: appliedApp,
+            planId: appliedPlanId,
+            digest: "a".repeat(64),
+          }),
+        ],
+      );
+      await db.query(
+        `insert into public.clearance_roster_import_receipts
+           (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+         values ($1, 'term', $2, $3::uuid, repeat('a', 64), 1, 1, 1)`,
+        [testActor, appliedApp, appliedPlanId],
+      );
+
+      // 3. Active draft in 'other-term' (excluded from 'term' count)
+      const otherTermHandle = "00000000-0000-4000-8100-000000009003";
+      const otherTermStage = "00000000-0000-4000-8200-000000009003";
+      const otherTermApp = "00000000-0000-4000-8300-000000009003";
+      await db.query(
+        `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+         values ($1, 'other-term', $2, '{}', repeat('a', 64))`,
+        [testActor, otherTermStage],
+      );
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+         values ($1::uuid, $2, $3, 1, 'other-term', $4::uuid, $5::uuid)`,
+        [otherTermHandle, testActor, sessionScope, otherTermStage, otherTermApp],
+      );
+      await db.exec(
+        "analyze public.clearance_roster_plans, public.clearance_roster_recovery_journal, public.clearance_roster_import_receipts",
+      );
+
+      const expectedHandles = Array.from(
+        { length: 4999 },
+        (_, idx) => `00000000-0000-4000-8100-${String(idx + 1).padStart(12, "0")}`,
+      );
+
+      const sqlBoundary = await discoverHandlesViaSql(db, testActor, sessionScope, "term");
+      expect(sqlBoundary).toHaveLength(4999);
+      expect(sqlBoundary).toEqual(expectedHandles);
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const boot4999 = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(boot4999.response.status, JSON.stringify(boot4999.body)).toBe(200);
+        expectPrivacyHeaders(boot4999.response);
+        expect(boot4999.body.result.pendingHandles).toEqual(expectedHandles);
+        const sessionKey = boot4999.body.sessionKey as string;
+
+        const reload4999 = await postRosterSettings(runtime, { action: "reload", sessionKey });
+        expect(reload4999.response.status, JSON.stringify(reload4999.body)).toBe(200);
+        expectPrivacyHeaders(reload4999.response);
+        expect(reload4999.body.result.pendingHandles).toEqual(expectedHandles);
+
+        // Add the 5,000th active unresolved draft for 'term' -> SQL and HTTP must fail closed.
+        const handle5000 = "00000000-0000-4000-8100-000000005000";
+        const stage5000 = "00000000-0000-4000-8200-000000005000";
+        const app5000 = "00000000-0000-4000-8300-000000005000";
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'term', $2, '{}', repeat('a', 64))`,
+          [testActor, stage5000],
+        );
+        await db.query(
+          `insert into public.clearance_roster_recovery_journal
+             (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+           values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid)`,
+          [handle5000, testActor, sessionScope, stage5000, app5000],
+        );
+
+        await expect(discoverHandlesViaSql(db, testActor, sessionScope, "term")).rejects.toThrow(
+          /Roster discovery exceeds limit/,
+        );
+
+        const boot5000 = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(boot5000.response.status).toBe(503);
+        expectPrivacyHeaders(boot5000.response);
+        expect(JSON.stringify(boot5000.body)).not.toContain("Roster discovery exceeds limit");
+        expect(JSON.stringify(boot5000.body)).not.toContain(handle5000);
+
+        const reload5000 = await postRosterSettings(runtime, { action: "reload", sessionKey });
+        expect(reload5000.response.status).toBe(503);
+        expectPrivacyHeaders(reload5000.response);
+        expect(JSON.stringify(reload5000.body)).not.toContain("Roster discovery exceeds limit");
+
+        // Overflow in 'term' must not prevent discovery for 'other-term'.
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "other-term")).toEqual([
+          otherTermHandle,
+        ]);
+      } finally {
+        await runtime.close();
+      }
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("fails closed on a conflicting import receipt during SQL draft discovery while allowing matching receipts and pending claims", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000019";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "conflict-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount);
+    try {
+      for (const action of ["read", "configure"]) {
+        await db.query(
+          "insert into clearance_access_grants(subject,term_id,action) values($1,'term',$2)",
+          [testActor, action],
+        );
+      }
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      const digestA = "a".repeat(64);
+      const digestB = "b".repeat(64);
+
+      // 1. Active unclaimed draft (control: always included)
+      const activeHandle = "00000000-0000-4000-8400-000000000001";
+      const activeStage = "00000000-0000-4000-8500-000000000001";
+      const activeApp = "00000000-0000-4000-8600-000000000001";
+      await db.query(
+        `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+         values ($1, 'term', $2, '{}', $3)`,
+        [testActor, activeStage, digestA],
+      );
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+         values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid)`,
+        [activeHandle, testActor, sessionScope, activeStage, activeApp],
+      );
+
+      // 2. Claimed draft whose plan already expired and has no receipt yet (control: stays pending)
+      const claimedHandle = "00000000-0000-4000-8400-000000000002";
+      const claimedStage = "00000000-0000-4000-8500-000000000002";
+      const claimedApp = "00000000-0000-4000-8600-000000000002";
+      const claimedPlanId = (
+        await db.query(
+          `insert into public.clearance_roster_plans
+             (actor, term_id, request_id, payload_text, payload_digest, created_at, expires_at)
+           values ($1, 'term', $2, '{}', $3, now() - interval '25 hours', now() - interval '1 hour')
+           returning id`,
+          [testActor, claimedStage, digestA],
+        )
+      ).rows[0].id as string;
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id, application)
+         values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid, $6::jsonb)`,
+        [
+          claimedHandle,
+          testActor,
+          sessionScope,
+          claimedStage,
+          claimedApp,
+          JSON.stringify({
+            termId: "term",
+            requestId: claimedApp,
+            planId: claimedPlanId,
+            digest: digestA,
+          }),
+        ],
+      );
+
+      // 3. Applied draft with matching receipt (control: excluded without conflict)
+      const appliedHandle = "00000000-0000-4000-8400-000000000003";
+      const appliedStage = "00000000-0000-4000-8500-000000000003";
+      const appliedApp = "00000000-0000-4000-8600-000000000003";
+      const appliedPlanId = (
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'term', $2, '{}', $3) returning id`,
+          [testActor, appliedStage, digestA],
+        )
+      ).rows[0].id as string;
+      await db.query(
+        `insert into public.clearance_roster_recovery_journal
+           (handle, actor, session_scope, epoch, term_id, stage_id, application_id, application)
+         values ($1::uuid, $2, $3, 1, 'term', $4::uuid, $5::uuid, $6::jsonb)`,
+        [
+          appliedHandle,
+          testActor,
+          sessionScope,
+          appliedStage,
+          appliedApp,
+          JSON.stringify({
+            termId: "term",
+            requestId: appliedApp,
+            planId: appliedPlanId,
+            digest: digestA,
+          }),
+        ],
+      );
+      await db.query(
+        `insert into public.clearance_roster_import_receipts
+           (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+         values ($1, 'term', $2, $3::uuid, $4, 1, 1, 1)`,
+        [testActor, appliedApp, appliedPlanId, digestA],
+      );
+
+      // Extra plan row to act as a distinct FK target for the mismatched plan_id conflict case.
+      const otherPlanId = (
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'term', $2, '{}', $3) returning id`,
+          [testActor, "00000000-0000-4000-8500-000000000004", digestA],
+        )
+      ).rows[0].id as string;
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeHandle,
+          claimedHandle,
+        ]);
+        const baselineBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(baselineBoot.response.status, JSON.stringify(baselineBoot.body)).toBe(200);
+        expectPrivacyHeaders(baselineBoot.response);
+        expect(baselineBoot.body.result.pendingHandles).toEqual([activeHandle, claimedHandle]);
+        const sessionKey = baselineBoot.body.sessionKey as string;
+
+        const claims = operatorClaims(testActor, sessionScope, 1, "term");
+        const baseRead = { actor: testActor, scope: sessionScope, epoch: 1, term: "term", claims };
+        const listLegacyHandlesViaSql = async () => {
+          await db.exec("SET SESSION AUTHORIZATION journey_operator; BEGIN");
+          try {
+            await db.exec("SET LOCAL ROLE fte_clearance_operator");
+            await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
+              JSON.stringify(claims),
+            ]);
+            const res = await db.query(
+              "SELECT public.clearance_roster_journal($1::text,$2::text,$3::bigint,'list',$4::jsonb) AS result",
+              [testActor, sessionScope, 1, JSON.stringify({ limit: 20, after: "" })],
+            );
+            return (res.rows[0] as { result: Array<{ handle: string }> }).result.map(
+              (item) => item.handle,
+            );
+          } finally {
+            await db.exec("ROLLBACK; SET SESSION AUTHORIZATION postgres; RESET ROLE");
+          }
+        };
+        // Baseline control: legacy list excludes healthy exact appliedHandle while retaining active/claimed handles.
+        expect(await listLegacyHandlesViaSql(), "baseline:legacy-list").toEqual([
+          activeHandle,
+          claimedHandle,
+        ]);
+        expect(
+          await callSetupReadViaSql(db, { ...baseRead, handle: appliedHandle }),
+          "baseline:applied-per-handle",
+        ).toMatchObject({
+          status: "applied",
+          handle: appliedHandle,
+          automaticRetryAllowed: false,
+          receipt: {
+            status: "applied",
+            requestId: appliedApp,
+            planId: appliedPlanId,
+            digest: digestA,
+            historicalReceipt: true,
+          },
+        });
+        const setClaimAndReceipt = async (
+          jPlan: string,
+          jDigest: string,
+          rPlan: string,
+          rDigest: string,
+        ) => {
+          const app = { termId: "term", requestId: claimedApp, planId: jPlan, digest: jDigest };
+          await db.query(
+            "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+            [claimedHandle, JSON.stringify(app)],
+          );
+          await db.query(
+            "update public.clearance_roster_import_receipts set plan_id=$3::uuid,payload_digest=$4 where actor=$1 and term_id='term' and request_id=$2",
+            [testActor, claimedApp, rPlan, rDigest],
+          );
+        };
+        const expectConflictFailClosed = async (label: string) => {
+          for (const handle of [claimedHandle, null]) {
+            await expect(
+              callSetupReadViaSql(db, { ...baseRead, handle }),
+              `${label}:${handle ? "per-handle" : "discovery"}`,
+            ).rejects.toThrow(/Roster request conflict/);
+          }
+          for (const payload of [
+            { action: "inspect_roster", sessionKey, handle: claimedHandle },
+            { action: "bootstrap" },
+            { action: "reload", sessionKey },
+          ]) {
+            const res = await postRosterSettings(runtime, payload);
+            expect(res.response.status, `${label}:${payload.action}`).toBe(503);
+            expectPrivacyHeaders(res.response);
+            const raw = JSON.stringify(res.body);
+            expect(raw).not.toContain("Roster request conflict");
+            expect(raw).not.toContain(claimedHandle);
+          }
+        };
+
+        // Seed receipt for claimedApp, then exercise receipt mismatches against the saved plan
+        // (both with aligned journal.application and with divergent journal-only matches).
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 2, 1, 1)`,
+          [testActor, claimedApp, otherPlanId, digestA],
+        );
+        for (const [label, jPlan, jDigest, rPlan, rDigest, legacyListHandles] of [
+          [
+            "receipt wrong planId",
+            claimedPlanId,
+            digestA,
+            otherPlanId,
+            digestA,
+            [activeHandle, claimedHandle],
+          ],
+          [
+            "receipt wrong digest",
+            claimedPlanId,
+            digestA,
+            claimedPlanId,
+            digestB,
+            [activeHandle, claimedHandle],
+          ],
+          [
+            "divergent journal-only planId",
+            otherPlanId,
+            digestA,
+            otherPlanId,
+            digestA,
+            [activeHandle],
+          ],
+          [
+            "divergent journal-only digest",
+            claimedPlanId,
+            digestB,
+            claimedPlanId,
+            digestB,
+            [activeHandle],
+          ],
+          [
+            "divergent journal-only planId+digest",
+            otherPlanId,
+            digestB,
+            otherPlanId,
+            digestB,
+            [activeHandle],
+          ],
+        ] as const) {
+          await setClaimAndReceipt(jPlan, jDigest, rPlan, rDigest);
+          await expectConflictFailClosed(label);
+          // Legacy 20261130000501 list filters receipts against j.application rather than the saved plan,
+          // so divergent journal-only conflicts are omitted from legacy list before per-handle setup_read runs.
+          expect(await listLegacyHandlesViaSql(), `${label}:legacy-list`).toEqual([
+            ...legacyListHandles,
+          ]);
+        }
+
+        // Parity control: divergent journal.application with receipt matching saved plan resolves
+        // as applied in inspect_roster and suppresses the handle in null-handle discovery.
+        await setClaimAndReceipt(otherPlanId, digestB, claimedPlanId, digestA);
+        expect(
+          await listLegacyHandlesViaSql(),
+          "divergent-claim-plan-matched-receipt:legacy-list",
+        ).toEqual([activeHandle, claimedHandle]);
+        const planMatched = await postRosterSettings(runtime, {
+          action: "inspect_roster",
+          sessionKey,
+          handle: claimedHandle,
+        });
+        expect(planMatched.response.status, JSON.stringify(planMatched.body)).toBe(200);
+        expect(planMatched.body.result).toMatchObject({
+          status: "applied",
+          handle: claimedHandle,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+          receipt: {
+            status: "applied",
+            requestId: claimedApp,
+            planId: claimedPlanId,
+            digest: digestA,
+            historicalReceipt: true,
+          },
+        });
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeHandle,
+        ]);
+        const planMatchedBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(planMatchedBoot.response.status, JSON.stringify(planMatchedBoot.body)).toBe(200);
+        expectPrivacyHeaders(planMatchedBoot.response);
+        expect(planMatchedBoot.body.result.pendingHandles).toEqual([activeHandle]);
+        await setClaimAndReceipt(claimedPlanId, digestA, claimedPlanId, digestB);
+
+        // Once the receipt matches both plan_id and payload_digest, discovery resolves cleanly.
+        await db.query(
+          `update public.clearance_roster_import_receipts
+           set payload_digest = $3
+           where actor = $1 and term_id = 'term' and request_id = $2`,
+          [testActor, claimedApp, digestA],
+        );
+
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeHandle,
+        ]);
+        const resolvedBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(resolvedBoot.response.status, JSON.stringify(resolvedBoot.body)).toBe(200);
+        expectPrivacyHeaders(resolvedBoot.response);
+        expect(resolvedBoot.body.result.pendingHandles).toEqual([activeHandle]);
+        // Healthy exact exclusion: legacy list, current discovery, and per-handle setup_read all agree applied.
+        expect(await listLegacyHandlesViaSql(), "healthy-exact-exclusion:legacy-list").toEqual([
+          activeHandle,
+        ]);
+        expect(
+          await callSetupReadViaSql(db, { ...baseRead, handle: claimedHandle }),
+          "healthy-exact-exclusion:per-handle",
+        ).toMatchObject({
+          status: "applied",
+          handle: claimedHandle,
+          automaticRetryAllowed: false,
+          receipt: {
+            status: "applied",
+            requestId: claimedApp,
+            planId: claimedPlanId,
+            digest: digestA,
+            historicalReceipt: true,
+          },
+        });
+      } finally {
+        await runtime.close();
+      }
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("fails closed privately on corrupt JSON null and malformed claims across SQL discovery and inspection while preserving SQL NULL and valid claims", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000023";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "claim-parity-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount);
+    try {
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const initialBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(initialBoot.response.status, JSON.stringify(initialBoot.body)).toBe(200);
+        const sessionKey = initialBoot.body.sessionKey as string;
+
+        const [activeH, expiredH, pendingH, appliedH, probeH] = [1, 2, 3, 4, 5].map(
+          (n) => `00000000-0000-4000-8900-00000000000${n}`,
+        );
+        const digests: Record<string, string> = {};
+        for (const [handle, studentId, name] of [
+          [activeH, "CLM-001", "Active Unclaimed"],
+          [expiredH, "CLM-002", "Expired Unclaimed"],
+          [pendingH, "CLM-003", "Valid Pending"],
+          [appliedH, "CLM-004", "Valid Applied"],
+          [probeH, "CLM-005", "Corrupt Probe"],
+        ] as const) {
+          const res = await postRosterSettings(runtime, {
+            action: "stage_roster",
+            sessionKey,
+            handle,
+            input: { termId: "term", rows: [{ studentId, name }], resolutions: [] },
+            attestations: [{ row: 1, studentId, evidenceReference: name }],
+          });
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          digests[handle] = res.body.result.digest as string;
+        }
+
+        const meta = async (handle: string) =>
+          (
+            await db.query(
+              `select p.id as plan_id, p.payload_digest as digest, j.application_id::text as app_id
+               from public.clearance_roster_recovery_journal j
+               join public.clearance_roster_plans p
+                 on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text
+               where j.handle=$1::uuid`,
+              [handle],
+            )
+          ).rows[0] as { plan_id: string; digest: string; app_id: string };
+
+        const pendingMeta = await meta(pendingH);
+        const probeMeta = await meta(probeH);
+
+        const appliedRes = await postRosterSettings(runtime, {
+          action: "confirm_roster",
+          sessionKey,
+          handle: appliedH,
+          digest: digests[appliedH],
+          reviewedExactIds: true,
+          confirmedImport: true,
+        });
+        expect(appliedRes.response.status, JSON.stringify(appliedRes.body)).toBe(200);
+        expect(appliedRes.body.result.status).toBe("applied");
+
+        expect(
+          await claimDraftViaSql(
+            pool,
+            testActor,
+            sessionScope,
+            pendingH,
+            pendingMeta.plan_id,
+            pendingMeta.digest,
+          ),
+        ).toBe(true);
+
+        const setExpiry = async (handle: string, expired: boolean) => {
+          await db.query(
+            expired
+              ? `update public.clearance_roster_plans p
+                 set created_at=now()-interval '25 hours', expires_at=now()-interval '1 hour'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`
+              : `update public.clearance_roster_plans p
+                 set created_at=now(), expires_at=now()+interval '24 hours'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`,
+            [handle],
+          );
+        };
+        await setExpiry(expiredH, true);
+        await setExpiry(pendingH, true);
+
+        const claims = operatorClaims(testActor, sessionScope, 1, "term");
+        const baseRead = { actor: testActor, scope: sessionScope, epoch: 1, term: "term", claims };
+
+        // Baseline controls: active SQL NULL and expired valid pending claims are discovered;
+        // expired SQL NULL and valid applied claims are excluded.
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+          probeH,
+        ]);
+        for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          expectPrivacyHeaders(res.response);
+          expect(res.body.result.pendingHandles).toEqual([activeH, pendingH, probeH]);
+        }
+
+        const inspectHttp = async (handle: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "inspect_roster",
+            sessionKey,
+            handle,
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          expectPrivacyHeaders(res.response);
+          return res.body.result;
+        };
+        expect(await callSetupReadViaSql(db, { ...baseRead, handle: activeH })).toMatchObject({
+          status: "review",
+          handle: activeH,
+        });
+        expect(await inspectHttp(activeH)).toMatchObject({
+          status: "review",
+          handle: activeH,
+          confirmationAllowed: true,
+        });
+        expect(await callSetupReadViaSql(db, { ...baseRead, handle: expiredH })).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+        });
+        expect(await inspectHttp(expiredH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await callSetupReadViaSql(db, { ...baseRead, handle: pendingH })).toMatchObject({
+          status: "pending",
+          handle: pendingH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+        });
+        expect(await inspectHttp(pendingH)).toEqual({
+          status: "pending",
+          handle: pendingH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await callSetupReadViaSql(db, { ...baseRead, handle: appliedH })).toMatchObject({
+          status: "applied",
+          handle: appliedH,
+          automaticRetryAllowed: false,
+        });
+        expect(await inspectHttp(appliedH)).toMatchObject({
+          status: "applied",
+          handle: appliedH,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+
+        const expectInvalidClaimFailClosed = async (label: string, withHttp = true) => {
+          for (const handle of [probeH, null]) {
+            await expect(
+              callSetupReadViaSql(db, { ...baseRead, handle }),
+              `${label}:${handle ? "per-handle" : "discovery"}`,
+            ).rejects.toThrow(/Invalid application claim/);
+          }
+          if (!withHttp) return;
+          for (const payload of [
+            { action: "inspect_roster", sessionKey, handle: probeH },
+            { action: "bootstrap" },
+            { action: "reload", sessionKey },
+          ]) {
+            const res = await postRosterSettings(runtime, payload);
+            expect(res.response.status, `${label}:${payload.action}`).toBe(503);
+            expectPrivacyHeaders(res.response);
+            const raw = JSON.stringify(res.body);
+            expect(raw).not.toContain("Invalid application claim");
+            expect(raw).not.toContain(probeH);
+            expect(raw).not.toContain("CLM-005");
+          }
+        };
+
+        const validProbeClaim = {
+          termId: "term",
+          requestId: probeMeta.app_id,
+          planId: probeMeta.plan_id,
+          digest: probeMeta.digest,
+        };
+        const corruptPayloads: Array<[string, string, boolean]> = [
+          ["JSON null", "null", true],
+          ["empty object", "{}", true],
+          [
+            "missing digest",
+            JSON.stringify({
+              termId: "term",
+              requestId: probeMeta.app_id,
+              planId: probeMeta.plan_id,
+            }),
+            false,
+          ],
+          ["extra key", JSON.stringify({ ...validProbeClaim, extra: true }), false],
+          ["wrong termId", JSON.stringify({ ...validProbeClaim, termId: "other-term" }), false],
+          [
+            "wrong requestId",
+            JSON.stringify({ ...validProbeClaim, requestId: pendingMeta.app_id }),
+            false,
+          ],
+          ["malformed planId", JSON.stringify({ ...validProbeClaim, planId: "not-a-uuid" }), false],
+          [
+            "version-zero planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-0000-8000-000000000401" }),
+            true,
+          ],
+          [
+            "variant-zero planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-4000-0000-000000000401" }),
+            true,
+          ],
+          [
+            "nil planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-0000-0000-000000000000" }),
+            false,
+          ],
+          [
+            "out-of-range version/variant planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-6000-c000-000000000401" }),
+            false,
+          ],
+          [
+            "uppercase planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-4000-8000-00000000040A" }),
+            false,
+          ],
+          ["non-string planId", JSON.stringify({ ...validProbeClaim, planId: null }), false],
+          ["malformed digest", JSON.stringify({ ...validProbeClaim, digest: "short" }), false],
+          ["non-object array", "[]", true],
+        ];
+
+        // Corrupt JSON null and malformed claims fail closed privately for both active and expired drafts.
+        for (const expired of [false, true]) {
+          await setExpiry(probeH, expired);
+          for (const [label, jsonLiteral, withHttp] of corruptPayloads) {
+            await db.query(
+              "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+              [probeH, jsonLiteral],
+            );
+            await expectInvalidClaimFailClosed(
+              `${expired ? "expired" : "active"}:${label}`,
+              withHttp,
+            );
+            if (!expired && (label === "JSON null" || label === "version-zero planId")) {
+              const confirmCorrupt = await postRosterSettings(runtime, {
+                action: "confirm_roster",
+                sessionKey,
+                handle: probeH,
+                digest: digests[probeH],
+                reviewedExactIds: true,
+                confirmedImport: true,
+              });
+              expect(confirmCorrupt.response.status).toBe(503);
+              expectPrivacyHeaders(confirmCorrupt.response);
+              const raw = JSON.stringify(confirmCorrupt.body);
+              expect(raw).not.toContain("Invalid application claim");
+              expect(raw).not.toContain(probeH);
+              expect(raw).not.toContain("CLM-005");
+            }
+          }
+        }
+
+        // Valid restoration control (no receipt): restoring an operator UUID claim recovers pending state.
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+          [probeH, JSON.stringify(validProbeClaim)],
+        );
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+          probeH,
+        ]);
+        expect(await inspectHttp(probeH)).toEqual({
+          status: "pending",
+          handle: probeH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+
+        // Even with a receipt matching the saved plan, corrupt JSON null and malformed object still fail closed.
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 2, 1, 1)`,
+          [testActor, probeMeta.app_id, probeMeta.plan_id, probeMeta.digest],
+        );
+        for (const [label, jsonLiteral] of [
+          ["matched-receipt:JSON null", "null"],
+          ["matched-receipt:malformed object", "{}"],
+          [
+            "matched-receipt:version-zero planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-0000-8000-000000000401" }),
+          ],
+          [
+            "matched-receipt:variant-zero planId",
+            JSON.stringify({ ...validProbeClaim, planId: "00000000-0000-4000-0000-000000000401" }),
+          ],
+        ] as const) {
+          await db.query(
+            "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+            [probeH, jsonLiteral],
+          );
+          await expectInvalidClaimFailClosed(label, true);
+        }
+
+        // Saved-plan receipt authority: a structurally valid claim with divergent planId/digest
+        // resolves as applied when the receipt matches the saved plan, and a receipt mismatch
+        // preserves Roster request conflict fail-closed parity and privacy.
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+          [
+            probeH,
+            JSON.stringify({
+              ...validProbeClaim,
+              planId: pendingMeta.plan_id,
+              digest: "e".repeat(64),
+            }),
+          ],
+        );
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+        ]);
+        expect(await inspectHttp(probeH)).toMatchObject({
+          status: "applied",
+          handle: probeH,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+
+        await db.query(
+          "update public.clearance_roster_import_receipts set payload_digest=$3 where actor=$1 and term_id='term' and request_id=$2",
+          [testActor, probeMeta.app_id, "f".repeat(64)],
+        );
+        for (const handle of [probeH, null]) {
+          await expect(
+            callSetupReadViaSql(db, { ...baseRead, handle }),
+            `conflict:${handle ? "per-handle" : "discovery"}`,
+          ).rejects.toThrow(/Roster request conflict/);
+        }
+        for (const payload of [
+          { action: "inspect_roster", sessionKey, handle: probeH },
+          { action: "bootstrap" },
+        ]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, `conflict:${payload.action}`).toBe(503);
+          expectPrivacyHeaders(res.response);
+          const raw = JSON.stringify(res.body);
+          expect(raw).not.toContain("Roster request conflict");
+          expect(raw).not.toContain(probeH);
+        }
+
+        // Restoring SQL NULL on expired probeH while its saved plan has a mismatched-digest receipt
+        // still fails closed privately across discovery, inspect, and confirm; once that receipt is
+        // absent, genuinely unconsumed expired probeH is excluded and returns expired.
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=NULL where handle=$1::uuid",
+          [probeH],
+        );
+        for (const handle of [probeH, null]) {
+          await expect(
+            callSetupReadViaSql(db, { ...baseRead, handle }),
+            `expired-unclaimed-conflict:${handle ? "per-handle" : "discovery"}`,
+          ).rejects.toThrow(/Roster request conflict/);
+        }
+        for (const payload of [
+          { action: "inspect_roster", sessionKey, handle: probeH },
+          { action: "bootstrap" },
+          { action: "reload", sessionKey },
+          {
+            action: "confirm_roster",
+            sessionKey,
+            handle: probeH,
+            digest: digests[probeH],
+            reviewedExactIds: true,
+            confirmedImport: true,
+          },
+        ]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, `expired-unclaimed-conflict:${payload.action}`).toBe(503);
+          expectPrivacyHeaders(res.response);
+          const raw = JSON.stringify(res.body);
+          expect(raw).not.toContain("Roster request conflict");
+          expect(raw).not.toContain(probeH);
+          expect(raw).not.toContain("CLM-005");
+        }
+        await db.query(
+          "delete from public.clearance_roster_import_receipts where plan_id=$1::uuid",
+          [probeMeta.plan_id],
+        );
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+        ]);
+        expect(await inspectHttp(probeH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+      } finally {
+        await runtime.close();
+      }
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("fails closed privately when a saved plan is already consumed under a different request while preserving exact receipts and absent controls", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000024";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "consumed-plan-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount, [
+      { id: "other-term", slug: "other-term", name: "Second Semester" },
+    ]);
+    try {
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const initialBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(initialBoot.response.status, JSON.stringify(initialBoot.body)).toBe(200);
+        const sessionKey = initialBoot.body.sessionKey as string;
+
+        const [activeH, expiredH, pendingH, appliedH, probeH, otherTermH] = [1, 2, 3, 4, 5, 6].map(
+          (n) => `00000000-0000-4000-8a00-00000000000${n}`,
+        );
+        const altRequestId = "00000000-0000-4000-8a10-000000000099";
+        const otherTermStage = "00000000-0000-4000-8a20-000000000006";
+        const otherTermApp = "00000000-0000-4000-8a30-000000000006";
+        const genericError =
+          "Roster request could not be confirmed. Reload or check the original operation before making another change.";
+
+        // Confirm appliedH first so later staged drafts share expectedRevision = 1.
+        const stageDraft = async (handle: string, studentId: string, name: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "stage_roster",
+            sessionKey,
+            handle,
+            input: { termId: "term", rows: [{ studentId, name }], resolutions: [] },
+            attestations: [{ row: 1, studentId, evidenceReference: name }],
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          return res.body.result.digest as string;
+        };
+
+        const appliedDigest = await stageDraft(appliedH, "CON-004", "Exact Applied Control");
+        const appliedRes = await postRosterSettings(runtime, {
+          action: "confirm_roster",
+          sessionKey,
+          handle: appliedH,
+          digest: appliedDigest,
+          reviewedExactIds: true,
+          confirmedImport: true,
+        });
+        expect(appliedRes.response.status, JSON.stringify(appliedRes.body)).toBe(200);
+        expect(appliedRes.body.result.status).toBe("applied");
+
+        const digests: Record<string, string> = { [appliedH]: appliedDigest };
+        for (const [handle, studentId, name] of [
+          [activeH, "CON-001", "Active Unclaimed Control"],
+          [expiredH, "CON-002", "Expired Unclaimed Control"],
+          [pendingH, "CON-003", "Pending Claimed Control"],
+          [probeH, "CON-005", "Alternate Consumed Probe"],
+        ] as const) {
+          digests[handle] = await stageDraft(handle, studentId, name);
+        }
+
+        // Unrelated active draft in other-term to verify term isolation on consumed-plan failures.
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'other-term', $2, '{}', repeat('a', 64))`,
+          [testActor, otherTermStage],
+        );
+        await db.query(
+          `insert into public.clearance_roster_recovery_journal
+             (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+           values ($1::uuid, $2, $3, 1, 'other-term', $4::uuid, $5::uuid)`,
+          [otherTermH, testActor, sessionScope, otherTermStage, otherTermApp],
+        );
+
+        const meta = async (handle: string) =>
+          (
+            await db.query(
+              `select p.id as plan_id, p.payload_digest as digest, j.application_id::text as app_id
+               from public.clearance_roster_recovery_journal j
+               join public.clearance_roster_plans p
+                 on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text
+               where j.handle=$1::uuid`,
+              [handle],
+            )
+          ).rows[0] as { plan_id: string; digest: string; app_id: string };
+
+        const pendingMeta = await meta(pendingH);
+        const probeMeta = await meta(probeH);
+
+        expect(
+          await claimDraftViaSql(
+            pool,
+            testActor,
+            sessionScope,
+            pendingH,
+            pendingMeta.plan_id,
+            pendingMeta.digest,
+          ),
+        ).toBe(true);
+        expect(
+          await claimDraftViaSql(
+            pool,
+            testActor,
+            sessionScope,
+            probeH,
+            probeMeta.plan_id,
+            probeMeta.digest,
+          ),
+        ).toBe(true);
+
+        const setExpiry = async (handle: string, expired: boolean) => {
+          await db.query(
+            expired
+              ? `update public.clearance_roster_plans p
+                 set created_at=now()-interval '25 hours', expires_at=now()-interval '1 hour'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`
+              : `update public.clearance_roster_plans p
+                 set created_at=now(), expires_at=now()+interval '24 hours'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`,
+            [handle],
+          );
+        };
+        await setExpiry(expiredH, true);
+        await setExpiry(pendingH, true);
+
+        const claims = operatorClaims(testActor, sessionScope, 1, "term");
+        const baseRead = { actor: testActor, scope: sessionScope, epoch: 1, term: "term", claims };
+        const inspectHttp = async (handle: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "inspect_roster",
+            sessionKey,
+            handle,
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          expectPrivacyHeaders(res.response);
+          return res.body.result;
+        };
+
+        // Absent-receipt and exact-receipt controls before alternate consumption.
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+          probeH,
+        ]);
+        for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          expectPrivacyHeaders(res.response);
+          expect(res.body.result.pendingHandles).toEqual([activeH, pendingH, probeH]);
+        }
+        expect(await inspectHttp(activeH)).toMatchObject({
+          status: "review",
+          handle: activeH,
+          confirmationAllowed: true,
+        });
+        expect(await inspectHttp(expiredH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await inspectHttp(pendingH)).toEqual({
+          status: "pending",
+          handle: pendingH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await inspectHttp(appliedH)).toMatchObject({
+          status: "applied",
+          handle: appliedH,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await inspectHttp(probeH)).toEqual({
+          status: "pending",
+          handle: probeH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+
+        // Consume probeH's saved plan through the real SQL apply RPC under a DIFFERENT requestId.
+        const altApplied = await withClearanceOperatorTransaction(
+          pool,
+          async () => ({ subject: testActor, primaryEpoch: 1 }),
+          { actor: testActor, termId: "term", sessionScope },
+          async (c) =>
+            (
+              await c.query(
+                "SELECT public.clearance_apply_roster_plan($1::text,$2::text,$3::text,$4::uuid,$5::text) AS result",
+                [testActor, "term", altRequestId, probeMeta.plan_id, probeMeta.digest],
+              )
+            ).rows[0].result as Record<string, unknown>,
+        );
+        expect(altApplied).toMatchObject({
+          status: "applied",
+          requestId: altRequestId,
+          planId: probeMeta.plan_id,
+          digest: probeMeta.digest,
+          historicalReceipt: true,
+        });
+
+        // Confirm clearance_apply_roster_plan refuses repeat consumption under probeMeta.app_id.
+        await db.exec("SET SESSION AUTHORIZATION journey_operator; BEGIN");
+        try {
+          await db.exec("SET LOCAL ROLE fte_clearance_operator");
+          await db.query("SELECT set_config('request.jwt.claims', $1, true)", [
+            JSON.stringify(claims),
+          ]);
+          await expect(
+            db.query(
+              "SELECT public.clearance_apply_roster_plan($1::text,$2::text,$3::text,$4::uuid,$5::text) AS result",
+              [testActor, "term", probeMeta.app_id, probeMeta.plan_id, probeMeta.digest],
+            ),
+          ).rejects.toThrow(/Roster plan already consumed/);
+        } finally {
+          await db.exec("ROLLBACK; SET SESSION AUTHORIZATION postgres; RESET ROLE");
+        }
+
+        const expectPrivateFailure = async (
+          label: string,
+          sqlPattern: RegExp,
+          includeConfirm = true,
+          targetHandle = probeH,
+          targetMeta = probeMeta,
+          extraSecrets: readonly string[] = [],
+        ) => {
+          for (const handle of [targetHandle, null]) {
+            await expect(
+              callSetupReadViaSql(db, { ...baseRead, handle }),
+              `${label}:${handle ? "per-handle" : "discovery"}`,
+            ).rejects.toThrow(sqlPattern);
+          }
+          const payloads: Array<Record<string, unknown>> = [
+            { action: "inspect_roster", sessionKey, handle: targetHandle },
+            { action: "bootstrap" },
+            { action: "reload", sessionKey },
+          ];
+          if (includeConfirm) {
+            payloads.push({
+              action: "confirm_roster",
+              sessionKey,
+              handle: targetHandle,
+              digest: digests[targetHandle],
+              reviewedExactIds: true,
+              confirmedImport: true,
+            });
+          }
+          for (const payload of payloads) {
+            const res = await postRosterSettings(runtime, payload);
+            expect(res.response.status, `${label}:${payload.action}`).toBe(503);
+            expectPrivacyHeaders(res.response);
+            expect(res.body).toEqual({ error: genericError });
+            const raw = JSON.stringify(res.body);
+            for (const secret of [
+              "Roster plan already consumed",
+              "Roster request conflict",
+              "Invalid application claim",
+              targetHandle,
+              altRequestId,
+              targetMeta.plan_id,
+              targetMeta.app_id,
+              "CON-005",
+              ...extraSecrets,
+            ]) {
+              expect(raw, `${label}:${payload.action}:no-leak:${secret}`).not.toContain(secret);
+            }
+          }
+        };
+
+        // 1. Valid claimed draft (active and expired) with alternate-request receipt fails closed.
+        await expectPrivateFailure("claimed-active-alt-consumed", /Roster plan already consumed/);
+        await setExpiry(probeH, true);
+        await expectPrivateFailure("claimed-expired-alt-consumed", /Roster plan already consumed/);
+
+        // 2. Legitimate divergent journal.application with alternate-request receipt still fails closed.
+        const divergentClaim = {
+          termId: "term",
+          requestId: probeMeta.app_id,
+          planId: pendingMeta.plan_id,
+          digest: "e".repeat(64),
+        };
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+          [probeH, JSON.stringify(divergentClaim)],
+        );
+        await expectPrivateFailure(
+          "claimed-divergent-alt-consumed",
+          /Roster plan already consumed/,
+        );
+
+        // Term isolation: consumed-plan conflict in 'term' does not block 'other-term' discovery.
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "other-term")).toEqual([
+          otherTermH,
+        ]);
+
+        // 3. Precedence: same-request conflict (Roster request conflict) and corrupt claim still win.
+        const otherPlanId = (
+          await db.query(
+            `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+             values ($1, 'term', $2, '{}', $3) returning id`,
+            [testActor, "00000000-0000-4000-8a20-000000000098", "d".repeat(64)],
+          )
+        ).rows[0].id as string;
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 3, 1, 1)`,
+          [testActor, probeMeta.app_id, otherPlanId, "d".repeat(64)],
+        );
+        await expectPrivateFailure("request-conflict-precedence", /Roster request conflict/, false);
+        await db.query(
+          "delete from public.clearance_roster_import_receipts where actor=$1 and term_id='term' and request_id=$2",
+          [testActor, probeMeta.app_id],
+        );
+
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application='null'::jsonb where handle=$1::uuid",
+          [probeH],
+        );
+        await expectPrivateFailure("corrupt-claim-precedence", /Invalid application claim/, false);
+
+        // 4. Unclaimed cases: both active and expired SQL NULL on a consumed saved plan fail
+        // closed privately (never offering review/confirmation or misleading expired status).
+        await setExpiry(probeH, false);
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=NULL where handle=$1::uuid",
+          [probeH],
+        );
+        await expectPrivateFailure("unclaimed-active-consumed", /Roster plan already consumed/);
+
+        await setExpiry(probeH, true);
+        await expectPrivateFailure("unclaimed-expired-consumed", /Roster plan already consumed/);
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "other-term")).toEqual([
+          otherTermH,
+        ]);
+        expect(await discoverHandlesViaSql(db, testActor, "other-scope-1234", "term")).toEqual([]);
+
+        // 5. Exact-receipt control (including divergent journal.application): once the receipt's
+        // request_id matches probeMeta.app_id, discovery suppresses probeH and inspection returns applied.
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+          [probeH, JSON.stringify(divergentClaim)],
+        );
+        await db.query(
+          "update public.clearance_roster_import_receipts set request_id=$3 where actor=$1 and term_id='term' and request_id=$2",
+          [testActor, altRequestId, probeMeta.app_id],
+        );
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+        ]);
+        for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          expectPrivacyHeaders(res.response);
+          expect(res.body.result.pendingHandles).toEqual([activeH, pendingH]);
+        }
+        expect(await inspectHttp(probeH)).toMatchObject({
+          status: "applied",
+          handle: probeH,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+          receipt: {
+            status: "applied",
+            requestId: probeMeta.app_id,
+            planId: probeMeta.plan_id,
+            digest: probeMeta.digest,
+            historicalReceipt: true,
+          },
+        });
+
+        // 6. Active SQL NULL draft with unused plan P whose application request R is occupied by
+        // another plan Q receipt fails closed privately; moving Q's receipt off R restores review,
+        // and restoring it to R fails closed again without breaking other scopes or precedence.
+        const activeMeta = await meta(activeH);
+        const freeRequestId = "00000000-0000-4000-8a10-000000000097";
+        const expectUnusedPlan = async () =>
+          expect(
+            (
+              await db.query(
+                "select count(*)::int as n from public.clearance_roster_import_receipts where plan_id=$1::uuid",
+                [activeMeta.plan_id],
+              )
+            ).rows,
+          ).toEqual([{ n: 0 }]);
+        const expectActiveFail = (label: string, pat: RegExp, confirm = true) =>
+          expectPrivateFailure(label, pat, confirm, activeH, activeMeta, [otherPlanId, "CON-001"]);
+        const moveReceipt = (fromId: string, toId: string) =>
+          db.query(
+            "update public.clearance_roster_import_receipts set request_id=$3 where actor=$1 and term_id='term' and request_id=$2",
+            [testActor, fromId, toId],
+          );
+
+        await expectUnusedPlan();
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 4, 1, 1)`,
+          [testActor, activeMeta.app_id, otherPlanId, "d".repeat(64)],
+        );
+        await expectUnusedPlan();
+        await expectActiveFail("unclaimed-active-occupied-request", /Roster request conflict/);
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "other-term")).toEqual([
+          otherTermH,
+        ]);
+        expect(await discoverHandlesViaSql(db, testActor, "other-scope-1234", "term")).toEqual([]);
+        expect(await inspectHttp(probeH)).toMatchObject({ status: "applied", handle: probeH });
+
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application='null'::jsonb where handle=$1::uuid",
+          [activeH],
+        );
+        await expectActiveFail("occupied-req-invalid-claim", /Invalid application claim/, false);
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=NULL where handle=$1::uuid",
+          [activeH],
+        );
+
+        await setExpiry(activeH, true);
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          pendingH,
+        ]);
+        expect(await inspectHttp(activeH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        const expiredOccupiedConfirm = await postRosterSettings(runtime, {
+          action: "confirm_roster",
+          sessionKey,
+          handle: activeH,
+          digest: digests[activeH],
+          reviewedExactIds: true,
+          confirmedImport: true,
+        });
+        expect(expiredOccupiedConfirm.response.status).toBe(200);
+        expect(expiredOccupiedConfirm.body.result).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        await setExpiry(activeH, false);
+
+        await moveReceipt(activeMeta.app_id, freeRequestId);
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          pendingH,
+        ]);
+        const reviewBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(reviewBoot.response.status, JSON.stringify(reviewBoot.body)).toBe(200);
+        expect(reviewBoot.body.result.pendingHandles).toEqual([activeH, pendingH]);
+        expect(await inspectHttp(activeH)).toMatchObject({
+          status: "review",
+          handle: activeH,
+          confirmationAllowed: true,
+        });
+
+        await moveReceipt(freeRequestId, activeMeta.app_id);
+        await expectUnusedPlan();
+        await expectActiveFail("unclaimed-active-occupied-restored", /Roster request conflict/);
+      } finally {
+        await runtime.close();
+      }
     } finally {
       await db.close();
     }
@@ -3304,39 +4787,13 @@ grant fte_clearance_operator to journey_operator;`);
         )
       ).rows[0] as { id: string };
 
-      const claimed = await withClearanceOperatorTransaction(
+      const claimed = await claimDraftViaSql(
         pool,
-        async () => ({ subject: testActor, primaryEpoch: 1 }),
-        { actor: testActor, termId: "term", sessionScope },
-        async (c) => {
-          const readJournal = await c.query(
-            "SELECT public.clearance_roster_journal($1::text,$2::text,$3::bigint,'read',$4::jsonb) AS result",
-            [testActor, sessionScope, 1, JSON.stringify({ handle: claimedHandle })],
-          );
-          const record = readJournal.rows[0].result as {
-            termId: string;
-            applicationId: string;
-          };
-          const claimRes = await c.query(
-            "SELECT public.clearance_roster_journal($1::text,$2::text,$3::bigint,'claim',$4::jsonb) AS result",
-            [
-              testActor,
-              sessionScope,
-              1,
-              JSON.stringify({
-                handle: claimedHandle,
-                record,
-                request: {
-                  termId: record.termId,
-                  requestId: record.applicationId,
-                  planId: planRow.id,
-                  digest: staged.body.result.digest,
-                },
-              }),
-            ],
-          );
-          return claimRes.rows[0].result;
-        },
+        testActor,
+        sessionScope,
+        claimedHandle,
+        planRow.id,
+        staged.body.result.digest,
       );
       expect(claimed).toBe(true);
       expect(
@@ -3380,6 +4837,1108 @@ grant fte_clearance_operator to journey_operator;`);
     } finally {
       vi.unstubAllEnvs();
       rosterSettingsRuntime();
+      await db.close();
+    }
+  }, 60_000);
+
+  it("upgrades a populated immediate-base DB with only 20261216130527 while preserving receipts, privileges, and draft lifecycle", async () => {
+    const targetMigration = "20261216130527_bound_roster_draft_discovery.sql";
+    const testPrimaryId = "00000000-0000-4000-8000-000000000020";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "exact-upgrade-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(
+      testAccount,
+      [{ id: "other-term", slug: "other-term", name: "Second Semester" }],
+      { beforeMigration: targetMigration },
+    );
+    try {
+      await db.exec(
+        "create role journey_runtime login noinherit; grant fte_clearance_runtime to journey_runtime;",
+      );
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+      const sessionKey = operatorSessionKey(
+        { subject: testActor, primaryEpoch: 1, sessionScope },
+        scope,
+      );
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const [activeH, expiredH, claimedH, appliedH] = [1, 2, 3, 4].map(
+          (n) => `00000000-0000-4000-8700-00000000000${n}`,
+        );
+        // Seed applied, active, expired, and claimed-expired drafts before 20261216130527.
+        const digests: Record<string, string> = {};
+        for (const [handle, studentId, name] of [
+          [appliedH, "UPG-001", "Upgrade Applied"],
+          [activeH, "UPG-002", "Upgrade Active"],
+          [expiredH, "UPG-003", "Upgrade Expired"],
+          [claimedH, "UPG-004", "Upgrade Claimed"],
+        ] as const) {
+          const res = await postRosterSettings(runtime, {
+            action: "stage_roster",
+            sessionKey,
+            handle,
+            input: { termId: "term", rows: [{ studentId, name }], resolutions: [] },
+            attestations: [{ row: 1, studentId, evidenceReference: name }],
+          });
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          digests[handle] = res.body.result.digest as string;
+        }
+        const confirmed = await postRosterSettings(runtime, {
+          action: "confirm_roster",
+          sessionKey,
+          handle: appliedH,
+          digest: digests[appliedH],
+          reviewedExactIds: true,
+          confirmedImport: true,
+        });
+        expect(confirmed.response.status, JSON.stringify(confirmed.body)).toBe(200);
+        expect(confirmed.body.result.status).toBe("applied");
+
+        const cPlanId = (
+          await db.query(
+            "select p.id from public.clearance_roster_plans p join public.clearance_roster_recovery_journal j on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text where j.handle=$1::uuid",
+            [claimedH],
+          )
+        ).rows[0].id as string;
+        const cDigest = digests[claimedH];
+        expect(
+          await claimDraftViaSql(pool, testActor, sessionScope, claimedH, cPlanId, cDigest),
+        ).toBe(true);
+        await db.query(
+          "update public.clearance_roster_plans p set created_at=now()-interval '25 hours',expires_at=now()-interval '1 hour' from public.clearance_roster_recovery_journal j where j.handle=any($1::uuid[]) and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text",
+          [[expiredH, claimedH]],
+        );
+
+        // Pre-upgrade: null-handle discovery fails closed (503); per-handle receipt readback works.
+        for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, payload.action).toBe(503);
+          expectPrivacyHeaders(res.response);
+        }
+        const inspect = async (handle: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "inspect_roster",
+            sessionKey,
+            handle,
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          return res.body.result;
+        };
+        const beforeApplied = await inspect(appliedH);
+        expect(beforeApplied).toMatchObject({
+          status: "applied",
+          handle: appliedH,
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+          receipt: {
+            status: "applied",
+            revision: 1,
+            insertedIdentities: 1,
+            insertedMemberships: 1,
+            historicalReceipt: true,
+          },
+        });
+
+        const procSig = "public.clearance_roster_setup_read(text,text,bigint,uuid,text)";
+        const snapshot = async () =>
+          (
+            await db.query(
+              `select
+                 (select jsonb_build_object('owner',proowner::regrole::text,'acl',proacl::text,'secdef',prosecdef,'config',proconfig) from pg_proc where oid=to_regprocedure($1)) as proc,
+                 (select jsonb_build_object('identities',(select count(*) from public.clearance_roster_identities),'memberships',(select count(*) from public.clearance_roster_memberships),'plans',(select count(*) from public.clearance_roster_plans),'journal',(select count(*) from public.clearance_roster_recovery_journal),'receipts',(select count(*) from public.clearance_roster_import_receipts))) as counts,
+                 (select coalesce(jsonb_agg(jsonb_build_object('actor',actor,'term_id',term_id,'request_id',request_id,'plan_id',plan_id::text,'payload_digest',payload_digest,'revision',revision,'inserted_identities',inserted_identities,'inserted_memberships',inserted_memberships) order by actor,term_id,request_id),'[]'::jsonb) from public.clearance_roster_import_receipts) as receipts,
+                 exists(select 1 from pg_indexes where schemaname='public' and tablename='clearance_roster_recovery_journal' and indexname='clearance_roster_recovery_discovery_scope') as has_index`,
+              [procSig],
+            )
+          ).rows[0] as {
+            proc: { owner: string; acl: string; secdef: boolean; config: string[] };
+            counts: Record<string, number>;
+            receipts: Array<Record<string, unknown>>;
+            has_index: boolean;
+          };
+
+        const before = await snapshot();
+        expect(before).toMatchObject({
+          proc: { secdef: true, config: ['search_path=""'] },
+          counts: { identities: 1, memberships: 1, plans: 4, journal: 4, receipts: 1 },
+          has_index: false,
+        });
+        expect(before.receipts).toHaveLength(1);
+        expect(before.receipts[0]).toMatchObject({
+          actor: testActor,
+          term_id: "term",
+          revision: 1,
+          inserted_identities: 1,
+          inserted_memberships: 1,
+        });
+
+        // Apply only 20261216130527 and verify receipts, metadata, index, and privileges gate.
+        const migrationUrl = new URL(`../supabase/migrations/${targetMigration}`, import.meta.url);
+        await db.exec(readFileSync(migrationUrl, "utf8"));
+        expect(await snapshot()).toEqual({ ...before, has_index: true });
+
+        for (const [login, role, fn] of [
+          ["journey_operator", "fte_clearance_operator", "clearance_assert_operator_acl"],
+          ["journey_runtime", "fte_clearance_runtime", "clearance_assert_runtime_acl"],
+        ] as const) {
+          await db.exec(`SET SESSION AUTHORIZATION ${login}; BEGIN; SET LOCAL ROLE ${role}`);
+          try {
+            expect((await db.query(`SELECT public.${fn}() AS allowed`)).rows).toEqual([
+              { allowed: true },
+            ]);
+          } finally {
+            await db.exec("ROLLBACK; SET SESSION AUTHORIZATION postgres; RESET ROLE");
+          }
+        }
+        for (const role of [
+          "fte_clearance_operator",
+          "fte_clearance_runtime",
+          "public",
+          "anon",
+          "authenticated",
+          "service_role",
+        ] as const) {
+          const { rows } = await db.query(
+            "select has_function_privilege($1, $2, 'EXECUTE') as allowed",
+            [role, procSig],
+          );
+          expect(rows, role).toEqual([{ allowed: role === "fte_clearance_operator" }]);
+          if (role !== "fte_clearance_operator" && role !== "public") {
+            await db.exec(`SET ROLE ${role}`);
+            try {
+              await expect(
+                db.query(
+                  "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,NULL::uuid,$4::text)",
+                  [testActor, sessionScope, 1, "term"],
+                ),
+                role,
+              ).rejects.toMatchObject({ code: "42501" });
+            } finally {
+              await db.exec("RESET ROLE");
+            }
+          }
+        }
+
+        // Post-upgrade discovery and all four pre-upgrade lifecycle states.
+        for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+          const res = await postRosterSettings(runtime, payload);
+          expect(res.response.status, JSON.stringify(res.body)).toBe(200);
+          expectPrivacyHeaders(res.response);
+          expect(res.body.result.pendingHandles).toEqual([activeH, claimedH]);
+          if (payload.action === "bootstrap") {
+            expect(res.body.result.roster).toEqual({
+              revision: 1,
+              identities: [{ studentId: "UPG-001", name: "Upgrade Applied" }],
+              memberships: [{ termId: "term", studentId: "UPG-001" }],
+            });
+          }
+        }
+        expect(await inspect(activeH)).toMatchObject({
+          status: "review",
+          handle: activeH,
+          confirmationAllowed: true,
+          rows: [{ sourceRow: 1, studentId: "UPG-002", name: "Upgrade Active" }],
+        });
+        expect(await inspect(expiredH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await inspect(claimedH)).toEqual({
+          status: "pending",
+          handle: claimedH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        expect(await inspect(appliedH)).toEqual(beforeApplied);
+      } finally {
+        await runtime.close();
+      }
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("enforces direct null-handle scope, actor, term, and epoch isolation and denial in clearance_roster_setup_read", async () => {
+    const [primaryIdA, primaryIdB, officerId] = [
+      "00000000-0000-4000-8000-000000000021",
+      "00000000-0000-4000-8000-000000000022",
+      "00000000-0000-4000-8000-000000000052",
+    ];
+    const [actorA, actorB, officerActor] = [
+      `primary:${primaryIdA}`,
+      `primary:${primaryIdB}`,
+      `officer:${officerId}`,
+    ];
+    const testAccountA = {
+      ...account,
+      primaryId: primaryIdA,
+      username: "isolation-primary-a",
+      sessionEpoch: "2",
+    };
+
+    const { db } = await openMigratedRosterDb(testAccountA, [
+      { id: "other-term", slug: "other-term", name: "Second Semester" },
+    ]);
+    try {
+      await db.query("update public.admin_primary_accounts set session_epoch=2 where id=$1", [
+        primaryIdA,
+      ]);
+      await db.query(
+        "insert into public.admin_primary_accounts(id,council_id,username,password_hash,session_epoch) values($1,'fte-ssc','isolation-primary-b',$2,2)",
+        [primaryIdB, account.passwordHash],
+      );
+      await db.query(
+        "insert into public.admin_accounts(id,council_id,email,active,session_epoch,sections) values($1,'fte-ssc','no-clearance@example.invalid',true,1,'{dashboard}')",
+        [officerId],
+      );
+
+      const [scopeA, scopeB, digest] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
+      const [targetH, otherScopeH, otherEpochH, otherTermH, otherActorH, orphanH] = Array.from(
+        { length: 6 },
+        (_, i) => `00000000-0000-4000-8800-${String(i + 1).padStart(12, "0")}`,
+      );
+      const seeds: Array<[string, string, string, number, string, boolean]> = [
+        [targetH, actorA, scopeA, 2, "term", true],
+        [otherScopeH, actorA, scopeB, 2, "term", true],
+        [otherEpochH, actorA, scopeA, 1, "term", true],
+        [otherTermH, actorA, scopeA, 2, "other-term", true],
+        [otherActorH, actorB, scopeA, 2, "term", true],
+        [orphanH, actorA, scopeA, 2, "term", false],
+      ];
+      for (const [idx, [h, aId, sScope, ep, tId, withPlan]] of seeds.entries()) {
+        const sfx = String(idx + 1).padStart(12, "0");
+        const stageId = `00000000-0000-4000-8810-${sfx}`;
+        const appId = `00000000-0000-4000-8820-${sfx}`;
+        if (withPlan) {
+          await db.query(
+            "insert into public.clearance_roster_plans(actor,term_id,request_id,payload_text,payload_digest) values($1,$2,$3,'{}',$4)",
+            [aId, tId, stageId, digest],
+          );
+        }
+        await db.query(
+          "insert into public.clearance_roster_recovery_journal(handle,actor,session_scope,epoch,term_id,stage_id,application_id) values($1::uuid,$2,$3,$4,$5,$6::uuid,$7::uuid)",
+          [h, aId, sScope, ep, tId, stageId, appId],
+        );
+      }
+
+      // 4-way positive isolation across scope, epoch, term, actor, and orphan exclusion.
+      for (const [actor, sc, term, expected] of [
+        [actorA, scopeA, "term", targetH],
+        [actorA, scopeB, "term", otherScopeH],
+        [actorA, scopeA, "other-term", otherTermH],
+        [actorB, scopeA, "term", otherActorH],
+      ] as const) {
+        const claims = operatorClaims(actor, sc, 2, term);
+        const call = { actor, scope: sc, epoch: 2, handle: null, term, claims };
+        expect(await callSetupReadViaSql(db, call), `${actor}:${term}`).toEqual([expected]);
+      }
+
+      // Fail-closed denials across scope, term, epoch, actor, claims, and section authority.
+      const validClaims = operatorClaims(actorA, scopeA, 2, "term");
+      const scopeCall = (s: string) => ({
+        scope: s,
+        claims: { ...validClaims, clearance_recovery_scope: s },
+      });
+      const dropClaim = (key: string) => {
+        const next = { ...validClaims };
+        delete next[key];
+        return next;
+      };
+      const baseCall = {
+        actor: actorA as string | null,
+        scope: scopeA as string | null,
+        epoch: 2 as number | null,
+        handle: null,
+        term: "term" as string | null,
+        claims: validClaims as Record<string, unknown> | null,
+      };
+      const jErr = /Journal access required/;
+      const sErr = /Operator session required/;
+      const pErr = /Roster plan access required/;
+      const unknownTerm = {
+        term: "missing-term",
+        claims: operatorClaims(actorA, scopeA, 2, "missing-term"),
+      };
+      const officerNoClearance = {
+        actor: officerActor,
+        epoch: 1,
+        claims: operatorClaims(officerActor, scopeA, 1, "term"),
+      };
+      const denials: Array<[string, Partial<typeof baseCall>, RegExp]> = [
+        ["scope mismatch", { scope: scopeB }, jErr],
+        ["null scope", { scope: null }, jErr],
+        ["short scope", scopeCall("short"), jErr],
+        ["bad scope", scopeCall("bad scope!"), jErr],
+        ["missing scope claim", { claims: dropClaim("clearance_recovery_scope") }, jErr],
+        ["term mismatch", { term: "other-term" }, jErr],
+        ["null term", { term: null }, jErr],
+        ["missing term claim", { claims: dropClaim("clearance_term") }, jErr],
+        ["unknown term", unknownTerm, pErr],
+        ["epoch mismatch", { epoch: 1 }, jErr],
+        ["null epoch", { epoch: null }, jErr],
+        ["stale JWT epoch", { epoch: 1, claims: operatorClaims(actorA, scopeA, 1, "term") }, sErr],
+        ["missing epoch claim", { claims: dropClaim("clearance_session_epoch") }, sErr],
+        ["cross-actor mismatch", { actor: actorB }, sErr],
+        ["null actor", { actor: null }, sErr],
+        ["unset claims", { claims: null }, jErr],
+        ["officer no clearance", officerNoClearance, pErr],
+      ];
+      for (const [label, overrides, pattern] of denials) {
+        await expect(callSetupReadViaSql(db, { ...baseCall, ...overrides }), label).rejects.toThrow(
+          pattern,
+        );
+      }
+      await db.query("update public.admin_primary_accounts set active=false where id=$1", [
+        primaryIdA,
+      ]);
+      await expect(callSetupReadViaSql(db, baseCall), "disabled primary").rejects.toThrow(sErr);
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("treats SQL NULL unclaimed drafts with an exact saved-plan receipt as excluded and applied before and after expiry", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000025";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = {
+      ...account,
+      primaryId: testPrimaryId,
+      username: "unclaimed-exact-primary",
+    };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount, [
+      { id: "other-term", slug: "other-term", name: "Second Semester" },
+    ]);
+    try {
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const initialBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(initialBoot.response.status, JSON.stringify(initialBoot.body)).toBe(200);
+        const sessionKey = initialBoot.body.sessionKey as string;
+
+        const [activeH, expiredH, unclaimedExactH, otherTermH, otherActorH] = [1, 2, 3, 4, 5].map(
+          (n) => `00000000-0000-4000-8b00-00000000000${n}`,
+        );
+        const otherPrimaryId = "00000000-0000-4000-8000-000000000099";
+        const otherActor = `primary:${otherPrimaryId}`;
+        const altRequestId = "00000000-0000-4000-8b10-000000000099";
+        const otherTermStage = "00000000-0000-4000-8b20-000000000004";
+        const otherTermApp = "00000000-0000-4000-8b30-000000000004";
+        const otherActorStage = "00000000-0000-4000-8b20-000000000005";
+        const otherActorApp = "00000000-0000-4000-8b30-000000000005";
+        const genericError =
+          "Roster request could not be confirmed. Reload or check the original operation before making another change.";
+
+        const stageDraft = async (handle: string, studentId: string, name: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "stage_roster",
+            sessionKey,
+            handle,
+            input: { termId: "term", rows: [{ studentId, name }], resolutions: [] },
+            attestations: [{ row: 1, studentId, evidenceReference: name }],
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          return res.body.result.digest as string;
+        };
+
+        const exactDigest = await stageDraft(unclaimedExactH, "EXR-003", "Unclaimed Exact Applied");
+        const exactMeta = (
+          await db.query(
+            `select p.id as plan_id, p.payload_digest as digest, j.application_id::text as app_id
+             from public.clearance_roster_recovery_journal j
+             join public.clearance_roster_plans p
+               on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text
+             where j.handle=$1::uuid`,
+            [unclaimedExactH],
+          )
+        ).rows[0] as { plan_id: string; digest: string; app_id: string };
+        expect(exactMeta.digest).toBe(exactDigest);
+
+        // Commit the exact receipt directly while leaving journal.application SQL NULL.
+        const directApplied = await withClearanceOperatorTransaction(
+          pool,
+          async () => ({ subject: testActor, primaryEpoch: 1 }),
+          { actor: testActor, termId: "term", sessionScope },
+          async (c) =>
+            (
+              await c.query(
+                "SELECT public.clearance_apply_roster_plan($1::text,$2::text,$3::text,$4::uuid,$5::text) AS result",
+                [testActor, "term", exactMeta.app_id, exactMeta.plan_id, exactMeta.digest],
+              )
+            ).rows[0].result as Record<string, unknown>,
+        );
+        expect(directApplied).toMatchObject({
+          status: "applied",
+          requestId: exactMeta.app_id,
+          planId: exactMeta.plan_id,
+          digest: exactMeta.digest,
+          revision: 1,
+          insertedIdentities: 1,
+          insertedMemberships: 1,
+          historicalReceipt: true,
+        });
+        expect(
+          (
+            await db.query(
+              "select application is null as is_sql_null from public.clearance_roster_recovery_journal where handle=$1::uuid",
+              [unclaimedExactH],
+            )
+          ).rows,
+        ).toEqual([{ is_sql_null: true }]);
+
+        // Stage active and expired unclaimed controls plus isolated other-term and other-actor drafts.
+        await stageDraft(activeH, "EXR-001", "Active Unclaimed Control");
+        await stageDraft(expiredH, "EXR-002", "Expired Unclaimed Control");
+        await db.query(
+          `insert into public.admin_primary_accounts(id,council_id,username,password_hash,session_epoch)
+           values ($1,'fte-ssc','unclaimed-exact-other-primary',$2,1)`,
+          [otherPrimaryId, account.passwordHash],
+        );
+        await db.query(
+          `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+           values ($1, 'other-term', $2, '{}', repeat('a', 64)),
+                  ($3, 'term', $4, '{}', repeat('a', 64))`,
+          [testActor, otherTermStage, otherActor, otherActorStage],
+        );
+        await db.query(
+          `insert into public.clearance_roster_recovery_journal
+             (handle, actor, session_scope, epoch, term_id, stage_id, application_id)
+           values ($1::uuid, $2, $3, 1, 'other-term', $4::uuid, $5::uuid),
+                  ($6::uuid, $7, $3, 1, 'term', $8::uuid, $9::uuid)`,
+          [
+            otherTermH,
+            testActor,
+            sessionScope,
+            otherTermStage,
+            otherTermApp,
+            otherActorH,
+            otherActor,
+            otherActorStage,
+            otherActorApp,
+          ],
+        );
+
+        const setExpiry = async (handle: string, expired: boolean) => {
+          await db.query(
+            expired
+              ? `update public.clearance_roster_plans p
+                 set created_at=now()-interval '25 hours', expires_at=now()-interval '1 hour'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`
+              : `update public.clearance_roster_plans p
+                 set created_at=now(), expires_at=now()+interval '24 hours'
+                 from public.clearance_roster_recovery_journal j
+                 where j.handle=$1::uuid and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`,
+            [handle],
+          );
+        };
+        await setExpiry(expiredH, true);
+
+        const claims = operatorClaims(testActor, sessionScope, 1, "term");
+        const baseRead = { actor: testActor, scope: sessionScope, epoch: 1, term: "term", claims };
+        const expectedReceipt = {
+          status: "applied",
+          requestId: exactMeta.app_id,
+          planId: exactMeta.plan_id,
+          digest: exactMeta.digest,
+          revision: 1,
+          insertedIdentities: 1,
+          insertedMemberships: 1,
+          historicalReceipt: true,
+        };
+        const inspectHttp = async (handle: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "inspect_roster",
+            sessionKey,
+            handle,
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          expectPrivacyHeaders(res.response);
+          return res.body.result;
+        };
+        const expectExactApplied = async (phase: string) => {
+          expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term"), phase).toEqual([
+            activeH,
+          ]);
+          for (const payload of [{ action: "bootstrap" }, { action: "reload", sessionKey }]) {
+            const res = await postRosterSettings(runtime, payload);
+            expect(res.response.status, `${phase}:${payload.action}`).toBe(200);
+            expectPrivacyHeaders(res.response);
+            expect(res.body.result.pendingHandles).toEqual([activeH]);
+          }
+          expect(
+            await callSetupReadViaSql(db, { ...baseRead, handle: unclaimedExactH }),
+            `${phase}:sql`,
+          ).toEqual({
+            status: "applied",
+            handle: unclaimedExactH,
+            receipt: expectedReceipt,
+            automaticRetryAllowed: false,
+          });
+          expect(await inspectHttp(unclaimedExactH), `${phase}:http-inspect`).toEqual({
+            status: "applied",
+            handle: unclaimedExactH,
+            receipt: expectedReceipt,
+            automaticRetryAllowed: false,
+            confirmationAllowed: false,
+          });
+          const confirmRes = await postRosterSettings(runtime, {
+            action: "confirm_roster",
+            sessionKey,
+            handle: unclaimedExactH,
+            digest: exactDigest,
+            reviewedExactIds: true,
+            confirmedImport: true,
+          });
+          expect(confirmRes.response.status, `${phase}:confirm`).toBe(200);
+          expectPrivacyHeaders(confirmRes.response);
+          expect(confirmRes.body.result).toEqual({
+            status: "applied",
+            handle: unclaimedExactH,
+            receipt: expectedReceipt,
+            automaticRetryAllowed: false,
+            confirmationAllowed: false,
+          });
+        };
+
+        // 1. Both before and after expiry, SQL NULL + exact receipt is excluded and applied.
+        await expectExactApplied("before-expiry");
+        expect(await inspectHttp(activeH)).toMatchObject({
+          status: "review",
+          handle: activeH,
+          confirmationAllowed: true,
+        });
+        expect(await inspectHttp(expiredH)).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+
+        await setExpiry(unclaimedExactH, true);
+        await expectExactApplied("after-expiry");
+
+        const expectPrivateFail = async (label: string, sqlPattern: RegExp) => {
+          for (const handle of [unclaimedExactH, null]) {
+            await expect(
+              callSetupReadViaSql(db, { ...baseRead, handle }),
+              `${label}:${handle ? "per-handle" : "discovery"}`,
+            ).rejects.toThrow(sqlPattern);
+          }
+          for (const payload of [
+            { action: "inspect_roster", sessionKey, handle: unclaimedExactH },
+            { action: "bootstrap" },
+            { action: "reload", sessionKey },
+            {
+              action: "confirm_roster",
+              sessionKey,
+              handle: unclaimedExactH,
+              digest: exactDigest,
+              reviewedExactIds: true,
+              confirmedImport: true,
+            },
+          ]) {
+            const res = await postRosterSettings(runtime, payload);
+            expect(res.response.status, `${label}:${payload.action}`).toBe(503);
+            expectPrivacyHeaders(res.response);
+            expect(res.body).toEqual({ error: genericError });
+            const raw = JSON.stringify(res.body);
+            for (const secret of [
+              "Invalid application claim",
+              "Roster request conflict",
+              "Roster plan already consumed",
+              unclaimedExactH,
+              exactMeta.plan_id,
+              exactMeta.app_id,
+              altRequestId,
+              "EXR-003",
+            ]) {
+              expect(raw, `${label}:${payload.action}:no-leak:${secret}`).not.toContain(secret);
+            }
+          }
+        };
+
+        // 2. Corrupt non-null claims still fail closed privately even with an exact receipt.
+        for (const expired of [true, false]) {
+          await setExpiry(unclaimedExactH, expired);
+          for (const [label, jsonLiteral] of [
+            ["json-null", "null"],
+            ["empty-object", "{}"],
+          ] as const) {
+            await db.query(
+              "update public.clearance_roster_recovery_journal set application=$2::jsonb where handle=$1::uuid",
+              [unclaimedExactH, jsonLiteral],
+            );
+            await expectPrivateFail(
+              `${expired ? "expired" : "active"}:${label}`,
+              /Invalid application claim/,
+            );
+          }
+        }
+        await db.query(
+          "update public.clearance_roster_recovery_journal set application=NULL where handle=$1::uuid",
+          [unclaimedExactH],
+        );
+
+        // 3. Any contradictory receipt consuming the same saved plan fails closed privately on
+        // SQL NULL both before and after expiry (discovery, inspect, confirm), while keeping
+        // other-term, other-scope, and other-actor discovery isolated.
+        const expectIsolatedControls = async (phase: string) => {
+          expect(
+            await discoverHandlesViaSql(db, testActor, sessionScope, "other-term"),
+            phase,
+          ).toEqual([otherTermH]);
+          expect(
+            await discoverHandlesViaSql(db, testActor, "other-scope-1234", "term"),
+            phase,
+          ).toEqual([]);
+          expect(await discoverHandlesViaSql(db, otherActor, sessionScope, "term"), phase).toEqual([
+            otherActorH,
+          ]);
+        };
+        const nonExactMutations: Array<[string, string, unknown[], RegExp]> = [
+          [
+            "wrong-digest",
+            "update public.clearance_roster_import_receipts set payload_digest=$2 where plan_id=$1::uuid",
+            [exactMeta.plan_id, "f".repeat(64)],
+            /Roster request conflict/,
+          ],
+          [
+            "alt-request",
+            "update public.clearance_roster_import_receipts set payload_digest=$2, request_id=$3 where plan_id=$1::uuid",
+            [exactMeta.plan_id, exactMeta.digest, altRequestId],
+            /Roster plan already consumed/,
+          ],
+          [
+            "other-term-receipt",
+            "update public.clearance_roster_import_receipts set request_id=$2, term_id='other-term' where plan_id=$1::uuid",
+            [exactMeta.plan_id, exactMeta.app_id],
+            /Roster plan already consumed/,
+          ],
+          [
+            "other-actor-receipt",
+            "update public.clearance_roster_import_receipts set term_id='term', actor=$2 where plan_id=$1::uuid",
+            [exactMeta.plan_id, otherActor],
+            /Roster plan already consumed/,
+          ],
+        ];
+        for (const [label, sql, params, pattern] of nonExactMutations) {
+          await db.query(sql, params);
+          for (const expired of [false, true]) {
+            await setExpiry(unclaimedExactH, expired);
+            await expectPrivateFail(`${expired ? "expired" : "active"}:${label}`, pattern);
+            await expectIsolatedControls(`${expired ? "expired" : "active"}:${label}`);
+          }
+        }
+
+        // 4. Lifecycle transition on expired SQL NULL: exact (above) -> alternate (above) ->
+        // receipt absent (excluded/expired) -> occupied DIFFERENT plan alone (still excluded/expired,
+        // contrasting with wrong-digest consuming the SAME plan) -> both (Roster request conflict) ->
+        // exact restoration (excluded/applied).
+        await db.query("delete from public.clearance_roster_import_audit where plan_id=$1::uuid", [
+          exactMeta.plan_id,
+        ]);
+        await db.query(
+          "delete from public.clearance_roster_import_receipts where plan_id=$1::uuid",
+          [exactMeta.plan_id],
+        );
+        const expectUnconsumedExpired = async (phase: string) => {
+          expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term"), phase).toEqual([
+            activeH,
+          ]);
+          expect(await inspectHttp(unclaimedExactH), `${phase}:inspect`).toEqual({
+            status: "expired",
+            automaticRetryAllowed: false,
+            confirmationAllowed: false,
+          });
+          const confirmRes = await postRosterSettings(runtime, {
+            action: "confirm_roster",
+            sessionKey,
+            handle: unclaimedExactH,
+            digest: exactDigest,
+            reviewedExactIds: true,
+            confirmedImport: true,
+          });
+          expect(confirmRes.response.status, `${phase}:confirm`).toBe(200);
+          expectPrivacyHeaders(confirmRes.response);
+          expect(confirmRes.body.result, `${phase}:confirm-body`).toEqual({
+            status: "expired",
+            automaticRetryAllowed: false,
+            confirmationAllowed: false,
+          });
+        };
+        await expectUnconsumedExpired("expired-receipt-absent");
+
+        const otherPlanId = (
+          await db.query(
+            `insert into public.clearance_roster_plans (actor, term_id, request_id, payload_text, payload_digest)
+             values ($1, 'term', $2, '{}', $3) returning id`,
+            [testActor, "00000000-0000-4000-8b20-000000000098", "d".repeat(64)],
+          )
+        ).rows[0].id as string;
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 2, 1, 1)`,
+          [testActor, exactMeta.app_id, otherPlanId, "d".repeat(64)],
+        );
+        await expectUnconsumedExpired("expired-occupied-different-plan-alone");
+
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 3, 1, 1)`,
+          [testActor, altRequestId, exactMeta.plan_id, exactMeta.digest],
+        );
+        await expectPrivateFail("expired-occupied-and-consumed-both", /Roster request conflict/);
+        await expectIsolatedControls("expired-occupied-and-consumed-both");
+
+        await db.query(
+          "delete from public.clearance_roster_import_receipts where plan_id=any($1::uuid[])",
+          [[exactMeta.plan_id, otherPlanId]],
+        );
+        await db.query(
+          `insert into public.clearance_roster_import_receipts
+             (actor, term_id, request_id, plan_id, payload_digest, revision, inserted_identities, inserted_memberships)
+           values ($1, 'term', $2, $3::uuid, $4, 1, 1, 1)`,
+          [testActor, exactMeta.app_id, exactMeta.plan_id, exactMeta.digest],
+        );
+        await expectExactApplied("restored-after-absent");
+      } finally {
+        await runtime.close();
+      }
+    } finally {
+      await db.close();
+    }
+  }, 60_000);
+
+  it("keeps active and expired NULL-claim matching receipts applied across app-first rollback retaining upgraded SQL and reproduces 20261110000011 restore regression", async () => {
+    const testPrimaryId = "00000000-0000-4000-8000-000000000026";
+    const testActor = `primary:${testPrimaryId}`;
+    const testAccount = { ...account, primaryId: testPrimaryId, username: "rollback-null-primary" };
+    mocks.primary.mockResolvedValue([testAccount]);
+    const { db, pool } = await openMigratedRosterDb(testAccount);
+    try {
+      await db.exec(
+        "create role journey_runtime login noinherit; grant fte_clearance_runtime to journey_runtime;",
+      );
+      mocks.pool = pool;
+      const token = createAccountSession(testAccount);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+
+      const runtime = createRosterSettingsRuntime({
+        connectionString: "postgres://synthetic-operator",
+        scope,
+      });
+      try {
+        const initialBoot = await postRosterSettings(runtime, { action: "bootstrap" });
+        expect(initialBoot.response.status, JSON.stringify(initialBoot.body)).toBe(200);
+        const sessionKey = initialBoot.body.sessionKey as string;
+
+        const [appliedH, activeH, expiredH, claimedH, activeNullExactH, expiredNullExactH] = [
+          1, 2, 3, 4, 5, 6,
+        ].map((n) => `00000000-0000-4000-8c00-00000000000${n}`);
+
+        const digests: Record<string, string> = {};
+        const stageDraft = async (handle: string, studentId: string, name: string) => {
+          const res = await postRosterSettings(runtime, {
+            action: "stage_roster",
+            sessionKey,
+            handle,
+            input: { termId: "term", rows: [{ studentId, name }], resolutions: [] },
+            attestations: [{ row: 1, studentId, evidenceReference: name }],
+          });
+          expect(res.response.status, `${handle}:${JSON.stringify(res.body)}`).toBe(200);
+          digests[handle] = res.body.result.digest as string;
+        };
+        const readMeta = async (handle: string) =>
+          (
+            await db.query(
+              `select p.id as plan_id, p.payload_digest as digest, j.application_id::text as app_id
+               from public.clearance_roster_recovery_journal j
+               join public.clearance_roster_plans p
+                 on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text
+               where j.handle=$1::uuid`,
+              [handle],
+            )
+          ).rows[0] as { plan_id: string; digest: string; app_id: string };
+
+        // Stage and apply each applied draft sequentially so plan expectedRevision matches.
+        await stageDraft(appliedH, "RLB-001", "Rollback Claimed Applied");
+        const confirmed = await postRosterSettings(runtime, {
+          action: "confirm_roster",
+          sessionKey,
+          handle: appliedH,
+          digest: digests[appliedH],
+          reviewedExactIds: true,
+          confirmedImport: true,
+        });
+        expect(confirmed.response.status, JSON.stringify(confirmed.body)).toBe(200);
+        expect(confirmed.body.result.status).toBe("applied");
+
+        // Commit exact saved-plan receipts directly while leaving journal.application SQL NULL.
+        const nullReceipts: Record<string, Record<string, unknown>> = {};
+        for (const [handle, studentId, name, expectedRevision] of [
+          [activeNullExactH, "RLB-005", "Rollback Active Null Receipt", 2],
+          [expiredNullExactH, "RLB-006", "Rollback Expired Null Receipt", 3],
+        ] as const) {
+          await stageDraft(handle, studentId, name);
+          const meta = await readMeta(handle);
+          const applied = await withClearanceOperatorTransaction(
+            pool,
+            async () => ({ subject: testActor, primaryEpoch: 1 }),
+            { actor: testActor, termId: "term", sessionScope },
+            async (c) =>
+              (
+                await c.query(
+                  "SELECT public.clearance_apply_roster_plan($1::text,$2::text,$3::text,$4::uuid,$5::text) AS result",
+                  [testActor, "term", meta.app_id, meta.plan_id, meta.digest],
+                )
+              ).rows[0].result as Record<string, unknown>,
+          );
+          expect(applied).toMatchObject({
+            status: "applied",
+            requestId: meta.app_id,
+            planId: meta.plan_id,
+            digest: meta.digest,
+            revision: expectedRevision,
+            insertedIdentities: 1,
+            insertedMemberships: 1,
+            historicalReceipt: true,
+          });
+          nullReceipts[handle] = applied;
+        }
+
+        for (const [handle, studentId, name] of [
+          [activeH, "RLB-002", "Rollback Active Review"],
+          [expiredH, "RLB-003", "Rollback Expired Unclaimed"],
+          [claimedH, "RLB-004", "Rollback Claimed Pending"],
+        ] as const) {
+          await stageDraft(handle, studentId, name);
+        }
+        const claimedMeta = await readMeta(claimedH);
+        expect(
+          await claimDraftViaSql(
+            pool,
+            testActor,
+            sessionScope,
+            claimedH,
+            claimedMeta.plan_id,
+            claimedMeta.digest,
+          ),
+        ).toBe(true);
+        await db.query(
+          `update public.clearance_roster_plans p
+           set created_at=now()-interval '25 hours', expires_at=now()-interval '1 hour'
+           from public.clearance_roster_recovery_journal j
+           where j.handle=any($1::uuid[])
+             and p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text`,
+          [[expiredH, claimedH, expiredNullExactH]],
+        );
+        expect(
+          (
+            await db.query(
+              "select count(*)::int as cnt from public.clearance_roster_recovery_journal where handle=any($1::uuid[]) and application is null",
+              [[activeNullExactH, expiredNullExactH]],
+            )
+          ).rows,
+        ).toEqual([{ cnt: 2 }]);
+
+        // Mirror previous app (pre-20261216130527) list + SAVEPOINT per-handle setup_read flow.
+        const readAsPreviousApp = () =>
+          withClearanceOperatorTransaction(
+            pool,
+            async () => ({ subject: testActor, primaryEpoch: 1 }),
+            { actor: testActor, termId: "term", sessionScope },
+            async (c) => {
+              const listRes = await c.query(
+                "SELECT public.clearance_roster_journal($1::text,$2::text,$3::bigint,'list',$4::jsonb) AS result",
+                [testActor, sessionScope, 1, JSON.stringify({ limit: 20, after: "" })],
+              );
+              const batch = listRes.rows[0].result as Array<{ handle: string; termId: string }>;
+              const listedHandles = batch.map((item) => item.handle);
+              const pendingHandles: string[] = [];
+              const statuses: Record<string, Record<string, unknown>> = {};
+              for (const item of batch) {
+                if (item.termId !== "term") continue;
+                await c.query("SAVEPOINT roster_journal_read");
+                const readRes = await c.query(
+                  "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,$4::uuid,$5::text) AS result",
+                  [testActor, sessionScope, 1, item.handle, "term"],
+                );
+                await c.query("RELEASE SAVEPOINT roster_journal_read");
+                const result = readRes.rows[0].result as Record<string, unknown>;
+                statuses[item.handle] = result;
+                if (result.status === "review" || result.status === "pending") {
+                  pendingHandles.push(item.handle);
+                }
+              }
+              return { listedHandles, pendingHandles, statuses };
+            },
+          );
+
+        // App-first rollback retaining upgraded 20261216130527 SQL keeps both active and expired
+        // NULL-claim matching receipts applied and excluded from pendingHandles.
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope, "term")).toEqual([
+          activeH,
+          claimedH,
+        ]);
+        const retained = await readAsPreviousApp();
+        expect(retained.listedHandles).toEqual([
+          activeH,
+          expiredH,
+          claimedH,
+          activeNullExactH,
+          expiredNullExactH,
+        ]);
+        expect(retained.pendingHandles).toEqual([activeH, claimedH]);
+        expect(retained.statuses[activeH].status).toBe("review");
+        expect(retained.statuses[expiredH]).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+        });
+        expect(retained.statuses[claimedH]).toEqual({
+          status: "pending",
+          handle: claimedH,
+          receipt: { status: "unknown", automaticRetryAllowed: false },
+          automaticRetryAllowed: false,
+        });
+        for (const handle of [activeNullExactH, expiredNullExactH]) {
+          expect(retained.statuses[handle], handle).toEqual({
+            status: "applied",
+            handle,
+            receipt: nullReceipts[handle],
+            automaticRetryAllowed: false,
+          });
+          const inspected = await postRosterSettings(runtime, {
+            action: "inspect_roster",
+            sessionKey,
+            handle,
+          });
+          expect(inspected.response.status, `${handle}:inspect`).toBe(200);
+          expectPrivacyHeaders(inspected.response);
+          expect(inspected.body.result).toEqual({
+            status: "applied",
+            handle,
+            receipt: nullReceipts[handle],
+            automaticRetryAllowed: false,
+            confirmationAllowed: false,
+          });
+          const reconfirm = await postRosterSettings(runtime, {
+            action: "confirm_roster",
+            sessionKey,
+            handle,
+            digest: digests[handle],
+            reviewedExactIds: true,
+            confirmedImport: true,
+          });
+          expect(reconfirm.response.status, `${handle}:confirm`).toBe(200);
+          expectPrivacyHeaders(reconfirm.response);
+          expect(reconfirm.body.result).toEqual(inspected.body.result);
+        }
+
+        // Recheck both clearance ACL assertions and catalog/index state with upgraded SQL retained.
+        for (const [login, role, fn] of [
+          ["journey_operator", "fte_clearance_operator", "clearance_assert_operator_acl"],
+          ["journey_runtime", "fte_clearance_runtime", "clearance_assert_runtime_acl"],
+        ] as const) {
+          await db.exec(`SET SESSION AUTHORIZATION ${login}; BEGIN; SET LOCAL ROLE ${role}`);
+          try {
+            expect((await db.query(`SELECT public.${fn}() AS allowed`)).rows).toEqual([
+              { allowed: true },
+            ]);
+          } finally {
+            await db.exec("ROLLBACK; SET SESSION AUTHORIZATION postgres; RESET ROLE");
+          }
+        }
+        expect(
+          (
+            await db.query(
+              "select exists(select 1 from pg_indexes where schemaname='public' and tablename='clearance_roster_recovery_journal' and indexname='clearance_roster_recovery_discovery_scope') as has_index, (select count(*)::int from public.clearance_roster_import_receipts) as receipts",
+            )
+          ).rows,
+        ).toEqual([{ has_index: true, receipts: 3 }]);
+
+        // Regression proof: restoring prior 20261110000011 clearance_roster_setup_read reverts
+        // active NULL-claim matching receipt from applied to review and expired one to expired.
+        const oldMigrationSql = readFileSync(
+          new URL(
+            "../supabase/migrations/20261110000011_roster_setup_requests.sql",
+            import.meta.url,
+          ),
+          "utf8",
+        );
+        const oldReadFn = oldMigrationSql.match(
+          /create function public\.clearance_roster_setup_read[\s\S]*?end \$\$;/,
+        )?.[0];
+        expect(oldReadFn).toBeDefined();
+        await db.exec(oldReadFn!.replace(/^create function/, "create or replace function"));
+
+        const reverted = await readAsPreviousApp();
+        expect(reverted.pendingHandles).toEqual([activeH, claimedH, activeNullExactH]);
+        expect(reverted.statuses[activeNullExactH]).toMatchObject({
+          status: "review",
+          handle: activeNullExactH,
+          digest: digests[activeNullExactH],
+        });
+        expect(reverted.statuses[expiredNullExactH]).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+        });
+        const activeInspectAfterRestore = await postRosterSettings(runtime, {
+          action: "inspect_roster",
+          sessionKey,
+          handle: activeNullExactH,
+        });
+        expect(activeInspectAfterRestore.response.status).toBe(200);
+        expect(activeInspectAfterRestore.body.result).toMatchObject({
+          status: "review",
+          handle: activeNullExactH,
+          confirmationAllowed: true,
+        });
+        const expiredInspectAfterRestore = await postRosterSettings(runtime, {
+          action: "inspect_roster",
+          sessionKey,
+          handle: expiredNullExactH,
+        });
+        expect(expiredInspectAfterRestore.response.status).toBe(200);
+        expect(expiredInspectAfterRestore.body.result).toEqual({
+          status: "expired",
+          automaticRetryAllowed: false,
+          confirmationAllowed: false,
+        });
+        const claims = operatorClaims(testActor, sessionScope, 1, "term");
+        expect(
+          await callSetupReadViaSql(db, {
+            actor: testActor,
+            scope: sessionScope,
+            epoch: 1,
+            handle: appliedH,
+            term: "term",
+            claims,
+          }),
+        ).toMatchObject({ status: "applied", handle: appliedH });
+      } finally {
+        await runtime.close();
+      }
+    } finally {
       await db.close();
     }
   }, 60_000);

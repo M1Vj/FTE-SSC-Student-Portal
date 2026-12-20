@@ -441,8 +441,80 @@ describe("PAY UP1 route acceptance", () => {
     expect(wrong.status).toBe(404);
     expect(await wrong.json()).toEqual(await absent.json());
     upgradeSandbox().failMail = false;
-    const resendOk = await reportPOST(
+    // Legacy unversioned action fails closed with HTTP 400 and sends zero mail (#449).
+    const legacyResend = await reportPOST(
       request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
+    );
+    expect(legacyResend.status).toBe(400);
+    expect(upgradeSandbox().messages).toHaveLength(0);
+
+    // Missing or malformed reviewed snapshot fails closed with HTTP 400 and sends zero mail.
+    for (const badPayload of [
+      { action: "resend_receipt_checked", submissionId: s.id },
+      {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "none",
+        expectedAttempt: "unexpected",
+        expectedUnconfirmed: false,
+      },
+      {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: true,
+      },
+      {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "failed",
+        expectedAttempt: "",
+        expectedUnconfirmed: false,
+      },
+      {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "failed",
+        expectedAttempt: "att-1",
+      },
+    ]) {
+      const bad = await reportPOST(request("/api/admin/payments/upgrade", badPayload));
+      expect(bad.status).toBe(400);
+    }
+    expect(upgradeSandbox().messages).toHaveLength(0);
+
+    // Stale snapshot (e.g. claiming 'none' when a failed delivery exists) returns HTTP 409 with current delivery.
+    const failedDelivery = upgradeSandbox().deliveries.get(s.id)!;
+    expect(failedDelivery.status).toBe("failed");
+    const staleResend = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: false,
+      }),
+    );
+    expect(staleResend.status).toBe(409);
+    expect(await staleResend.json()).toEqual({
+      error: "Receipt email status changed. Review the current status before sending another copy.",
+      delivery: failedDelivery,
+      stale: true,
+      claimed: false,
+      reason: "stale",
+    });
+    expect(upgradeSandbox().messages).toHaveLength(0);
+
+    // Matching reviewed snapshot succeeds with HTTP 200 and sends one email.
+    const resendOk = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "failed",
+        expectedAttempt: failedDelivery.attempt,
+        expectedUnconfirmed: false,
+      }),
     );
     expect(resendOk.status).toBe(200);
     expect(await resendOk.json()).toMatchObject({
@@ -450,21 +522,48 @@ describe("PAY UP1 route acceptance", () => {
       delivery: { status: "sent" },
     });
     expect(upgradeSandbox().messages).toHaveLength(1);
-    // While inside the 1-minute sending protection window, resend_receipt reports claimed: false.
-    upgradeSandbox().deliveries.set(s.id, {
-      status: "sending",
+
+    // Inside the 1-minute sending protection window:
+    // - Mismatched snapshot returns HTTP 409 stale (not 200 cooldown)
+    // - Matching snapshot returns HTTP 200 { claimed: false, reason: "cooldown", delivery }
+    const cooldownDelivery = {
+      status: "sending" as const,
       unconfirmed: true,
       reason: "The mail server response was lost after sending.",
       at: new Date().toISOString(),
       attempt: "cooldown-attempt",
+    };
+    upgradeSandbox().deliveries.set(s.id, cooldownDelivery);
+    const staleDuringCooldown = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "sending",
+        expectedAttempt: "wrong-attempt",
+        expectedUnconfirmed: true,
+      }),
+    );
+    expect(staleDuringCooldown.status).toBe(409);
+    expect(await staleDuringCooldown.json()).toMatchObject({
+      stale: true,
+      claimed: false,
+      reason: "stale",
+      delivery: cooldownDelivery,
     });
     const resendBlocked = await reportPOST(
-      request("/api/admin/payments/upgrade", { action: "resend_receipt", submissionId: s.id }),
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId: s.id,
+        expectedStatus: "sending",
+        expectedAttempt: "cooldown-attempt",
+        expectedUnconfirmed: true,
+      }),
     );
     expect(resendBlocked.status).toBe(200);
-    expect(await resendBlocked.json()).toMatchObject({
+    expect(await resendBlocked.json()).toEqual({
       claimed: false,
-      delivery: { status: "sending", unconfirmed: true },
+      reason: "cooldown",
+      delivery: cooldownDelivery,
     });
     expect(upgradeSandbox().messages).toHaveLength(1);
     await paymentPOST(

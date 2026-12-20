@@ -10,6 +10,8 @@ import {
   readSmtp,
   writeSmtp,
   upgradeSandbox,
+  type EmailDelivery,
+  type ExpectedDeliverySnapshot,
   type StoredSmtp,
 } from "./upgrade-store";
 
@@ -240,15 +242,43 @@ export function receiptOrigin(): string {
   );
   return url.origin;
 }
-export async function deliverReceipt(id: string, retry = false): Promise<{ claimed: boolean }> {
+export type CheckedDeliveryResult =
+  | { claimed: true; delivery: EmailDelivery }
+  | { claimed: false; reason: "stale" | "cooldown"; delivery: EmailDelivery | null };
+export type UncheckedDeliveryResult = {
+  claimed: boolean;
+  delivery: EmailDelivery | null;
+};
+
+export async function deliverReceipt(id: string, retry?: boolean): Promise<UncheckedDeliveryResult>;
+export async function deliverReceipt(
+  id: string,
+  retry: boolean,
+  expected: ExpectedDeliverySnapshot,
+): Promise<CheckedDeliveryResult>;
+export async function deliverReceipt(
+  id: string,
+  retry = false,
+  expected?: ExpectedDeliverySnapshot,
+): Promise<UncheckedDeliveryResult | CheckedDeliveryResult> {
   const s = await getSubmission(id);
   demand(s, "Submission not found.");
   demand(
     s.paymentStatus === "verified" && s.receiptEmailConsent && s.identity.email,
     "A verified payment with an address eligible for receipt delivery is required.",
   );
-  const claimed = await claimDelivery(id, retry);
-  if (!claimed) return { claimed: false };
+  let claimed: EmailDelivery;
+  if (expected !== undefined) {
+    const claim = await claimDelivery(id, retry, expected);
+    if (!claim.claimed) {
+      return { claimed: false, reason: claim.reason, delivery: claim.delivery };
+    }
+    claimed = claim.delivery;
+  } else {
+    const claim = await claimDelivery(id, retry);
+    if (!claim) return { claimed: false, delivery: null };
+    claimed = claim;
+  }
   try {
     const p = await getPayable(s.payableId),
       receipt = paymentReceipt(s, p);
@@ -262,39 +292,39 @@ export async function deliverReceipt(id: string, retry = false): Promise<{ claim
     // Never persist SMTP/provider exception text: it can contain credentials or addresses.
     const definite =
       error instanceof PaymentError || classifySmtpFailure(error) === "definite_refusal";
-    if (definite) {
-      await finishDelivery(id, {
-        ...claimed,
-        status: "failed",
-        reason: smtpFailureReason(error),
-        at: new Date().toISOString(),
-      });
-    } else {
-      await finishDelivery(id, {
-        ...claimed,
-        status: "sending",
-        unconfirmed: true,
-        reason:
-          "The mail server response was lost after sending. The receipt may already have been accepted; check before sending another copy.",
-        at: new Date().toISOString(),
-      });
-    }
-    return { claimed: true };
+    const finalDelivery: EmailDelivery = definite
+      ? {
+          ...claimed,
+          status: "failed",
+          reason: smtpFailureReason(error),
+          at: new Date().toISOString(),
+        }
+      : {
+          ...claimed,
+          status: "sending",
+          unconfirmed: true,
+          reason:
+            "The mail server response was lost after sending. The receipt may already have been accepted; check before sending another copy.",
+          at: new Date().toISOString(),
+        };
+    await finishDelivery(id, finalDelivery);
+    return { claimed: true, delivery: finalDelivery };
   }
   // An acknowledged send cannot be undone by a delivery-record failure.
   // Keep the claimed attempt unconfirmed (or its applied sent result) intact.
+  const sentDelivery: EmailDelivery = {
+    ...claimed,
+    status: "sent",
+    reason: "",
+    at: new Date().toISOString(),
+  };
   try {
-    await finishDelivery(id, {
-      ...claimed,
-      status: "sent",
-      reason: "",
-      at: new Date().toISOString(),
-    });
+    await finishDelivery(id, sentDelivery);
   } catch {
     throw new PaymentError(
       "Receipt send was accepted, but the delivery record could not be confirmed. The previous send may already have been accepted; resending can send another copy.",
       503,
     );
   }
-  return { claimed: true };
+  return { claimed: true, delivery: sentDelivery };
 }
