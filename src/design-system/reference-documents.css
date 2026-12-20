@@ -2202,3 +2202,10 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
     translate: none;
   }
 }
+
+@media print {
+  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
+    max-height: none;
+    overflow-y: visible;
+  }
+}

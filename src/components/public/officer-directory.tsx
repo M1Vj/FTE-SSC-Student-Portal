@@ -522,43 +522,59 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
           <noscript>
             <section aria-label="Officer contact details" style={{ overflowWrap: "anywhere" }}>
               <ul>
-                {entries.map((entry, index) => (
-                  <li key={`${entry.person.id}-${entry.sourceIndex}`}>
-                    <details>
-                      <summary>
-                        Contact {entry.person.name} · {entry.appointment.position}
-                      </summary>
-                      <dl>
-                        <dt>Attendance</dt>
-                        <dd>
-                          <AttendanceBreakdownView breakdown={summaries[index]!.breakdown} />
-                        </dd>
-                        {entry.appointment.committee?.trim() ? (
-                          <>
-                            <dt>Committee</dt>
-                            <dd>{entry.appointment.committee}</dd>
-                          </>
-                        ) : null}
-                        {entry.person.email?.trim() ? (
-                          <>
-                            <dt>Email</dt>
-                            <dd>
-                              <a href={`mailto:${entry.person.email.trim()}`}>
-                                {entry.person.email.trim()}
-                              </a>
-                            </dd>
-                          </>
-                        ) : null}
-                        {entry.person.officeHours?.trim() ? (
-                          <>
-                            <dt>Office hours</dt>
-                            <dd>{entry.person.officeHours}</dd>
-                          </>
-                        ) : null}
-                      </dl>
-                    </details>
-                  </li>
-                ))}
+                {entries.map((entry, index) => {
+                  const breakdown = summaries[index]!.breakdown;
+                  const hasAttendance = breakdown.total > 0;
+                  const committee = entry.appointment.committee?.trim() || "";
+                  const email = entry.person.email?.trim() || "";
+                  const officeHours = entry.person.officeHours?.trim() || "";
+                  const hasDetails = Boolean(hasAttendance || committee || email || officeHours);
+                  return (
+                    <li key={`${entry.person.id}-${entry.sourceIndex}`}>
+                      {hasDetails ? (
+                        <details>
+                          <summary>
+                            Contact {entry.person.name} · {entry.appointment.position}
+                          </summary>
+                          <dl>
+                            {hasAttendance ? (
+                              <>
+                                <dt>Attendance</dt>
+                                <dd>
+                                  <AttendanceBreakdownView breakdown={breakdown} />
+                                </dd>
+                              </>
+                            ) : null}
+                            {committee ? (
+                              <>
+                                <dt>Committee</dt>
+                                <dd>{entry.appointment.committee}</dd>
+                              </>
+                            ) : null}
+                            {email ? (
+                              <>
+                                <dt>Email</dt>
+                                <dd>
+                                  <a href={`mailto:${email}`}>{email}</a>
+                                </dd>
+                              </>
+                            ) : null}
+                            {officeHours ? (
+                              <>
+                                <dt>Office hours</dt>
+                                <dd>{entry.person.officeHours}</dd>
+                              </>
+                            ) : null}
+                          </dl>
+                        </details>
+                      ) : (
+                        <>
+                          {entry.person.name} · {entry.appointment.position}
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           </noscript>

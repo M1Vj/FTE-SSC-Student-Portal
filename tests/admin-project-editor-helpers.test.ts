@@ -286,6 +286,68 @@ describe("project editor data helpers", () => {
     ).toBe("End date: 2 Mar 2027");
   });
 
+  it("treats unrecognized month suffixes like Sepjunk as unreadable while keeping valid month names (#463)", () => {
+    const ordinary = { allowUnchangedLegacyOrder: true };
+
+    for (const [timeline, validSide, invalidField] of [
+      ["03 Sepjunk 2026−05 Sep 2026", "endDate", "edit-start"],
+      ["03 Sep 2026−05 Sepjunk 2026", "startDate", "edit-end"],
+    ] as const) {
+      const original = makeDraft(timeline);
+      expect(original.unparsedTimeline).toBe(timeline);
+      expect(original[validSide]).toBe(validSide === "endDate" ? "2026-09-05" : "2026-09-03");
+      expect(original[validSide === "endDate" ? "startDate" : "endDate"]).toBe("");
+
+      // Summary-only save omits timeline and preserves the stored legacy label.
+      const summaryOnly = { ...original, summary: "Updated summary." };
+      expect(validateDraft(summaryOnly, original, ordinary)).toEqual({});
+      expect(
+        buildProjectFormData("project", summaryOnly, "version", original).has("timeline"),
+      ).toBe(false);
+      expect(buildProjectCorrectionPatch(original, summaryOnly)).toEqual({
+        summary: "Updated summary.",
+      });
+
+      // Editing or clearing only the readable side flags the unreadable side and emits no timeline.
+      const partialEdit = { ...original, [validSide]: "2026-09-06" };
+      expect(validateDraft(partialEdit, original, ordinary)[invalidField]).toBeTruthy();
+      expect(
+        buildProjectFormData("project", partialEdit, "version", original).has("timeline"),
+      ).toBe(false);
+      expect(buildProjectCorrectionPatch(original, partialEdit)).toEqual({});
+
+      const erasedReadable = { ...original, [validSide]: "" };
+      expect(validateDraft(erasedReadable, original, ordinary)[invalidField]).toBeTruthy();
+      expect(
+        buildProjectFormData("project", erasedReadable, "version", original).has("timeline"),
+      ).toBe(false);
+      expect(buildProjectCorrectionPatch(original, erasedReadable)).toEqual({});
+
+      // Valid replacement emits full range; deliberate clear emits empty string.
+      const replaced = { ...original, startDate: "2026-09-03", endDate: "2026-09-05" };
+      expect(validateDraft(replaced, original, ordinary)).toEqual({});
+      expect(buildProjectFormData("project", replaced, "version", original).get("timeline")).toBe(
+        "3 Sep 2026 – 5 Sep 2026",
+      );
+
+      const cleared = { ...original, startDate: "", endDate: "", unparsedTimeline: "" };
+      expect(validateDraft(cleared, original, ordinary)).toEqual({});
+      expect(buildProjectFormData("project", cleared, "version", original).get("timeline")).toBe(
+        "",
+      );
+    }
+
+    expect(parseTimelineRange("End date: 03 Sepjunk 2026")).toEqual({ start: "", end: "" });
+    expect(parseTimelineRange("2026-09-03 − 05 Decjunk 2026")).toEqual({
+      start: "2026-09-03",
+      end: "",
+    });
+    expect(parseTimelineRange("03 sEpT 2026−05 September 2026")).toEqual({
+      start: "2026-09-03",
+      end: "2026-09-05",
+    });
+  });
+
   it("permits an unchanged legacy range only for an explicit ordinary save", () => {
     const original = makeDraft("2027-03-02−2027-03-01");
     expect([original.startDate, original.endDate]).toEqual(["2027-03-02", "2027-03-01"]);

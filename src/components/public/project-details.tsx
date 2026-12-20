@@ -162,7 +162,7 @@ function statusCopy(status: ProjectStatusValue): {
   }
   return {
     resultHeading: "Expected results",
-    budgetLabel: "Planning allocation",
+    budgetLabel: "Planning spend",
   };
 }
 
@@ -429,8 +429,10 @@ export function ProjectDetails({
   const timelineParts = timeline.split("–");
   const sections = visibleProjectStorySections(details);
   const hasSection = (href: string) => sections.some((section) => section.href === href);
+  const evidenceVisible = hasSection("#project-evidence-title");
   const photoReferences = details.photos.length;
   const documentReferences = details.documents.length;
+  const visibleUploadedDocuments = evidenceVisible ? uploadedDocuments.length : 0;
 
   return (
     <div
@@ -694,7 +696,11 @@ export function ProjectDetails({
               <dd>
                 {photoReferences} photo {photoReferences === 1 ? "reference" : "references"} ·{" "}
                 {documentReferences} document{" "}
-                {documentReferences === 1 ? "reference" : "references"}.
+                {documentReferences === 1 ? "reference" : "references"}
+                {visibleUploadedDocuments > 0
+                  ? ` · ${visibleUploadedDocuments} uploaded ${visibleUploadedDocuments === 1 ? "document" : "documents"}`
+                  : ""}
+                .
               </dd>
             </div>
             {details.documents.length ? (

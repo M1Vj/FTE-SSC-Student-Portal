@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPublicDate } from "@/lib/public-format";
+import { formatPublicDate, formatPublicIsoDate } from "@/lib/public-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AcademicTerm, TermDocumentRecord, TermPublication } from "@/domain/public-board";
 import { DocumentViewerDialog } from "@/components/public/document-viewer-dialog";
@@ -127,6 +127,8 @@ function RecordRow({
   record: TermDocumentRecord;
   onPreview: (record: TermDocumentRecord) => void;
 }) {
+  const recordIsoDate = formatPublicIsoDate(record.date);
+  const recordDateLabel = formatPublicDate(record.date);
   return (
     <button
       type="button"
@@ -152,9 +154,13 @@ function RecordRow({
             <span className="public-record-meta-sep" aria-hidden="true">
               ·
             </span>
-            <time dateTime={record.date} className="public-record-meta-date">
-              {formatPublicDate(record.date)}
-            </time>
+            {recordIsoDate ? (
+              <time dateTime={recordIsoDate} className="public-record-meta-date">
+                {recordDateLabel}
+              </time>
+            ) : (
+              <span className="public-record-meta-date">{recordDateLabel}</span>
+            )}
           </div>
         </div>
         <div className="public-record-row-status">

@@ -13,7 +13,9 @@ import {
   parseDocumentHash,
   resolveDocumentHashSelection,
   sortLibraryDocuments,
+  type LibraryDocument,
 } from "../src/components/public/documents-library";
+import { parseDocumentDate } from "../src/components/public/documents-library-helpers";
 import {
   CURRENT_PUBLICATION as RAW_CURRENT_PUBLICATION,
   HISTORICAL_PUBLICATION,
@@ -287,5 +289,98 @@ describe("DocumentsLibrary finance links", () => {
     );
 
     expect(markup).toContain('data-document-file="metadata-only"');
+  });
+
+  it("sorts yearless document dates using the selected semester start year (#461)", () => {
+    const items: LibraryDocument[] = [
+      {
+        kind: "records",
+        prefix: "records",
+        id: "RS-AUG",
+        title: "August record",
+        type: "Resolution",
+        date: "20 Aug 2026",
+        status: "Published",
+      },
+      {
+        kind: "records",
+        prefix: "records",
+        id: "RS-SEP",
+        title: "September record",
+        type: "Resolution",
+        date: "15 Sep",
+        status: "Published",
+      },
+    ];
+
+    expect(
+      sortLibraryDocuments(items, "date-desc", { startsOn: "2026-08-01" }).map((i) => i.id),
+    ).toEqual(["RS-SEP", "RS-AUG"]);
+    expect(
+      sortLibraryDocuments(items, "date-asc", { startsOn: "2026-08-01" }).map((i) => i.id),
+    ).toEqual(["RS-AUG", "RS-SEP"]);
+    expect(
+      sortLibraryDocuments(items, "date-desc", { startsOn: "2025-08-01" }).map((i) => i.id),
+    ).toEqual(["RS-AUG", "RS-SEP"]);
+
+    const crossYear: LibraryDocument[] = [
+      {
+        kind: "records",
+        prefix: "records",
+        id: "RS-DEC",
+        title: "December record",
+        type: "Resolution",
+        date: "31 Dec",
+        status: "Published",
+      },
+      {
+        kind: "records",
+        prefix: "records",
+        id: "RS-JAN",
+        title: "January record",
+        type: "Resolution",
+        date: "15 Jan 2026",
+        status: "Published",
+      },
+    ];
+    expect(
+      sortLibraryDocuments(crossYear, "date-desc", { startsOn: "2025-12-01" }).map((i) => i.id),
+    ).toEqual(["RS-JAN", "RS-DEC"]);
+    expect(
+      sortLibraryDocuments(crossYear, "date-asc", { startsOn: "2025-12-01" }).map((i) => i.id),
+    ).toEqual(["RS-DEC", "RS-JAN"]);
+
+    // Leap day, impossible date, missing/malformed term, and same-day UTC equality controls.
+    expect(parseDocumentDate("29 Feb", 2024)).toBe(Date.UTC(2024, 1, 29));
+    expect(parseDocumentDate("29 Feb", 2026)).toBe(0);
+    expect(parseDocumentDate("31 Feb", 2026)).toBe(0);
+    expect(parseDocumentDate("15 Sep")).toBe(0);
+    expect(parseDocumentDate("15 Sep", 2026)).toBe(Date.parse("2026-09-15"));
+    expect(
+      sortLibraryDocuments(items, "date-desc", { startsOn: "2026junk" }).map((i) => i.id),
+    ).toEqual(["RS-AUG", "RS-SEP"]);
+    expect(
+      sortLibraryDocuments(items, "date-desc", { startsOn: "2026-02-31" }).map((i) => i.id),
+    ).toEqual(["RS-AUG", "RS-SEP"]);
+
+    // SSR renders yearless September row before August row while preserving visible "15 Sep" label.
+    const baseRecord = CURRENT_PUBLICATION.records[0]!;
+    const ssrPublication = {
+      ...CURRENT_PUBLICATION,
+      records: [
+        { ...baseRecord, id: "RS-AUG", title: "August record", date: "20 Aug 2026" },
+        { ...baseRecord, id: "RS-SEP", title: "September record", date: "15 Sep" },
+      ],
+      reports: [],
+      financeDocuments: [],
+      expenses: [],
+    };
+    const markup = renderToStaticMarkup(
+      createElement(DocumentsLibrary, { publication: ssrPublication, term: currentTerm }),
+    );
+    expect(markup.indexOf('data-document-id="RS-SEP"')).toBeLessThan(
+      markup.indexOf('data-document-id="RS-AUG"'),
+    );
+    expect(markup).toContain(">15 Sep</time>");
   });
 });

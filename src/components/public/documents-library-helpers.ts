@@ -26,8 +26,23 @@ export const BUILTIN_RECORD_TYPE_SCOPES: ReadonlyMap<string, string> = new Map([
  * and full/abbreviated month names ("15 Sept 2026", "15 September 2026") never
  * collapse to January or skew across local timezones during sorting.
  */
-export function parseDocumentDate(value: string): number {
+export function parseDocumentDate(value: string, termStartYear?: number): number {
   const trimmed = String(value).trim();
+  const yearless = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3,9})$/);
+  if (yearless) {
+    const token = yearless[2].toLowerCase();
+    const month = MONTH_INDEX[token] ?? MONTH_INDEX[token.slice(0, 3)];
+    if (termStartYear === undefined || !Number.isInteger(termStartYear) || month === undefined) {
+      return 0;
+    }
+    const day = Number(yearless[1]);
+    const date = new Date(Date.UTC(termStartYear, month, day));
+    return date.getUTCFullYear() === termStartYear &&
+      date.getUTCMonth() === month &&
+      date.getUTCDate() === day
+      ? date.getTime()
+      : 0;
+  }
   const match = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/);
   if (match) {
     const token = match[2].toLowerCase();

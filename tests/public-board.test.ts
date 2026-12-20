@@ -487,8 +487,39 @@ describe("audit publication coverage", () => {
     ["31 Dec 2025–04 Sep 2026", /outside its owning term/],
     ["05 Sep 2026−03 Sep 2026", /starts after it ends/],
     ["31 Sep 2026−03 Oct 2026", /invalid evidence date/],
+    ["03 Sepjunk 2026−05 Sep 2026", /unsupported evidence date format/],
+    ["03 Sep 2026−05 Sepjunk 2026", /unsupported evidence date format/],
   ] as const)("rejects an invalid project timeline %s", (timeline, error) => {
     expect(() => validatePublicBoardDataset(withProjectTimeline(timeline))).toThrow(error);
+  });
+
+  it("validates month tokens strictly in evidence dates while accepting short, Sept, and full month names (#463)", () => {
+    const withRecordDate = (date: string): PublicBoardDataset => ({
+      ...PUBLIC_BOARD_FIXTURE,
+      publications: PUBLIC_BOARD_FIXTURE.publications.map((publication, index) =>
+        index === 0
+          ? {
+              ...publication,
+              records: publication.records.map((record, recordIndex) =>
+                recordIndex === 0 ? { ...record, date } : record,
+              ),
+            }
+          : publication,
+      ),
+    });
+
+    expect(() => validatePublicBoardDataset(PUBLIC_BOARD_FIXTURE)).not.toThrow();
+    expect(() => validatePublicBoardDataset(withRecordDate("15 Sepjunk"))).toThrow(
+      /unsupported evidence date format/,
+    );
+    expect(() => validatePublicBoardDataset(withRecordDate("15 Sepjunk 2026"))).toThrow(
+      /unsupported evidence date format/,
+    );
+    expect(() => validatePublicBoardDataset(withRecordDate("15 Sept"))).not.toThrow();
+    expect(() => validatePublicBoardDataset(withRecordDate("15 September"))).not.toThrow();
+    expect(() =>
+      validatePublicBoardDataset(withProjectTimeline("03 Sept 2026−05 September 2026")),
+    ).not.toThrow();
   });
 
   it("rejects a publication snapshot dated before its latest evidence", () => {

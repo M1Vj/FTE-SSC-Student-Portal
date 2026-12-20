@@ -1,4 +1,9 @@
-import { formatDateInput, toISODate } from "@/components/admin/shared/date";
+import {
+  formatDateInput,
+  MONTH_NAMES,
+  MONTH_SHORT,
+  toISODate,
+} from "@/components/admin/shared/date";
 import {
   MAX_PROJECT_RECEIPTS,
   readProjectReceipts,
@@ -124,13 +129,17 @@ export function parseSdgNumbers(sdgsText: string | undefined): number[] {
   return unique.slice(0, MAX_SDGS);
 }
 
-const NAMED_DATE = /^\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}$/;
+const VALID_MONTH_NAMES = new Set(
+  [...MONTH_NAMES, ...MONTH_SHORT, "Sept"].map((month) => month.toLowerCase()),
+);
+const NAMED_DATE = /^\d{1,2}\s+([A-Za-z]{3,9})\s+\d{4}$/;
 
 function parseSingleCalendarDate(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
   if (isCalendarDate(trimmed)) return trimmed;
-  if (!NAMED_DATE.test(trimmed)) return "";
+  const match = trimmed.match(NAMED_DATE);
+  if (!match || !VALID_MONTH_NAMES.has(match[1].toLowerCase())) return "";
   const iso = toISODate(trimmed);
   return isCalendarDate(iso) ? iso : "";
 }

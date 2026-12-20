@@ -171,7 +171,11 @@ export function AllProjects({
                       <ActionArrow className="all-projects-link-arrow" />
                     </Link>
                   ) : (
-                    <span className="all-projects-soon">Story published after completion</span>
+                    <span className="all-projects-soon">
+                      {project.status === "Completed"
+                        ? "Project story not available"
+                        : "Story published after completion"}
+                    </span>
                   )}
                 </div>
               </article>

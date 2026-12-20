@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPublicDate } from "@/lib/public-format";
+import { formatPublicDate, formatPublicIsoDate } from "@/lib/public-format";
 import { useEffect, useRef, useState } from "react";
 import type { AcademicTerm, TermDocumentRecord, TermPublication } from "@/domain/public-board";
 import { DocumentViewerDialog } from "@/components/public/document-viewer-dialog";
@@ -151,6 +151,8 @@ export function TransparencyReports({ publication, term }: TransparencyReportsPr
           <div className="public-reports-list" data-report-count={reports.length}>
             {reports.map((report) => {
               const profile = getReportProfile(report);
+              const reportIsoDate = formatPublicIsoDate(report.date);
+              const reportDateLabel = formatPublicDate(report.date);
               // Intent: actionable=false describes row action state, not preview availability (Metadata button still opens).
               return (
                 <article
@@ -171,9 +173,13 @@ export function TransparencyReports({ publication, term }: TransparencyReportsPr
                         <p className="public-report-title-disclosure-copy">{profile.explanation}</p>
                       </PublicTitleDisclosure>
                       <div className="public-report-row-meta">
-                        <time dateTime={report.date} className="public-report-row-date">
-                          {formatPublicDate(report.date)}
-                        </time>
+                        {reportIsoDate ? (
+                          <time dateTime={reportIsoDate} className="public-report-row-date">
+                            {reportDateLabel}
+                          </time>
+                        ) : (
+                          <span className="public-report-row-date">{reportDateLabel}</span>
+                        )}
                         <span className="public-report-row-sep" aria-hidden="true">
                           ·
                         </span>
