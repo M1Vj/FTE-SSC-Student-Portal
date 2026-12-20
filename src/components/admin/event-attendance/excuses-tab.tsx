@@ -25,6 +25,49 @@ const PAGE = 50;
 const DEFAULT_STATUS: ExcuseStatus[] = ["Submitted", "Appealed"];
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((v) => b.includes(v));
+const byAge = (a: EventExcuse, b: EventExcuse) => a.createdAt.localeCompare(b.createdAt);
+
+function matchesExcuseFilters(
+  e: EventExcuse,
+  { search, session, file }: { search: string; session: string; file: string },
+) {
+  const q = search.trim().toLowerCase();
+  return (
+    (!q ||
+      e.reference.toLowerCase().includes(q) ||
+      e.student.studentId.toLowerCase().includes(q) ||
+      (e.student.name ?? "").toLowerCase().includes(q)) &&
+    (session === "any" || e.sessionIds.includes(session)) &&
+    (file === "any" || (file === "with" ? !!e.attachment : !e.attachment))
+  );
+}
+
+export function selectReviewQueue(
+  list: readonly EventExcuse[],
+  {
+    statuses,
+    search,
+    session,
+    file,
+    exclude = [],
+  }: {
+    statuses: readonly string[];
+    search: string;
+    session: string;
+    file: string;
+    exclude?: readonly string[];
+  },
+) {
+  return list
+    .filter(
+      (e) =>
+        statuses.includes(e.status) &&
+        needsDecision(e.status) &&
+        matchesExcuseFilters(e, { search, session, file }) &&
+        !exclude.includes(e.id),
+    )
+    .sort(byAge);
+}
 
 export function ExcusesTab({
   event,
@@ -67,24 +110,13 @@ export function ExcusesTab({
 
   const sessionName = (id: string) =>
     event.sessions.find((s) => s.id === id)?.title ?? "Removed session";
-  const matchesBase = (e: EventExcuse) => {
-    const q = search.trim().toLowerCase();
-    return (
-      (!q ||
-        e.reference.toLowerCase().includes(q) ||
-        e.student.studentId.toLowerCase().includes(q) ||
-        (e.student.name ?? "").toLowerCase().includes(q)) &&
-      (session === "any" || e.sessionIds.includes(session)) &&
-      (file === "any" || (file === "with" ? !!e.attachment : !e.attachment))
-    );
-  };
-  const byAge = (a: EventExcuse, b: EventExcuse) => a.createdAt.localeCompare(b.createdAt);
   const rows = useMemo(() => {
-    const list = excuses.filter((e) => statuses.includes(e.status) && matchesBase(e));
+    const list = excuses.filter(
+      (e) => statuses.includes(e.status) && matchesExcuseFilters(e, { search, session, file }),
+    );
     list.sort(byAge);
     if (sort === "newest") list.reverse();
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [excuses, statuses, search, session, file, sort]);
   const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
   const counts = {
@@ -100,9 +132,8 @@ export function ExcusesTab({
   const draft = event.status === "draft";
 
   const queueCandidates = (list: readonly EventExcuse[], exclude: readonly string[]) =>
-    list
-      .filter((e) => needsDecision(e.status) && matchesBase(e) && !exclude.includes(e.id))
-      .sort(byAge);
+    selectReviewQueue(list, { statuses, search, session, file, exclude });
+  const inScopeOpen = queueCandidates(excuses, []).length;
 
   function startQueue(list: readonly EventExcuse[] = excuses, exclude: string[] = skipped) {
     const next = queueCandidates(list, exclude)[0];
@@ -280,8 +311,8 @@ export function ExcusesTab({
               variant="primary"
               className="ea-review-next"
               icon={<CheckIcon />}
-              disabled={!counts.open}
-              aria-describedby={counts.open ? undefined : "ea-review-none"}
+              disabled={inScopeOpen === 0}
+              aria-describedby={inScopeOpen ? undefined : "ea-review-none"}
               onClick={() => {
                 setSkipped([]);
                 setDecided(0);
@@ -296,9 +327,9 @@ export function ExcusesTab({
         activeFilters={activeFilters}
         onClearAll={reset}
       />
-      {excuses.length > 0 && !counts.open && (
+      {excuses.length > 0 && inScopeOpen === 0 && (
         <p id="ea-review-none" className="ea-hint ea-review-none">
-          Nothing to review
+          {counts.open > 0 ? "Nothing to review in this view" : "Nothing to review"}
         </p>
       )}
       <Surface variant="list" header={{ title: `Excuses (${rows.length})` }}>

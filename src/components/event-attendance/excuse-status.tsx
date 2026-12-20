@@ -135,7 +135,11 @@ async function post(code: string, body: Record<string, unknown>) {
       body: JSON.stringify({ website: "", ...body }),
     });
   } catch {
-    throw new Error("We couldn't reach the server. Check your connection and try again.");
+    throw new Error(
+      body.action === "appeal"
+        ? APPEAL_UNCONFIRMED
+        : "We couldn't reach the server. Check your connection and try again.",
+    );
   }
   const result = await response.json().catch(() => null);
   if (!response.ok) {
@@ -158,7 +162,21 @@ async function post(code: string, body: Record<string, unknown>) {
   return result;
 }
 
+type AppealDraftKey = { reference: string; id: string };
+
+function canonicalDraftId(value: string) {
+  return value.trim().toUpperCase();
+}
+
+function sameDraftKey(a: AppealDraftKey, b: AppealDraftKey) {
+  return a.reference === b.reference && a.id === b.id;
+}
+
 export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
+  return <EventExcuseStatusLookup key={event.code} event={event} />;
+}
+
+function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
   const [receipt, setReceipt] = useState<Receipt>();
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState("");
@@ -169,13 +187,28 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
   const codeRef = useRef<HTMLInputElement>(null);
   const studentIdRef = useRef<HTMLInputElement>(null);
   const studentIdEdits = useRef(0);
+  const referenceEdits = useRef(0);
+  const reentry = useRef(false);
+  const eligible = useRef<AppealDraftKey | null>(null);
+  const held = useRef<{ key: AppealDraftKey; text: string } | null>(null);
+  const [canOpenAppeal, setCanOpenAppeal] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const lookupFocus = useRef<{
+    receipt: Receipt;
+    origin: Element | null;
+    moved: boolean;
+  } | null>(null);
   const appealButtonRef = useRef<HTMLButtonElement>(null);
   const statementRef = useRef<HTMLTextAreaElement>(null);
   const appealAlertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (receipt) headingRef.current?.focus();
+    if (!receipt) return;
+    const lookup = lookupFocus.current;
+    if (lookup?.receipt === receipt) {
+      if (lookup.moved || document.activeElement !== lookup.origin) return;
+    }
+    headingRef.current?.focus();
   }, [receipt]);
 
   useEffect(() => {
@@ -186,6 +219,15 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
   const sessionNames = (ids: string[]) =>
     ids.map((id) => event.sessions.find((s) => s.id === id)?.title ?? "Removed session").join(", ");
 
+  function discardDraft() {
+    held.current = null;
+    eligible.current = null;
+    reentry.current = false;
+    setDraft("");
+    setAppealOpen(false);
+    setCanOpenAppeal(false);
+  }
+
   async function lookup(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -194,6 +236,19 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
     const enteredId = String(form.get("studentId") ?? "");
     const id = enteredId.trim();
     const submittedEdit = studentIdEdits.current;
+    const submittedReferenceEdit = referenceEdits.current;
+    const reference = String(form.get("reference") ?? "").trim();
+    const submitted = { reference, id: canonicalDraftId(id) };
+    if (held.current && !sameDraftKey(held.current.key, submitted)) held.current = null;
+    eligible.current = null;
+    reentry.current = false;
+    setCanOpenAppeal(false);
+    const startedWithFocus = document.activeElement;
+    let movedFocus = false;
+    const rememberFocusMove = () => {
+      movedFocus = true;
+    };
+    startedWithFocus?.addEventListener("blur", rememberFocusMove, { once: true });
     setBusy(true);
     setError("");
     setReceipt(undefined);
@@ -203,25 +258,45 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
     try {
       const result = await post(event.code, {
         action: "status",
-        reference: String(form.get("reference") ?? "").trim(),
+        reference,
         studentId: id,
       });
       setStudentId(id);
       const studentIdInput = studentIdRef.current;
+      const unchanged =
+        studentIdEdits.current === submittedEdit &&
+        referenceEdits.current === submittedReferenceEdit;
+      const canOpen =
+        unchanged &&
+        result.reference === reference &&
+        result.status === "Rejected" &&
+        result.canAppeal;
+      if (!canOpen) discardDraft();
+      if (canOpen) {
+        eligible.current = submitted;
+        setCanOpenAppeal(true);
+      }
       if (studentIdInput?.value === enteredId && studentIdEdits.current === submittedEdit) {
         studentIdInput.value = "";
+        reentry.current = canOpen;
       }
+      lookupFocus.current = {
+        receipt: result,
+        origin: startedWithFocus,
+        moved: movedFocus || document.activeElement !== startedWithFocus,
+      };
       setReceipt(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : LOOKUP_FAILED);
     } finally {
+      startedWithFocus?.removeEventListener("blur", rememberFocusMove);
       setBusy(false);
     }
   }
 
   async function appeal(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !receipt) return;
+    if (busy || !receipt || !appealOpen || !eligible.current) return;
     setBusy(true);
     setAppealError("");
     try {
@@ -231,13 +306,12 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
         studentId,
         statement: draft,
       });
-      setAppealOpen(false);
-      setDraft("");
+      discardDraft();
       setReceipt(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       if (/only one appeal/i.test(message)) {
-        setAppealOpen(false);
+        discardDraft();
         setReceipt({ ...receipt, canAppeal: false });
         setError("You already appealed this excuse. The decision is final.");
       } else {
@@ -263,6 +337,11 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
           <input
             ref={codeRef}
             name="reference"
+            onInput={(e) => {
+              referenceEdits.current += 1;
+              const key = eligible.current ?? held.current?.key;
+              if (key && e.currentTarget.value.trim() !== key.reference) discardDraft();
+            }}
             required
             maxLength={64}
             placeholder="FTEEX1:…"
@@ -277,8 +356,20 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
           <input
             ref={studentIdRef}
             name="studentId"
-            onInput={() => {
+            onInput={(e) => {
               studentIdEdits.current += 1;
+              const key = eligible.current ?? held.current?.key;
+              const id = canonicalDraftId(e.currentTarget.value);
+              if (reentry.current) {
+                // An automatically cleared input is not an authenticated identity.
+                eligible.current = null;
+                setCanOpenAppeal(false);
+                setAppealOpen(false);
+                setDraft("");
+                if (key && id === key.id) reentry.current = false;
+                return;
+              }
+              if (key && id !== key.id) discardDraft();
             }}
             required
             maxLength={64}
@@ -293,8 +384,8 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
             <input name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
           </label>
         </div>
-        <AttendanceAlert id="ea-lookup-error" message={error} />
-        <button type="submit" disabled={busy}>
+        <AttendanceAlert id="ea-lookup-error" message={error} focusOnMessage={false} />
+        <button type="submit" className="ea-excuse-status-submit" aria-disabled={busy || undefined}>
           {busy && !appealOpen ? "Checking…" : "Check status"}
         </button>
       </form>
@@ -312,7 +403,7 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
             eventTitle={event.title}
             sessions={sessionNames(receipt.sessionIds)}
           />
-          {receipt.canAppeal && (
+          {canOpenAppeal && receipt.canAppeal && (
             <>
               <button
                 ref={appealButtonRef}
@@ -321,6 +412,11 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
                 aria-expanded={appealOpen}
                 aria-controls="ea-excuse-appeal"
                 onClick={() => {
+                  const key = eligible.current;
+                  if (!key) return;
+                  setDraft(
+                    held.current && sameDraftKey(held.current.key, key) ? held.current.text : "",
+                  );
                   setAppealOpen(true);
                   requestAnimationFrame(() => statementRef.current?.focus());
                 }}
@@ -350,7 +446,13 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
                     maxLength={1000}
                     rows={5}
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => {
+                      const key = eligible.current;
+                      if (!key) return;
+                      const text = e.target.value;
+                      held.current = text ? { key, text } : null;
+                      setDraft(text);
+                    }}
                     aria-describedby="ea-excuse-appeal-hint"
                   />
                   <span className="ea-hint" id="ea-excuse-appeal-hint">
@@ -366,6 +468,7 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
                     className="ea-excuse-secondary"
                     onClick={() => {
                       setAppealOpen(false);
+                      setDraft("");
                       requestAnimationFrame(() => appealButtonRef.current?.focus());
                     }}
                   >

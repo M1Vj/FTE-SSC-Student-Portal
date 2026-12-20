@@ -177,7 +177,8 @@
   font-weight: 600;
   cursor: pointer;
 }
-.ea-public button:disabled {
+.ea-public button:disabled,
+.ea-public .ea-excuse-status-submit[aria-disabled="true"] {
   opacity: 0.6;
   cursor: wait;
 }

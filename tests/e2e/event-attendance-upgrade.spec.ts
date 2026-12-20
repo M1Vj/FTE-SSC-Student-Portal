@@ -598,9 +598,10 @@ test("R3 early closure keeps attendance views and both exports provisional", asy
 test("R3 prepared device prevents session removal with an actionable response", async () => {
   const event = await fixture();
   const deviceId = randomUUID();
-  const prepared = await admin.request.get(
-    `${endpoint}/scanner?code=${event.code}&prepare=1&device=${deviceId}`,
-  );
+  const prepared = await admin.request.post(`${endpoint}/scanner`, {
+    headers,
+    data: { action: "prepare", code: event.code, deviceId },
+  });
   expect(prepared.ok()).toBe(true);
   const removal = await postAttendanceFixture(admin.request, endpoint, {
     headers,
@@ -770,9 +771,10 @@ test("Given pending excuses or prepared devices, fines stay PROVISIONAL until re
   await decide(event, false, 1);
   expect((await detail(event)).fines.status).toBe("FINAL");
   const deviceId = randomUUID();
-  const prepare = await admin.request.get(
-    `${endpoint}/scanner?code=${event.code}&prepare=1&device=${deviceId}`,
-  );
+  const prepare = await admin.request.post(`${endpoint}/scanner`, {
+    headers,
+    data: { action: "prepare", code: event.code, deviceId },
+  });
   expect(prepare.ok()).toBe(true);
   expect((await detail(event)).fines.status).toBe("PROVISIONAL");
   const clear = await admin.request.post(`${endpoint}/scanner`, {
@@ -788,6 +790,131 @@ test("Given an elapsed excuse deadline, a new submission is refused clearly", as
   expect(response.status()).toBe(400);
   expect(await response.text()).toContain("deadline has passed");
 });
+for (const width of [393, 1440]) {
+  test(`Excuse lookup keeps keyboard retry focus at ${width}px`, async () => {
+    const viewport = student.viewportSize();
+    const event = await fixture();
+    const receipt = await submit(event);
+    await student.setViewportSize({ width, height: 900 });
+    await student.goto(`/attend/${event.code}/excuse/status`);
+    const form = student.getByRole("form", { name: "Check excuse status" });
+    const studentId = form.getByLabel("Student ID");
+    const button = form.locator('button[type="submit"]');
+    const url = new URL(publicUrl(event), student.url()).href;
+    let attempts = 0;
+    let allowRetry = false;
+    const trackFocus = (control: typeof button) =>
+      control.evaluateHandle((node) => {
+        const focus = { node, blurred: false };
+        node.addEventListener(
+          "blur",
+          () => {
+            focus.blurred = true;
+          },
+          { once: true },
+        );
+        return focus;
+      });
+    const stayedFocused = ({ node, blurred }: { node: Element; blurred: boolean }) =>
+      node.isConnected && node === document.activeElement && !blurred;
+    let release = () => {};
+    let releaseAfterMoving = () => {};
+    let releaseSuccessAfterMoving = () => {};
+    const holdSuccessAfterMoving = new Promise<void>((resolve) => {
+      releaseSuccessAfterMoving = resolve;
+    });
+    const holdAfterMoving = new Promise<void>((resolve) => {
+      releaseAfterMoving = resolve;
+    });
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await student.route(url, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      attempts += 1;
+      if (attempts === 2 && allowRetry) return route.continue();
+      if (attempts === 4) {
+        await holdSuccessAfterMoving;
+        return route.continue();
+      }
+      if (attempts !== 1 && attempts !== 3) return route.abort();
+      await (attempts === 1 ? hold : holdAfterMoving);
+      await route.fulfill({ status: 503, json: { error: "Temporary fixture error" } });
+    });
+    try {
+      await form.getByLabel("Excuse code").fill(receipt.reference);
+      await studentId.fill("UP-0");
+      await student.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      const trackedButton = await trackFocus(button);
+      await student.keyboard.press("Enter");
+      await expect(button).toHaveText("Checking…");
+      await expect.poll(() => attempts).toBe(1);
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(button).toBeFocused();
+      await student.keyboard.press("Enter");
+      await student.keyboard.press("Space");
+      release();
+      await expect(form.getByRole("alert")).toContainText("Temporary fixture error");
+      await expect(studentId).toHaveValue("UP-0");
+      await expect(button).toBeFocused();
+      expect(await trackedButton.evaluate(stayedFocused)).toBe(true);
+      await trackedButton.dispose();
+      expect(attempts).toBe(1);
+      allowRetry = true;
+      await student.keyboard.press("Enter");
+      await expect(student.getByRole("heading", { name: "Waiting for a decision" })).toBeFocused();
+      expect(attempts).toBe(2);
+
+      await student.goto(`/attend/${event.code}/excuse/status`);
+      await form.getByLabel("Excuse code").fill(receipt.reference);
+      await studentId.fill("UP-0");
+      await student.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      await student.keyboard.press("Enter");
+      await expect(button).toHaveText("Checking…");
+      await expect.poll(() => attempts).toBe(3);
+      const box = await button.boundingBox();
+      if (!box) throw new Error("The busy lookup button is not visible.");
+      await student.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await student.keyboard.press("Shift+Tab");
+      await expect(studentId).toBeFocused();
+      const trackedInput = await trackFocus(studentId);
+      releaseAfterMoving();
+      await expect(form.getByRole("alert")).toContainText("Temporary fixture error");
+      await expect(studentId).toBeFocused();
+      expect(await trackedInput.evaluate(stayedFocused)).toBe(true);
+      await trackedInput.dispose();
+      expect(attempts).toBe(3);
+
+      await student.goto(`/attend/${event.code}/excuse/status`);
+      await form.getByLabel("Excuse code").fill(receipt.reference);
+      await studentId.fill("UP-0");
+      await student.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      await student.keyboard.press("Enter");
+      await expect.poll(() => attempts).toBe(4);
+      await student.keyboard.press("Shift+Tab");
+      await expect(studentId).toBeFocused();
+      await studentId.fill("DEMO-NEWER");
+      const trackedSuccessfulInput = await trackFocus(studentId);
+      releaseSuccessAfterMoving();
+      await expect(student.getByRole("heading", { name: "Waiting for a decision" })).toBeVisible();
+      await expect(button).toHaveText("Check status");
+      expect(await trackedSuccessfulInput.evaluate(stayedFocused)).toBe(true);
+      await expect(studentId).toHaveValue("DEMO-NEWER");
+      await trackedSuccessfulInput.dispose();
+      expect(attempts).toBe(4);
+    } finally {
+      release();
+      releaseAfterMoving();
+      releaseSuccessAfterMoving();
+      await student.unroute(url);
+      if (viewport) await student.setViewportSize(viewport);
+    }
+  });
+}
+
 test("Students submit, check and appeal an excuse while officers set rules and decide", async () => {
   const event = await fixture();
   await student.goto(`/attend/${event.code}`);
@@ -882,11 +1009,13 @@ test("Students submit, check and appeal an excuse while officers set rules and d
     await checkStatus.click();
     await pendingLookup.promise;
     await studentIdInput.press("ControlOrMeta+a");
+    await studentIdInput.press("Backspace");
     await student.keyboard.insertText("UP-0");
   } finally {
     releaseLookup.resolve();
   }
-  await expect(student.getByRole("heading", { name: "Excuse rejected" })).toBeFocused();
+  await expect(student.getByRole("heading", { name: "Excuse rejected" })).toBeVisible();
+  await expect(studentIdInput).toBeFocused();
   await expect(studentIdInput).toHaveValue("UP-0");
 
   const rejectedResult = student.getByRole("region", { name: "Excuse status" });
@@ -894,8 +1023,14 @@ test("Students submit, check and appeal an excuse while officers set rules and d
     "Reason from the council: Synthetic rejection for appeal",
   );
   await expect(rejectedResult).toContainText(/Decided.*PHT/);
+  const appealButton = student.getByRole("button", { name: "Appeal this decision" });
+  await expect(appealButton).toHaveCount(0);
+  await checkStatus.click();
+  await expect(student.getByRole("heading", { name: "Excuse rejected" })).toBeFocused();
+  await expect(studentIdInput).toHaveValue("");
+  await expect(appealButton).toBeVisible();
   await shots(student, "public-excuse-status-rejected", true);
-  await student.getByRole("button", { name: "Appeal this decision" }).click();
+  await appealButton.click();
   const statement = student.getByLabel("Why should the council reconsider?");
   await expect(statement).toBeFocused();
   await statement.fill("Synthetic additional evidence for the officer");
@@ -1162,9 +1297,10 @@ test("Given thirteen program choices, When an officer searches and selects sever
 
 test("Given a prepared device and stale fine details, When refresh fails, Then the warning offers Retry and Manage devices opens the remedy", async () => {
   const event = await fixture({ title: `Synthetic stale fines ${randomUUID()}` });
-  const prepared = await admin.request.get(
-    `${endpoint}/scanner?code=${event.code}&prepare=1&device=${randomUUID()}`,
-  );
+  const prepared = await admin.request.post(`${endpoint}/scanner`, {
+    headers,
+    data: { action: "prepare", code: event.code, deviceId: randomUUID() },
+  });
   expect(prepared.ok()).toBe(true);
   await admin.goto(`/admin/event-attendance/${event.code}/upgrade`);
   await expect(admin.getByRole("heading", { name: event.title })).toBeVisible();

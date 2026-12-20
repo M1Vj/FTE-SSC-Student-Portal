@@ -16,12 +16,12 @@ vi.mock("@/server/event-attendance/scanner-guard", async (importOriginal) => {
   };
 });
 import { GET, POST } from "../app/api/admin/event-attendance/scanner/route";
-import { registerPass } from "@/server/event-attendance/passes";
+import { listPreparedDevices, registerPass } from "@/server/event-attendance/passes";
 import { saveAttendanceEvent } from "@/server/event-attendance/store";
-const body = (data: unknown) =>
+const body = (data: unknown, mediaType = "application/json") =>
   new Request("http://localhost:3002/api/admin/event-attendance/scanner", {
     method: "POST",
-    headers: { Origin: "http://localhost:3002", "Content-Type": "application/json" },
+    headers: { Origin: "http://localhost:3002", "Content-Type": mediaType },
     body: JSON.stringify(data),
   });
 beforeEach(() => {
@@ -97,7 +97,18 @@ describe("officer scanner HTTP boundaries", () => {
     const url = `http://localhost:3002/api/admin/event-attendance/scanner?code=${event.code}`;
     const counts = await GET(new Request(url + "&counts=1"));
     expect(await counts.json()).toEqual({ counts: { [event.sessions[0]!.id]: 0 } });
-    const prepared = await GET(new Request(url + `&prepare=1&device=${randomUUID()}`));
+    const deviceId = randomUUID();
+    const preparation = { action: "prepare", code: event.code, deviceId };
+    const legacy = await GET(new Request(url + `&prepare=1&device=${deviceId}`));
+    expect(legacy.status).toBe(400);
+    expect((await POST(body(preparation, "text/plain"))).status).toBe(415);
+    expect(await listPreparedDevices(event.id)).toEqual([]);
+
+    const prepared = await POST(body(preparation));
+    expect(prepared.status).toBe(200);
+    expect(await listPreparedDevices(event.id)).toEqual([
+      expect.objectContaining({ actor: "test-officer", deviceId }),
+    ]);
     const snapshot = await prepared.json();
     expect(snapshot.registrations).toHaveLength(1);
     expect(JSON.stringify(snapshot)).not.toContain(pass.token);
@@ -162,24 +173,24 @@ describe("officer scanner HTTP boundaries", () => {
       }
     }
 
-    // GET positive control with matching admissionId succeeds.
+    // GET positive control with matching admissionId succeeds (and legacy GET prepare=1 returns 400).
     const countsOk = await GET(
       new Request(baseUrl + "&counts=1", { headers: { "X-Admin-Admission": admB } }),
     );
     expect(countsOk.status).toBe(200);
-    const prepOk = await GET(
+    const legacyPrep = await GET(
       new Request(baseUrl + `&prepare=1&device=${deviceId}`, {
         headers: { "X-Admin-Admission": admB },
       }),
     );
-    expect(prepOk.status).toBe(200);
+    expect(legacyPrep.status).toBe(400);
     const searchOk = await GET(
       new Request(baseUrl + "&q=Continuity", { headers: { "X-Admin-Admission": admB } }),
     );
     expect(searchOk.status).toBe(200);
     expect((await searchOk.json()).registrations).toHaveLength(1);
 
-    // POST mismatch rejects BEFORE mutating across scan, sync, and clear-device.
+    // POST mismatch rejects BEFORE mutating across prepare, scan, sync, and clear-device.
     const postWithAdmission = (data: unknown, adm: string) =>
       POST(
         new Request("http://localhost:3002/api/admin/event-attendance/scanner", {
@@ -195,6 +206,11 @@ describe("officer scanner HTTP boundaries", () => {
       );
 
     for (const payload of [
+      {
+        action: "prepare",
+        code: event.code,
+        deviceId,
+      },
       {
         action: "scan",
         code: event.code,
@@ -219,13 +235,16 @@ describe("officer scanner HTTP boundaries", () => {
       expect(await denied.json()).toEqual({ error: "Session revoked." });
     }
 
-    // Attendance count remained 0 (mismatched scan did not mutate).
+    // Mismatched prepare and scan did not mutate server state.
+    expect(await listPreparedDevices(event.id)).toEqual([]);
     const countsAfterDenied = await GET(
       new Request(baseUrl + "&counts=1", { headers: { "X-Admin-Admission": admB } }),
     );
     expect(await countsAfterDenied.json()).toEqual({ counts: { [event.sessions[0]!.id]: 0 } });
 
-    // Positive control: matching admissionId succeeds on scan and clear-device.
+    // Positive control: matching admissionId succeeds on prepare, scan, and clear-device.
+    const prepOk = await postWithAdmission({ action: "prepare", code: event.code, deviceId }, admB);
+    expect(prepOk.status).toBe(200);
     const scanOk = await postWithAdmission(
       {
         action: "scan",

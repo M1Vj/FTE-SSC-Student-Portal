@@ -71,7 +71,10 @@ test("R6 admin can retire a stale device with a reason and recover FINAL fines",
   const device = randomUUID();
   expect(
     (
-      await page.request.get(`${endpoint}/scanner?code=${event.code}&prepare=1&device=${device}`)
+      await page.request.post(scanEndpoint, {
+        headers,
+        data: { action: "prepare", code: event.code, deviceId: device },
+      })
     ).ok(),
   ).toBe(true);
   const read = () => page.request.get(`${endpoint}?code=${event.code}`).then((r) => r.json());
@@ -250,7 +253,12 @@ test("R3 reprepare refreshes mounted revision, sessions and camera callback whil
   const page = await device.newPage();
   page.setDefaultTimeout(15000);
   const prepare = async () => {
-    const response = page.waitForResponse((r) => r.url().includes("prepare=1"));
+    const response = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === scanEndpoint &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON()?.action === "prepare",
+    );
     await menu(page, "Prepare offline");
     const snapshot = await (await response).json();
     await expect
@@ -297,7 +305,7 @@ test("R3 reprepare refreshes mounted revision, sessions and camera callback whil
     const original = (await queueRows(page))[0]!;
     // Keep the pre-existing evidence local while preparing online.
     await page.route("**/api/admin/event-attendance/scanner", (route) =>
-      route.request().method() === "POST"
+      route.request().method() === "POST" && route.request().postDataJSON()?.action === "sync"
         ? route.fulfill({
             status: 503,
             contentType: "application/json",
@@ -551,10 +559,11 @@ test("create event, independent registration window, roster and hidden draft", a
     student.getByRole("heading", { name: "That page is not published.", exact: true }),
   ).toBeVisible();
   if (info.project.name === "chromium") await shot(student, "public-draft", true);
-  const unauthorized = await student.request.get(`${scanEndpoint}?code=${event.code}&prepare=1`, {
-    maxRedirects: 0,
+  const unauthorized = await student.request.post(scanEndpoint, {
+    headers: { Origin: "http://localhost:3002" },
+    data: { action: "prepare", code: event.code, deviceId: randomUUID() },
   });
-  expect([303, 307]).toContain(unauthorized.status());
+  expect(unauthorized.status()).toBe(403);
   const write = await student.request.post(scanEndpoint, {
     headers: { Origin: "http://localhost:3002" },
     data: { action: "scan" },
@@ -1255,7 +1264,10 @@ test("3000-row roster imports, reloads, prepares and exports without truncation;
     expect(registered.ok()).toBe(true);
   }
   const prepared = await (
-    await admin.request.get(`${scanEndpoint}?code=${code}&prepare=1&device=${randomUUID()}`)
+    await admin.request.post(scanEndpoint, {
+      headers: { Origin: "http://localhost:3002" },
+      data: { action: "prepare", code, deviceId: randomUUID() },
+    })
   ).json();
   expect(
     prepared.registrations
