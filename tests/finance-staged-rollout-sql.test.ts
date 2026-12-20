@@ -417,9 +417,11 @@ async function verifyServerMaskedBoard(db: Database, label: string): Promise<voi
       const url = new URL(String(input));
       const path = url.pathname.split("/rest/v1/")[1];
       expect(path, `${label} must never fall back to raw projects`).not.toBe("projects");
-      const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(
-        path ?? "",
-      );
+      const restricted = [
+        "expenses",
+        "rpc/public_project_details",
+        "rpc/public_funds_snapshot",
+      ].includes(path ?? "");
       const expectedKey = restricted ? "synthetic-server-key" : "local-test-anon";
       expect(new Headers(init?.headers).get("apikey"), `${label} apikey for ${path}`).toBe(
         expectedKey,
@@ -446,14 +448,18 @@ async function verifyServerMaskedBoard(db: Database, label: string): Promise<voi
       }
       if (path === "expenses") return Response.json(expenses);
       if (path === "rpc/public_project_details") return Response.json(projectRows);
-      if (path === "term_funds") {
+      if (path === "rpc/public_funds_snapshot") {
+        expect(url.searchParams.get("p_term_key")).toBe("term-pub");
+        const publishedSpent = expenses.reduce((sum, row) => sum + Number(row.amount_cents), 0);
         return Response.json(
           fundRows.map((row) => ({
+            term_id: "term-pub",
+            opening_cents: row.opening_cents,
             inflow_cents: row.inflow_cents,
             committed_cents: row.committed_cents,
             spent_override_cents: row.spent_override_cents,
             spent_note: row.spent_note,
-            academic_terms: { opening_cents: row.opening_cents },
+            published_spent_cents: publishedSpent,
           })),
         );
       }

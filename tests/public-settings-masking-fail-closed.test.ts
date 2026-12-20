@@ -134,9 +134,13 @@ const termRow = {
 
 const fundRows = [
   {
-    academic_terms: { opening_cents: 12_000_000 },
+    term_id: termRow.id,
+    opening_cents: 12_000_000,
     inflow_cents: 1_500_000,
     committed_cents: 1_550_000,
+    spent_override_cents: null,
+    spent_note: null,
+    published_spent_cents: 11_126_480,
   },
 ];
 
@@ -209,7 +213,7 @@ function configureLive(settingsResponder: SettingsResponder) {
       return await settingsResponder();
     }
     if (table === "academic_terms") return Response.json([termRow]);
-    if (table === "term_funds") return Response.json(fundRows);
+    if (table === "rpc/public_funds_snapshot") return Response.json(fundRows);
     if (table === "expenses") return Response.json(expenseRows);
     if (table === "rpc/public_project_details") return Response.json(projectRows);
     return Response.json([]);
@@ -493,7 +497,7 @@ describe("configured live site_settings amountMasking fail-closed policy", () =>
           return settingsResponse({ boardTitle: "Healthy Off Board", amountMasking: "off" });
         }
         if (table === "academic_terms") return Response.json([termRow]);
-        if (table === "term_funds") return Response.json(fundRows);
+        if (table === "rpc/public_funds_snapshot") return Response.json(fundRows);
         if (table === "expenses") return Response.json(expenseRows);
         if (table === "rpc/public_project_details") return Response.json(projectRows);
         return Response.json([]);
@@ -814,7 +818,7 @@ describe("configured live site_settings amountMasking fail-closed policy", () =>
           return Response.json([{ ...siteSettingsToRow(dbSettings), updated_at: dbVersion }]);
         }
         if (table === "academic_terms") return Response.json([termRow]);
-        if (table === "term_funds") return Response.json(fundRows);
+        if (table === "rpc/public_funds_snapshot") return Response.json(fundRows);
         if (table === "expenses") return Response.json(expenseRows);
         if (table === "rpc/public_project_details") return Response.json(projectRows);
         return Response.json([]);

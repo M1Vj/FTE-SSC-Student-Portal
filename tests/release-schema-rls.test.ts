@@ -74,10 +74,14 @@ const publicProjectDetailsRpc = {
   object: "public.public_project_details(text)",
   allowed: ["service_role"],
 } as const;
+const publicFundsSnapshotRpc = {
+  object: "public.public_funds_snapshot(text)",
+  allowed: ["service_role"],
+} as const;
 const checkedRpcs: readonly {
   object: string;
   allowed: readonly (typeof rpcRoles)[number][];
-}[] = [...restrictedRpcs, publicProjectDetailsRpc];
+}[] = [...restrictedRpcs, publicProjectDetailsRpc, publicFundsSnapshotRpc];
 const privilegeMatrix: readonly {
   object: string;
   role: (typeof rpcRoles)[number];
@@ -205,14 +209,13 @@ it.skipIf(!process.env.CLEARANCE_PGLITE_MODULE)(
         }
       }
 
-      const { rows: publicExecRows } = await db.query<{ allowed: boolean }>(
-        "select has_function_privilege('public', to_regprocedure($1), 'EXECUTE') as allowed",
-        [publicProjectDetailsRpc.object],
-      );
-      expect(
-        publicExecRows[0]?.allowed,
-        `public EXECUTE on ${publicProjectDetailsRpc.object}`,
-      ).toBe(false);
+      for (const rpc of [publicProjectDetailsRpc, publicFundsSnapshotRpc]) {
+        const { rows: publicExecRows } = await db.query<{ allowed: boolean }>(
+          "select has_function_privilege('public', to_regprocedure($1), 'EXECUTE') as allowed",
+          [rpc.object],
+        );
+        expect(publicExecRows[0]?.allowed, `public EXECUTE on ${rpc.object}`).toBe(false);
+      }
 
       for (const role of apiRoles) {
         const { rows } = await db.query<{ column_name: string; allowed: boolean }>(
@@ -271,6 +274,10 @@ it.skipIf(!process.env.CLEARANCE_PGLITE_MODULE)(
           await expect(
             db.query("select * from public.public_project_details('rls-published')"),
             `${role} execute of public.public_project_details`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select * from public.public_funds_snapshot('rls-published')"),
+            `${role} execute of public.public_funds_snapshot`,
           ).rejects.toMatchObject({ code: "42501" });
         });
       }

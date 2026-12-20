@@ -78,8 +78,7 @@ async function rows(
 ): Promise<Row[]> {
   const effectiveSignal = signal ?? boardReadSignal.getStore();
   effectiveSignal?.throwIfAborted();
-  const restricted =
-    table === "expenses" || table === "rpc/public_project_details" || table === "term_funds";
+  const restricted = table === "expenses" || table === "rpc/public_project_details";
   const client = createSupabaseServerClient(restricted ? "service-role" : "anon");
   if (!client) throw new Error("Public database configuration is unavailable");
   const result: Row[] = [];
@@ -112,6 +111,111 @@ async function rows(
   }
   throw new Error("Public database result exceeds the supported page limit");
 }
+async function publicFundsSnapshot(termId: string): Promise<Row | null> {
+  const parentSignal = boardReadSignal.getStore();
+  if (parentSignal?.aborted) return null;
+  const client = createSupabaseServerClient("service-role");
+  if (!client) return null;
+  const controller = new AbortController();
+  const abortFromParent = () => controller.abort(parentSignal?.reason);
+  parentSignal?.addEventListener("abort", abortFromParent, { once: true });
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  let result: unknown;
+  try {
+    result = await client.rest<unknown>(
+      `rpc/public_funds_snapshot?p_term_key=${encodeURIComponent(termId)}`,
+      { signal: controller.signal },
+    );
+  } catch {
+    // An older schema or a failed finance read must not publish a mixed balance.
+    // The separately available expense list remains useful during rollout.
+    return null;
+  } finally {
+    clearTimeout(timeout);
+    parentSignal?.removeEventListener("abort", abortFromParent);
+  }
+  if (
+    !Array.isArray(result) ||
+    result.length !== 1 ||
+    !result[0] ||
+    typeof result[0] !== "object" ||
+    Array.isArray(result[0]) ||
+    (result[0] as Row).term_id !== termId
+  ) {
+    return null;
+  }
+  return result[0] as Row;
+}
+// A custom abort signal opts out of Next's GET deduplication. Share the
+// attempt within one server render, not across requests or term selections.
+const renderPublicFundsSnapshot = cache(publicFundsSnapshot);
+
+function snapshotCents(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value === "string" && !/^\d+$/.test(value))
+    throw new Error("Invalid public funds amount");
+  return cents(value);
+}
+
+function publishedFunds(
+  termId: string,
+  fund: Row | null,
+  itemizedSpentCents: number,
+): TermPublication["funds"] | null {
+  if (!fund) return null;
+  try {
+    const openingCents = snapshotCents(fund.opening_cents);
+    const inflowCents = snapshotCents(fund.inflow_cents);
+    const committedCents = snapshotCents(fund.committed_cents);
+    const spentOverrideCents = snapshotCents(fund.spent_override_cents);
+    const spentNote = fund.spent_note;
+    const snapshotSpentCents = snapshotCents(fund.published_spent_cents);
+    if (snapshotSpentCents === null) return null;
+    if (spentOverrideCents === null && snapshotSpentCents !== itemizedSpentCents) return null;
+    if (spentOverrideCents === null ? spentNote !== null : !isPublicSpentNote(spentNote))
+      return null;
+    const ledgerFields = [openingCents, inflowCents, committedCents];
+    if (
+      ledgerFields.includes(null) &&
+      (ledgerFields.some((value) => value !== null) || spentOverrideCents !== null)
+    )
+      return null;
+    // The displayed source pool is also derived from these fields. Reject an
+    // unsafe sum before subtracting: a final value can look safe after rounding.
+    if (
+      openingCents !== null &&
+      inflowCents !== null &&
+      !Number.isSafeInteger(openingCents + inflowCents)
+    )
+      return null;
+    const outflowCents = spentOverrideCents ?? snapshotSpentCents;
+    const availableCents =
+      openingCents !== null && inflowCents !== null && committedCents !== null
+        ? publicAvailableCents(openingCents, inflowCents, outflowCents, committedCents)
+        : null;
+    if (availableCents !== null && (!Number.isSafeInteger(availableCents) || availableCents < 0))
+      return null;
+    return {
+      currency: "PHP",
+      termId,
+      openingCents,
+      inflowCents,
+      outflowCents,
+      ...(spentOverrideCents !== null && typeof spentNote === "string"
+        ? { spentOverrideCents, spentNote }
+        : {}),
+      committedCents,
+      availableCents,
+    };
+  } catch {
+    // A malformed finance row cannot take down a valid itemized expense list.
+    return null;
+  }
+}
+
+// The fallback is kept out of the cache and out of any logging of the error.
+const uncachedBoards = new WeakMap<Error, PublicBoardResult>();
+
 async function officerMeetingAttendance(
   termId: string,
 ): Promise<Pick<TermPublication, "meetings" | "attendance" | "officerAttendanceDetailsAvailable">> {
@@ -355,7 +459,7 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     reportRows,
     officerRows,
     eventRows,
-    fundRows,
+    fund,
     attendanceRows,
     meetingAttendance,
   ] = await Promise.all([
@@ -384,10 +488,7 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
       `${scope}&active=eq.true&select=id,name,position,committee,email,office_hours,portrait_path,sort_order&order=sort_order.asc,name.asc,id.asc`,
     ),
     rows("events", eventQuery(scope)),
-    rows(
-      "term_funds",
-      `term_id=eq.${encodeURIComponent(term.id)}&${publishedParent}&select=inflow_cents,committed_cents,spent_override_cents,spent_note,academic_terms!inner(opening_cents)`,
-    ),
+    renderPublicFundsSnapshot(term.id),
     rows("rpc/public_officer_attendance", `p_term_key=${encodeURIComponent(term.id)}`),
     cachedOfficerMeetingAttendance(term.id),
   ]);
@@ -442,23 +543,7 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
   const publishedSpentCents = expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
   if (!Number.isSafeInteger(publishedSpentCents))
     throw new Error("Public expense total exceeds safe precision");
-  const fund = fundRows[0];
-  const openingCents = fund ? cents((fund.academic_terms as Row | undefined)?.opening_cents) : null;
-  const inflowCents = fund ? cents(fund.inflow_cents) : null;
-  const committedCents = fund ? cents(fund.committed_cents) : null;
-  const spentOverrideCents =
-    fund?.spent_override_cents == null ? undefined : cents(fund.spent_override_cents);
-  const spentNote = fund?.spent_note;
-  if (spentOverrideCents !== undefined && !isPublicSpentNote(spentNote))
-    throw new Error("Invalid public Spent note");
-  const outflowCents = spentOverrideCents ?? publishedSpentCents;
-  // Same reconciliation equation enforced by validateTermPublication.
-  const availableCents =
-    openingCents !== null && inflowCents !== null && committedCents !== null
-      ? publicAvailableCents(openingCents, inflowCents, outflowCents, committedCents)
-      : null;
-  if (availableCents !== null && !Number.isSafeInteger(availableCents))
-    throw new Error("Public available amount exceeds safe precision");
+  const ledger = publishedFunds(term.id, fund, publishedSpentCents);
   const publication: TermPublication = {
     id: `live-${term.id}`,
     councilId: "fte-ssc",
@@ -466,18 +551,14 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     revision: 1,
     schemaVersion: 1,
     publishedAt: new Date().toISOString(),
-    // A missing ledger remains unavailable rather than implying zero inflows or commitments.
-    funds: {
+    funds: ledger ?? {
       currency: "PHP",
       termId: term.id,
-      openingCents,
-      inflowCents,
-      outflowCents,
-      ...(spentOverrideCents !== undefined && typeof spentNote === "string"
-        ? { spentOverrideCents, spentNote }
-        : {}),
-      committedCents,
-      availableCents,
+      openingCents: null,
+      inflowCents: null,
+      outflowCents: null,
+      committedCents: null,
+      availableCents: null,
     },
     expenses,
     projects,
@@ -517,7 +598,7 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     events: mapPublicEvents(term.id, eventRows).events,
   };
   boardReadSignal.getStore()?.throwIfAborted();
-  return {
+  const result: PublicBoardResult = {
     state: "ready",
     councilId: "fte-ssc",
     terms: available,
@@ -526,11 +607,27 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     ...selection,
     requestedTermFound: requestedTermSlug === undefined || requested !== undefined,
   };
+  if (!ledger) {
+    const error = new Error("Public funds snapshot is temporarily unavailable");
+    uncachedBoards.set(error, result);
+    throw error;
+  }
+  return result;
 }
-const PUBLIC_BOARD_CACHE_KEY = "board-v2";
+// Do not reuse a pre-snapshot ledger from the persistent public data cache.
+const PUBLIC_BOARD_CACHE_KEY = "board-funds-snapshot-v2";
 const cachedPublicBoard = cachePublicRead(PUBLIC_BOARD_CACHE_KEY, PUBLIC_BOARD_TAGS, board);
+async function readPublicBoard(termSlug?: string): Promise<PublicBoardResult> {
+  try {
+    return await cachedPublicBoard(termSlug);
+  } catch (error) {
+    const fallback = error instanceof Error ? uncachedBoards.get(error) : undefined;
+    if (!fallback) throw error;
+    return fallback;
+  }
+}
 async function publicBoard(requestedTermSlug?: string): Promise<PublicBoardResult> {
-  return resolveCachedTermRead(requestedTermSlug, cachedPublicBoard);
+  return resolveCachedTermRead(requestedTermSlug, readPublicBoard);
 }
 async function eventBoard(requestedTermSlug?: string): Promise<CachedPublicEventBoardResult> {
   const { available, requested, term, selection } = await selectPublishedTerm(requestedTermSlug);

@@ -31,7 +31,11 @@ function setup(overrides: Record<string, unknown[]> = {}) {
       const url = new URL(String(input));
       const table = url.pathname.split("/rest/v1/")[1];
       expect(table).not.toBe("projects");
-      const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(table);
+      const restricted = [
+        "expenses",
+        "rpc/public_project_details",
+        "rpc/public_funds_snapshot",
+      ].includes(table);
       const expectedKey = restricted ? "synthetic-server-key" : "local-only-anon";
       expect(new Headers(init?.headers).get("apikey")).toBe(expectedKey);
       expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${expectedKey}`);
@@ -39,11 +43,15 @@ function setup(overrides: Record<string, unknown[]> = {}) {
       calls.push(table);
       const defaults: Record<string, unknown[]> = {
         academic_terms: [term],
-        term_funds: [
+        "rpc/public_funds_snapshot": [
           {
-            academic_terms: { opening_cents: term.opening_cents },
+            term_id: term.id,
+            opening_cents: term.opening_cents,
+            published_spent_cents: 11_126_480,
             inflow_cents: "1500000",
             committed_cents: "1550000",
+            spent_override_cents: null,
+            spent_note: null,
           },
         ],
         expenses: [
@@ -101,7 +109,19 @@ describe("LIVEFIX live public evidence", () => {
     });
   });
   it("keeps opening, inflow, commitments and available unavailable without a ledger row", async () => {
-    setup({ term_funds: [] });
+    setup({
+      "rpc/public_funds_snapshot": [
+        {
+          term_id: term.id,
+          opening_cents: null,
+          inflow_cents: null,
+          committed_cents: null,
+          spent_override_cents: null,
+          spent_note: null,
+          published_spent_cents: 11_126_480,
+        },
+      ],
+    });
     const result = await livePublicBoardRepository.getPublicBoard();
     if (result.state !== "ready") throw new Error("no board");
     expect(result.publication.funds).toMatchObject({
@@ -125,17 +145,72 @@ describe("LIVEFIX live public evidence", () => {
     expect(calls).not.toContain("meetings");
     expect(calls).not.toContain("meeting_attendance");
   });
-  it("rejects unsafe precision in live funds", async () => {
+  it("withholds unsafe live funds without hiding expense records", async () => {
     setup({
-      term_funds: [
+      "rpc/public_funds_snapshot": [
         {
-          academic_terms: { opening_cents: term.opening_cents },
+          term_id: term.id,
+          opening_cents: term.opening_cents,
+          published_spent_cents: 11_126_480,
           inflow_cents: "9007199254740992",
           committed_cents: 0,
+          spent_override_cents: null,
+          spent_note: null,
         },
       ],
     });
-    await expect(livePublicBoardRepository.getPublicBoard()).rejects.toThrow("amount");
+    const board = await livePublicBoardRepository.getPublicBoard();
+    expect(board).toMatchObject({
+      state: "ready",
+      publication: {
+        funds: { outflowCents: null, availableCents: null },
+        expenses: [{ receipt: "DB-only" }],
+      },
+    });
+  });
+  it("withholds amounts when safe inputs exceed precision before subtraction", async () => {
+    setup({
+      expenses: [],
+      "rpc/public_funds_snapshot": [
+        {
+          term_id: term.id,
+          opening_cents: Number.MAX_SAFE_INTEGER,
+          inflow_cents: 2,
+          committed_cents: 2,
+          spent_override_cents: null,
+          spent_note: null,
+          published_spent_cents: 0,
+        },
+      ],
+    });
+    const board = await livePublicBoardRepository.getPublicBoard();
+    expect(board).toMatchObject({
+      state: "ready",
+      publication: { funds: { openingCents: null, outflowCents: null, availableCents: null } },
+    });
+  });
+  it("preserves receipts when a snapshot violates the nonnegative balance contract", async () => {
+    setup({
+      "rpc/public_funds_snapshot": [
+        {
+          term_id: term.id,
+          opening_cents: 11_126_479,
+          inflow_cents: 0,
+          committed_cents: 0,
+          spent_override_cents: null,
+          spent_note: null,
+          published_spent_cents: 11_126_480,
+        },
+      ],
+    });
+    const board = await livePublicBoardRepository.getPublicBoard();
+    expect(board).toMatchObject({
+      state: "ready",
+      publication: {
+        expenses: [{ receipt: "DB-only" }],
+        funds: { outflowCents: null, availableCents: null },
+      },
+    });
   });
   it("builds the live sitemap from DB public slugs with current-term canonical URLs", async () => {
     setup({

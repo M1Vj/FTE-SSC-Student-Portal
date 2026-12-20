@@ -151,7 +151,7 @@ it("maps the live store mutation to the RPC and maps a refused stale version to 
   });
 });
 
-it("uses the live public override and joined opening balance with published-only expense rows", async () => {
+it("uses the published snapshot override and opening balance with published-only expense rows", async () => {
   vi.stubEnv("SUPABASE_URL", "https://finance.invalid");
   vi.stubEnv("SUPABASE_ANON_KEY", "synthetic-anon");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
@@ -168,20 +168,25 @@ it("uses the live public override and joined opening balance with published-only
   };
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: string) => {
+    vi.fn(async (input: string, init?: RequestInit) => {
       const url = new URL(input);
       switch (url.pathname.split("/").at(-1)) {
         case "academic_terms":
           return Response.json([term]);
-        case "term_funds": {
-          expect(url.searchParams.get("select")).toContain("academic_terms!inner(opening_cents)");
+        case "public_funds_snapshot": {
+          expect(url.pathname).toBe("/rest/v1/rpc/public_funds_snapshot");
+          expect(url.searchParams.get("p_term_key")).toBe(term.id);
+          expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
+          expect(init?.redirect).toBe("error");
           return Response.json([
             {
-              academic_terms: { opening_cents: edited.openingCents },
+              term_id: term.id,
+              opening_cents: edited.openingCents,
               inflow_cents: edited.inflowCents,
               committed_cents: edited.committedCents,
               spent_override_cents: edited.spentOverrideCents,
               spent_note: edited.spentNote,
+              published_spent_cents: 500,
             },
           ]);
         }
@@ -207,6 +212,7 @@ it("uses the live public override and joined opening balance with published-only
     state: "ready",
     publication: {
       funds: {
+        openingCents: edited.openingCents,
         outflowCents: edited.spentOverrideCents,
         spentNote: edited.spentNote,
         availableCents: 2_300_000,

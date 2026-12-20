@@ -34,6 +34,18 @@ function rows(table: string) {
   if (table === "academic_terms") return [term];
   if (table === "site_settings")
     return [{ council_id: "fte-ssc", board_title: "Local database proof" }];
+  if (table === "public_funds_snapshot")
+    return [
+      {
+        term_id: term.id,
+        opening_cents: null,
+        inflow_cents: null,
+        committed_cents: null,
+        spent_override_cents: null,
+        spent_note: null,
+        published_spent_cents: 1250,
+      },
+    ];
   if (table === "expenses")
     return [
       {
@@ -100,7 +112,9 @@ describe("configured public reads", () => {
       const url = new URL(String(input));
       expect(url.pathname).not.toBe("/rest/v1/projects");
       const table = url.pathname.split("/").at(-1)!;
-      const restricted = ["expenses", "public_project_details", "term_funds"].includes(table);
+      const restricted = ["expenses", "public_project_details", "public_funds_snapshot"].includes(
+        table,
+      );
       const key = restricted ? "synthetic-server-key" : "local-demo-anon";
       expect(new Headers(init?.headers).get("apikey")).toBe(key);
       expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${key}`);
@@ -110,6 +124,9 @@ describe("configured public reads", () => {
           expect(url.pathname).toBe("/rest/v1/rpc/public_project_details");
           expect(url.searchParams.get("p_term_key")).toBe(term.id);
           expect(url.searchParams.get("council_id")).toBe("eq.fte-ssc");
+        } else if (table === "public_funds_snapshot") {
+          expect(url.pathname).toBe("/rest/v1/rpc/public_funds_snapshot");
+          expect(url.searchParams.get("p_term_key")).toBe(term.id);
         } else {
           expect(url.searchParams.get("term_id")).toBe(`eq.${term.id}`);
           expect(url.searchParams.get("select")).toContain("academic_terms!inner(");
@@ -162,6 +179,94 @@ describe("configured public reads", () => {
       }
     }
   });
+  it.each<{
+    label: string;
+    listSpend: number;
+    snapshotSpend: number | null;
+    available: number | null;
+    snapshotTerm?: string;
+    override?: number;
+  }>([
+    {
+      label: "same snapshot",
+      listSpend: 130,
+      snapshotSpend: 130,
+      available: 200,
+    },
+    {
+      label: "publication changed between reads",
+      listSpend: 100,
+      snapshotSpend: 130,
+      available: null,
+    },
+    {
+      label: "rollout before the migration cannot recover the existing override",
+      listSpend: 100,
+      snapshotSpend: null,
+      available: null,
+    },
+    {
+      label: "an unexpected term in the snapshot",
+      listSpend: 130,
+      snapshotSpend: 130,
+      snapshotTerm: "other",
+      available: null,
+    },
+    {
+      label: "a coherent manual zero despite itemized drift",
+      listSpend: 100,
+      snapshotSpend: 130,
+      override: 0,
+      available: 330,
+    },
+  ])(
+    "keeps a coherent available balance: $label",
+    async ({ listSpend, snapshotSpend, available, snapshotTerm, override }) => {
+      const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const table = url.pathname.split("/").at(-1)!;
+        if (table === "term_funds") throw new Error("Unexpected independent ledger read");
+        if (table === "expenses") {
+          return Response.json(rows(table).map((row) => ({ ...row, amount_cents: listSpend })));
+        }
+        if (table === "public_funds_snapshot") {
+          expect(url.pathname).toBe("/rest/v1/rpc/public_funds_snapshot");
+          expect(url.searchParams.get("p_term_key")).toBe(term.id);
+          expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
+          expect(init?.redirect).toBe("error");
+          return snapshotSpend === null
+            ? Response.json({ code: "PGRST202" }, { status: 404 })
+            : Response.json([
+                {
+                  term_id: snapshotTerm ?? term.id,
+                  opening_cents: 300,
+                  inflow_cents: 100,
+                  committed_cents: 70,
+                  spent_override_cents: override ?? null,
+                  spent_note: override === undefined ? null : "Audited zero",
+                  published_spent_cents: snapshotSpend,
+                },
+              ]);
+        }
+        return Response.json(rows(table));
+      });
+      live(fetcher);
+      const { board } = await getPublicBoardWithSettings("local-proof");
+      if (board.state !== "ready") throw new Error("Expected live board");
+      expect(board.publication.funds.availableCents).toBe(available);
+      expect(board.publication.funds.outflowCents).toBe(
+        available === null ? null : (override ?? listSpend),
+      );
+      expect(board.publication.funds.spentNote).toBe(
+        override === undefined ? undefined : "Audited zero",
+      );
+      expect(board.publication.expenses[0]?.amountCents).toBe(listSpend);
+      expect(board.publication.funds.committedCents).toBe(available === null ? null : 70);
+      const requests = fetcher.mock.calls.map(([input]) => new URL(String(input)).pathname);
+      expect(requests.filter((path) => path.endsWith("/public_funds_snapshot"))).toHaveLength(1);
+      expect(requests.some((path) => path.endsWith("/term_funds"))).toBe(false);
+    },
+  );
   it("isolates a malformed event article to that event detail across healthy, fault, and recovery states", async () => {
     const validA = [{ heading: "Overview A", paragraphs: ["Healthy sibling A."] }];
     const validB = [{ heading: "Overview B", paragraphs: ["Healthy sibling B."] }];
@@ -285,7 +390,7 @@ describe("configured public reads", () => {
     await expect(getPublicBoardWithSettings()).rejects.toThrow("configuration is unavailable");
     for (const [input] of fetcher.mock.calls) {
       expect(new URL(String(input)).pathname).not.toMatch(
-        /\/(expenses|projects|public_project_details|term_funds)$/,
+        /\/(expenses|projects|public_project_details|public_funds_snapshot|term_funds)$/,
       );
     }
   });

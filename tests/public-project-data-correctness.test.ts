@@ -24,9 +24,22 @@ vi.mock("@/lib/supabase/server", () => ({
         expect(access).toBe("service-role");
         return storedExpenses;
       }
-      if (table === "term_funds") {
+      if (table === "rpc/public_funds_snapshot") {
         expect(access).toBe("service-role");
-        return [];
+        return [
+          {
+            term_id: liveTerm.id,
+            opening_cents: null,
+            inflow_cents: null,
+            committed_cents: null,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: storedExpenses.reduce(
+              (sum, row) => sum + Number(row.amount_cents),
+              0,
+            ),
+          },
+        ];
       }
       expect(access).toBe("anon");
       return [];
