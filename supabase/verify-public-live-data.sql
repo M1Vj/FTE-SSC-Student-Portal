@@ -17,10 +17,12 @@ select id,portrait_path from public.officers where term_id='TERM-2026-2027-FIRST
 select role_name,
  has_table_privilege(role_name,'public.meetings','SELECT') as raw_meetings_readable,
  has_table_privilege(role_name,'public.meeting_attendance','SELECT') as raw_attendance_readable,
- has_table_privilege(role_name,'public.term_funds','INSERT,UPDATE,DELETE') as ledger_write_granted
+ has_table_privilege(role_name,'public.term_funds','INSERT,UPDATE,DELETE') as ledger_write_granted,
+ pg_catalog.has_function_privilege(role_name,'public.public_project_details(text)','EXECUTE') as project_details_rpc_executable
 from (values ('anon'),('authenticated')) roles(role_name);
 select pg_catalog.has_function_privilege('anon','public.public_officer_attendance(text)','EXECUTE') as anon_text_rpc,
- pg_catalog.has_function_privilege('anon','public.public_officer_attendance(uuid)','EXECUTE') as anon_uuid_rpc;
+ pg_catalog.has_function_privilege('anon','public.public_officer_attendance(uuid)','EXECUTE') as anon_uuid_rpc,
+ pg_catalog.has_function_privilege('service_role','public.public_project_details(text)','EXECUTE') as service_role_project_details_rpc;
 set local role anon;
 -- Expect two seeded published ledger rows and no archived row.
 select term_id,inflow_cents,committed_cents from public.term_funds order by term_id;
