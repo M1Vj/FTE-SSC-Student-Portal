@@ -79,6 +79,10 @@ create table admin_trash_private.document_return_holds (
 );
 create index document_return_holds_path_idx on admin_trash_private.document_return_holds(path);
 
+-- Serialize concurrent admin_trash writers from the backfill snapshot read
+-- through track_document_returns trigger installation and commit.
+lock table public.admin_trash in share row exclusive mode;
+
 -- For older manifests, use the object at the original Trash location or a
 -- uniquely owned live object that predates deletion. A newer object at the
 -- destination is not evidence of a return. Key holds by the original source
@@ -208,5 +212,7 @@ revoke all on function public.admin_reserve_document_id(),
   public.admin_document_download_ready(text) from public, anon, authenticated;
 grant execute on function public.admin_reserve_document_id(),
   public.admin_document_download_ready(text) to service_role;
+
+notify pgrst, 'reload schema';
 
 commit;

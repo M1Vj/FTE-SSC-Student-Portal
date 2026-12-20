@@ -3652,3 +3652,36 @@ describe.skipIf(!pgliteModule)("Wave 2 P1-B2 111-migration baseline upgrade in P
     }
   }, 30_000);
 });
+
+describe("20261212231128 document storage identities migration shape", () => {
+  it("serializes admin_trash backfill with SHARE ROW EXCLUSIVE lock and reloads PostgREST before commit", () => {
+    const sql = readFileSync(
+      new URL("20261212231128_document_storage_identities.sql", directory),
+      "utf8",
+    )
+      .replace(/--[^\n]*/g, "")
+      .toLowerCase();
+
+    const beginIndex = sql.search(/\bbegin\s*;/);
+    const lockIndex = sql.search(
+      /\block\s+table\s+public\.admin_trash\s+in\s+share\s+row\s+exclusive\s+mode\s*;/,
+    );
+    const backfillWithIndex = sql.search(/\bwith\s+backfill_candidates\s+as\s*\(/);
+    const backfillInsertIndex = sql.search(
+      /\binsert\s+into\s+admin_trash_private\.document_return_holds\b/,
+    );
+    const triggerIndex = sql.search(
+      /\bcreate\s+trigger\s+track_document_returns\b[\s\S]*?\bon\s+public\.admin_trash\b/,
+    );
+    const notifyIndex = sql.search(/\bnotify\s+pgrst\s*,\s*'reload schema'\s*;/);
+    const commitIndex = sql.search(/\bcommit\s*;/);
+
+    expect(beginIndex).toBeGreaterThanOrEqual(0);
+    expect(lockIndex).toBeGreaterThan(beginIndex);
+    expect(backfillWithIndex).toBeGreaterThan(lockIndex);
+    expect(backfillInsertIndex).toBeGreaterThan(backfillWithIndex);
+    expect(triggerIndex).toBeGreaterThan(backfillInsertIndex);
+    expect(notifyIndex).toBeGreaterThan(triggerIndex);
+    expect(commitIndex).toBeGreaterThan(notifyIndex);
+  });
+});
