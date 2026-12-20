@@ -327,11 +327,18 @@ function jsonResponse(body: unknown, status = 200) {
   };
 }
 
-async function flushUi(rounds = 16) {
+const pendingDigests = new Set<Promise<unknown>>();
+
+async function flushUi(rounds = 24) {
   for (let i = 0; i < rounds; i++) {
     await act(async () => {
       await Promise.resolve();
     });
+    while (pendingDigests.size > 0) {
+      await act(async () => {
+        await Promise.allSettled([...pendingDigests]);
+      });
+    }
   }
 }
 
@@ -341,6 +348,11 @@ async function flushUntil(predicate: () => boolean, maxRounds = 400) {
     await act(async () => {
       await Promise.resolve();
     });
+    while (pendingDigests.size > 0) {
+      await act(async () => {
+        await Promise.allSettled([...pendingDigests]);
+      });
+    }
   }
 }
 
@@ -461,6 +473,8 @@ describe.skipIf(!jsdomModule)(
       } as unknown as PublicAttendanceEvent & { revision: number };
     }
 
+    let restoreSubtleDigest: (() => void) | null = null;
+
     beforeAll(async () => {
       hashA = await hashPass(TOKEN_A);
       hashB = await hashPass(TOKEN_B);
@@ -496,6 +510,25 @@ describe.skipIf(!jsdomModule)(
       installDomGlobals();
       ({ createRoot } = await import("react-dom/client"));
       ({ EventScanner } = await import("@/components/admin/event-attendance/event-scanner"));
+
+      const subtle = globalThis.crypto.subtle;
+      const originalDigest = subtle.digest.bind(subtle);
+      const originalDescriptor = Object.getOwnPropertyDescriptor(subtle, "digest");
+      subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+        const promise = originalDigest(algorithm, data);
+        pendingDigests.add(promise);
+        void promise.finally(() => {
+          pendingDigests.delete(promise);
+        });
+        return promise;
+      }) as typeof subtle.digest;
+      restoreSubtleDigest = () => {
+        if (originalDescriptor) {
+          Object.defineProperty(subtle, "digest", originalDescriptor);
+        } else {
+          delete (subtle as { digest?: unknown }).digest;
+        }
+      };
     });
 
     beforeEach(() => {
@@ -517,6 +550,9 @@ describe.skipIf(!jsdomModule)(
     });
 
     afterAll(() => {
+      restoreSubtleDigest?.();
+      restoreSubtleDigest = null;
+      pendingDigests.clear();
       dom.window.close();
     });
 
