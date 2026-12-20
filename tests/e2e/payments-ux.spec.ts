@@ -490,6 +490,68 @@ test("Payment lookup retries with the same details and clears the ID after succe
   );
 });
 
+for (const scenario of [
+  { status: "Verified", plan: "full", heading: "Payment verified" },
+  { status: "Verified", plan: "half", heading: "Payment verified" },
+  { status: "Pending verification", plan: "full", heading: "Waiting for an officer to check" },
+  { status: "Rejected", plan: "full", heading: "Submission rejected" },
+  { status: "Cancelled", plan: "full", heading: "Submission cancelled" },
+  { status: "Refunded", plan: "full", heading: "Refund recorded" },
+]) {
+  test(`Payment clearance: ${scenario.status} (${scenario.plan}) contact guidance`, async ({
+    page,
+  }) => {
+    await page.route("**/api/pay/status", (route) =>
+      route.fulfill({
+        json: {
+          submission: {
+            reference: "PAY-AAAA-BBBB",
+            payableTitle: "Synthetic public payment",
+            name: "S***",
+            studentId: "S***",
+            paymentStatus: scenario.status,
+            paymentPlan: scenario.plan,
+            fulfilmentStatus: null,
+            totalCents: 45000,
+            fullTotalCents: scenario.plan === "half" ? 90000 : 45000,
+            councilContact: "Synthetic council",
+          },
+        },
+      }),
+    );
+    await page.goto("/pay/status");
+    await page.getByLabel("Council reference code", { exact: true }).fill("PAY-AAAA-BBBB");
+    await page.getByLabel("Student ID", { exact: true }).fill("SYNTHETIC");
+    await page.getByRole("button", { name: "Check status", exact: true }).press("Enter");
+    const result = page.getByRole("region", { name: "Payment status" });
+    await expect(result).toBeVisible();
+    await expect(result.getByRole("heading", { name: scenario.heading })).toBeFocused();
+    const contact = result.getByRole("link", { name: "Contact the council about clearance" });
+    const receipt = result.getByRole("link", { name: "View receipt" });
+    if (scenario.status !== "Verified") {
+      await expect(contact).toHaveCount(0);
+      await expect(receipt).toHaveCount(0);
+      return;
+    }
+    await expect(result.getByText(/That does not confirm clearance\./)).toBeVisible();
+    await expect(contact).toHaveAttribute("href", "/contact");
+    await expect(receipt).toHaveAttribute("href", "/pay/receipt/PAY-AAAA-BBBB");
+    await page.keyboard.press("Tab");
+    await expect(contact).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(receipt).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(contact).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Contact", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "View the council" })).toHaveAttribute(
+      "href",
+      "/#officers",
+    );
+    expect(new URL(page.url()).search).toBe("");
+  });
+}
+
 test("Scenario: given an unresponsive upload, a 60-second deadline keeps the draft and recovery key for retry", async ({
   page,
 }) => {

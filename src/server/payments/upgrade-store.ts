@@ -38,6 +38,7 @@ export type EmailDelivery = {
   reason: string;
   at: string;
   attempt: string;
+  unconfirmed?: boolean;
 };
 export type StoredSmtp = {
   version: number;

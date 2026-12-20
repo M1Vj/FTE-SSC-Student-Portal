@@ -73,7 +73,7 @@ export async function addMessageNoteAction(
   if (!guarded.ok) return guarded;
 
   const result = await getAdminStore().addMessageNote(id.value, note.value, guarded.data);
-  if (result.ok) {
+  if (result.ok || result.error.mutationApplied) {
     revalidateAfterAdminChange("messages");
   }
   return result;

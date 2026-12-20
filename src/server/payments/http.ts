@@ -57,9 +57,8 @@ export function checkPaymentRate(namespace: string, key: string, now = Date.now(
   );
 }
 export async function checkPublicRequest(request: Request, namespace: string) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin)
-    throw new PaymentError("This request origin is not allowed.", 403);
+  if (!isAllowedRequestOrigin(request.headers.get("origin"), request.headers.get("host")))
+    throw new PaymentError("Reload the payments page and try again.", 403);
   const key = trustedClientThrottleKey(
     request.headers.get("x-forwarded-for"),
     request.headers.get("x-real-ip"),

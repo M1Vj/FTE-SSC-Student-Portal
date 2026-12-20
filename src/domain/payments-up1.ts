@@ -383,6 +383,37 @@ export function sectionReport(roster: RosterStudent[], submissions: ReportSubmis
   };
 }
 export type SectionReport = ReturnType<typeof sectionReport>;
+
+function exportedOffRoster(report: SectionReport, filter: ReportFilter) {
+  const off = report.offRoster;
+  return off &&
+    off.paid + off.pending > 0 &&
+    !filtered(filter) &&
+    (!filter.group || filter.group === NOT_ON_ROSTER)
+    ? off
+    : null;
+}
+
+export function sectionReportMetadata(report: SectionReport, filter: ReportFilter = {}) {
+  const groups = report.groups.filter((group) => reportGroupMatches(group, filter));
+  const inSections = groups.reduce(
+    (count, group) => count + group.paid + group.pending + group.notPaid,
+    0,
+  );
+  const off = exportedOffRoster(report, filter);
+  return {
+    populationBasis: report.withoutRoster
+      ? "observed-submitters-only"
+      : "expected-payer-roster-plus-additional-submitters",
+    expectedPayerRosterCount: report.rosterCount,
+    includedSectionCount: groups.length,
+    includedExpectedPayerCount: report.withoutRoster ? 0 : inSections,
+    includedObservedSubmittersOutsideRosterCount: report.withoutRoster
+      ? inSections
+      : (off?.paid ?? 0) + (off?.pending ?? 0),
+  };
+}
+
 /** One summary row per program & year group, then one row per student with their status. */
 export function sectionReportCsv(report: SectionReport, filter: ReportFilter = {}): string {
   const rows: unknown[][] = [
@@ -437,13 +468,8 @@ export function sectionReportCsv(report: SectionReport, filter: ReportFilter = {
     ]);
     studentRows(reportGroupKey(g));
   }
-  const off = report.offRoster;
-  if (
-    off &&
-    off.paid + off.pending > 0 &&
-    !filtered(filter) &&
-    (!filter.group || filter.group === NOT_ON_ROSTER)
-  ) {
+  const off = exportedOffRoster(report, filter);
+  if (off) {
     rows.push([
       "",
       "Not on roster",

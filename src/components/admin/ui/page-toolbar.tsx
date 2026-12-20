@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import { Popover, usePopoverClose } from "./popover";
 import { GuardedLink } from "./guarded-link";
@@ -21,6 +22,7 @@ export type ToolbarSecondaryAction = {
   label: string;
   onSelect?: () => void;
   href?: string;
+  download?: boolean;
   /** Renders the entry in the danger tone (delete, archive, unpublish). */
   danger?: boolean;
 };
@@ -42,6 +44,14 @@ export type PageToolbarProps = {
     resetEpoch?: number;
     maxLength?: number;
     tourTarget?: string;
+  };
+  searchInputRef?: Ref<HTMLInputElement>;
+  searchClear?: {
+    generation: number;
+    pending: boolean;
+    preserveDraft: boolean;
+    matchFallback: boolean;
+    timedOut: boolean;
   };
   filter?: ReactNode;
   sort?: ReactNode;
@@ -73,6 +83,8 @@ function MoreActionsMenu({ actions }: { actions: readonly ToolbarSecondaryAction
             key={action.label}
             className={`adm-more-actions__item${action.danger ? " is-danger" : ""}`}
             href={action.href}
+            download={action.download}
+            prefetch={action.download ? false : undefined}
             onClick={() => close()}
           >
             {action.label}
@@ -99,6 +111,8 @@ export function PageToolbar({
   label,
   resultCount,
   search,
+  searchInputRef,
+  searchClear,
   filter,
   sort,
   secondary,
@@ -148,7 +162,15 @@ export function PageToolbar({
       {...(tourTarget ? { "data-tour": tourTarget } : {})}
     >
       <div className="adm-page-toolbar" data-compact={compact ? "true" : "false"}>
-        {search ? <SearchControl key={searchReset} search={search} label={label} /> : null}
+        {search ? (
+          <SearchControl
+            key={searchReset}
+            search={search}
+            label={label}
+            inputRef={searchInputRef}
+            clear={searchClear}
+          />
+        ) : null}
         {/* Controls share the desktop row. Compact layouts keep search above
             the controls and allow long actions to wrap within the canvas. */}
         <span className="adm-page-toolbar__controls">
@@ -160,7 +182,12 @@ export function PageToolbar({
                 {secondaryActions.map((action) =>
                   action.label === "Download CSV" ? (
                     action.href ? (
-                      <ButtonLink key={action.label} href={action.href}>
+                      <ButtonLink
+                        key={action.label}
+                        href={action.href}
+                        download={action.download}
+                        prefetch={action.download ? false : undefined}
+                      >
                         Download CSV
                       </ButtonLink>
                     ) : (
@@ -173,6 +200,8 @@ export function PageToolbar({
                       key={action.label}
                       className={`adm-btn adm-btn--ghost${action.danger ? " adm-btn--danger-ghost" : ""}`}
                       href={action.href}
+                      download={action.download}
+                      prefetch={action.download ? false : undefined}
                     >
                       {action.label}
                     </GuardedLink>
@@ -261,18 +290,40 @@ export function PageToolbar({
 function SearchControl({
   search,
   label,
+  inputRef,
+  clear,
 }: {
   search: NonNullable<PageToolbarProps["search"]>;
   label?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  clear?: PageToolbarProps["searchClear"];
 }) {
   const searchId = useId();
+  const clearGeneration = clear?.generation ?? 0;
+  const clearing = clear?.pending ?? false;
+  const timedOut = clearing && (clear?.timedOut ?? false);
   const [draft, setDraft] = useState({
     resetEpoch: search.resetEpoch,
     source: search.value,
     value: search.value,
     committed: [] as readonly string[],
+    clearGeneration,
+    clearing: false,
+    timedOut: false,
+    edited: false,
   });
-  if (draft.resetEpoch !== search.resetEpoch) {
+  if (draft.clearGeneration !== clearGeneration) {
+    setDraft({
+      resetEpoch: search.resetEpoch,
+      source: search.value,
+      value: "",
+      committed: [],
+      clearGeneration,
+      clearing,
+      timedOut,
+      edited: false,
+    });
+  } else if (draft.resetEpoch !== search.resetEpoch) {
     const remaining =
       draft.source !== search.value
         ? (() => {
@@ -288,25 +339,51 @@ function SearchControl({
       source: search.value,
       value: "",
       committed: latestPending.trim() ? [...remaining, ""] : remaining,
+      clearGeneration,
+      clearing,
+      timedOut,
+      edited: false,
     });
-  } else if (draft.source !== search.value) {
-    const committedIndex = draft.committed.findIndex(
-      (committed) => committed.trim() === search.value.trim(),
-    );
+  } else if (draft.source !== search.value || draft.clearing !== clearing) {
+    const endedClear = draft.clearing && !clearing;
+    const committedIndex =
+      !endedClear || clear?.matchFallback
+        ? draft.committed.findIndex((committed) => committed.trim() === search.value.trim())
+        : -1;
+    const keepClearDraft = endedClear && clear?.preserveDraft && draft.edited;
     setDraft({
       resetEpoch: search.resetEpoch,
       source: search.value,
       value:
-        committedIndex >= 0 && draft.value.trim() !== search.value.trim()
+        keepClearDraft || (committedIndex >= 0 && draft.value.trim() !== search.value.trim())
           ? draft.value
           : search.value,
       committed: committedIndex >= 0 ? draft.committed.slice(committedIndex + 1) : [],
+      clearGeneration,
+      clearing,
+      timedOut,
+      edited: keepClearDraft === true,
     });
+  } else if (draft.timedOut !== timedOut) {
+    // If Clear stalled untouched, show the query actually filtering the rows.
+    setDraft({ ...draft, timedOut, value: draft.edited ? draft.value : search.value });
   }
   const value = draft.value;
   const delay = search.debounceMs ?? 0;
+  const waitingForClear = clearing && !timedOut;
   const onChange = search.onChange;
-  const latestCommitted = draft.committed.at(-1) ?? search.value;
+  const latest = draft.committed.at(-1);
+  const latestCommitted = latest ?? search.value;
+  const committed = clear
+    ? latest?.trim() === value.trim()
+    : value.trim() === latestCommitted.trim();
+  // A post-timeout edit must use the cleared filter target even if it matches
+  // the old URL. A newer edit can also supersede an unresolved search.
+  const unchanged = clear
+    ? timedOut && draft.edited
+      ? false
+      : value.trim() === search.value.trim() && latest === undefined
+    : false;
   const timerRef = useRef<number | null>(null);
   useEffect(() => {
     const onPopState = () => {
@@ -318,10 +395,10 @@ function SearchControl({
         current.value === current.source && current.committed.length === 0
           ? current
           : {
-              resetEpoch: current.resetEpoch,
-              source: current.source,
+              ...current,
               value: current.source,
               committed: [],
+              edited: false,
             },
       );
     };
@@ -329,7 +406,7 @@ function SearchControl({
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
   useEffect(() => {
-    if (!delay || value.trim() === latestCommitted.trim()) return;
+    if (waitingForClear || !delay || committed || unchanged) return;
     const timer = window.setTimeout(() => {
       timerRef.current = null;
       setDraft((current) => ({ ...current, committed: [...current.committed, value] }));
@@ -340,7 +417,7 @@ function SearchControl({
       window.clearTimeout(timer);
       if (timerRef.current === timer) timerRef.current = null;
     };
-  }, [delay, value, latestCommitted, onChange]);
+  }, [waitingForClear, delay, committed, unchanged, value, onChange]);
   return (
     <div
       className="adm-page-toolbar__search"
@@ -365,6 +442,7 @@ function SearchControl({
         <path d="M10.5 10.5L14 14" />
       </svg>
       <input
+        ref={inputRef}
         id={searchId}
         type="search"
         className="adm-page-toolbar__input"
@@ -373,8 +451,14 @@ function SearchControl({
         value={delay ? value : search.value}
         onChange={(event) => {
           const next = event.target.value;
-          if (delay) setDraft((current) => ({ ...current, source: search.value, value: next }));
-          else search.onChange(next);
+          if (delay) {
+            setDraft((current) => ({
+              ...current,
+              source: search.value,
+              value: next,
+              edited: true,
+            }));
+          } else search.onChange(next);
         }}
       />
     </div>

@@ -68,8 +68,12 @@ const STATUS_TONE: Record<ReportStatusLabel, StatusChipTone> = {
   "Not yet paid": "danger",
   "Paid, not on roster": "info",
 };
-const exportHref = (payableId: string, filter: ReportFilter) => {
-  const params = new URLSearchParams({ export: "csv" });
+const exportHref = (
+  payableId: string,
+  filter: ReportFilter,
+  format: "csv" | "metadata" = "csv",
+) => {
+  const params = new URLSearchParams({ export: format });
   for (const [key, value] of Object.entries(filter)) if (value) params.set(key, value);
   return `${collectionEndpoint(payableId)}&${params}`;
 };
@@ -97,6 +101,14 @@ export function SectionReport({
   const hasRoster = !!data && data.roster.length > 0;
   const sortValue = sort || (hasRoster ? "share" : "name");
   const filter: ReportFilter = { query, ...facets };
+  const downloadActions = [
+    { label: "Download report CSV", href: exportHref(payableId, filter), download: true },
+    {
+      label: "Download report metadata (JSON)",
+      href: exportHref(payableId, filter, "metadata"),
+      download: true,
+    },
+  ];
   const filtering = !!(query.trim() || facets.program || facets.year);
   const sections = useMemo(() => {
     if (!report) return [];
@@ -284,11 +296,14 @@ export function SectionReport({
       {!data || !report ? (
         <LoadingRegion label="Loading program & year report" />
       ) : report.groups.length === 0 && rows.length === 0 ? (
-        <KitEmptyState
-          variant="true-empty"
-          title="No payments yet"
-          body="Program & year groups appear here after students submit payments. Import a roster to also see who hasn't paid."
-        />
+        <>
+          <PageToolbar secondaryActions={downloadActions} />
+          <KitEmptyState
+            variant="true-empty"
+            title="No payments yet"
+            body="Program & year groups appear here after students submit payments. Import a roster to also see who hasn't paid."
+          />
+        </>
       ) : (
         <>
           <PageToolbar
@@ -345,9 +360,7 @@ export function SectionReport({
                 ]}
               />
             }
-            secondaryActions={[
-              { label: "Download report CSV", href: exportHref(payableId, filter) },
-            ]}
+            secondaryActions={downloadActions}
           />
           {!hasRoster && (
             <InlineHint id="pay-roster-hint">
@@ -445,9 +458,23 @@ export function SectionReport({
           title={rowLabel(open)}
           size="lg"
           footer={
-            <ButtonLink href={exportHref(payableId, { group: open.key })}>
-              Download this group (CSV)
-            </ButtonLink>
+            <>
+              <ButtonLink
+                download
+                prefetch={false}
+                href={exportHref(payableId, { group: open.key })}
+              >
+                Download this group (CSV)
+              </ButtonLink>
+              <ButtonLink
+                variant="ghost"
+                href={exportHref(payableId, { group: open.key }, "metadata")}
+                download
+                prefetch={false}
+              >
+                Download this group metadata (JSON)
+              </ButtonLink>
+            </>
           }
         >
           <div className="pay-admin-stack">

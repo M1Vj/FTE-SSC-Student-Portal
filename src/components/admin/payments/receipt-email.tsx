@@ -1,97 +1,275 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PaymentSubmission } from "@/domain/payments";
-import {
-  Button,
-  ButtonLink,
-  Card,
-  StatusChip,
-  useAnnounce,
-  usePageTitle,
-} from "@/components/admin/ui";
+import { Button, ButtonLink, Card, StatusChip, usePageTitle } from "@/components/admin/ui";
 import { formatManila, maskEmail } from "@/components/payments/format";
 
-type Delivery = { status: "sending" | "sent" | "failed"; reason: string; at: string } | null;
+type Delivery = {
+  status: "sending" | "sent" | "failed";
+  reason: string;
+  at: string;
+  unconfirmed?: boolean;
+} | null;
 type Submission = Pick<
   PaymentSubmission,
   "id" | "paymentStatus" | "receiptEmailConsent" | "identity" | "version"
 >;
 
-export function ReceiptEmailCard({ submission }: { submission: Submission }) {
-  const announce = useAnnounce();
-  const [delivery, setDelivery] = useState<Delivery>(null),
-    [loaded, setLoaded] = useState(false),
-    [setup, setSetup] = useState<"ready" | "off" | "key_missing">("ready"),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+type Setup = "ready" | "off" | "key_missing";
+type ReceiptStatus =
+  | { kind: "checking" }
+  | { kind: "unknown"; rechecking: boolean }
+  | { kind: "known"; delivery: Delivery; setup: Setup };
+
+// A row can remount while its outgoing request is still in flight in this page.
+const pendingReceiptWrites = new Map<string, Promise<void>>();
+const UNCONFIRMED_DELIVERY = "Delivery is not confirmed yet. Reload the submission to check.";
+
+function readDelivery(data: unknown): Delivery {
+  if (data === null || typeof data !== "object" || !("delivery" in data)) {
+    throw new Error("Receipt delivery status unavailable");
+  }
+  const delivery = data.delivery;
+  if (delivery === null) return null;
+  if (
+    typeof delivery !== "object" ||
+    delivery === null ||
+    !("status" in delivery) ||
+    (delivery.status !== "sending" && delivery.status !== "sent" && delivery.status !== "failed") ||
+    !("reason" in delivery) ||
+    typeof delivery.reason !== "string" ||
+    !("at" in delivery) ||
+    typeof delivery.at !== "string" ||
+    !Number.isFinite(Date.parse(delivery.at)) ||
+    ("unconfirmed" in delivery &&
+      delivery.unconfirmed !== undefined &&
+      typeof delivery.unconfirmed !== "boolean")
+  ) {
+    throw new Error("Receipt delivery status unavailable");
+  }
+  return {
+    status: delivery.status,
+    reason: delivery.reason,
+    at: delivery.at,
+    ...("unconfirmed" in delivery && delivery.unconfirmed === true ? { unconfirmed: true } : {}),
+  };
+}
+
+export function ReceiptEmailCard({
+  submission,
+  reloadNonce = 0,
+}: {
+  submission: Submission;
+  reloadNonce?: number;
+}) {
+  return (
+    <ReceiptEmailCardForSubmission
+      key={JSON.stringify([submission.id, submission.version, submission.paymentStatus])}
+      submission={submission}
+      reloadNonce={reloadNonce}
+    />
+  );
+}
+
+function ReceiptEmailCardForSubmission({
+  submission,
+  reloadNonce,
+}: {
+  submission: Submission;
+  reloadNonce: number;
+}) {
+  const [status, setStatus] = useState<ReceiptStatus>({ kind: "checking" });
+  const [busy, setBusy] = useState(false);
+  const [recheckingKnown, setRecheckingKnown] = useState(false);
+  const [confirmUnconfirmedResend, setConfirmUnconfirmedResend] = useState(false);
+  const mounted = useRef<object | null>(null);
+  const reading = useRef<AbortController | null>(null);
+  const sending = useRef(false);
+  const lastReloadNonce = useRef(reloadNonce);
+  const retryRegion = useRef<HTMLDivElement>(null);
+  const statusText = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef<"status" | "retry" | null>(null);
+  const sendControl = useRef<HTMLButtonElement>(null);
   const email = maskEmail(submission.identity.email);
   const endpoint = `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submission.id)}`;
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch(endpoint, { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setDelivery(data.delivery);
-      setSetup(data.emailSetup ?? "ready");
-      setError("");
-    } catch {
-      setError("Couldn't load the email status. Reload the submission to try again.");
-    } finally {
-      setLoaded(true);
-    }
-  }, [endpoint]);
+
+  useLayoutEffect(() => {
+    const instance = {};
+    mounted.current = instance;
+    return () => {
+      mounted.current = null;
+      reading.current?.abort();
+      reading.current = null;
+    };
+  }, []);
+
+  const load = useCallback(
+    async (mode: "initial" | "unknown_retry" | "known_recheck" = "initial") => {
+      const instance = mounted.current;
+      if (!instance || reading.current || sending.current) return;
+      const controller = new AbortController();
+      reading.current = controller;
+      if (mode === "unknown_retry") setStatus({ kind: "unknown", rechecking: true });
+      if (mode === "known_recheck") setRecheckingKnown(true);
+      try {
+        // Keep the new card read-only until its earlier send settles. Other rows are unaffected.
+        const previousWrite = pendingReceiptWrites.get(submission.id);
+        if (previousWrite) await previousWrite;
+        if (mounted.current !== instance || controller.signal.aborted) return;
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Receipt delivery status unavailable");
+        const data = await response.json();
+        const delivery = readDelivery(data);
+        const setup: Setup = data.emailSetup;
+        if (setup !== "ready" && setup !== "off" && setup !== "key_missing") {
+          throw new Error("Receipt email setup unavailable");
+        }
+        if (mounted.current !== instance || controller.signal.aborted) return;
+        if (mode === "unknown_retry" && retryRegion.current?.contains(document.activeElement))
+          restoreFocus.current = "status";
+        setConfirmUnconfirmedResend(false);
+        setStatus({ kind: "known", delivery, setup });
+      } catch {
+        if (mounted.current === instance && !controller.signal.aborted) {
+          setConfirmUnconfirmedResend(false);
+          setStatus({ kind: "unknown", rechecking: false });
+        }
+      } finally {
+        if (reading.current === controller) reading.current = null;
+        if (mounted.current === instance && mode === "known_recheck") setRecheckingKnown(false);
+      }
+    },
+    [endpoint, submission.id],
+  );
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
-    void load();
-  }, [load, submission.version, submission.paymentStatus]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state changes after the status response
+    void load("initial");
+  }, [load]);
+
+  useEffect(() => {
+    if (lastReloadNonce.current === reloadNonce) return;
+    lastReloadNonce.current = reloadNonce;
+    // Keep the local outstanding-write fence intact: never start a fresh read while sending.
+    if (sending.current || pendingReceiptWrites.has(submission.id)) return;
+    void load("initial");
+  }, [reloadNonce, load, submission.id]);
+
+  useLayoutEffect(() => {
+    if (status.kind === "known" && restoreFocus.current === "status") {
+      restoreFocus.current = null;
+      statusText.current?.focus();
+    } else if (status.kind === "unknown" && restoreFocus.current === "retry") {
+      restoreFocus.current = null;
+      retryRegion.current?.querySelector("button")?.focus();
+    }
+  }, [status]);
+
   async function send() {
-    if (busy) return;
+    const instance = mounted.current;
+    if (
+      !instance ||
+      status.kind !== "known" ||
+      sending.current ||
+      reading.current ||
+      pendingReceiptWrites.has(submission.id)
+    )
+      return;
+    const ownFocus = document.activeElement === sendControl.current;
+    const stillOwnsFocus = () =>
+      ownFocus &&
+      (document.activeElement === sendControl.current || document.activeElement === document.body);
+    let finishWrite!: () => void;
+    const write = new Promise<void>((resolve) => {
+      finishWrite = resolve;
+    });
+    pendingReceiptWrites.set(submission.id, write);
+    sending.current = true;
     setBusy(true);
-    setError("");
     try {
       const response = await fetch("/api/admin/payments/upgrade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "resend_receipt", submissionId: submission.id }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Receipt email failed.");
-      setDelivery(data.delivery);
-      if (data.delivery?.status === "sent") announce(`Receipt emailed to ${email}.`);
-      else if (data.delivery?.status === "failed")
-        announce(`Receipt email failed: ${data.delivery.reason}.`);
-      else announce("Receipt email is still sending. Reload the submission to check.");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Receipt email failed.";
-      setError(message);
-      announce(`Receipt email failed: ${message}`);
+      if (!response.ok) throw new Error("Receipt delivery status unavailable");
+      const delivery = readDelivery(await response.json());
+      // A send response must describe the attempt; absence here is not a confirmed GET.
+      if (!delivery) throw new Error("Receipt delivery status unavailable");
+      if (mounted.current !== instance) return;
+      if (delivery.status === "sending" && stillOwnsFocus()) restoreFocus.current = "status";
+      setConfirmUnconfirmedResend(false);
+      setStatus({ kind: "known", delivery, setup: status.setup });
+    } catch {
+      if (mounted.current === instance) {
+        if (stillOwnsFocus()) restoreFocus.current = "retry";
+        setConfirmUnconfirmedResend(false);
+        setStatus({ kind: "unknown", rechecking: false });
+      }
     } finally {
-      setBusy(false);
+      pendingReceiptWrites.delete(submission.id);
+      finishWrite();
+      if (mounted.current === instance) {
+        sending.current = false;
+        setBusy(false);
+      }
     }
   }
+
+  if (status.kind !== "known") {
+    return (
+      <Card title="Receipt email">
+        <p role="status" aria-atomic="true">
+          {status.kind === "checking" || status.rechecking
+            ? "Checking email status…"
+            : "Email status unavailable. Check the status before sending another copy."}
+        </p>
+        {status.kind === "unknown" && (
+          <div ref={retryRegion}>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-disabled={status.rechecking}
+              onClick={() => void load("unknown_retry")}
+            >
+              Check email status again
+            </Button>
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  const { delivery, setup } = status;
   const verified = submission.paymentStatus === "verified";
   const requested = !!submission.receiptEmailConsent && !!submission.identity.email;
   let chip: { tone: "muted" | "info" | "success" | "danger" | "warning"; label: string };
   let text: string;
   let action: "send" | "resend" | "retry" | null = null;
-  const emailOff = requested && setup !== "ready" && delivery?.status !== "sent";
-  if (emailOff) {
-    chip = { tone: "warning", label: "Email is off" };
-    text =
-      setup === "key_missing"
-        ? "The email password can't be read because the server's encryption key is missing, so no receipt was sent."
-        : "Email (SMTP) isn't set up in Settings, so no receipt was sent.";
-  } else if (delivery?.status === "sent") {
+  const emailOff = requested && setup !== "ready";
+  const canSend = verified && requested && !emailOff;
+  const isUnconfirmedLostReply = delivery?.status === "sending" && delivery.unconfirmed === true;
+  if (delivery?.status === "sent") {
     chip = { tone: "success", label: "Sent" };
     text = `Sent to ${email} on ${formatManila(delivery.at)}.`;
-    action = verified ? "resend" : null;
+    action = canSend ? "resend" : null;
+  } else if (isUnconfirmedLostReply) {
+    chip = { tone: "warning", label: "Unconfirmed" };
+    text =
+      "Delivery outcome is unconfirmed because the mail server reply was lost. The receipt may already have been accepted. Check status before sending another copy.";
+  } else if (delivery?.status === "sending") {
+    chip = { tone: "info", label: "Sending…" };
+    text = UNCONFIRMED_DELIVERY;
   } else if (delivery?.status === "failed") {
     chip = { tone: "danger", label: "Failed" };
     text = `Not sent: ${delivery.reason.replace(/[.\s]+$/, "")}. Verification was still saved.`;
-    action = verified ? "retry" : null;
-  } else if (delivery?.status === "sending") {
-    chip = { tone: "info", label: "Sending" };
-    text = "Sending… If this stays for more than a minute, reload the submission.";
+    action = canSend ? "retry" : null;
+  } else if (emailOff) {
+    chip = { tone: "warning", label: "Email is off" };
+    text =
+      setup === "key_missing"
+        ? "New sends are unavailable because the server's encryption key is missing."
+        : "New sends are unavailable because Email (SMTP) isn't set up in Settings.";
   } else if (!requested) {
     chip = { tone: "muted", label: "Not requested" };
     text = "This payment is not set up for email delivery.";
@@ -101,45 +279,85 @@ export function ReceiptEmailCard({ submission }: { submission: Submission }) {
   } else {
     chip = { tone: "muted", label: "Not sent" };
     text = verified ? `No receipt has been sent to ${email} yet.` : "";
-    action = verified ? "send" : null;
+    action = canSend ? "send" : null;
   }
   return (
     <Card title="Receipt email">
-      {!loaded ? (
-        <p role="status">Checking email status…</p>
-      ) : (
-        <>
-          <p>
-            <StatusChip tone={chip.tone}>{chip.label}</StatusChip> {text}
-          </p>
-          {emailOff && (
-            <ButtonLink size="sm" variant="ghost" href="/admin/settings?tab=email">
-              Open email settings
-            </ButtonLink>
-          )}
-          {!verified && delivery && (
-            <p className="pay-admin-hint">Receipts are only sent for verified payments.</p>
-          )}
-          {action && (
+      <p ref={statusText} role="status" aria-atomic="true" tabIndex={-1}>
+        <StatusChip tone={chip.tone}>{chip.label}</StatusChip> {text}
+      </p>
+      {emailOff && (
+        <ButtonLink size="sm" variant="ghost" href="/admin/settings?tab=email">
+          Open email settings
+        </ButtonLink>
+      )}
+      {!verified && delivery && (
+        <p className="pay-admin-hint">Receipts are only sent for verified payments.</p>
+      )}
+      {isUnconfirmedLostReply && (
+        <div className="pay-admin-actions">
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={recheckingKnown}
+            disabled={busy}
+            onClick={() => void load("known_recheck")}
+          >
+            Check email status
+          </Button>
+          {canSend && !confirmUnconfirmedResend && (
             <Button
               size="sm"
-              variant={action === "retry" ? "primary" : "secondary"}
+              variant="ghost"
+              disabled={busy || recheckingKnown}
+              onClick={() => setConfirmUnconfirmedResend(true)}
+            >
+              Send another copy
+            </Button>
+          )}
+        </div>
+      )}
+      {isUnconfirmedLostReply && canSend && confirmUnconfirmedResend && (
+        <div role="alert" className="pay-admin-note">
+          <p>
+            The first receipt may already have been accepted by the mail server. Sending another
+            copy may email the student twice.
+          </p>
+          <div className="pay-admin-actions">
+            <Button
+              ref={sendControl}
+              size="sm"
+              variant="danger"
               loading={busy}
               onClick={() => void send()}
             >
-              {action === "retry"
-                ? "Retry sending"
-                : action === "resend"
-                  ? "Resend receipt"
-                  : "Send receipt now"}
+              Send another copy anyway
             </Button>
-          )}
-        </>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setConfirmUnconfirmedResend(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
       )}
-      {error && (
-        <p role="alert" className="pay-error">
-          {error}
-        </p>
+      {action && (
+        <Button
+          ref={sendControl}
+          size="sm"
+          variant={action === "retry" ? "primary" : "secondary"}
+          loading={busy}
+          onClick={() => void send()}
+        >
+          {action === "retry"
+            ? "Retry sending"
+            : action === "resend"
+              ? "Resend receipt"
+              : "Send receipt now"}
+        </Button>
       )}
     </Card>
   );

@@ -132,14 +132,16 @@ export async function removeEmailKeyAction(
   return removeEmailKey(guarded.data, fields.value.confirm === "true");
 }
 
+type ReplyOutcome = { testMode: boolean; historyRecorded: boolean };
+
 /**
  * Replies to a feedback message by email (lane DAL3b). Super admin only,
  * requires allow_email_replies and a sender email on the message.
  */
 export async function replyToMessageAction(
-  _previous: AdminResult<{ testMode: boolean }> | null,
+  _previous: AdminResult<ReplyOutcome> | null,
   formData: FormData,
-): Promise<AdminResult<{ testMode: boolean }>> {
+): Promise<AdminResult<ReplyOutcome>> {
   const denied = await requireSuperAdminEmail();
   if (denied) return denied;
   const fields = parseFormData(formData, ["id", "subject", "body"]);
@@ -167,10 +169,8 @@ export async function replyToMessageAction(
     text: reply.value.body,
   });
   if (!sent.ok) return sent;
-  // Lane DAL4: the reply is already delivered at this point, so an audit
-  // failure must never surface as a failed send (which invites a duplicate
-  // email). It is reported honestly instead: the send succeeded, its audit
-  // row did not, and the officer is told to ask an administrator.
+  // Delivery (or a sandbox preview) has already succeeded. A History failure
+  // must not invite the officer to send the same draft again.
   //
   // The audit records that a reply went out and to which domain, not the
   // sender's full address: admin_audit_log is readable by every admin with
@@ -187,12 +187,9 @@ export async function replyToMessageAction(
       guarded.data,
     );
   } catch {
-    return fail(
-      "upstream_error",
-      "The reply was sent, but its history entry could not be recorded. Ask an administrator to check the log.",
-    );
+    return { ...sent, data: { ...sent.data, historyRecorded: false } };
   }
-  return sent;
+  return { ...sent, data: { ...sent.data, historyRecorded: true } };
 }
 
 /**

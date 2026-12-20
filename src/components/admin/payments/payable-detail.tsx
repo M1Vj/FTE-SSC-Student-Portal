@@ -138,6 +138,7 @@ export function PayableDetail({
     return () => clearTimeout(timer);
   }, [filterKey, serverKey, router, p.id, view]);
   const [selected, setSelected] = useState<PaymentSubmission | null>(null),
+    [receiptReloadNonce, setReceiptReloadNonce] = useState(0),
     [cash, setCash] = useState(false),
     [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false),
@@ -239,6 +240,7 @@ export function PayableDetail({
     try {
       const data = await paymentRead(new URLSearchParams({ id: selected.id }));
       setSelected(data.submission);
+      setReceiptReloadNonce((n) => n + 1);
       setMatched(false);
       setStale(false);
       setError("");
@@ -1063,7 +1065,7 @@ export function PayableDetail({
                     </p>
                   )}
                 </Card>
-                <ReceiptEmailCard submission={selected} />
+                <ReceiptEmailCard submission={selected} reloadNonce={receiptReloadNonce} />
                 {selected.paymentStatus !== "pending" && (
                   <ButtonLink
                     href={`/admin/payments/receipts/${selected.id}`}

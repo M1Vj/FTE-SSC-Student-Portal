@@ -60,9 +60,14 @@ afterEach(() => {
 
 async function expectUnavailable(diagnostic: Record<string, unknown>) {
   const page = await PaymentsPage();
-  expect(page.props.children[0].props.children).toBe("Payments are unavailable");
+  expect(page.props.children[2]?.props).toMatchObject({
+    href: "/pay/status",
+    prefetch: false,
+    children: "Already submitted? Check payment status",
+  });
+  expect(page.props.children[0].props.children).toBe("Couldn’t load open collections");
   expect(page.props.children[1].props.children).toBe(
-    "Please contact the council or try again later.",
+    "If you need to start a new payment, try again later or contact the council.",
   );
   expect(errors.mock.calls).toEqual([["public_payables_read_failed", diagnostic]]);
 }
