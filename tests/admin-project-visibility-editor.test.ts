@@ -191,7 +191,7 @@ describe("admin project visibility editor", () => {
         name: "Literacy Corner Initiative",
         status: "Completed",
         summary: "Community reading corners across classrooms.",
-        published: true,
+        published: false,
       },
       ctx,
     );
@@ -206,6 +206,7 @@ describe("admin project visibility editor", () => {
     const seeded = await store.updateProject(
       created.data.id,
       {
+        published: true,
         description: "Full story description with exact punctuation.",
         owner: "Learning Access Committee",
         objectives,
@@ -589,10 +590,16 @@ describe("admin project visibility editor", () => {
     // 2. Real 409 conflict after concurrent store update.
     resetMount();
     const staleProps = h.buildProps(h.loaded);
-    const concurrent = await h.store.updateProject(
+    await h.store.saveAdminSettings({ allowCorrections: true }, h.ctx);
+    const concurrent = await h.store.correctEntity(
+      "project",
       h.loaded.id,
       { summary: "Updated concurrently by another officer." },
-      { ...h.ctx, expectedUpdatedAt: h.loaded.updatedAt },
+      {
+        ...h.ctx,
+        expectedUpdatedAt: h.loaded.updatedAt,
+        reason: "Concurrent officer correction before hide.",
+      },
     );
     expect(concurrent.ok).toBe(true);
     const storedAfterConcurrent = JSON.stringify(await h.store.getAdminProject(h.loaded.slug));
@@ -602,7 +609,7 @@ describe("admin project visibility editor", () => {
     h.setReason(h.renderWith(staleProps), reason);
     await h.submitForm(h.renderWith(staleProps));
 
-    expect(updateSpy).toHaveBeenCalledTimes(1); // Only the concurrent seed write above
+    expect(updateSpy).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(await h.store.getAdminProject(h.loaded.slug))).toBe(
       storedAfterConcurrent,
@@ -1048,14 +1055,14 @@ describe("admin project visibility editor", () => {
         name: "Published malformed timeline project",
         status: "Completed",
         summary: "Initial public.",
-        published: true,
+        published: false,
       },
       h.ctx,
     );
     if (!pubCreated.ok || !pubCreated.data.updatedAt) throw new Error("Expected published project");
     const pubSeeded = await h.store.updateProject(
       pubCreated.data.id,
-      { timeline: legacy },
+      { published: true, timeline: legacy },
       { ...h.ctx, expectedUpdatedAt: pubCreated.data.updatedAt },
     );
     if (!pubSeeded.ok) throw new Error("Expected published timeline seed");
@@ -1104,14 +1111,14 @@ describe("admin project visibility editor", () => {
         name: "Published cancel timeline project",
         status: "Completed",
         summary: "Initial public.",
-        published: true,
+        published: false,
       },
       h.ctx,
     );
     if (!pubCreated.ok || !pubCreated.data.updatedAt) throw new Error("Expected published project");
     const pubSeeded = await h.store.updateProject(
       pubCreated.data.id,
-      { timeline: legacy },
+      { published: true, timeline: legacy },
       { ...h.ctx, expectedUpdatedAt: pubCreated.data.updatedAt },
     );
     if (!pubSeeded.ok) throw new Error("Expected published timeline seed");

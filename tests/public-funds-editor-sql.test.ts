@@ -18,7 +18,7 @@ it("declares a service-role-only atomic public funds write with a scoped version
 });
 
 it.skipIf(!pgliteModule)(
-  "writes and audits atomically, restores automatic Spent, rejects invalid and stale forms, and keeps draft funds private",
+  "writes and audits only for the effective current term, rejects invalid and stale forms, and keeps draft funds private",
   async () => {
     const { PGlite } = await import(/* @vite-ignore */ pgliteModule!);
     const db = new PGlite();
@@ -35,22 +35,32 @@ it.skipIf(!pgliteModule)(
         create table storage.objects(id uuid primary key, bucket_id text, name text, created_at timestamptz default now());
       `);
       for (const name of readdirSync(directory)
-        .filter((file) => file.endsWith(".sql") && file <= target)
+        .filter((file) => file.endsWith(".sql"))
         .sort()) {
         await db.exec(read(name));
       }
       await db.exec(`
         insert into public.councils(id, name) values ('fte-ssc', 'FTE');
         insert into public.academic_terms(id, council_id, slug, academic_year, name, starts_on, ends_on, publication_status, opening_cents)
-        values ('public-term', 'fte-ssc', 'public-term', '2026-2027', 'First Semester', '2026-08-01', '2026-12-31', 'published', 1000),
-               ('draft-term', 'fte-ssc', 'draft-term', '2026-2027', 'Second Semester', '2027-01-01', '2027-06-30', 'draft', 800);
+        select id, 'fte-ssc', id, '2026-2027', semester, today + start_offset, today + end_offset, status, opening
+        from (values ('public-term', 'First Semester', 0, 1, 'published', 1000),
+                     ('draft-term', 'Second Semester', 2, 3, 'draft', 800),
+                     ('past-term', 'Midyear', -2, -1, 'published', 1200))
+          as fixture(id, semester, start_offset, end_offset, status, opening)
+        cross join (select (clock_timestamp() at time zone 'Asia/Manila')::date as today) as calendar;
         insert into public.term_funds(term_id, inflow_cents, committed_cents) values ('draft-term', 20, 30);
         insert into public.expenses(receipt, council_id, term_id, amount_cents, status) values
           ('published', 'fte-ssc', 'public-term', 500, 'Published'),
           ('unpublished', 'fte-ssc', 'public-term', 9000, 'Approved');
         set request.headers = '{"x-admin-actor":"finance-officer","x-request-id":"public-funds-write"}';
       `);
-      for (const role of ["anon", "authenticated", "service_role"]) {
+      for (const role of [
+        "anon",
+        "authenticated",
+        "service_role",
+        "fte_clearance_runtime",
+        "fte_clearance_operator",
+      ]) {
         const privileges = await db.query(
           "select has_function_privilege($1, $2, 'EXECUTE') as write, has_function_privilege($1, 'public.admin_get_public_funds(text)', 'EXECUTE') as read",
           [role, signature],
@@ -61,6 +71,11 @@ it.skipIf(!pgliteModule)(
       }
       await db.exec("set role service_role");
       const initial = (await db.query(select, ["public-term"])).rows[0].funds;
+      const past = (await db.query(select, ["past-term"])).rows[0].funds;
+      await expect(
+        db.query(write, ["past-term", past.updatedAt, 2000, 0, 0, null, null]),
+      ).rejects.toMatchObject({ code: "PT409", message: "public_funds_term_changed" });
+      expect((await db.query(select, ["past-term"])).rows[0].funds).toEqual(past);
       expect(initial).toMatchObject({
         openingCents: 1000,
         inflowCents: 0,
@@ -112,6 +127,19 @@ it.skipIf(!pgliteModule)(
         spentNote: null,
         publishedSpentCents: 500,
       });
+      expect(
+        (
+          await db.query("select public.admin_manage_term('current', 'past-term', $1) as result", [
+            past.updatedAt,
+          ])
+        ).rows[0].result,
+      ).toMatchObject({ ok: true });
+      // Promoting the other term supersedes the date fallback without touching this term.
+      expect((await db.query(select, ["public-term"])).rows[0].funds).toEqual(automatic);
+      await expect(
+        db.query(write, ["public-term", automatic.updatedAt, 2000, 0, 0, null, null]),
+      ).rejects.toMatchObject({ code: "PT409", message: "public_funds_term_changed" });
+      expect((await db.query(select, ["public-term"])).rows[0].funds).toEqual(automatic);
       await db.exec("reset role; set role anon");
       expect(
         (await db.query("select term_id from public.term_funds order by term_id")).rows,

@@ -67,6 +67,17 @@ async function updateProjectBySlug(store: SandboxAdminStore, slug: string, patch
   return updated.data;
 }
 
+async function correctProjectBySlug(store: SandboxAdminStore, slug: string, patch: ProjectPatch) {
+  const row = await store.getAdminProject(slug);
+  if (!row) throw new Error(`Expected project ${slug}`);
+  const updated = await store.correctEntity("project", row.id, patch, {
+    ...ctx,
+    expectedUpdatedAt: row.updatedAt,
+  });
+  if (!updated.ok) throw new Error(updated.error.message);
+  return updated.data as typeof row;
+}
+
 async function saveVisibility(
   store: SandboxAdminStore,
   target: string | { id: string; updatedAt?: string },
@@ -234,10 +245,11 @@ describe("sandbox public board project visibility", () => {
       });
     }
 
-    await updateProjectBySlug(store, "student-accessibility-wayfinding", { status: "Ongoing" });
+    await store.saveAdminSettings({ allowCorrections: true }, ctx);
+    await correctProjectBySlug(store, "student-accessibility-wayfinding", { status: "Ongoing" });
     await saveVisibility(store, "teaching-laboratory-revitalization", { cardMetaPublic: false });
     await saveVisibility(store, "project-basa", { cardMetaPublic: false });
-    const toolkit = await updateProjectBySlug(store, "learning-access-toolkit", {
+    const toolkit = await correctProjectBySlug(store, "learning-access-toolkit", {
       publicSections: { overview: false, results: true, evidence: false, documents: true },
     });
     await saveVisibility(store, toolkit, { detailsPublic: false, cardMetaPublic: false });

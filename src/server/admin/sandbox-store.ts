@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   optionValues,
   optionListChangeError,
@@ -137,6 +138,8 @@ import {
   hasFields,
   isEntityVersionStamp,
   isProjectVisibilityVersion,
+  MESSAGE_NOTE_LIMIT,
+  MESSAGE_NOTE_LIMIT_MESSAGE,
   normalizeExpectedUpdatedAt,
   parseActive,
   parseAdminSettingsPatch,
@@ -1273,6 +1276,7 @@ export class SandboxAdminStore implements AdminStore {
     const message = state.messages.find((entry) => entry.id === checkedId.value);
     if (!message) return fail("not_found", "Message was not found.");
     const notes = state.messageNotes[message.id] ?? [];
+    if (notes.length >= MESSAGE_NOTE_LIMIT) return fail("conflict", MESSAGE_NOTE_LIMIT_MESSAGE);
     const before = { ...structuredClone(message), internalNotes: [...notes] };
     const updatedNotes = [...notes, checkedNote.value];
     state.messageNotes[message.id] = updatedNotes;
@@ -1562,27 +1566,9 @@ export class SandboxAdminStore implements AdminStore {
     const conflict = checkExpectedVersion("project", checkedId.value, ctx);
     if (conflict) return conflict;
     const currentDetails = state.projectDetails[current.id] ?? {};
-    const receiptUpdate = projectReceiptUpdate(state, current, checked.value.linkedReceipts);
-    if (!receiptUpdate.ok) return receiptUpdate;
     const before = makeAdminProject(current, currentDetails);
-    const existingDetails = { ...currentDetails };
-    delete existingDetails.linkedReceipt;
-    const {
-      description,
-      objectives,
-      owner,
-      budgetPlannedCents,
-      budgetSpentCents,
-      timeline,
-      sdgs,
-      milestones,
-      publicSections,
-      name,
-      slug,
-      status,
-      summary,
-      published,
-    } = checked.value;
+    const { name, slug, status, summary, published, linkedReceipts, ...detailsPatch } =
+      checked.value;
     const nextSlug = slug
       ? uniqueSlug(name ?? current.name, slug, state.projects, current.id)
       : current.slug;
@@ -1594,19 +1580,27 @@ export class SandboxAdminStore implements AdminStore {
       ...(summary !== undefined ? { summary } : {}),
       ...(published !== undefined ? { published } : {}),
     };
+    if (current.published && resolveProjectDetailsPublic(current.status, current.detailsPublic)) {
+      const requestedDetails = {
+        ...currentDetails,
+        ...detailsPatch,
+        ...(linkedReceipts !== undefined ? { linkedReceipts } : {}),
+      };
+      if (
+        isDeepStrictEqual(current, updated) &&
+        isDeepStrictEqual(currentDetails, requestedDetails)
+      )
+        return ok(this.mode, before);
+      return fail("forbidden", "Use Correct to change public project details with a reason.");
+    }
+    const receiptUpdate = projectReceiptUpdate(state, current, linkedReceipts);
+    if (!receiptUpdate.ok) return receiptUpdate;
     const details: AdminProjectDetails = {
-      ...existingDetails,
-      ...(description !== undefined ? { description } : {}),
-      ...(objectives !== undefined ? { objectives } : {}),
-      ...(owner !== undefined ? { owner } : {}),
-      ...(budgetPlannedCents !== undefined ? { budgetPlannedCents } : {}),
-      ...(budgetSpentCents !== undefined ? { budgetSpentCents } : {}),
+      ...currentDetails,
+      ...detailsPatch,
       ...receiptUpdate.data,
-      ...(timeline !== undefined ? { timeline } : {}),
-      ...(sdgs !== undefined ? { sdgs } : {}),
-      ...(milestones !== undefined ? { milestones } : {}),
-      ...(publicSections !== undefined ? { publicSections } : {}),
     };
+    delete details.linkedReceipt;
     state.projects[state.projects.indexOf(current)] = updated;
     state.projectDetails[current.id] = details;
     recordAudit(
