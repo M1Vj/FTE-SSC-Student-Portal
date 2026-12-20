@@ -28,21 +28,6 @@ E2E = "tests/e2e/admin-officers.spec.ts"
 UNIT = "tests/admin-officers-v3.test.ts"
 HELPERS_TEST = "tests/admin-officers-helpers.test.ts"
 PAGE_TEST = "tests/admin-officers-page.test.ts"
-SHOT_LIST_1440 = "tmp/admin-loop/shots-OFF/officers-list-1440-light.png"
-SHOT_LIST_390 = "tmp/admin-loop/shots-OFF/officers-list-390-dark.png"
-SHOT_LIST_320 = "tmp/admin-loop/shots-OFF/officers-list-320-light.png"
-SHOT_FILTER_1440 = "tmp/admin-loop/shots-OFF/officers-filter-1440-light.png"
-SHOT_FILTER_390 = "tmp/admin-loop/shots-OFF/officers-filter-390-light.png"
-SHOT_SORT_1440 = "tmp/admin-loop/shots-OFF/officers-sort-1440-light.png"
-SHOT_DETAIL_1440 = "tmp/admin-loop/shots-OFF/officers-detail-1440-light.png"
-SHOT_DETAIL_390 = "tmp/admin-loop/shots-OFF/officers-detail-390-light.png"
-SHOT_DETAIL_320 = "tmp/admin-loop/shots-OFF/officers-detail-320-dark.png"
-SHOT_STATUS_1440 = "tmp/admin-loop/shots-OFF/officers-status-1440-light.png"
-SHOT_STATUS_320 = "tmp/admin-loop/shots-OFF/officers-status-320-dark.png"
-SHOT_EDIT_1440 = "tmp/admin-loop/shots-OFF/officers-edit-1440-light.png"
-SHOT_EDIT_390 = "tmp/admin-loop/shots-OFF/officers-edit-390-dark.png"
-SHOT_ADD_1440 = "tmp/admin-loop/shots-OFF/officers-add-error-1440-light.png"
-SHOT_ADD_320 = "tmp/admin-loop/shots-OFF/officers-add-error-320-light.png"
 
 
 def _status() -> Status:
@@ -92,7 +77,6 @@ PAGE = Page(
         "The page reads officers and meetings through adminReader. Creates, edits, photos and active-status changes use the officer server actions. The Photo field shows a 96px circular preview or initials, with Upload photo or Replace photo and Remove photo. Choose a JPG, PNG or WebP up to 15 MB and at least 200 × 200 pixels. In Crop photo, move and zoom the image, then choose Save photo to upload the square crop separately from the officer draft. The server checks file bytes, dimensions and officer-edit permission. Uploaded photos appear in the admin list and public officer cards after revalidation.",
         "The shell supplies the topbar title and Test mode notice. This page renders no second heading and no stat row, so the only page title is the topbar h1 written by usePageTitle.",
         "The page is one list surface: the kit PageToolbar (search, Filter, Sort, Add officer) sits directly above the single Surface that holds the ScrollTable, the phone list and the PaginationBar.",
-        "Current screenshots in tmp/admin-loop/shots-OFF cover 1440, 834, 390 and 320 in light and dark with the entrance animation disabled.",
     ],
     children=[
         Element(id="OFF-MOBILE-EMAIL", kind=Kind.FEATURE, label=".admin-officers-mobile-email", does="Wraps the officer table's authorized email text within the mobile row.", source=PAGE_STYLES_SOURCE),
@@ -106,7 +90,7 @@ PAGE = Page(
                 _feature("O-01", "Page title and primary action", "Shows the topbar title, the page help, and one Add officer action above the list.", EXPLORER_SOURCE),
                 _el("O-101", Kind.HEADING, "Officers", "Names the /admin/officers page as its single h1, written by usePageTitle so the topbar owns it.", EXPLORER_SOURCE, options=["h1"], evidence=[PAGE_TEST]),
                 _el("O-102", Kind.TEXT, "Officer directory help", "Explains what the directory is, what changing an officer changes, and what the public sees, from the page help tip beside the title.", HELP_SOURCE, notes=["Registry id officers.page. Filter and sort help lives inside its own popover, never as a loose toolbar icon."], evidence=[E2E]),
-                _el("O-103", Kind.BUTTON, "Add officer", "Opens the Add officer dialog with an empty draft; it is the only primary action on the page.", EDITOR_SOURCE, saves=Saves.ON_SCREEN_ONLY, evidence=[SHOT_ADD_1440, SHOT_ADD_320, E2E]),
+                _el("O-103", Kind.BUTTON, "Add officer", "Opens the Add officer dialog with an empty draft; it is the only primary action on the page.", EDITOR_SOURCE, saves=Saves.ON_SCREEN_ONLY, evidence=[E2E]),
                 _el("O-104", Kind.BUTTON, "Arrange public order", "Opens the current term's full ranking, including former officers.", ORDER_SOURCE, saves=Saves.ON_SCREEN_ONLY, evidence=[ORDER_E2E]),
             ],
         ),
@@ -118,10 +102,10 @@ PAGE = Page(
             status=_status(),
             children=[
                 _feature("O-02", "Search, committee filter and sort", "Puts search, the Filter popover and the Sort menu in one row before the list surface.", UI_PAGE_TOOLBAR),
-                _el("O-107", Kind.INPUT_SEARCH, "Search officers", "Filters by name, position, committee or email as you type. The query lives in the q URL key, so a reload or Back keeps it.", UI_PAGE_TOOLBAR, evidence=[SHOT_LIST_1440, E2E]),
-                _el("O-108", Kind.MENU, "Filter officers", "Opens the shared filter panel. On a wide screen it is a popover anchored under the button; on a phone it is a dialog with the same groups.", UI_FILTER_MENU, notes=["The trigger label shows the number of active filters. The panel help tip is registry id officers.filters."], evidence=[SHOT_FILTER_1440, SHOT_FILTER_390, E2E]),
+                _el("O-107", Kind.INPUT_SEARCH, "Search officers", "Filters by name, position, committee or email as you type. The query lives in the q URL key, so a reload or Back keeps it.", UI_PAGE_TOOLBAR, evidence=[E2E]),
+                _el("O-108", Kind.MENU, "Filter officers", "Opens the shared filter panel. On a wide screen it is a popover anchored under the button; on a phone it is a dialog with the same groups.", UI_FILTER_MENU, notes=["The trigger label shows the number of active filters. The panel help tip is registry id officers.filters."], evidence=[E2E]),
                 _el("O-109", Kind.SWITCH, "Former officers", "A toggle inside the filter panel. Off hides former officers; on includes them. It shares the former URL key with the table toggle.", EXPLORER_SOURCE, evidence=[E2E]),
-                _el("O-110", Kind.MENU, "Sort officers", "Shows Public order by default. The menu also offers Name A–Z, Name Z–A, Position, and both directions of Attendance. Alternate sorts are stored in the sort URL key.", UI_SORT_MENU, notes=["The menu help tip is registry id officers.sort."], evidence=[SHOT_SORT_1440, E2E]),
+                _el("O-110", Kind.MENU, "Sort officers", "Shows Public order by default. The menu also offers Name A–Z, Name Z–A, Position, and both directions of Attendance. Alternate sorts are stored in the sort URL key.", UI_SORT_MENU, notes=["The menu help tip is registry id officers.sort."], evidence=[E2E]),
                 Dialog(
                     id="O-D1",
                     title="Filter officers",
@@ -149,15 +133,15 @@ PAGE = Page(
             status=_status(),
             children=[
                 _feature("O-03", "Officer directory and attendance", "Shows officer details, recorded attendance, and active or former status in one scrollable list.", TABLE_SOURCE),
-                _el("O-117", Kind.SECTION, "Officer list", "The single surface card that holds the result summary, the list and the pagination bar.", UI_SURFACE, evidence=[SHOT_LIST_1440, SHOT_LIST_390]),
-                _el("O-118", Kind.TABLE, "Officers", "Renders the current page of matching officers as a ScrollTable from 768px and a complete list below 768px.", UI_SCROLL_TABLE, notes=["Phone rows keep every column: name and email, position, committee, attendance and status."], evidence=[SHOT_LIST_1440, SHOT_LIST_390, SHOT_LIST_320, E2E]),
+                _el("O-117", Kind.SECTION, "Officer list", "The single surface card that holds the result summary, the list and the pagination bar.", UI_SURFACE),
+                _el("O-118", Kind.TABLE, "Officers", "Renders the current page of matching officers as a ScrollTable from 768px and a complete list below 768px.", UI_SCROLL_TABLE, notes=["Phone rows keep every column: name and email, position, committee, attendance and status."], evidence=[E2E]),
                 _el("O-119", Kind.TABLE_COLUMN, "Officer", "Shows a 40px initials avatar, the officer name and the email below it; the name opens the detail dialog.", TABLE_SOURCE, saves=Saves.NAVIGATES, evidence=[PAGE_TEST]),
                 _el("O-120", Kind.TABLE_COLUMN, "Position", "Shows the officer's position.", TABLE_SOURCE),
                 _el("O-121", Kind.TABLE_COLUMN, "Committee", "Shows the officer's committee.", TABLE_SOURCE),
-                _el("O-122", Kind.TABLE_COLUMN, "Attendance", "Shows Present and Late as a share of recorded meetings with a thin track bar, or an em dash when nothing is recorded.", TABLE_SOURCE, notes=["Not recorded meetings do not increase the denominator. The bar is decorative; the percentage carries the value for assistive technology."], evidence=[SHOT_LIST_1440, UNIT]),
-                _el("O-123", Kind.TABLE_COLUMN, "Status", "Shows Active or Former as a shared status chip.", TABLE_SOURCE, evidence=[SHOT_DETAIL_390]),
-                _el("O-127", Kind.BUTTON, "Previous page / Next page", "Moves through results 25 at a time from 768px and 10 at a time on phones, and is hidden when everything fits on one page.", UI_PAGINATION, notes=["The page number lives in the page URL key, so a reload or Back keeps the position."], evidence=[SHOT_LIST_1440, E2E]),
-                _el("O-111", Kind.TEXT, "Result count", "Says how many officers the current filters match, for example 4 officers active.", EXPLORER_SOURCE, evidence=[SHOT_LIST_1440, SHOT_LIST_390]),
+                _el("O-122", Kind.TABLE_COLUMN, "Attendance", "Shows Present and Late as a share of recorded meetings with a thin track bar, or an em dash when nothing is recorded.", TABLE_SOURCE, notes=["Not recorded meetings do not increase the denominator. The bar is decorative; the percentage carries the value for assistive technology."], evidence=[UNIT]),
+                _el("O-123", Kind.TABLE_COLUMN, "Status", "Shows Active or Former as a shared status chip.", TABLE_SOURCE),
+                _el("O-127", Kind.BUTTON, "Previous page / Next page", "Moves through results 25 at a time from 768px and 10 at a time on phones, and is hidden when everything fits on one page.", UI_PAGINATION, notes=["The page number lives in the page URL key, so a reload or Back keeps the position."], evidence=[E2E]),
+                _el("O-111", Kind.TEXT, "Result count", "Says how many officers the current filters match, for example 4 officers active.", EXPLORER_SOURCE),
             ],
         ),
         Region(
@@ -222,9 +206,9 @@ PAGE = Page(
                 _el("OFF-PHOTO-CROP", Kind.FEATURE, "Crop photo", "Zoom or reset the square crop. Save photo uploads it and Cancel returns to the officer details.", "src/components/admin/officers/officer-photo-cropper.tsx", saves=Saves.SAVES_TO_SITE, evidence=[OFFICER_ACTIONS, "tests/e2e/officer-photo-crop.spec.ts"]),
                 _el("OFF-PHOTO-CROP-AREA", Kind.FEATURE, "Photo crop area", "Move the photo by dragging or using the arrow keys. Zoom by pinching, scrolling or pressing plus and minus.", "src/components/admin/officers/officer-photo-crop-stage.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/officer-photo-crop.spec.ts", "tests/officer-photo-crop-math.test.ts"]),
                 _el("O-141", Kind.LINK, "Take attendance in Meetings", "Opens Meetings for the attendance record.", SHEET_SOURCE, saves=Saves.NAVIGATES),
-                _el("O-142", Kind.LIST, "Attendance history", "Lists the officer's recorded meetings newest first with a Present, Late or Absent chip and the meeting date.", SHEET_SOURCE, evidence=[SHOT_DETAIL_1440, SHOT_DETAIL_390, SHOT_DETAIL_320]),
-                _el("O-145", Kind.BUTTON, "Edit", "Pushes the Edit officer view onto the same dialog.", SHEET_SOURCE, evidence=[SHOT_DETAIL_390]),
-                _el("O-146", Kind.BUTTON, "Mark as former officer", "Pushes the Mark as former officer? confirmation, where a reason is required.", STATUS_SOURCE, evidence=[SHOT_STATUS_1440]),
+                _el("O-142", Kind.LIST, "Attendance history", "Lists the officer's recorded meetings newest first with a Present, Late or Absent chip and the meeting date.", SHEET_SOURCE),
+                _el("O-145", Kind.BUTTON, "Edit", "Pushes the Edit officer view onto the same dialog.", SHEET_SOURCE),
+                _el("O-146", Kind.BUTTON, "Mark as former officer", "Pushes the Mark as former officer? confirmation, where a reason is required.", STATUS_SOURCE),
                 _el("O-147", Kind.BUTTON, "Restore as active", "Returns a former officer to active without a reason. Only shown for a former officer.", STATUS_SOURCE, evidence=[E2E]),
                 _el("O-148", Kind.CHIP, "Present", "The attendance outcome chip for a recorded meeting.", SHEET_SOURCE),
             ],
@@ -243,7 +227,7 @@ PAGE = Page(
             ],
             children=[
                 _el("O-150", Kind.TEXT, "They'll be hidden from new attendance lists. Their history stays.", "Says what the change does to attendance lists and to the kept history before anything is saved.", STATUS_SOURCE),
-                _el("O-151", Kind.TEXTAREA, "Reason", "Why the officer is stepping down. Between 10 and 500 characters, saved with the officer's name in the history.", STATUS_SOURCE, evidence=[SHOT_STATUS_1440, SHOT_STATUS_320]),
+                _el("O-151", Kind.TEXTAREA, "Reason", "Why the officer is stepping down. Between 10 and 500 characters, saved with the officer's name in the history.", STATUS_SOURCE),
                 _el("O-152", Kind.BUTTON, "Mark as former officer", "Saves the reason and the change together. The button shows a pending state and refuses a second submit.", STATUS_SOURCE, saves=Saves.SAVES_TO_SITE, evidence=[OFFICER_ACTIONS, E2E]),
                 _el("O-153", Kind.BUTTON, "Cancel", "Leaves the officer active and keeps the typed reason.", STATUS_SOURCE),
                 _el("O-154", Kind.BUTTON, "Back", "Returns to the officer details view without saving.", UI_DIALOG),
@@ -259,14 +243,14 @@ PAGE = Page(
             status=_status(),
             notes=["Every write sends the officer version the reader supplied, so a stale edit is refused with a message instead of overwriting someone else's change."],
             children=[
-                _el("O-160", Kind.INPUT_TEXT, "Full name", "The officer's name, 2 to 80 characters. Required.", FORM_SOURCE, evidence=[SHOT_EDIT_1440]),
-                _el("O-161", Kind.INPUT_TEXT, "Position", "The officer's role, 2 to 80 characters. Required.", FORM_SOURCE, evidence=[SHOT_EDIT_1440]),
-                _el("O-162", Kind.SELECT, "Committee", "Chooses an existing committee or a new committee name, up to 80 characters. Required.", FORM_SOURCE, options=["New committee\u2026", "<each existing committee>"], evidence=[SHOT_EDIT_1440, SHOT_EDIT_390]),
-                _el("O-163", Kind.INPUT_EMAIL, "Email", "The officer's email, up to 254 characters. Optional.", FORM_SOURCE, evidence=[SHOT_EDIT_1440]),
-                _el("O-164", Kind.INPUT_TEXT, "Office hours", "When the officer can be found, up to 80 characters, with an example hint. Optional.", FORM_SOURCE, notes=["This is the only field that is not paired, so it uses the full dialog width."], evidence=[SHOT_EDIT_1440]),
-                _el("O-165", Kind.BUTTON, "Add officer / Save changes", "Saves the officer. The button shows a pending state and refuses a second submit.", EDITOR_SOURCE, saves=Saves.SAVES_TO_SITE, evidence=[OFFICER_ACTIONS, SHOT_ADD_1440, E2E]),
+                _el("O-160", Kind.INPUT_TEXT, "Full name", "The officer's name, 2 to 80 characters. Required.", FORM_SOURCE),
+                _el("O-161", Kind.INPUT_TEXT, "Position", "The officer's role, 2 to 80 characters. Required.", FORM_SOURCE),
+                _el("O-162", Kind.SELECT, "Committee", "Chooses an existing committee or a new committee name, up to 80 characters. Required.", FORM_SOURCE, options=["New committee\u2026", "<each existing committee>"]),
+                _el("O-163", Kind.INPUT_EMAIL, "Email", "The officer's email, up to 254 characters. Optional.", FORM_SOURCE),
+                _el("O-164", Kind.INPUT_TEXT, "Office hours", "When the officer can be found, up to 80 characters, with an example hint. Optional.", FORM_SOURCE, notes=["This is the only field that is not paired, so it uses the full dialog width."]),
+                _el("O-165", Kind.BUTTON, "Add officer / Save changes", "Saves the officer. The button shows a pending state and refuses a second submit.", EDITOR_SOURCE, saves=Saves.SAVES_TO_SITE, evidence=[OFFICER_ACTIONS, E2E]),
                 _el("O-166", Kind.BUTTON, "Cancel", "Closes the dialog and keeps the typed values for the next visit.", EDITOR_SOURCE),
-                _el("O-167", Kind.ERROR_MESSAGE, "Check the highlighted fields", "Lists what needs fixing above the form; each message is repeated under its own field.", FORM_SOURCE, evidence=[SHOT_ADD_1440, SHOT_ADD_320]),
+                _el("O-167", Kind.ERROR_MESSAGE, "Check the highlighted fields", "Lists what needs fixing above the form; each message is repeated under its own field.", FORM_SOURCE),
                 _el("O-168", Kind.BUTTON, "Back", "Returns from Edit officer to the officer details view.", UI_DIALOG),
             ],
         ),
@@ -280,7 +264,7 @@ PAGE = Page(
             status=_status(),
             notes=["A failure to load the history shows an unavailable state with Retry, never an empty history."],
             children=[
-                _el("O-200", Kind.LIST, "History entries", "One row per recorded change, newest first, with the field name, the old and new value, who made it and when.", SHEET_SOURCE, evidence=[SHOT_DETAIL_390, E2E]),
+                _el("O-200", Kind.LIST, "History entries", "One row per recorded change, newest first, with the field name, the old and new value, who made it and when.", SHEET_SOURCE, evidence=[E2E]),
                 _el("O-201", Kind.LIST, "History unavailable", "Shown with Retry when the history read fails.", SHEET_SOURCE, evidence=[E2E]),
                 _el("O-202", Kind.BUTTON, "Retry", "Re-runs the history read.", SHEET_SOURCE),
                 _el("O-203", Kind.BUTTON, "Older changes", "Loads the next page of history entries.", SHEET_SOURCE, evidence=[E2E]),

@@ -26,6 +26,41 @@ vi.mock("../src/lib/supabase/env", () => ({
   hasAnySupabaseConfiguration: () => false,
 }));
 vi.mock("../src/lib/supabase/service-role", () => ({ readServiceRoleKey: () => null }));
+const deliverReceiptOverride = vi.hoisted(() => ({
+  fn: null as
+    | ((
+        id: string,
+        retry?: boolean,
+        expected?: import("../src/server/payments/upgrade-store").ExpectedDeliverySnapshot,
+      ) => Promise<
+        | import("../src/server/payments/email").UncheckedDeliveryResult
+        | import("../src/server/payments/email").CheckedDeliveryResult
+      >)
+    | null,
+}));
+vi.mock("../src/server/payments/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/server/payments/email")>();
+  return {
+    ...actual,
+    deliverReceipt: (
+      id: string,
+      retry?: boolean,
+      expected?: import("../src/server/payments/upgrade-store").ExpectedDeliverySnapshot,
+    ) =>
+      deliverReceiptOverride.fn
+        ? deliverReceiptOverride.fn(id, retry, expected)
+        : (
+            actual.deliverReceipt as (
+              id: string,
+              retry?: boolean,
+              expected?: import("../src/server/payments/upgrade-store").ExpectedDeliverySnapshot,
+            ) => Promise<
+              | import("../src/server/payments/email").UncheckedDeliveryResult
+              | import("../src/server/payments/email").CheckedDeliveryResult
+            >
+          )(id, retry, expected),
+  };
+});
 import { GET as reportGET, POST as reportPOST } from "../app/api/admin/payments/upgrade/route";
 import { GET as smtpGET, POST as smtpPOST } from "../app/api/admin/settings/smtp/route";
 import { POST as receiptPOST } from "../app/api/pay/receipt/route";
@@ -54,6 +89,7 @@ const request = (path: string, body?: unknown, from = origin) =>
 beforeEach(() => {
   auth.actor = null;
   auth.officer = null;
+  deliverReceiptOverride.fn = null;
   scheduled.length = 0;
   vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("SETTINGS_ENCRYPTION_KEY", "11".repeat(32));
@@ -576,6 +612,119 @@ describe("PAY UP1 route acceptance", () => {
     expect((await (await lookup()).json()).receipt).toMatchObject({
       validity: "NOT VALID",
       verifiedAt: null,
+    });
+  });
+  it("Scenario: claimed resend returns authoritative persisted delivery over an obsolete local attempt while declined claims keep locked delivery", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    const submissionId = "00000000-0000-4000-8000-000000000449";
+    const obsoleteAttemptA = {
+      status: "failed" as const,
+      reason: "Older attempt A lost the update race.",
+      at: "2026-12-16T10:00:00.000Z",
+      attempt: "attempt-a-obsolete",
+    };
+    const supersedingAttemptB = {
+      status: "sent" as const,
+      reason: "",
+      at: "2026-12-16T10:01:00.000Z",
+      attempt: "attempt-b-superseding",
+    };
+    upgradeSandbox().deliveries.set(submissionId, supersedingAttemptB);
+
+    deliverReceiptOverride.fn = async () => ({
+      claimed: true,
+      delivery: obsoleteAttemptA,
+    });
+    const claimedResponse = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId,
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: false,
+      }),
+    );
+    expect(claimedResponse.status).toBe(200);
+    expect(await claimedResponse.json()).toEqual({
+      claimed: true,
+      delivery: supersedingAttemptB,
+    });
+
+    // When persisted storage has no delivery row, fall back to result.delivery.
+    upgradeSandbox().deliveries.delete(submissionId);
+    const fallbackResponse = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId,
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: false,
+      }),
+    );
+    expect(fallbackResponse.status).toBe(200);
+    expect(await fallbackResponse.json()).toEqual({
+      claimed: true,
+      delivery: obsoleteAttemptA,
+    });
+
+    // Declined claims (stale / cooldown) still return the locked result.delivery directly.
+    upgradeSandbox().deliveries.set(submissionId, supersedingAttemptB);
+    const lockedStaleDelivery = {
+      status: "sending" as const,
+      unconfirmed: true,
+      reason: "Locked stale snapshot.",
+      at: "2026-12-16T10:00:30.000Z",
+      attempt: "attempt-locked-stale",
+    };
+    deliverReceiptOverride.fn = async () => ({
+      claimed: false,
+      reason: "stale",
+      delivery: lockedStaleDelivery,
+    });
+    const staleResponse = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId,
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: false,
+      }),
+    );
+    expect(staleResponse.status).toBe(409);
+    expect(await staleResponse.json()).toEqual({
+      error: "Receipt email status changed. Review the current status before sending another copy.",
+      delivery: lockedStaleDelivery,
+      stale: true,
+      claimed: false,
+      reason: "stale",
+    });
+
+    const lockedCooldownDelivery = {
+      status: "sending" as const,
+      unconfirmed: true,
+      reason: "Locked cooldown snapshot.",
+      at: "2026-12-16T10:00:45.000Z",
+      attempt: "attempt-locked-cooldown",
+    };
+    deliverReceiptOverride.fn = async () => ({
+      claimed: false,
+      reason: "cooldown",
+      delivery: lockedCooldownDelivery,
+    });
+    const cooldownResponse = await reportPOST(
+      request("/api/admin/payments/upgrade", {
+        action: "resend_receipt_checked",
+        submissionId,
+        expectedStatus: "sending",
+        expectedAttempt: lockedCooldownDelivery.attempt,
+        expectedUnconfirmed: true,
+      }),
+    );
+    expect(cooldownResponse.status).toBe(200);
+    expect(await cooldownResponse.json()).toEqual({
+      delivery: lockedCooldownDelivery,
+      claimed: false,
+      reason: "cooldown",
     });
   });
 });

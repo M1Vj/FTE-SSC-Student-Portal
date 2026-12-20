@@ -150,7 +150,7 @@ export async function POST(request: Request) {
       }
       return Response.json(
         {
-          delivery: result.delivery ?? (await readDelivery(submissionId)),
+          delivery: (await readDelivery(submissionId)) ?? result.delivery,
           claimed: true,
         },
         { headers: PAYMENT_HEADERS },
