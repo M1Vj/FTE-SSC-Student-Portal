@@ -7,8 +7,10 @@ overrides:
   js-yaml: 4.3.2
   "@eslint/plugin-kit": 0.3.4
   # Root development-tool security patches (2026-11-04).
-  "vite@8.2.1": 8.2.4
   "brace-expansion@1.1.18": 1.1.21
   "zod@4.6.5": 4.6.7
   # Dependabot #58 (GHSA-ghv9-86vm-4v8m / CVE-2026-137199, GHSA-m6qr-m48x-3xhh) via eslint (2026-12-05).
   "cross-spawn@>=7.0.0 <7.1.0": 7.1.2
+  # Dev-only transitive advisories (2026-12-20): vite GHSA-p4f5-76q4-ffq7 (critical), minimatch GHSA-3924-r96c-gp9w (low).
+  "vite@>=8.2.0 <8.2.5": 8.4.4
+  "minimatch@>=11.0.6 <=11.0.9": 11.0.19

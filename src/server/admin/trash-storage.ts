@@ -65,8 +65,7 @@ export async function processTrashStorage(
   let incomplete = false;
   try {
     for (const object of objects) {
-      const sourceId =
-        status === "restored" && object.source_trash_id ? object.source_trash_id : id;
+      const sourceId = object.source_trash_id ?? id;
       if (
         !DOCUMENT_ID.test(sourceId) ||
         object.trash_path !== `${sourceId}/${object.bucket}/${object.path}` ||

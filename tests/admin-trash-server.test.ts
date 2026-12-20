@@ -6,7 +6,7 @@ import {
   purgeTrashAction,
   restoreTrashAction,
 } from "@/server/admin/actions/trash";
-import { moveDeletedStorage } from "@/server/admin/trash-storage";
+import { moveDeletedStorage, processTrashStorage } from "@/server/admin/trash-storage";
 
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), requireSuperAdmin: vi.fn(), cache: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -86,7 +86,7 @@ function backend() {
         path,
         trash_path: manifestPath,
         state,
-        ...(sourceTrashId ? { source_trash_id: sourceTrashId } : {}),
+        ...(sourceTrashId !== undefined ? { source_trash_id: sourceTrashId } : {}),
       },
     ];
     switch (pathname) {
@@ -183,6 +183,17 @@ function backend() {
       storage = `trash/${manifestPath}`;
       state = "moved";
     },
+    setManifest: (next: {
+      sourceTrashId?: string;
+      manifestPath?: string;
+      state?: string;
+      storage?: string;
+    }) => {
+      if ("sourceTrashId" in next) sourceTrashId = next.sourceTrashId;
+      if (next.manifestPath !== undefined) manifestPath = next.manifestPath;
+      if (next.state !== undefined) state = next.state;
+      if (next.storage !== undefined) storage = next.storage;
+    },
     failMove: (value: boolean) => {
       failMove = value;
     },
@@ -275,6 +286,85 @@ describe("Trash server operations", () => {
     ]);
     expect(stub.state).toBe("returned");
   });
+
+  it("accepts a transferred manifest source_trash_id during non-restored trashed and purging processing", async () => {
+    const donor = "00000000-0000-4000-8000-000000000014";
+    const donorPath = `${donor}/${bucket}/${path}`;
+
+    const trashedStub = backend();
+    trashedStub.setManifest({
+      sourceTrashId: donor,
+      manifestPath: donorPath,
+      state: "pending",
+      storage: `${bucket}/${path}`,
+    });
+    await expect(processTrashStorage(id, "trashed", "uploaded_document")).resolves.toEqual({
+      incomplete: false,
+      unavailableFiles: 0,
+      keptPaths: [],
+    });
+    expect(trashedStub.calls.filter(([url]) => url === "/storage/v1/object/move")).toEqual([
+      ["/storage/v1/object/move", { ...moveIn, destinationKey: donorPath }],
+    ]);
+    expect(trashedStub.state).toBe("moved");
+
+    const purgingStub = backend();
+    purgingStub.transferFrom(donor);
+    await expect(
+      processTrashStorage(id, "purging", undefined, Date.now() + 35_000, [donorPath]),
+    ).resolves.toEqual({
+      incomplete: false,
+      unavailableFiles: 0,
+      keptPaths: [],
+    });
+    expect(purgingStub.calls.filter(([url]) => url === "/storage/v1/object/trash")).toEqual([
+      ["/storage/v1/object/trash", { prefixes: [donorPath] }],
+    ]);
+    expect(purgingStub.status).toBe("purged");
+  });
+
+  it.each([
+    {
+      label: "mismatched donor UUID",
+      sourceTrashId: "00000000-0000-4000-8000-000000000015",
+      manifestPath: `00000000-0000-4000-8000-000000000014/${bucket}/${path}`,
+    },
+    {
+      label: "invalid non-UUID source_trash_id",
+      sourceTrashId: "../escape",
+      manifestPath: `../escape/${bucket}/${path}`,
+    },
+    {
+      label: "empty source_trash_id",
+      sourceTrashId: "",
+      manifestPath: `/${bucket}/${path}`,
+    },
+  ])(
+    "rejects non-restored manifest objects with a $label",
+    async ({ sourceTrashId, manifestPath }) => {
+      for (const status of ["trashed", "purging"] as const) {
+        const stub = backend();
+        stub.setManifest({
+          sourceTrashId,
+          manifestPath,
+          state: status === "trashed" ? "pending" : "moved",
+          storage: status === "trashed" ? `${bucket}/${path}` : `trash/${manifestPath}`,
+        });
+        await expect(
+          processTrashStorage(
+            id,
+            status,
+            status === "trashed" ? "uploaded_document" : undefined,
+            Date.now() + 35_000,
+            status === "purging" ? [manifestPath] : undefined,
+          ),
+        ).resolves.toMatchObject({ incomplete: true });
+        expect(stub.calls.some(([url]) => url === "/storage/v1/object/move")).toBe(false);
+        expect(stub.calls.some(([url]) => url === "/storage/v1/object/trash")).toBe(false);
+        expect(stub.calls.some(([url]) => url.endsWith("admin_trash_mark_purged"))).toBe(false);
+      }
+    },
+  );
 
   it("keeps a failed move pending and completes it on the next cron request", async () => {
     const stub = backend();
