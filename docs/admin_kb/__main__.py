@@ -770,7 +770,7 @@ def markdown_text(app: App = ADMIN) -> str:
         "",
         "## Terminal commands",
         "",
-        "Run `python3 docs/admin_kb` for the progress table. Use `tree [PAGE_ID]` for the outline, `show ID` for every field and its path, `todo` for unfinished status checks, `find TEXT` for text search, `saves` for persistence groups, `check` for structural validation, `drift [--strict]` for changed-source and label checks, `check --drift [--strict]` for both checks, and `markdown --write` to regenerate this file.",
+        "Run `python3 docs/admin_kb` for the progress table. Use `tree [PAGE_ID]` for the outline, `show ID` for every field and its path, `todo` for unfinished status checks, `find TEXT` for text search, `saves` for persistence groups, `check` for structural validation, `drift [--strict]` for changed-source and label checks, `check --drift [--strict]` for both checks, and `markdown --write` to regenerate this file. Its changed-file checks cover staged and unstaged edits relative to `HEAD` plus nonignored untracked files; run them before committing, because `drift` does not compare a committed branch with `main`.",
         "",
     ])
     for index, page in enumerate(app.pages, 1):

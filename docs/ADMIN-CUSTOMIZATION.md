@@ -5,15 +5,17 @@ The public layout reads `getSiteSettings()` and provides the resolved settings t
 hero, announcement, section order, and visibility. When Supabase is unavailable,
 both readers use `DEFAULT_SITE_SETTINGS`.
 
-The admin route `/admin/settings` has two surfaces: `SettingsClient` is a local
-preview, while the persistent form submits to `PUT /api/admin/site-settings`.
-With `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`
-configured, the API writes the validated row with the service role after admin
-session, origin, and rate-limit checks. It returns `{saved:true, settings}`
-only after Supabase returns the matching row. Without that configuration it
-returns `{preview:true, settings}` and nothing persists. The admin page and
-GET endpoint read the stored row through the public reader, which falls back
-to defaults if Supabase is unavailable.
+The `/admin/settings` editor loads its initial values through the authorized
+admin reader and saves through a server action. The form does not use the
+separate `PUT /api/admin/site-settings` endpoint.
+
+Authenticated `GET /api/admin/site-settings` returns `{ settings }` from the
+public settings reader, which can fall back to defaults. A successful GET does
+not prove writes are available. A successful PUT returns `{ saved: true,
+settings }` for a live write or `{ preview: true, settings }` for an explicit
+sandbox write. In development, preview requires `FTE_DATA_MODE=sandbox` and no
+Supabase configuration. Missing or partial configuration otherwise does not
+enable preview, and the editor may be unable to load or save.
 
 The hero default is the original two-line headline, `Open governance.` /
 `Informed students.`. Its short supporting line is “Follow your council’s
@@ -96,7 +98,10 @@ Admin surfaces: the project editor has a "Public detail page" switch that
 follows the status default until the admin touches it, with a "Save
 visibility" button that calls `PATCH /api/admin/projects` (`{ id,
 detailsPublic }`, same session, origin, and rate-limit hardening as the
-settings API; `{ preview: true }` without Supabase). The create/edit
+settings API; a successful explicit sandbox write returns
+`{ preview: true }`, which in development requires `FTE_DATA_MODE=sandbox` and
+no Supabase configuration, while missing or partial configuration otherwise
+does not enable preview). The create/edit
 preview dialogs show the state as On/Off, and the projects list marks
 hidden rows with a "Details hidden" badge. Project visibility writes use the
 durable project ID: slugs are unique only within a term, so a slug-only PATCH
@@ -122,5 +127,6 @@ The project editor shows "Show amount, timeline and committee on the card"
 directly below "Public detail page". It is enabled only while details are
 hidden. The existing "Save visibility" action sends both flags through the
 admin project API; the API also accepts either flag alone and rejects
-non-boolean values. Without Supabase configuration, it remains a local
-preview with no persistent write.
+non-boolean values. In development, local preview with no persistent write
+requires `FTE_DATA_MODE=sandbox` and no Supabase configuration; missing or
+partial configuration otherwise does not enable preview.
