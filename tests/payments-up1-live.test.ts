@@ -514,6 +514,38 @@ describe("PAY UP1 live adapters with synthetic fetch/SMTP boundaries", () => {
       status: "sending",
       reason: expect.stringMatching(/may already.*accepted.*another copy/i),
     });
+    const staleDelivery = {
+      status: "sent" as const,
+      reason: "",
+      at: "2026-10-23T00:00:00Z",
+      attempt: "att-live-1",
+    };
+    fetcher.mockImplementationOnce(async () =>
+      Response.json({ claimed: false, reason: "stale", delivery: staleDelivery }),
+    );
+    expect(
+      await claimDelivery(p.id, true, {
+        expectedStatus: "none",
+        expectedAttempt: null,
+        expectedUnconfirmed: false,
+      }),
+    ).toEqual({ claimed: false, reason: "stale", delivery: staleDelivery });
+    expect(JSON.parse(fetcher.mock.calls.at(-1)?.[1].body)).toMatchObject({
+      p_id: p.id,
+      p_retry: true,
+      p_expected_attempt: null,
+      p_expected_status: "none",
+      p_expected_unconfirmed: false,
+      p_require_match: true,
+    });
+    fetcher.mockImplementationOnce(async () => Response.json({ invalid: true }));
+    await expect(
+      claimDelivery(p.id, true, {
+        expectedStatus: "sent",
+        expectedAttempt: "att-live-1",
+        expectedUnconfirmed: false,
+      }),
+    ).rejects.toThrow("Receipt delivery status unavailable.");
     await finishDelivery(p.id, {
       attempt: "synthetic",
       status: "sent",

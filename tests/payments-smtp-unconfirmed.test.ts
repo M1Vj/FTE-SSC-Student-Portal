@@ -31,8 +31,60 @@ vi.mock("../src/server/payments/upgrade-store", () => ({
   upgradeSandbox: () => ({ messages: [], failMail: false }),
   readSmtp: async () => null,
   writeSmtp: async () => undefined,
-  claimDelivery: async (id: string, retry: boolean) => {
-    const existing = liveState.deliveries.get(id);
+  claimDelivery: async (
+    id: string,
+    retry: boolean,
+    expected?: {
+      expectedStatus: string;
+      expectedAttempt: string | null;
+      expectedUnconfirmed: boolean;
+    },
+  ) => {
+    const existing = liveState.deliveries.get(id) ?? null;
+    if (expected !== undefined) {
+      if (expected.expectedStatus === "none") {
+        if (
+          existing !== null ||
+          expected.expectedAttempt !== null ||
+          expected.expectedUnconfirmed
+        ) {
+          return { claimed: false, reason: "stale" as const, delivery: structuredClone(existing) };
+        }
+      } else {
+        const oldUnconfirmed =
+          typeof existing?.unconfirmed === "boolean" ? existing.unconfirmed : false;
+        if (
+          existing === null ||
+          existing.attempt !== expected.expectedAttempt ||
+          existing.status !== expected.expectedStatus ||
+          oldUnconfirmed !== expected.expectedUnconfirmed
+        ) {
+          return { claimed: false, reason: "stale" as const, delivery: structuredClone(existing) };
+        }
+      }
+      if (existing && !retry) {
+        return { claimed: false, reason: "stale" as const, delivery: structuredClone(existing) };
+      }
+      if (
+        existing &&
+        existing.status === "sending" &&
+        Date.now() - Date.parse(String(existing.at)) < 60_000
+      ) {
+        return {
+          claimed: false,
+          reason: "cooldown" as const,
+          delivery: structuredClone(existing),
+        };
+      }
+      const claimed = {
+        status: "sending",
+        reason: "Receipt delivery is in progress or unconfirmed.",
+        at: new Date().toISOString(),
+        attempt: `attempt-${liveState.deliveries.size + 1}`,
+      };
+      liveState.deliveries.set(id, claimed);
+      return { claimed: true, reason: null, delivery: structuredClone(claimed) };
+    }
     if (existing && !retry) return null;
     const claimed = {
       status: "sending",
@@ -233,9 +285,40 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
     });
     expect(String(record?.reason)).toMatch(/may already have been accepted/i);
     // Automatic deduplicated delivery must not resend while unconfirmed.
-    await expect(deliverReceipt("sub-462", false)).resolves.toEqual({ claimed: false });
+    await expect(deliverReceipt("sub-462", false)).resolves.toEqual({
+      claimed: false,
+      delivery: null,
+    });
     expect(sendMail).toHaveBeenCalledOnce();
     expect(acceptedByRemoteServer).toBe(1);
+
+    // Checked manual resend with stale snapshot returns stale and never contacts SMTP.
+    await expect(
+      deliverReceipt("sub-462", true, {
+        expectedStatus: "failed",
+        expectedAttempt: String(record?.attempt),
+        expectedUnconfirmed: false,
+      }),
+    ).resolves.toEqual({
+      claimed: false,
+      reason: "stale",
+      delivery: record,
+    });
+    expect(sendMail).toHaveBeenCalledOnce();
+
+    // Checked manual resend with matching snapshot inside the 1-minute cooldown returns cooldown without sending.
+    await expect(
+      deliverReceipt("sub-462", true, {
+        expectedStatus: "sending",
+        expectedAttempt: String(record?.attempt),
+        expectedUnconfirmed: true,
+      }),
+    ).resolves.toEqual({
+      claimed: false,
+      reason: "cooldown",
+      delivery: record,
+    });
+    expect(sendMail).toHaveBeenCalledOnce();
   });
 
   it("keeps status='sending' with unconfirmed=true against real nodemailer when SMTP destroys socket after DATA before 250 OK", async () => {
@@ -318,7 +401,10 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
       });
 
       const firstOutcome = await deliverReceipt("sub-462");
-      expect(firstOutcome).toEqual({ claimed: true });
+      expect(firstOutcome).toMatchObject({
+        claimed: true,
+        delivery: { status: "sending", unconfirmed: true },
+      });
       expect(acceptedBodies).toHaveLength(1);
       expect(acceptedBodies[0]).toContain("PAY-4620-TEST");
       expect(observedTransportError).toBeTruthy();
@@ -332,7 +418,10 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
       expect(record?.status).not.toBe("failed");
 
       // Status recheck / automatic dedup send must not send a duplicate email.
-      await expect(deliverReceipt("sub-462", false)).resolves.toEqual({ claimed: false });
+      await expect(deliverReceipt("sub-462", false)).resolves.toEqual({
+        claimed: false,
+        delivery: null,
+      });
       expect(acceptedBodies).toHaveLength(1);
       expect(liveState.deliveries.get("sub-462")).toEqual(record);
     } finally {
@@ -367,7 +456,10 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
     });
 
     const outcome = await deliverReceipt("sub-462");
-    expect(outcome).toEqual({ claimed: true });
+    expect(outcome).toMatchObject({
+      claimed: true,
+      delivery: { status: "failed", reason: "the mail server could not be reached" },
+    });
     expect(liveState.deliveries.get("sub-462")).toMatchObject({
       status: "failed",
       reason: "the mail server could not be reached",

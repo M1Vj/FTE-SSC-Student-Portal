@@ -13,6 +13,7 @@ import {
   changeCollection,
   readDelivery,
   upgradeSandbox,
+  type ExpectedDeliverySnapshot,
 } from "@/server/payments/upgrade-store";
 import { deliverReceipt, smtpSetup } from "@/server/payments/email";
 
@@ -80,15 +81,78 @@ export async function GET(request: Request) {
     return paymentFailure(error);
   }
 }
+const STALE_RECEIPT_ERROR =
+  "Receipt email status changed. Review the current status before sending another copy.";
+const INVALID_RECEIPT_SNAPSHOT =
+  "Review the current receipt email status before sending another copy.";
+
+function parseExpectedDelivery(v: Record<string, unknown>): ExpectedDeliverySnapshot {
+  const expectedStatus = v.expectedStatus;
+  if (expectedStatus === "none") {
+    demand(v.expectedAttempt === null && v.expectedUnconfirmed === false, INVALID_RECEIPT_SNAPSHOT);
+    return {
+      expectedStatus: "none",
+      expectedAttempt: null,
+      expectedUnconfirmed: false,
+    };
+  }
+  if (expectedStatus === "sending" || expectedStatus === "sent" || expectedStatus === "failed") {
+    demand(
+      typeof v.expectedAttempt === "string" &&
+        v.expectedAttempt.length > 0 &&
+        v.expectedAttempt.length <= 200 &&
+        typeof v.expectedUnconfirmed === "boolean",
+      INVALID_RECEIPT_SNAPSHOT,
+    );
+    return {
+      expectedStatus,
+      expectedAttempt: v.expectedAttempt,
+      expectedUnconfirmed: v.expectedUnconfirmed,
+    };
+  }
+  throw new PaymentError(INVALID_RECEIPT_SNAPSHOT, 400);
+}
 export async function POST(request: Request) {
   try {
     const actor = await paymentAdmin(request, true);
     const v = await paymentJson(request, 2_500_000);
     if (v.action === "resend_receipt") {
+      throw new PaymentError(
+        "Reload this page to review the current receipt email status before sending another copy.",
+        400,
+      );
+    }
+    if (v.action === "resend_receipt_checked") {
       const submissionId = id(v.submissionId);
-      const { claimed } = await deliverReceipt(submissionId, true);
+      const expected = parseExpectedDelivery(v);
+      const result = await deliverReceipt(submissionId, true, expected);
+      if (!result.claimed && result.reason === "stale") {
+        return Response.json(
+          {
+            error: STALE_RECEIPT_ERROR,
+            delivery: result.delivery,
+            stale: true,
+            claimed: false,
+            reason: "stale",
+          },
+          { status: 409, headers: PAYMENT_HEADERS },
+        );
+      }
+      if (!result.claimed && result.reason === "cooldown") {
+        return Response.json(
+          {
+            delivery: result.delivery,
+            claimed: false,
+            reason: "cooldown",
+          },
+          { headers: PAYMENT_HEADERS },
+        );
+      }
       return Response.json(
-        { delivery: await readDelivery(submissionId), claimed },
+        {
+          delivery: (await readDelivery(submissionId)) ?? result.delivery,
+          claimed: true,
+        },
         { headers: PAYMENT_HEADERS },
       );
     }

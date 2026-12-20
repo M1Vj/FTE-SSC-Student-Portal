@@ -34,11 +34,11 @@ Feature: Primary council admin sets up clearance before officer release
     Then "Back to clearance" (/admin/clearance) is shown when deskAvailable is true with an active officer desk session, and "Back to clearance setup" (/admin/clearance/setup) is shown when deskAvailable is false
     And non-Settings requests without setup availability, an active operator session, or DB hasRosterOperatorAccess fail closed with notFound()
 
-  Scenario: Roster import has a separate permission
-    Given an authorized roster operator with term read and configure grants
-    When its term clearance_roster_import_grants permission is absent or revoked in Settings
-    Then readRosterState() isolates each clearance_roster_setup_read call with SAVEPOINT roster_journal_read so "Explicit roster import access required" rolls back to the savepoint without aborting the bootstrap/reload transaction
-    And the operator cannot stage or confirm student identities or memberships
+  Scenario: Roster recovery discovery uses scoped metadata
+    Given an operator with current account and term authority
+    When they bootstrap or reload the roster
+    Then readRosterState() reads active unresolved handles for the fixed term and session in one bounded metadata query
+    And inspecting a specific draft still reads and validates its retained rows
 
   Scenario: Durable identity changes refuse stale operations
     Given an operator request with a verified primary UUID and epoch

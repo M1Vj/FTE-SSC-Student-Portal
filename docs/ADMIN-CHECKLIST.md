@@ -59,7 +59,7 @@ Clearance operator setup                           | /admin/clearance/setup     
 Clearance signing offices (compatibility redirect) | /admin/clearance/setup/offices  | 1        | 0       | 0/2     | 0/2     | 0/2     | 0/2
 Private clearance slip                             | /admin/clearance/print/[caseId] | 8        | 0       | 0/10    | 0/10    | 0/10    | 0/10
 Finances                                           | /admin/finances                 | 86       | 7       | 7/103   | 7/103   | 7/103   | 0/103
-Payments                                           | /admin/payments                 | 32       | 0       | 0/33    | 0/33    | 0/33    | 0/33
+Payments                                           | /admin/payments                 | 33       | 0       | 0/34    | 0/34    | 0/34    | 0/34
 Records                                            | /admin/records                  | 84       | 6       | 5/102   | 5/102   | 5/102   | 0/102
 Meetings                                           | /admin/meetings                 | 39       | 2       | 8/44    | 8/44    | 8/44    | 0/44
 Officers                                           | /admin/officers                 | 70       | 7       | 5/83    | 5/83    | 0/83    | 0/83
@@ -70,7 +70,7 @@ Admin implementation map                           | Behind the scenes          
 UI kit                                             | /admin/ui-kit                   | 43       | 0       | 0/51    | 0/51    | 0/51    | 0/51
 Approvals                                          | /admin/approvals                | 21       | 3       | 0/26    | 0/26    | 0/26    | 0/26
 Trash                                              | /admin/trash                    | 16       | 3       | 0/21    | 0/21    | 0/21    | 0/21
-Total                                              | —                               | 1272     | 45      | 94/1478 | 73/1478 | 44/1478 | 17/1478
+Total                                              | —                               | 1273     | 45      | 94/1479 | 73/1479 | 44/1479 | 17/1479
 ```
 
 Progress fractions count DONE marks over every page, region, dialog, and element; the Elements and Dialogs columns count only those node types.
@@ -2126,7 +2126,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Implementation lane only. No hosted migrations or release approval. Student services links to open collections and payment status; routes stay noindex and outside the sitemap.
 
-Elements listed: 32 (0 dialogs)
+Elements listed: 33 (0 dialogs)
 
 ### Page items
 
@@ -2186,139 +2186,145 @@ Elements listed: 32 (0 dialogs)
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-110 | Resend receipt | feature | Resend receipt | Shows delivery status and permits retry for eligible, opted-in payers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/receipt-email.tsx |
+| PAY-110 | Resend receipt | feature | Resend receipt | Shows delivery status and sends snapshot-checked manual resends for eligible, opted-in payers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/receipt-email.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-111 | EmailSettingsSection | feature | EmailSettingsSection | Requires super-admin access and redirects /admin/settings/email to the Settings Email (SMTP) tab; renders no SMTP controls itself. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/settings/email/page.tsx |
+| PAY-111 | resend_receipt_checked | feature | resend_receipt_checked | Handles collection reports, rosters, close-out and snapshot-checked manual receipt resends (rejecting legacy resend_receipt with 400, returning 409 on stale snapshots, and preserving 200 cooldown within the 1-minute protection window). | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/payments/upgrade/route.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-112 | Email (SMTP) | feature | Email (SMTP) | Edits SMTP settings in the super-admin Email (SMTP) Settings tab with a write-only password and sends a test email; /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
+| PAY-112 | EmailSettingsSection | feature | EmailSettingsSection | Requires super-admin access and redirects /admin/settings/email to the Settings Email (SMTP) tab; renders no SMTP controls itself. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/settings/email/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-113 | Using server settings | notice | Using server settings | Distinguishes server defaults from saved settings and explicitly says when payment receipt emails are off. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
+| PAY-113 | Email (SMTP) | feature | Email (SMTP) | Edits SMTP settings in the super-admin Email (SMTP) Settings tab with a write-only password and sends a test email; /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-114 | Payables | table | Payables | Lists collections with submitted and verified totals, separate from public Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
+| PAY-114 | Using server settings | notice | Using server settings | Distinguishes server defaults from saved settings and explicitly says when payment receipt emails are off. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-115 | PaymentsList | feature | PaymentsList | Loads authorized collection summaries. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/page.tsx |
+| PAY-115 | Payables | table | Payables | Lists collections with submitted and verified totals, separate from public Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-116 | requireAdminSection | feature | requireAdminSection | Requires Payments access for all section routes. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/layout.tsx |
+| PAY-116 | PaymentsList | feature | PaymentsList | Loads authorized collection summaries. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-117 | PayableEditor | feature | PayableEditor | Starts a draft collection. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/new/page.tsx |
+| PAY-117 | requireAdminSection | feature | requireAdminSection | Requires Payments access for all section routes. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/layout.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-118 | PayableEditor | feature | PayableEditor | Loads a payable for version-checked edits. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/edit/page.tsx |
+| PAY-118 | PayableEditor | feature | PayableEditor | Starts a draft collection. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/new/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-119 | PayableDetail | feature | PayableDetail | Loads submissions for reconciliation. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/page.tsx |
+| PAY-119 | PayableEditor | feature | PayableEditor | Loads a payable for version-checked edits. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/edit/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-120 | Save draft / Save changes | button | Save draft / Save changes | Saves dates, pricing, variants, identity fields, payment methods, the uploaded cover reference and privacy notice. Waits for image uploads and requires rebuilding variants after option-group changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-120 | PayableDetail | feature | PayableDetail | Loads submissions for reconciliation. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-121 | Acknowledge notice | select | Acknowledge notice | Offers Ask for consent and Acknowledge notice. Notice acknowledgement requires an institution-approved basis other than consent. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Ask for consent; Acknowledge notice<br>Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-121 | Save draft / Save changes | button | Save draft / Save changes | Saves dates, pricing, variants, identity fields, payment methods, the uploaded cover reference and privacy notice. Waits for image uploads and requires rebuilding variants after option-group changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-122 | The responsible institution approved why we collect this data | checkbox | The responsible institution approved why we collect this data | Confirms institutional approval of the collection purpose, fields, full notice and deletion oversight before opening a payable. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-122 | Acknowledge notice | select | Acknowledge notice | Offers Ask for consent and Acknowledge notice. Notice acknowledgement requires an institution-approved basis other than consent. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Ask for consent; Acknowledge notice<br>Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-123 | PaymentOptions | feature | PaymentOptions | Edits the parent-owned custom-field and payment-method arrays, using file uploads for method QR images instead of pasted image links. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-options.tsx |
+| PAY-123 | The responsible institution approved why we collect this data | checkbox | The responsible institution approved why we collect this data | Confirms institutional approval of the collection purpose, fields, full notice and deletion oversight before opening a payable. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-124 | PaymentImageUpload | feature | PaymentImageUpload | Explains public visibility before selecting a cover or QR image and states the upload limits: JPG, PNG or WebP, up to 200 KiB and 1440 pixels wide. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-image-upload.tsx |
+| PAY-124 | PaymentOptions | feature | PaymentOptions | Edits the parent-owned custom-field and payment-method arrays, using file uploads for method QR images instead of pasted image links. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-options.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-125 | PublicImageUpload | feature | PublicImageUpload | Uploads public payment covers and method QR images through Payments authorization, with progress, cancel and retry. Keeps existing image references on failure; the payable must be saved separately to attach a successful upload. | Saves to site | ☐ | ☐ | ☐ | ☐ | JPG, PNG or WebP, at most 200 KiB. Uploaded files are public immediately, not private student payment proofs. Removing a draft reference does not delete storage. Production bucket provisioning is a separate integration gate.<br>Source: src/components/admin/public-image-upload.tsx |
+| PAY-125 | PaymentImageUpload | feature | PaymentImageUpload | Explains public visibility before selecting a cover or QR image and states the upload limits: JPG, PNG or WebP, up to 200 KiB and 1440 pixels wide. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-image-upload.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-126 | StaleHolds | feature | StaleHolds | Officer selects aged pending claims for version-checked rejection with audit evidence; no automatic expiry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/stale-holds.tsx |
+| PAY-126 | PublicImageUpload | feature | PublicImageUpload | Uploads public payment covers and method QR images through Payments authorization, with progress, cancel and retry. Keeps existing image references on failure; the payable must be saved separately to attach a successful upload. | Saves to site | ☐ | ☐ | ☐ | ☐ | JPG, PNG or WebP, at most 200 KiB. Uploaded files are public immediately, not private student payment proofs. Removing a draft reference does not delete storage. Production bucket provisioning is a separate integration gate.<br>Source: src/components/admin/public-image-upload.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-127 | ProofPreview | feature | ProofPreview | Lazily loads authorized image proofs into revocable object URLs; PDFs retain the download fallback. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/proof-preview.tsx |
+| PAY-127 | StaleHolds | feature | StaleHolds | Officer selects aged pending claims for version-checked rejection with audit evidence; no automatic expiry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/stale-holds.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-128 | Class cash list | button | Class cash list | Class treasurers paste a class list, tick cash payers with OR numbers and record each as a verified cash payment with its own PAY code. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/class-cash.tsx |
+| PAY-128 | ProofPreview | feature | ProofPreview | Lazily loads authorized image proofs into revocable object URLs; PDFs retain the download fallback. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/proof-preview.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-129 | ReviewShortcuts | feature | ReviewShortcuts | Optional, off-by-default review keys (V, R, N, P, ?) that only move focus or open steps; they never decide on their own. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/review-shortcuts.tsx |
+| PAY-129 | Class cash list | button | Class cash list | Class treasurers paste a class list, tick cash payers with OR numbers and record each as a verified cash payment with its own PAY code. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/class-cash.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-130 | Verify payment | button | Verify payment | Checks receipts, records cash, exports CSV and tracks goods with an audit history. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+| PAY-130 | ReviewShortcuts | feature | ReviewShortcuts | Optional, off-by-default review keys (V, R, N, P, ?) that only move focus or open steps; they never decide on their own. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/review-shortcuts.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-131 | Record cash | button | Record cash | Opens the Record cash payment dialog from the collection. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+| PAY-131 | Verify payment | button | Verify payment | Checks receipts, records cash, exports CSV and tracks goods with an audit history. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-132 | .pay-variants table | feature | .pay-variants table | Removes the minimum table width in stacked payment-variant cards at up to 640px; larger layouts retain their normal width. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-payments.css |
+| PAY-132 | Record cash | button | Record cash | Opens the Record cash payment dialog from the collection. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+
+### Page items
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PAY-133 | .pay-variants table | feature | .pay-variants table | Removes the minimum table width in stacked payment-variant cards at up to 640px; larger layouts retain their normal width. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-payments.css |
 
 ## 14. R Records (`/admin/records`)
 
@@ -2695,7 +2701,7 @@ Source: app/(admin)/admin/officers/page.tsx
 
 Status: [ ☐ ☐ ☐ ☐ ]
 
-Notes: The shared list frame keeps the page static and extends the directory surface to the bottom padding. The desktop table and phone list scroll inside it; short viewports allow page scrolling with at least 240 px of rows.<br>The page reads officers and meetings through adminReader. Creates, edits, photos and active-status changes use the officer server actions. The Photo field shows a 96px circular preview or initials, with Upload photo or Replace photo and Remove photo. Choose a JPG, PNG or WebP up to 15 MB and at least 200 × 200 pixels. In Crop photo, move and zoom the image, then choose Save photo to upload the square crop separately from the officer draft. The server checks file bytes, dimensions and officer-edit permission. Uploaded photos appear in the admin list and public officer cards after revalidation.<br>The shell supplies the topbar title and Test mode notice. This page renders no second heading and no stat row, so the only page title is the topbar h1 written by usePageTitle.<br>The page is one list surface: the kit PageToolbar (search, Filter, Sort, Add officer) sits directly above the single Surface that holds the ScrollTable, the phone list and the PaginationBar.<br>Current screenshots in tmp/admin-loop/shots-OFF cover 1440, 834, 390 and 320 in light and dark with the entrance animation disabled.
+Notes: The shared list frame keeps the page static and extends the directory surface to the bottom padding. The desktop table and phone list scroll inside it; short viewports allow page scrolling with at least 240 px of rows.<br>The page reads officers and meetings through adminReader. Creates, edits, photos and active-status changes use the officer server actions. The Photo field shows a 96px circular preview or initials, with Upload photo or Replace photo and Remove photo. Choose a JPG, PNG or WebP up to 15 MB and at least 200 × 200 pixels. In Crop photo, move and zoom the image, then choose Save photo to upload the square crop separately from the officer draft. The server checks file bytes, dimensions and officer-edit permission. Uploaded photos appear in the admin list and public officer cards after revalidation.<br>The shell supplies the topbar title and Test mode notice. This page renders no second heading and no stat row, so the only page title is the topbar h1 written by usePageTitle.<br>The page is one list surface: the kit PageToolbar (search, Filter, Sort, Add officer) sits directly above the single Surface that holds the ScrollTable, the phone list and the PaginationBar.
 
 Elements listed: 70 (7 dialogs)
 
@@ -3289,7 +3295,7 @@ Source: app/(admin)/admin/settings/page.tsx
 
 Status: [ ☐ ☐ ☐ ☐ ]
 
-Notes: Settings access alone grants no student roster read or import authority. Durable primary administrators and accounts with the Clearance section use derived effective term read/configure grants, so they need no added roster grant for clearance or primary setup. Every API operation still checks scoped term read/configure grants and the separate clearance_roster_import_grants permission in PostgreSQL operator transactions.<br>Settings users open the roster as ?tab=roster when the primary administrator or a Settings user with current roster operator access loads Settings; src/server/admin/settings-roster-access.ts resolves the shared tab and standalone route props. The standalone /admin/settings/roster route redirects every super-admin or Settings-section user to the tab, keeps the full workspace for clearance operators without Settings access, and fails closed with notFound() for everyone else. StudentRosterPage checks getAdminAccess(), clearanceSetupAvailable(), readClearanceOperatorSession(), SSR DB hasRosterOperatorAccess(session) (active read and configure grants on scope.termId via readOperatorContextOnConnection()), and deskAvailable (clearanceReleaseAvailable() with an active readClearanceOfficerSession()); non-Settings officers fail closed with notFound() when setup is unavailable, the operator session is missing or errors, or hasRosterOperatorAccess returns false, while super admins without setup scope, an operator session, or DB grants render with operatorAuthorized=false.<br>ROUTE_TITLES in src/components/admin/ui/page-title.tsx omits any static /admin/settings pre-hydration parent for the standalone /admin/settings/roster route so non-Settings officers never flash a Settings breadcrumb before StudentRosterSection sets its dynamic parent; the Settings roster tab renders inside the Settings page title. Standalone back navigation covers all 3 fallback targets: Back to settings (/admin/settings) when canAccessSettings is true, Back to clearance (/admin/clearance) for non-Settings officers when deskAvailable is true, and Back to clearance setup (/admin/clearance/setup) otherwise.<br>Preview and staging leave identities and term memberships unchanged until the displayed exact IDs are explicitly reviewed and confirmed.<br>Upload Excel (.xlsx), CSV, or TSV files up to 10 MB with up to 5,000 students per file and per term. For files with more than 2,000 students, choose Import batch, then load, preview, stage, and confirm each batch from the same file. Preview and stage requests accept up to 2,000 rows, corrections/exclusions, or attestations per array and up to 4 MiB of JSON.<br>The generated audit plan has a separate 2 MiB storage limit. A large list can pass preview and exceed that limit during staging.<br>Session-scoped recovery stores only operation handles and dismissedHandles in browser storage, migrates valid legacy setup handles safely, and surfaces active-only durable server-journaled pendingHandles without automatic replay. Malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries in sessionStorage preserve their exact bytes untouched and fail closed (storageReady=false, uncertain=true, mutation controls disabled with recovery-storage alert), while valid configuration/initialization-only legacy entries remain usable.<br>readRosterState() reads the scoped term roster context and active unresolved journal handles within a single PostgreSQL operator transaction, using SAVEPOINT roster_journal_read around clearance_roster_setup_read so revoked or missing clearance_roster_import_grants skip cleanly without aborting the transaction; app/api/admin/settings/roster/route.ts also exports explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders.<br>Pre-journal validation returns 400 or 409 feedback without locking recovery; HTTP 409 on preview_roster or stage_roster automatically resets stale preview, previewDirty, and row correction, exclude, and reason fields (omitting unpreviewed resolutions while retaining source notes), updateRow tracks the optional source note alongside correction, exclude, and reason in previewDirty and enforces exclude/correction mutual exclusion, and only server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft") can be dismissed into dismissedHandles (advancing immediately to the next active handle in pendingHandles), while unconfirmed "pending" / "unconfirmed" operations remain non-dismissible and keep mutation controls locked until the server confirms whether the original operation applied or expired (Check original roster result / Check saved roster).
+Notes: Settings access alone grants no student roster read or import authority. Durable primary administrators and active officer accounts with the Clearance section derive effective term read/configure access from current account-based authority, so they need no added roster or import grant. Every PostgreSQL operator transaction enforces that account-based term authority through clearance_assert_roster_plan_access and clearance_assert_roster_import_access (which delegates directly to clearance_assert_roster_plan_access rather than checking a separate clearance_roster_import_grants row).<br>Settings users open the roster as ?tab=roster when the primary administrator or a Settings user with current roster operator access loads Settings; src/server/admin/settings-roster-access.ts resolves the shared tab and standalone route props. The standalone /admin/settings/roster route redirects every super-admin or Settings-section user to the tab, keeps the full workspace for clearance operators without Settings access, and fails closed with notFound() for everyone else. StudentRosterPage checks getAdminAccess(), clearanceSetupAvailable(), readClearanceOperatorSession(), SSR DB hasRosterOperatorAccess(session) (active read and configure grants on scope.termId via readOperatorContextOnConnection()), and deskAvailable (clearanceReleaseAvailable() with an active readClearanceOfficerSession()); non-Settings officers fail closed with notFound() when setup is unavailable, the operator session is missing or errors, or hasRosterOperatorAccess returns false, while super admins without setup scope, an operator session, or DB grants render with operatorAuthorized=false.<br>ROUTE_TITLES in src/components/admin/ui/page-title.tsx omits any static /admin/settings pre-hydration parent for the standalone /admin/settings/roster route so non-Settings officers never flash a Settings breadcrumb before StudentRosterSection sets its dynamic parent; the Settings roster tab renders inside the Settings page title. Standalone back navigation covers all 3 fallback targets: Back to settings (/admin/settings) when canAccessSettings is true, Back to clearance (/admin/clearance) for non-Settings officers when deskAvailable is true, and Back to clearance setup (/admin/clearance/setup) otherwise.<br>Preview and staging leave identities and term memberships unchanged until the displayed exact IDs are explicitly reviewed and confirmed.<br>Upload Excel (.xlsx), CSV, or TSV files up to 10 MB with up to 5,000 students per file and per term. For files with more than 2,000 students, choose Import batch, then load, preview, stage, and confirm each batch from the same file. Preview and stage requests accept up to 2,000 rows, corrections/exclusions, or attestations per array and up to 4 MiB of JSON.<br>The generated audit plan has a separate 2 MiB storage limit. A large list can pass preview and exceed that limit during staging.<br>Session-scoped recovery stores only operation handles and dismissedHandles in browser storage, migrates valid legacy setup handles safely, and surfaces active-only durable server-journaled pendingHandles without automatic replay. Malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries in sessionStorage preserve their exact bytes untouched and fail closed (storageReady=false, uncertain=true, mutation controls disabled with recovery-storage alert), while valid configuration/initialization-only legacy entries remain usable.<br>readRosterState() reads the scoped term roster context and up to 4,999 active unresolved journal handles in one PostgreSQL operator transaction via bounded null-handle clearance_roster_setup_read(..., NULL::uuid, ...) without per-draft savepoints or payload parsing, failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles; app/api/admin/settings/roster/route.ts also exports explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders.<br>Pre-journal validation returns 400 or 409 feedback without locking recovery; HTTP 409 on preview_roster or stage_roster automatically resets stale preview, previewDirty, and row correction, exclude, and reason fields (omitting unpreviewed resolutions while retaining source notes), updateRow tracks the optional source note alongside correction, exclude, and reason in previewDirty and enforces exclude/correction mutual exclusion, and only server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft") can be dismissed into dismissedHandles (advancing immediately to the next active handle in pendingHandles), while unconfirmed "pending" / "unconfirmed" operations remain non-dismissible and keep mutation controls locked until the server confirms whether the original operation applied or expired (Check original roster result / Check saved roster).
 
 Elements listed: 20 (0 dialogs)
 
@@ -3298,7 +3304,7 @@ Elements listed: 20 (0 dialogs)
 Loads current verified term memberships and separates row editing, preview/correction review, staging, recovery inspection, server-authoritative terminal non-applied handle dismissal, and explicit import confirmation.
 Source: src/components/admin/settings/student-roster-section.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
-Notes: readRosterState() executes context read and journal handle listing in one operator transaction, isolating each clearance_roster_setup_read call with SAVEPOINT roster_journal_read when import grants are missing or revoked.<br>pendingHandles filters durable journal records to active unresolved operations for the fixed term.<br>Browser recovery persists dismissedHandles (up to 50) in sessionStorage, allows dismissal only for server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft", advancing immediately to the next active handle in pendingHandles), keeps unconfirmed "pending" / "unconfirmed" operations non-dismissible with mutation controls locked until server confirmation (Check original roster result / Check saved roster), and preserves malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries untouched while failing closed (storageReady=false, uncertain=true, recovery-storage alert) while valid configuration/initialization-only legacy entries remain usable.<br>updateRow enforces exclude/correction mutual exclusion (exclude=true clears correction and disables the correction input), tracks source note edits in previewDirty, and resets preview, previewDirty, correction, exclude, and reason automatically on HTTP 409 (omitting unpreviewed resolutions).
+Notes: readRosterState() runs context read and bounded null-handle discovery (clearance_roster_setup_read(..., NULL::uuid, ...)) in one operator transaction without per-draft savepoints or payload parsing, failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles.<br>pendingHandles filters durable journal records to active unresolved operations for the fixed term.<br>Browser recovery persists dismissedHandles (up to 50) in sessionStorage, allows dismissal only for server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft", advancing immediately to the next active handle in pendingHandles), keeps unconfirmed "pending" / "unconfirmed" operations non-dismissible with mutation controls locked until server confirmation (Check original roster result / Check saved roster), and preserves malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries untouched while failing closed (storageReady=false, uncertain=true, recovery-storage alert) while valid configuration/initialization-only legacy entries remain usable.<br>updateRow enforces exclude/correction mutual exclusion (exclude=true clears correction and disables the correction input), tracks source note edits in previewDirty, and resets preview, previewDirty, correction, exclude, and reason automatically on HTTP 409 (omitting unpreviewed resolutions).
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -3317,7 +3323,7 @@ Notes: readRosterState() executes context read and journal handle listing in one
 | RST-113 | Dismiss unrecorded draft | button | Dismiss unrecorded draft | Clears only a server-authoritative terminal non-applied unrecorded draft handle (status: unknown, not recorded on the server) from active recovery, records it in dismissedHandles, and advances immediately to the next active handle in pendingHandles if present; unconfirmed "pending" / "unconfirmed" handles cannot be dismissed. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-114 | Confirm roster import | button | Confirm roster import | After explicit exact-ID review confirmation, claims the journal entry once, atomically applies staged student identities and term memberships, and explicitly clears the terminal handle on completion. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-115 | Start another import | button | Start another import | Clears the applied import receipt and resets rows, preview, and confirmation state to prepare a new roster import. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
-| RST-116 | rosterSettingsRuntime | feature | rosterSettingsRuntime | Enforces POST JSON, explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders, origin/rate mutation guards, session-epoch revalidation, hasRosterOperatorAccess (active read and configure grants, including derived grants for durable primary and Clearance-section accounts on scope.termId), single-transaction readRosterState() with SAVEPOINT roster_journal_read handling for revoked/missing import grants, active-only pendingHandles filtering, pre-journal 400/409 validation via RosterPreviewError, and scoped PostgreSQL operator transactions (clearance_access_grants read/configure and clearance_roster_import_grants) on the Settings roster endpoint. No added roster grant is needed for clearance or primary accounts. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/settings/roster/route.ts |
+| RST-116 | rosterSettingsRuntime | feature | rosterSettingsRuntime | Enforces POST JSON, explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders, origin/rate mutation guards, session-epoch revalidation, hasRosterOperatorAccess (derived active read and configure grants for durable primary and Clearance-section accounts on scope.termId), single-transaction readRosterState() with bounded null-handle discovery (clearance_roster_setup_read(..., NULL::uuid, ...), failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles), active-only pendingHandles filtering, pre-journal 400/409 validation via RosterPreviewError, and scoped PostgreSQL operator transactions enforcing account-based term authority via clearance_assert_roster_plan_access and clearance_assert_roster_import_access (no separate clearance_roster_import_grants check) on the Settings roster endpoint. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/settings/roster/route.ts |
 | RST-117 | Student roster management is not connected yet for this term. | notice | Student roster management is not connected yet for this term. | Tells staff to ask their system administrator to connect the roster before importing verified student IDs. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-118 | Import Excel (.xlsx) or CSV file | feature | Import Excel (.xlsx) or CSV file | Opens an Excel, CSV, or TSV file locally. Review the sample, select the worksheet and columns if needed, and add the mapped students to the current list or replace it. Names can come from one column or separate name columns. Download CSV template provides a starting file. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-119 | Source note (optional) | feature | Source note (optional) | Records a short source note for manual entries, defaulting to "Manual roster entry". A file can supply its own source note column or use the file-wide note, which defaults to its filename. Corrections and exclusions still require a reason. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
