@@ -1,18 +1,14 @@
 import { chromium } from "@playwright/test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  RESPONSIVE_AUDIT_VIEWPORTS as VIEWPORTS,
+  finalizeAuditReport,
+  requireAuditPage,
+} from "./responsive-stress-output.mjs";
 
 const BASE_URL = process.env.AUDIT_BASE_URL || "http://localhost:3000";
-
-const VIEWPORTS = [
-  { name: "mobile-320", width: 320, height: 568, isMobile: true },
-  { name: "mobile-390", width: 390, height: 844, isMobile: true },
-  { name: "mobile-393", width: 393, height: 852, isMobile: true },
-  { name: "tablet-768", width: 768, height: 1024, isMobile: false },
-  { name: "desktop-1024", width: 1024, height: 768, isMobile: false },
-  { name: "desktop-1280", width: 1280, height: 800, isMobile: false },
-  { name: "desktop-1440", width: 1440, height: 900, isMobile: false },
-  { name: "desktop-1920", width: 1920, height: 1080, isMobile: false },
-];
 
 // Standalone and distinct content routes (excluding instant anchor redirects)
 const KEY_ROUTES = [
@@ -27,7 +23,11 @@ const KEY_ROUTES = [
 ];
 
 async function runAudit() {
-  mkdirSync("tmp/responsive-audit/screenshots", { recursive: true });
+  mkdirSync("tmp/responsive-audit", { recursive: true });
+  const outputDir = mkdtempSync("tmp/responsive-audit/run-");
+  const screenshotDir = `${outputDir}/screenshots`;
+  mkdirSync(screenshotDir);
+  console.log(`Audit output directory: ${outputDir}`);
 
   const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const browser = await chromium.launch({
@@ -49,6 +49,12 @@ async function runAudit() {
     summaryFindings: [],
   };
 
+  const failedChecks = [];
+  function recordFailedCheck(stage, route, viewport) {
+    failedChecks.push({ stage, route, viewport });
+    console.warn(`Audit check failed: ${stage} ${route} (${viewport})`);
+  }
+
   for (const vp of VIEWPORTS) {
     console.log(`\n======================================================`);
     console.log(` AUDITING VIEWPORT: ${vp.name} (${vp.width}x${vp.height})`);
@@ -66,13 +72,14 @@ async function runAudit() {
       const page = await context.newPage();
       const url = `${BASE_URL}${route.path}`;
       try {
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
+        const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
         await page.waitForTimeout(600);
+        requireAuditPage(page, response, url);
 
         // Capture full-page screenshot for home or route screenshot
         if (route.name === "home") {
           await page.screenshot({
-            path: `tmp/responsive-audit/screenshots/home-${vp.name}.png`,
+            path: `${screenshotDir}/home-${vp.name}.png`,
             fullPage: false,
           });
         }
@@ -144,7 +151,7 @@ async function runAudit() {
 
         if (overflowData.hasPageScroll) {
           const ss = `overflow-${vp.name}-${route.name}.png`;
-          await page.screenshot({ path: `tmp/responsive-audit/screenshots/${ss}` });
+          await page.screenshot({ path: `${screenshotDir}/${ss}` });
           report.pageOverflows.push({
             viewport: vp.name,
             route: route.path,
@@ -250,8 +257,8 @@ async function runAudit() {
             sample: legibility.slice(0, 8),
           });
         }
-      } catch (err) {
-        console.warn(`Error on ${route.path} (${vp.name}):`, err.message);
+      } catch {
+        recordFailedCheck("route", route.path, vp.name);
       } finally {
         await page.close();
       }
@@ -262,8 +269,10 @@ async function runAudit() {
       console.log(` Testing Mobile Drawer on ${vp.name}...`);
       const page = await context.newPage();
       try {
-        await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
+        const url = `${BASE_URL}/`;
+        const response = await page.goto(url, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(500);
+        requireAuditPage(page, response, url);
 
         const drawerData = await page.evaluate(
           async ({ vpWidth }) => {
@@ -283,9 +292,13 @@ async function runAudit() {
             const bodyOverflow = document.body.style.overflow;
             const htmlOverflow = document.documentElement.style.overflow;
             const openMenu = document.querySelector("#public-mobile-menu, .public-mobile-menu");
-            const isVisible = openMenu
-              ? !openMenu.hasAttribute("hidden") && openMenu.offsetHeight > 0
-              : false;
+            const isVisible = Boolean(
+              openMenu &&
+                openMenu.getAttribute("data-open") === "true" &&
+                openMenu.getAttribute("aria-hidden") === "false" &&
+                !openMenu.hasAttribute("hidden") &&
+                openMenu.offsetHeight > 0,
+            );
             const menuRect = openMenu ? openMenu.getBoundingClientRect() : null;
             const cs = openMenu ? window.getComputedStyle(openMenu) : null;
 
@@ -304,7 +317,7 @@ async function runAudit() {
             // Test Escape key
             window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
             await new Promise((r) => setTimeout(r, 160));
-            const closedByEscape = openMenu ? openMenu.hasAttribute("hidden") : false;
+            const closedByEscape = openMenu?.getAttribute("aria-hidden") === "true";
 
             return {
               triggerFound: true,
@@ -345,23 +358,44 @@ async function runAudit() {
           { vpWidth: vp.width, vpHeight: vp.height },
         );
 
+        // A missing or unopened drawer is an incomplete check, not an open screenshot.
+        if (!drawerData.triggerFound || !drawerData.isVisible) {
+          report.drawerAudit.push({ viewport: vp.name, drawerData, screenshot: null });
+          throw new Error("Mobile drawer did not open for capture.");
+        }
+
         // Screenshot open drawer
         await page.evaluate(() => {
-          const trigger = document.querySelector(".public-menu-trigger");
-          const menu = document.querySelector("#public-mobile-menu");
-          if (trigger && menu && menu.hasAttribute("hidden")) trigger.click();
+          const trigger = document.querySelector(
+            '.public-menu-trigger, button[aria-controls="public-mobile-menu"]',
+          );
+          if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
         });
         await page.waitForTimeout(200);
+        const drawerOpenForCapture = await page.evaluate(() => {
+          const menu = document.querySelector("#public-mobile-menu, .public-mobile-menu");
+          return Boolean(
+            menu &&
+              menu.getAttribute("data-open") === "true" &&
+              menu.getAttribute("aria-hidden") === "false" &&
+              !menu.hasAttribute("hidden") &&
+              menu.offsetHeight > 0,
+          );
+        });
+        if (!drawerOpenForCapture) {
+          report.drawerAudit.push({ viewport: vp.name, drawerData, screenshot: null });
+          throw new Error("Mobile drawer did not open for capture.");
+        }
         const ss = `drawer-open-${vp.name}.png`;
-        await page.screenshot({ path: `tmp/responsive-audit/screenshots/${ss}` });
+        await page.screenshot({ path: `${screenshotDir}/${ss}` });
 
         report.drawerAudit.push({
           viewport: vp.name,
           drawerData,
           screenshot: ss,
         });
-      } catch (err) {
-        console.warn(`Drawer test error on ${vp.name}:`, err.message);
+      } catch {
+        recordFailedCheck("drawer", "/", vp.name);
       } finally {
         await page.close();
       }
@@ -370,9 +404,12 @@ async function runAudit() {
     // 3. Popovers & Dialogs Boundary Test
     console.log(` Testing Popovers & Dialogs on ${vp.name}...`);
     const page = await context.newPage();
+    const dialogEvidence = { viewport: vp.name };
     try {
-      await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
+      const url = `${BASE_URL}/`;
+      const response = await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(500);
+      requireAuditPage(page, response, url);
 
       // A. Term Selector Popover
       const termPopover = await page.evaluate(
@@ -416,6 +453,8 @@ async function runAudit() {
         },
         { vpWidth: vp.width },
       );
+
+      dialogEvidence.termPopover = termPopover;
 
       // B. Attendance Dialog
       const attendanceDialog = await page.evaluate(
@@ -473,6 +512,8 @@ async function runAudit() {
         },
         { vpWidth: vp.width, vpHeight: vp.height },
       );
+
+      dialogEvidence.attendanceDialog = attendanceDialog;
 
       // C. Document Viewer Dialog
       const docDialog = await page.evaluate(
@@ -534,6 +575,8 @@ async function runAudit() {
         { vpWidth: vp.width, vpHeight: vp.height },
       );
 
+      dialogEvidence.docDialog = docDialog;
+
       // D. Feedback Dialog
       const feedbackDialog = await page.evaluate(
         async ({ vpWidth, vpHeight }) => {
@@ -588,16 +631,17 @@ async function runAudit() {
         { vpWidth: vp.width, vpHeight: vp.height },
       );
 
-      report.dialogAudit.push({
-        viewport: vp.name,
-        termPopover,
-        attendanceDialog,
-        docDialog,
-        feedbackDialog,
-      });
-    } catch (err) {
-      console.warn(`Dialog test error on ${vp.name}:`, err.message);
+      dialogEvidence.feedbackDialog = feedbackDialog;
+      const triggerDidNotOpen =
+        (termPopover.found && !termPopover.opened) ||
+        [attendanceDialog, docDialog, feedbackDialog].some(
+          (dialog) => dialog.triggerFound && !dialog.opened,
+        );
+      if (triggerDidNotOpen) recordFailedCheck("dialog", "/", vp.name);
+    } catch {
+      recordFailedCheck("dialog", "/", vp.name);
     } finally {
+      if (Object.keys(dialogEvidence).length > 1) report.dialogAudit.push(dialogEvidence);
       await page.close();
     }
 
@@ -606,11 +650,13 @@ async function runAudit() {
 
   await browser.close();
 
-  writeFileSync("tmp/responsive-audit/results.json", JSON.stringify(report, null, 2), "utf8");
-  console.log(`\n Audit fully finished! Data written to tmp/responsive-audit/results.json`);
+  const outcome = finalizeAuditReport({ outputDir, report, failedChecks });
+  process.exitCode = outcome.exitCode;
 }
 
-runAudit().catch((err) => {
-  console.error("Fatal error:", err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runAudit().catch((err) => {
+    console.error("Fatal error:", err);
+    process.exit(1);
+  });
+}

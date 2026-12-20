@@ -1,6 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import { testTempPath } from "../fixtures/temporary-directory";
 
 async function calendar(page: Page, query = "date=2026-09-14") {
   await page.addInitScript(() => {
@@ -13,10 +11,8 @@ async function calendar(page: Page, query = "date=2026-09-14") {
   await expect(page.locator(".meetings-view")).toHaveAttribute("data-ready", "true");
 }
 
-test("calendar screenshots retain the design in both themes and widths", async ({ page }) => {
+test("calendar screenshots retain the design in both themes and widths", async ({ page }, info) => {
   await calendar(page);
-  const shots = testTempPath("fte-orc/perf/FIX5/shots");
-  await mkdir(shots, { recursive: true });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const theme of ["light", "dark"] as const) {
@@ -24,9 +20,8 @@ test("calendar screenshots retain the design in both themes and widths", async (
       await page.evaluate((theme) => {
         document.documentElement.dataset.theme = theme;
       }, theme);
-      await page.locator(".meetings-calendar").screenshot({
-        path: `${shots}/${process.env.FIX5_PHASE ?? "after"}-calendar-${width}-${theme}.png`,
-      });
+      const filename = `${process.env.FIX5_PHASE ?? "after"}-calendar-${width}-${theme}.png`;
+      await page.locator(".meetings-calendar").screenshot({ path: info.outputPath(filename) });
     }
   }
 });

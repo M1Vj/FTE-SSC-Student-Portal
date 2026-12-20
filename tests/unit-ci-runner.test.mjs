@@ -56,7 +56,13 @@ function completeVitestReport() {
     numPassedTests: 1,
     numTotalTestSuites: 1,
     numPassedTestSuites: 1,
-    testResults: [{ status: "passed", assertionResults: [{ status: "passed" }] }],
+    testResults: [
+      {
+        name: "/synthetic/complete.test.ts",
+        status: "passed",
+        assertionResults: [{ status: "passed" }],
+      },
+    ],
   };
 }
 const completeNodeReport = "# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n";
@@ -354,10 +360,22 @@ for (const change of [
   { numPassedTests: 0 },
   { numPassedTestSuites: 0 },
   { testResults: [] },
-  { testResults: [{ status: "failed", assertionResults: [{ status: "passed" }] }] },
-  { testResults: [{ status: "passed", assertionResults: [] }] },
+  {
+    testResults: [
+      {
+        name: "/synthetic/failed.test.ts",
+        status: "failed",
+        assertionResults: [{ status: "passed" }],
+      },
+    ],
+  },
+  {
+    testResults: [{ name: "/synthetic/empty.test.ts", status: "passed", assertionResults: [] }],
+  },
   ...["skipped", "pending", "todo"].map((status) => ({
-    testResults: [{ status: "passed", assertionResults: [{ status }] }],
+    testResults: [
+      { name: `/synthetic/${status}.test.ts`, status: "passed", assertionResults: [{ status }] },
+    ],
   })),
 ]) {
   test(`rejects incomplete Vitest results: ${JSON.stringify(change)}`, () => {
@@ -367,6 +385,56 @@ for (const change of [
     );
   });
 }
+
+test("accepts distinct named Vitest file records and rejects duplicate or unnamed records", () => {
+  const distinctPair = {
+    ...completeVitestReport(),
+    numTotalTests: 2,
+    numPassedTests: 2,
+    numTotalTestSuites: 3,
+    numPassedTestSuites: 3,
+    testResults: [
+      {
+        name: "/synthetic/alpha.test.ts",
+        status: "passed",
+        assertionResults: [{ status: "passed" }],
+      },
+      {
+        name: "/synthetic/beta.test.ts",
+        status: "passed",
+        assertionResults: [{ status: "passed" }],
+      },
+    ],
+  };
+  assert.doesNotThrow(() => assertCompleteVitestReport(distinctPair));
+
+  for (const duplicateName of ["/synthetic/alpha.test.ts", " /synthetic/alpha.test.ts "]) {
+    assert.throws(
+      () =>
+        assertCompleteVitestReport({
+          ...distinctPair,
+          testResults: [
+            distinctPair.testResults[0],
+            { ...distinctPair.testResults[1], name: duplicateName },
+          ],
+        }),
+      /Incomplete Vitest/,
+    );
+  }
+
+  for (const badName of [undefined, null, "", "   ", 42]) {
+    const file = { status: "passed", assertionResults: [{ status: "passed" }] };
+    if (badName !== undefined) file.name = badName;
+    assert.throws(
+      () =>
+        assertCompleteVitestReport({
+          ...completeVitestReport(),
+          testResults: [file],
+        }),
+      /Incomplete Vitest/,
+    );
+  }
+});
 
 for (const field of ["fail", "cancelled", "skipped", "todo"]) {
   test(`rejects Node ${field}`, () => {
@@ -480,11 +548,13 @@ test("CI runs every Quality gate in parallel and requires all results before val
     "npm ci --prefix tests/tooling --ignore-scripts --no-bin-links",
     "pnpm test:ci",
   ]);
-  const setup = unit.steps.filter(
-    (step) => typeof step.uses === "string" && /^actions\/setup-node@\S+$/.test(step.uses),
-  );
-  assert.equal(setup.length, 1, "unit-integration must use exactly one actions/setup-node step");
-  assert.equal(setup[0].with?.["node-version"], "22.23.5");
+  for (const name of ["unit-integration", "static-checks", "e2e", "verify"]) {
+    const setup = workflow.jobs[name].steps.filter(
+      (step) => typeof step.uses === "string" && /^actions\/setup-node@\S+$/.test(step.uses),
+    );
+    assert.equal(setup.length, 1, `${name} must use exactly one actions/setup-node step`);
+    assert.equal(setup[0].with?.["node-version"], "22.24.0", `${name} Node pin`);
+  }
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.equal(packageJson.scripts["test:ci"], "node scripts/run-unit-tests.mjs");
   assert.equal(packageJson.scripts["test:e2e:ci:shard"], "node scripts/e2e-shards.mjs run");

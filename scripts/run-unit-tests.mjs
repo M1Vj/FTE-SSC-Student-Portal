@@ -85,7 +85,11 @@ export function assertCompleteVitestReport(report) {
   )
     fail();
   let assertions = 0;
+  const seenFiles = new Set();
   for (const file of report.testResults) {
+    const fileName = typeof file?.name === "string" ? file.name.trim() : "";
+    if (!fileName || seenFiles.has(fileName)) fail();
+    seenFiles.add(fileName);
     if (file.status !== "passed" || !Array.isArray(file.assertionResults)) fail();
     for (const assertion of file.assertionResults) {
       if (assertion.status !== "passed") fail();

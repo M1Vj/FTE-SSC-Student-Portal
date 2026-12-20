@@ -103,6 +103,11 @@ export function collect(report, listOnly, allowRetries = false) {
   check(array(report.suites), "missing suites");
   const ids = new Set();
   let flaky = 0;
+  const retryFailures = new Set();
+  const repeatedNeighbors = new Set();
+  const configuredRetries = config.projects.find(
+    (p) => p?.id === "chromium" && p.name === "chromium",
+  ).retries;
 
   function visit(suite, rootFile, parents) {
     check(name(suite?.file) && name(suite.title) && array(suite.specs), "malformed suite");
@@ -123,7 +128,9 @@ export function collect(report, listOnly, allowRetries = false) {
           const r = t.results.at(-1);
           const retried = t.results.length > 1;
           checkCaseResult(
-            retried ? allowRetries && t.status === "flaky" : t.status === "expected",
+            retried
+              ? allowRetries && ["expected", "flaky"].includes(t.status)
+              : t.status === "expected",
             "not a first-attempt pass or permitted retry",
             id,
             t,
@@ -139,19 +146,35 @@ export function collect(report, listOnly, allowRetries = false) {
             t,
           );
           if (retried) {
+            // Keep the same ceiling as the CI Playwright configuration.
             checkCaseResult(
-              t.results
-                .slice(0, -1)
-                .every(
-                  (attempt, i) =>
-                    attempt?.retry === i &&
-                    ["failed", "timedOut", "skipped"].includes(attempt.status),
-                ),
+              Number.isInteger(configuredRetries) && r.retry <= configuredRetries && r.retry <= 2,
+              "retry limit exceeded",
+              id,
+              t,
+            );
+            const earlier = t.results.slice(0, -1);
+            // Serial retries replay passing and skipped neighbors of the failed test.
+            const failed = (attempt) => ["failed", "timedOut"].includes(attempt?.status);
+            checkCaseResult(
+              earlier.every(
+                (attempt, i) =>
+                  attempt?.retry === i &&
+                  (failed(attempt) ||
+                    (["passed", "skipped"].includes(attempt.status) &&
+                      !attempt.error &&
+                      array(attempt.errors) &&
+                      !attempt.errors.length)),
+              ) && earlier.some(failed) === (t.status === "flaky"),
               "malformed retry sequence",
               id,
               t,
             );
-            flaky++;
+            earlier.forEach((attempt, i) => {
+              const key = JSON.stringify([file, i]);
+              (failed(attempt) ? retryFailures : repeatedNeighbors).add(key);
+            });
+            if (t.status === "flaky") flaky++;
           }
         }
         check(!ids.has(id), "duplicate case identity");
@@ -166,6 +189,11 @@ export function collect(report, listOnly, allowRetries = false) {
 
   for (const s of report.suites) visit(s, null, []);
   check(ids.size, "empty report");
+  // The reporter omits serial mode, but a replay needs a failure in the same file and attempt.
+  check(
+    [...repeatedNeighbors].every((key) => retryFailures.has(key)),
+    "repeated attempt has no matching failure",
+  );
   const stats = report.stats;
   check(
     stats?.expected === (listOnly ? 0 : ids.size - flaky) &&

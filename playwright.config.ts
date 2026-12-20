@@ -24,7 +24,6 @@ const narrowViewports = [
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
-  globalTeardown: "./tests/e2e/global-teardown.ts",
   workers: 1,
   // Retry transient hosted-runner failures twice; persistent failures still fail CI.
   // Bound transient CI retries to two; deterministic failures remain failures.

@@ -55,7 +55,7 @@ if (!siteUrlValid) {
 }
 
 const missingSupabase = SUPABASE_SLOTS.filter(
-  (slot) => !slot.names.some((name) => process.env[name]),
+  (slot) => !slot.names.some((name) => process.env[name]?.trim()),
 ).map((slot) => slot.label);
 if (missingSupabase.length > 0) {
   const message = `supabase not configured: ${missingSupabase.join(", ")}`;
