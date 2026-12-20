@@ -17,23 +17,38 @@ const manilaDate = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-export function formatPublicDate(value: string): string {
-  const legacy = /^\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}$/.test(value) ? parseMeetingDate(value) : null;
-  const iso = legacy
-    ? `${legacy.year}-${String(legacy.month + 1).padStart(2, "0")}-${String(legacy.day).padStart(2, "0")}`
-    : value;
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
-  if (!dateOnly && !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(iso)) return value;
-  const date = new Date(dateOnly ? `${iso}T00:00:00Z` : iso);
-  if (!Number.isFinite(date.getTime())) return value;
-  if (dateOnly) {
-    return date.toISOString().slice(0, 10) === iso ? formatDateInput(iso) : value;
+function isValidCalendarIsoDate(isoDate: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === isoDate;
+}
+
+export function formatPublicIsoDate(value: string): string | null {
+  const legacyMatch = value.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/);
+  if (legacyMatch) {
+    if (!calendarMonthNames.has(legacyMatch[2].toLowerCase())) return null;
+    const legacy = parseMeetingDate(value);
+    if (!legacy) return null;
+    const iso = `${legacy.year}-${String(legacy.month + 1).padStart(2, "0")}-${String(legacy.day).padStart(2, "0")}`;
+    return isValidCalendarIsoDate(iso) ? iso : null;
   }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return isValidCalendarIsoDate(value) ? value : null;
+  }
+  const timestampMatch = value.match(/^(\d{4}-\d{2}-\d{2})T.*(?:Z|[+-]\d{2}:\d{2})$/);
+  if (!timestampMatch || !isValidCalendarIsoDate(timestampMatch[1])) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
   const parts = manilaDate.formatToParts(date);
   const part = (type: "year" | "month" | "day") =>
     parts.find((entry) => entry.type === type)?.value ?? "";
   const normalized = `${part("year")}-${part("month")}-${part("day")}`;
-  return formatDateInput(normalized);
+  return isValidCalendarIsoDate(normalized) ? normalized : null;
+}
+
+export function formatPublicDate(value: string): string {
+  const iso = formatPublicIsoDate(value);
+  return iso ? formatDateInput(iso) : value;
 }
 
 export function formatPublicDateRange(value: string): string {

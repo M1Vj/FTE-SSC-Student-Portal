@@ -240,7 +240,11 @@ const ProjectCarouselCard = memo(function ProjectCarouselCard({
           {project.summary}
         </p>
         {!linkable ? (
-          <span className="project-card-soon">Story published after completion</span>
+          <span className="project-card-soon">
+            {project.status === "Completed"
+              ? "Project story not available"
+              : "Story published after completion"}
+          </span>
         ) : null}
       </div>
       {details && hasMeta ? (

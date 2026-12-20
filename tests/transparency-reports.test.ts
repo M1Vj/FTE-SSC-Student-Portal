@@ -114,6 +114,55 @@ describe("TransparencyReports copy and disclosure contract", () => {
     expect(emptyMeetings).toHaveLength(0);
     expect(emptyMeetings.at(0)).toBeUndefined();
   });
+
+  it("emits machine-readable ISO datetime values for valid Records and Reports dates (#419)", () => {
+    const recordsMarkup = renderRecords(CURRENT_PUBLICATION, currentTerm);
+    const reportsMarkup = renderReports(CURRENT_PUBLICATION, currentTerm);
+
+    expect(recordsMarkup).toMatch(
+      /<time dateTime="2026-08-20" class="public-record-meta-date">20 Aug 2026<\/time>/i,
+    );
+    expect(reportsMarkup).toMatch(
+      /<time dateTime="2026-09-10" class="public-report-row-date">10 Sep 2026<\/time>/i,
+    );
+  });
+
+  it("preserves valid ISO dates and falls back to plain spans for yearless or invalid dates (#419)", () => {
+    const baseRecord = CURRENT_PUBLICATION.records[0]!;
+    const baseReport = CURRENT_PUBLICATION.reports[0]!;
+    const publication: TermPublication = {
+      ...CURRENT_PUBLICATION,
+      records: [
+        { ...baseRecord, id: "RS-ISO-1", date: "2026-08-20" },
+        { ...baseRecord, id: "RS-YEARLESS-1", date: "15 Sep" },
+        { ...baseRecord, id: "RS-INVALID-1", date: "31 Feb 2026" },
+      ],
+      reports: [
+        { ...baseReport, id: "RP-ISO-1", date: "2026-09-10" },
+        { ...baseReport, id: "RP-YEARLESS-1", date: "15 Sep" },
+        { ...baseReport, id: "RP-INVALID-1", date: "2026-02-30" },
+      ],
+    };
+
+    const recordsMarkup = renderRecords(publication, currentTerm);
+    const reportsMarkup = renderReports(publication, currentTerm);
+
+    expect(recordsMarkup).toMatch(
+      /<time dateTime="2026-08-20" class="public-record-meta-date">20 Aug 2026<\/time>/i,
+    );
+    expect(recordsMarkup).toContain('<span class="public-record-meta-date">15 Sep</span>');
+    expect(recordsMarkup).toContain('<span class="public-record-meta-date">31 Feb 2026</span>');
+    expect(recordsMarkup).not.toMatch(/datetime="15 Sep"/i);
+    expect(recordsMarkup).not.toMatch(/datetime="31 Feb 2026"/i);
+
+    expect(reportsMarkup).toMatch(
+      /<time dateTime="2026-09-10" class="public-report-row-date">10 Sep 2026<\/time>/i,
+    );
+    expect(reportsMarkup).toContain('<span class="public-report-row-date">15 Sep</span>');
+    expect(reportsMarkup).toContain('<span class="public-report-row-date">2026-02-30</span>');
+    expect(reportsMarkup).not.toMatch(/datetime="15 Sep"/i);
+    expect(reportsMarkup).not.toMatch(/datetime="2026-02-30"/i);
+  });
 });
 
 describe("FeedbackDialog copy and disclosure contract", () => {

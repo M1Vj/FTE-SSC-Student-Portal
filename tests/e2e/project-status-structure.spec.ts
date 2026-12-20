@@ -139,7 +139,7 @@ for (const width of [1440, 390])
               expect(labels.slice(0, 3)).toEqual([
                 "Budget planned",
                 status === "Proposed"
-                  ? "Planning allocation"
+                  ? "Planning spend"
                   : status === "Ongoing"
                     ? "Progress spend"
                     : "Reported spend",

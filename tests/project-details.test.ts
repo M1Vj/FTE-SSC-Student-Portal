@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DocumentViewerDialog } from "../src/components/public/document-viewer-dialog";
+import { SamplePreviewProvider } from "@/components/ui/sample-preview";
 import {
   ProjectDetails,
   formatBudgetVariance,
@@ -95,7 +96,7 @@ describe("approved project structure", () => {
       ]);
       expect(markup.match(/<dt>Budget planned<\/dt>/g)).toHaveLength(1);
       expect(
-        markup.match(/<dt>(Reported spend|Progress spend|Planning allocation)<\/dt>/g),
+        markup.match(/<dt>(Reported spend|Progress spend|Planning spend)<\/dt>/g),
       ).toHaveLength(1);
       expect(markup).toContain("Student Support Committee");
       expect(markup).toContain("Verification details");
@@ -118,6 +119,137 @@ describe("project detail budget presentation", () => {
 
   it("reports a zero-plan overrun without inventing a percentage", () => {
     expect(formatBudgetVariance(0, 25_000)).toBe("₱250.00 over planned allocation");
+  });
+
+  it("distinguishes a proposal’s planned budget from recorded planning spend (#437)", () => {
+    const markup = renderToStaticMarkup(
+      createElement(ProjectDetails, {
+        project: {
+          ...baseProject,
+          status: "Proposed",
+          details: {
+            ...baseProject.details,
+            budgetPlannedCents: 100_000,
+            budgetSpentCents: 0,
+            linkedReceipt: undefined,
+            linkedReceipts: [],
+          },
+        },
+      }),
+    );
+
+    expect(markup).toContain("<dt>Budget planned</dt><dd>₱1,000.00</dd>");
+    expect(markup).toContain("<dt>Planning spend</dt><dd>₱0.00</dd>");
+    expect(markup).toContain("<dt>Planning spend share</dt><dd>0.0%</dd>");
+    expect(markup).toContain("<dt>Linked receipts</dt><dd>Not published</dd>");
+    expect(markup).not.toContain("<dt>Planning allocation</dt>");
+  });
+});
+
+describe("project detail verification upload count (#439)", () => {
+  const sampleUploads = [
+    {
+      id: "11111111-1111-1111-1111-111111111111",
+      name: "Attendance Sheet.pdf",
+      type: "application/pdf" as const,
+      bytes: 120_000,
+    },
+    {
+      id: "22222222-2222-2222-2222-222222222222",
+      name: "Event Photo.jpg",
+      type: "image/jpeg" as const,
+      bytes: 240_000,
+    },
+  ];
+
+  it("preserves legacy reference counts when no uploaded documents are supplied", () => {
+    const markup = renderToStaticMarkup(
+      createElement(ProjectDetails, { project: baseProject, uploadedDocuments: [] }),
+    );
+    expect(markup).toContain("1 photo reference · 0 document references.");
+    expect(markup).not.toContain("uploaded document");
+  });
+
+  it("reports singular and plural uploaded document counts without counting them as legacy references", () => {
+    const oneMarkup = renderToStaticMarkup(
+      createElement(ProjectDetails, {
+        project: baseProject,
+        uploadedDocuments: sampleUploads.slice(0, 1),
+      }),
+    );
+    expect(oneMarkup).toContain(
+      'href="/api/documents/projects/11111111-1111-1111-1111-111111111111"',
+    );
+    expect(oneMarkup).toContain("1 photo reference · 0 document references · 1 uploaded document.");
+
+    const twoMarkup = renderToStaticMarkup(
+      createElement(ProjectDetails, {
+        project: baseProject,
+        uploadedDocuments: sampleUploads,
+      }),
+    );
+    expect(twoMarkup).toContain(
+      "1 photo reference · 0 document references · 2 uploaded documents.",
+    );
+  });
+
+  it("shows legacy references alongside uploaded documents separately", () => {
+    const markup = renderToStaticMarkup(
+      createElement(
+        SamplePreviewProvider,
+        null,
+        createElement(ProjectDetails, {
+          project: {
+            ...baseProject,
+            details: {
+              ...baseProject.details,
+              documents: [{ id: "RS-001", label: "Resolution 001" }],
+            },
+          },
+          uploadedDocuments: sampleUploads.slice(0, 1),
+        }),
+      ),
+    );
+    expect(markup).toContain("1 photo reference · 1 document reference · 1 uploaded document.");
+  });
+
+  it("does not reveal an uploaded document count when Evidence is hidden, and follows each Evidence flag", () => {
+    const hiddenMarkup = renderToStaticMarkup(
+      createElement(ProjectDetails, {
+        project: {
+          ...baseProject,
+          details: {
+            ...baseProject.details,
+            publicSections: { overview: true, results: true, evidence: false, documents: false },
+          },
+        },
+        uploadedDocuments: sampleUploads.slice(0, 1),
+      }),
+    );
+    expect(hiddenMarkup).not.toContain("uploaded document");
+    expect(hiddenMarkup).not.toContain("/api/documents/projects/");
+    expect(hiddenMarkup).toContain("1 photo reference · 0 document references.");
+
+    for (const publicSections of [
+      { overview: true, results: true, evidence: false, documents: true },
+      { overview: true, results: true, evidence: true, documents: false },
+    ]) {
+      const visibleMarkup = renderToStaticMarkup(
+        createElement(ProjectDetails, {
+          project: {
+            ...baseProject,
+            details: { ...baseProject.details, publicSections },
+          },
+          uploadedDocuments: sampleUploads.slice(0, 1),
+        }),
+      );
+      expect(visibleMarkup).toContain(
+        "/api/documents/projects/11111111-1111-1111-1111-111111111111",
+      );
+      expect(visibleMarkup).toContain(
+        "1 photo reference · 0 document references · 1 uploaded document.",
+      );
+    }
   });
 });
 

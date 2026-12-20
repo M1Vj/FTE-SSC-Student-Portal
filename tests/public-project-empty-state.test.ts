@@ -75,8 +75,63 @@ describe("public project guidance", () => {
     ];
     for (const html of outputs) {
       expect(html).toContain("Library day");
+      expect(html).toContain("Story published after completion");
+      expect(html).not.toContain("Project story not available");
       expect(html).toContain('type="search"');
       expect(html).not.toContain("No projects are listed for this semester yet.");
+    }
+  });
+
+  it("says Project story not available for completed projects with public page off without linking (#436)", () => {
+    const hiddenCompleted: PublicProjectCard = {
+      id: "hidden-completed",
+      termId: term.id,
+      slug: "hidden-completed",
+      name: "Hidden Completed Project",
+      status: "Completed",
+      summary: "Finished initiative with public story disabled.",
+      published: false,
+      detailsPublic: false,
+      cardMetaPublic: false,
+    };
+    const visibleCompleted: PublicProjectCard = {
+      id: "visible-completed",
+      termId: term.id,
+      slug: "visible-completed",
+      name: "Visible Completed Project",
+      status: "Completed",
+      summary: "Finished initiative with public story enabled.",
+      published: true,
+      detailsPublic: true,
+      cardMetaPublic: true,
+      details: {
+        owner: "Student Support Committee",
+        budgetSpentCents: { masked: false, text: "₱1,000.00", accessible: "₱1,000.00" },
+        timeline: "01 Aug 2026–31 Aug 2026",
+        sdgs: "SDG 4",
+      },
+    };
+
+    const hiddenOutputs = [
+      renderToStaticMarkup(createElement(AllProjects, { term, projects: [hiddenCompleted] })),
+      renderCarousel([hiddenCompleted]),
+    ];
+    for (const html of hiddenOutputs) {
+      expect(html).toContain("Hidden Completed Project");
+      expect(html).toContain("Project story not available");
+      expect(html).not.toContain("Story published after completion");
+      expect(html).not.toMatch(/<a\b[^>]*\bhref="\/projects\/hidden-completed(?:[?#][^"]*)?"/);
+    }
+
+    const visibleOutputs = [
+      renderToStaticMarkup(createElement(AllProjects, { term, projects: [visibleCompleted] })),
+      renderCarousel([visibleCompleted]),
+    ];
+    for (const html of visibleOutputs) {
+      expect(html).toContain("Visible Completed Project");
+      expect(html).toContain('href="/projects/visible-completed?term=first-semester"');
+      expect(html).not.toContain("Project story not available");
+      expect(html).not.toContain("Story published after completion");
     }
   });
 });

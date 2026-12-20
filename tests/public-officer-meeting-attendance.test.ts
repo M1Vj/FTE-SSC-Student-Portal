@@ -34,6 +34,11 @@ const details = Array.from({ length: 8 }, (_, index) => ({
 function mockLive(
   response: () => Response | Promise<Response>,
   aggregates = [{ officer_id: "X", held_count: 8, attended_count: 4 }],
+  officerOverrides: Partial<{
+    committee: string;
+    email: string;
+    office_hours: string;
+  }> = {},
 ) {
   vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_ANON_KEY", "test-anon");
@@ -51,6 +56,7 @@ function mockLive(
           committee: "",
           email: "",
           office_hours: "",
+          ...officerOverrides,
         },
       ]);
     if (name === "public_officer_attendance") return Response.json(aggregates);
@@ -110,9 +116,50 @@ describe("public officer meeting attendance", () => {
       const board = await livePublicBoardRepository.getPublicBoard("offatt");
       if (board.state !== "ready") throw new Error("Expected board");
       const markup = renderToStaticMarkup(createElement(OfficerDirectory, board));
-      if (count) expect(markup).toContain(`Present ${count} · 100%`);
-      else expect(markup).not.toContain("Present 4");
+      const noscript = markup.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] ?? "";
+      expect(noscript).toContain('aria-label="Officer contact details"');
+      if (count) {
+        expect(markup).toContain(`Present ${count} · 100%`);
+        expect(noscript).toContain("<details>");
+        expect(noscript).toContain("<dt>Attendance</dt>");
+        expect(noscript).toContain(`Present ${count} · 100%`);
+      } else {
+        expect(markup).not.toContain("Present 4");
+        expect(noscript).toContain("President X · President");
+        expect(noscript).not.toContain("<details>");
+        expect(noscript).not.toContain("<dt>Attendance</dt>");
+        expect(noscript).not.toContain("<span>—</span>");
+      }
       expect(markup).not.toContain("Not recorded");
+    },
+  );
+
+  it.each([
+    [
+      "committee",
+      { committee: "Executive Committee" },
+      "<dt>Committee</dt><dd>Executive Committee</dd>",
+    ],
+    [
+      "email",
+      { email: "president@vsu.edu.ph" },
+      '<dt>Email</dt><dd><a href="mailto:president@vsu.edu.ph">president@vsu.edu.ph</a></dd>',
+    ],
+    ["office hours", { office_hours: "Mon 2:00 PM" }, "<dt>Office hours</dt><dd>Mon 2:00 PM</dd>"],
+  ] as const)(
+    "keeps noscript contact disclosure for %s while hiding zero attendance (#438)",
+    async (_label, overrides, expectedContact) => {
+      mockLive(() => Response.json([]), [], overrides);
+      const board = await livePublicBoardRepository.getPublicBoard("offatt");
+      if (board.state !== "ready") throw new Error("Expected board");
+      const markup = renderToStaticMarkup(createElement(OfficerDirectory, board));
+      const noscript = markup.match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] ?? "";
+
+      expect(noscript).toContain("<details>");
+      expect(noscript).toContain("<summary>Contact President X · President</summary>");
+      expect(noscript).toContain(expectedContact);
+      expect(noscript).not.toContain("<dt>Attendance</dt>");
+      expect(noscript).not.toContain("<span>—</span>");
     },
   );
   it("maps 8 held meetings and only Present/Late into 4 attended, without private fields", async () => {

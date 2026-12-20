@@ -282,13 +282,26 @@ export const sortOptions: readonly {
   },
 ];
 
+function termStartYear(term?: Pick<AcademicTerm, "startsOn">): number | undefined {
+  const match = term?.startsOn.match(/^(\d{4})-\d{2}-\d{2}$/);
+  if (!match) return undefined;
+  const iso = match[0];
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) {
+    return undefined;
+  }
+  return Number(match[1]);
+}
+
 export function sortLibraryDocuments(
   items: readonly LibraryDocument[],
   sort: DocumentSort,
+  term?: Pick<AcademicTerm, "startsOn">,
 ): LibraryDocument[] {
+  const startYear = termStartYear(term);
   return [...items].sort((left, right) => {
-    const leftDate = parseDocumentDate(left.date);
-    const rightDate = parseDocumentDate(right.date);
+    const leftDate = parseDocumentDate(left.date, startYear);
+    const rightDate = parseDocumentDate(right.date, startYear);
     const order =
       sort === "oldest" || sort === "date-asc"
         ? leftDate - rightDate || left.title.localeCompare(right.title)
@@ -692,7 +705,10 @@ export function DocumentsLibrary({
     () => documentItemsForView(items, "", effectiveScope),
     [items, effectiveScope],
   );
-  const activeItems = useMemo(() => sortLibraryDocuments(scopedItems, sort), [scopedItems, sort]);
+  const activeItems = useMemo(
+    () => sortLibraryDocuments(scopedItems, sort, term),
+    [scopedItems, sort, term],
+  );
 
   const activeCategoryColor = useMemo(() => {
     if (financeCategory === null) return "#9aa8ba";
