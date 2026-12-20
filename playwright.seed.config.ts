@@ -15,11 +15,13 @@ import { defineConfig } from "@playwright/test";
  *   2. Before resetting, migrating or seeding, verify the fresh container is
  *      run-owned and contains no real data. For complete SEED, independently
  *      verify that local PostgREST uses that exact SQL database, and set
- *      SEED_REST_URL to its numeric loopback origin and SEED_ANON_JWT to its
- *      local anonymous test token. Do not use a shared or connected database.
+ *      SEED_REST_URL to its numeric loopback origin, SEED_ANON_JWT to its
+ *      local anonymous test token, and SEED_SERVICE_ROLE_JWT to its local
+ *      service_role test token. Do not use a shared or connected database.
  *      This suite truncates.
- *   3. Apply all 111 migrations, `supabase/seed.sql`, and the intended fictional
- *      seed (`supabase/seed-demo.sql`) to that instance.
+ *   3. Apply the complete candidate migration inventory in
+ *      `supabase/migrations/` (in filename order), `supabase/seed.sql`, and the
+ *      intended fictional seed (`supabase/seed-demo.sql`) to that instance.
  *   4. Set DOCKER_HOST to its explicit local Unix socket (e.g. under
  *      `os.homedir()` such as `unix://<home>/.colima/fte-ssc/docker.sock`) and
  *      LIVE_PG_CONTAINER to its exact container name. Set FTE_SEED_DISPOSABLE=1

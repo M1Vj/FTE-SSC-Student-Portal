@@ -154,6 +154,7 @@ it("maps the live store mutation to the RPC and maps a refused stale version to 
 it("uses the live public override and joined opening balance with published-only expense rows", async () => {
   vi.stubEnv("SUPABASE_URL", "https://finance.invalid");
   vi.stubEnv("SUPABASE_ANON_KEY", "synthetic-anon");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
   const term = {
     id: "term",
     slug: "public-term",

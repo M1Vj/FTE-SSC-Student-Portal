@@ -75,7 +75,7 @@ export function publicAmount(cents: number, mode: unknown = "leading"): PublicAm
 }
 
 export type PublicExpense = Omit<TermExpense, "amountCents"> & { amountCents: PublicAmount };
-export type PublicProject = Omit<TermProjectPublication, "details"> & {
+export type PublicProject = Omit<TermProjectPublication, "details" | "cardBudgetSpentCents"> & {
   details?: Omit<
     NonNullable<TermProjectPublication["details"]>,
     "budgetPlannedCents" | "budgetSpentCents"
@@ -87,7 +87,7 @@ export type PublicProject = Omit<TermProjectPublication, "details"> & {
     isOverBudget: boolean;
   };
 };
-export type PublicProjectCard = Omit<TermProjectPublication, "details"> & {
+export type PublicProjectCard = Omit<TermProjectPublication, "details" | "cardBudgetSpentCents"> & {
   details?: {
     // SDG badges appear independently of the amount, timeline and committee toggle.
     sdgs: string;
@@ -130,7 +130,10 @@ export function publicProject(
   project: TermProjectPublication,
   mode: unknown = "leading",
 ): PublicProject {
-  const { details, ...identity } = projectWithPublicSections(project);
+  const { details, ...restProject } = projectWithPublicSections(project);
+  const identity = Object.fromEntries(
+    Object.entries(restProject).filter(([key]) => key !== "cardBudgetSpentCents"),
+  ) as Omit<TermProjectPublication, "details" | "cardBudgetSpentCents">;
   if (!details) return identity;
   const { budgetPlannedCents: planned, budgetSpentCents: spent, ...rest } = details;
   return {
@@ -157,6 +160,16 @@ export function publicProjectCard(
   const { id, slug, name, title, status, published, summary, termId, details } = project;
   const detailsPublic = resolveProjectDetailsPublic(status, project.detailsPublic);
   const cardMetaPublic = resolveProjectCardMetaPublic(project.cardMetaPublic);
+  const cardSpentCents =
+    details && readProjectReceipts(details).length
+      ? details.budgetSpentCents
+      : !detailsPublic &&
+          cardMetaPublic &&
+          typeof project.cardBudgetSpentCents === "number" &&
+          Number.isSafeInteger(project.cardBudgetSpentCents) &&
+          project.cardBudgetSpentCents >= 0
+        ? project.cardBudgetSpentCents
+        : 0;
   return {
     id,
     slug,
@@ -174,10 +187,7 @@ export function publicProjectCard(
             sdgs: details.sdgs,
             ...(detailsPublic || cardMetaPublic
               ? {
-                  budgetSpentCents: publicAmount(
-                    readProjectReceipts(details).length ? details.budgetSpentCents : 0,
-                    mode,
-                  ),
+                  budgetSpentCents: publicAmount(cardSpentCents, mode),
                   timeline: details.timeline,
                   owner: details.owner,
                 }

@@ -1,6 +1,16 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { publicAmount, publicProject, publicProjectCard } from "@/domain/amount-masking";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/public/cache", () => ({
+  cachePublicRead: (_key: string, _tags: string[], read: (...args: unknown[]) => unknown) => read,
+}));
+import {
+  publicAmount,
+  publicProject,
+  publicProjectCard,
+  publicPublication,
+} from "@/domain/amount-masking";
+import { livePublicBoardRepository } from "@/domain/live-public-board";
 import {
   normalizePublicProjectDetails,
   projectWithPublicSections,
@@ -64,6 +74,10 @@ function toNextProject(
   const detailsPublic = resolveProjectDetailsPublic(row.status, row.details_public);
   const cardMetaPublic = resolveProjectCardMetaPublic(row.card_meta_public);
   const details = normalizePublicProjectDetails(row.details);
+  const cardBudgetSpentCents =
+    !detailsPublic && cardMetaPublic && details && row.card_budget_spent_cents !== null
+      ? row.card_budget_spent_cents
+      : undefined;
   return projectWithPublicSections({
     id: row.id,
     slug: row.slug,
@@ -75,6 +89,7 @@ function toNextProject(
     termId: "term",
     detailsPublic,
     cardMetaPublic,
+    ...(cardBudgetSpentCents !== undefined ? { cardBudgetSpentCents } : {}),
     ...(details ? { details: withProjectReceiptSpend(details, amounts) } : {}),
   });
 }
@@ -684,6 +699,11 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
     await db.exec("reset role");
   }, 30_000);
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
   afterAll(async () => {
     await db?.close();
   });
@@ -733,6 +753,16 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
         expect(JSON.stringify(row)).not.toMatch(
           /linkedReceipts|linkedReceipt|VISIBLE|PRIVATE|Hidden rationale|Hidden objective|hidden-evidence|DOC-1|DOC-2|50000|570/,
         );
+        const card = publicProjectCard(toNextProject(row, amounts), "off");
+        expect(card.detailsPublic).toBe(false);
+        expect(card.cardMetaPublic).toBe(true);
+        expect(card).not.toHaveProperty("cardBudgetSpentCents");
+        expect(card.details).toEqual({
+          sdgs: "SDG 4 · Quality Education · SDG 9 · Industry, Innovation and Infrastructure",
+          owner: "Education Committee",
+          timeline: "1 Sep 2026 – 10 Dec 2026",
+          budgetSpentCents: publicAmount(120, "off"),
+        });
       }
       const unlinked = byId.get("card-only-manual-unlinked")!;
       expect(unlinked.details, `${role} card-only-manual-unlinked`).toEqual({
@@ -764,6 +794,12 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
       const spendOnly = byId.get("card-only-spend-no-meta")!;
       expect(spendOnly.details, `${role} card-only-spend-no-meta`).toEqual({});
       expect(spendOnly.card_budget_spent_cents, `${role} spend-only card spend`).toBe(120);
+      expect(publicProjectCard(toNextProject(spendOnly, amounts), "off").details).toEqual({
+        sdgs: "",
+        owner: "",
+        timeline: "",
+        budgetSpentCents: publicAmount(120, "off"),
+      });
     }
   });
 
@@ -862,5 +898,212 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
         expect(toNextProject(row, amounts).details, `${role} next ${id}`).toBeUndefined();
       }
     }
+  });
+
+  it("threads real PGlite SQL projections through livePublicBoardRepository and amount masking", async () => {
+    const serviceRows = Array.from(rowsByRole.get("service_role")!.values());
+    await db!.exec("set role service_role");
+    const publishedExpenses = (
+      await db!.query(
+        "select receipt, description, category, transacted_on, posted_on, amount_cents, status, file_path from public.expenses where term_id = 'term' and status = 'Published' order by receipt",
+      )
+    ).rows;
+    await db!.exec("reset role");
+
+    vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_ANON_KEY", "local-test-anon");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const path = url.pathname.split("/rest/v1/")[1];
+        expect(path).not.toBe("projects");
+        const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(path);
+        const key = restricted ? "synthetic-server-key" : "local-test-anon";
+        expect(new Headers(init?.headers).get("apikey")).toBe(key);
+        expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${key}`);
+        if (restricted) expect(init?.redirect).toBe("error");
+        if (path === "academic_terms") {
+          return Response.json([
+            {
+              id: "term",
+              council_id: "fte-ssc",
+              slug: "term",
+              academic_year: "2026-2027",
+              name: "First Semester",
+              starts_on: "2026-08-01",
+              ends_on: "2026-12-31",
+              publication_status: "published",
+              is_current: true,
+            },
+          ]);
+        }
+        if (path === "expenses") return Response.json(publishedExpenses);
+        if (path === "rpc/public_project_details") return Response.json(serviceRows);
+        return Response.json([]);
+      }),
+    );
+
+    const board = await livePublicBoardRepository.getPublicBoard();
+    expect(board.state).toBe("ready");
+    if (board.state !== "ready") throw new Error("Expected ready board");
+
+    const unmasked = publicPublication(board.publication, "off");
+    const maskedByMode = {
+      leading: publicPublication(board.publication, "leading"),
+      thousands: publicPublication(board.publication, "thousands"),
+      all: publicPublication(board.publication, "all"),
+    };
+    const unmaskedById = new Map(unmasked.projects.map((project) => [project.id, project]));
+
+    for (const id of [
+      "ongoing-legacy-card",
+      "proposed-card-on",
+      "completed-page-off-card-on",
+      "card-only-legacy-receipt",
+      "card-only-spend-no-meta",
+    ]) {
+      const card = unmaskedById.get(id)!;
+      expect(card.details?.budgetSpentCents, `${id} unmasked`).toEqual(publicAmount(120, "off"));
+      expect(card.details).not.toHaveProperty("linkedReceipts");
+      expect(card.details).not.toHaveProperty("linkedReceipt");
+      expect(JSON.stringify(card)).not.toMatch(/VISIBLE|PRIVATE/);
+      expect(await livePublicBoardRepository.getProjectStory(id)).toBeUndefined();
+      for (const mode of ["leading", "thousands", "all"] as const) {
+        const maskedCard = maskedByMode[mode].projects.find((project) => project.id === id)!;
+        expect(maskedCard.details?.budgetSpentCents, `${id} ${mode}`).toEqual(
+          publicAmount(120, mode),
+        );
+        expect(maskedCard).not.toHaveProperty("cardBudgetSpentCents");
+        expect(maskedCard.details).not.toHaveProperty("linkedReceipts");
+        expect(maskedCard.details?.budgetSpentCents).not.toHaveProperty("cents");
+        expect(JSON.stringify(maskedCard)).not.toMatch(/VISIBLE|PRIVATE|120/);
+      }
+    }
+
+    const legacyStory = await livePublicBoardRepository.getProjectStory("legacy-completed");
+    expect(legacyStory?.state).toBe("ready");
+    if (legacyStory?.state !== "ready") throw new Error("Expected ready legacy-completed story");
+    for (const mode of ["leading", "thousands", "all", "off"] as const) {
+      const page = publicProject(legacyStory.project, mode);
+      expect(page).not.toHaveProperty("cardBudgetSpentCents");
+      expect(page.details?.budgetPlannedCents).toEqual(publicAmount(50_000, mode));
+      expect(page.details?.budgetSpentCents).toEqual(publicAmount(120, mode));
+      expect(page.details?.budgetVariance).toEqual(publicAmount(49_880, mode));
+      if (mode !== "off") {
+        expect(page.details?.budgetPlannedCents).not.toHaveProperty("cents");
+        expect(page.details?.budgetSpentCents).not.toHaveProperty("cents");
+        expect(page.details?.budgetVariance).not.toHaveProperty("cents");
+        expect(JSON.stringify(page)).not.toMatch(/50000|49880/);
+      }
+    }
+
+    const maskedById = new Map(
+      maskedByMode.leading.projects.map((project) => [project.id, project]),
+    );
+    for (const id of ["card-only-manual-unlinked", "card-only-unpublished-receipt"]) {
+      expect(unmaskedById.get(id)?.details?.budgetSpentCents, `${id} unmasked`).toEqual(
+        publicAmount(0, "off"),
+      );
+      expect(maskedById.get(id)?.details?.budgetSpentCents, `${id} masked`).toEqual(
+        publicAmount(0, "leading"),
+      );
+    }
+
+    expect(unmaskedById.get("page-off-card-off")?.details).toEqual({
+      sdgs: "SDG 4 · Quality Education · SDG 9 · Industry, Innovation and Infrastructure",
+    });
+    expect(unmaskedById.get("ongoing-card-off-no-sdgs")?.details).toEqual({ sdgs: "" });
+    expect(unmasked.projectDocumentLinks.every(({ receipts }) => receipts[0] === "VISIBLE")).toBe(
+      true,
+    );
+    expect(unmasked.projectDocumentLinks).toContainEqual({
+      receipts: ["VISIBLE"],
+      documentIds: ["DOC-1", "DOC-2"],
+    });
+  });
+
+  it("never trusts raw unlinked details.budgetSpentCents in livePublicBoardRepository and rejects invalid card spend", async () => {
+    vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_ANON_KEY", "local-test-anon");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
+    const mockBoard = async (projectRows: Record<string, unknown>[]) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          const path = new URL(String(input)).pathname.split("/rest/v1/")[1];
+          expect(path).not.toBe("projects");
+          if (["expenses", "rpc/public_project_details", "term_funds"].includes(path)) {
+            expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
+            expect(init?.redirect).toBe("error");
+          }
+          if (path === "academic_terms") {
+            return Response.json([
+              {
+                id: "term",
+                council_id: "fte-ssc",
+                slug: "term",
+                academic_year: "2026-2027",
+                name: "First Semester",
+                starts_on: "2026-08-01",
+                ends_on: "2026-12-31",
+                publication_status: "published",
+                is_current: true,
+              },
+            ]);
+          }
+          if (path === "rpc/public_project_details") return Response.json(projectRows);
+          return Response.json([]);
+        }),
+      );
+      return livePublicBoardRepository.getPublicBoard();
+    };
+
+    const rawBoard = await mockBoard([
+      {
+        id: "raw-unlinked",
+        council_id: "fte-ssc",
+        slug: "raw-unlinked",
+        name: "Raw Unlinked",
+        status: "Ongoing",
+        summary: "Summary",
+        details_public: false,
+        card_meta_public: true,
+        details: {
+          sdgs: [4],
+          owner: "Education Committee",
+          timeline: "1 Sep 2026 – 10 Dec 2026",
+          budgetSpentCents: 999_999,
+          cardBudgetSpentCents: 999_999,
+          card_budget_spent_cents: 999_999,
+        },
+        card_budget_spent_cents: null,
+      },
+    ]);
+    if (rawBoard.state !== "ready") throw new Error("Expected ready board");
+    expect(publicProjectCard(rawBoard.publication.projects[0]!, "off").details).toEqual({
+      sdgs: "SDG 4 · Quality Education",
+      owner: "Education Committee",
+      timeline: "1 Sep 2026 – 10 Dec 2026",
+      budgetSpentCents: publicAmount(0, "off"),
+    });
+
+    await expect(
+      mockBoard([
+        {
+          id: "bad-card-spend",
+          council_id: "fte-ssc",
+          slug: "bad-card-spend",
+          name: "Bad Card Spend",
+          status: "Ongoing",
+          summary: "Summary",
+          details_public: false,
+          card_meta_public: true,
+          details: { sdgs: [4] },
+          card_budget_spent_cents: -5,
+        },
+      ]),
+    ).rejects.toThrow("Invalid public amount");
   });
 });

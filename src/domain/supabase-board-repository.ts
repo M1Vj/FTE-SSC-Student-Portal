@@ -11,6 +11,7 @@ import {
   resolveProjectCardMetaPublic,
   type ProjectVisibilityUpdate,
 } from "./public-board";
+import { AMOUNT_MASKING_MODES, type AmountMasking } from "./amount-masking";
 import type { ProjectStatus } from "./fixture";
 import { DEFAULT_SITE_SETTINGS, parseSiteSettings, type SiteSettings } from "./site-settings";
 import { pickCurrentTerm } from "./terms";
@@ -29,6 +30,23 @@ const unavailablePublicBoardRepository: PublicBoardRepository = {
   },
   async getPublicBoard(requestedTermSlug) {
     return { state: "unavailable", councilId: "fte-ssc", requestedTermSlug, terms: [] };
+  },
+  async getPublicEvents(requestedTermSlug) {
+    return {
+      state: "unavailable",
+      councilId: "fte-ssc",
+      ...(requestedTermSlug === undefined ? {} : { requestedTermSlug }),
+      terms: [],
+    };
+  },
+  async getPublicEvent(eventSlug, requestedTermSlug) {
+    void eventSlug;
+    return {
+      state: "unavailable",
+      councilId: "fte-ssc",
+      ...(requestedTermSlug === undefined ? {} : { requestedTermSlug }),
+      terms: [],
+    };
   },
   async getProjectStory() {
     return undefined;
@@ -50,6 +68,8 @@ export const publicBoardRepository: PublicBoardRepository = {
   getPublishedTerms: async () => selectedPublicRepository().getPublishedTerms(),
   getCurrentPublishedTerm: async () => selectedPublicRepository().getCurrentPublishedTerm(),
   getPublicBoard: async (term) => selectedPublicRepository().getPublicBoard(term),
+  getPublicEvents: async (term) => selectedPublicRepository().getPublicEvents(term),
+  getPublicEvent: async (slug, term) => selectedPublicRepository().getPublicEvent(slug, term),
   getProjectStory: async (slug, term) => selectedPublicRepository().getProjectStory(slug, term),
   getPublicSiteActivity: async () => selectedPublicRepository().getPublicSiteActivity(),
 };
@@ -72,28 +92,75 @@ export type SiteSettingsResult = Readonly<{
   source: SettingsSource;
 }>;
 
+const SITE_SETTINGS_CACHE_KEY = "site-settings-v2";
+
+function isAmountMasking(value: unknown): value is AmountMasking {
+  return typeof value === "string" && AMOUNT_MASKING_MODES.some((mode) => mode === value);
+}
+
+function hasMatchingLiveCouncilId(
+  record: Record<string, unknown>,
+  expectedCouncilId: string,
+): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(record, "council_id") &&
+    typeof record.council_id === "string" &&
+    record.council_id === expectedCouncilId
+  );
+}
+
+function readLiveAmountMasking(record: Record<string, unknown>): AmountMasking | undefined {
+  if (!Object.prototype.hasOwnProperty.call(record, "amount_masking")) return undefined;
+  return isAmountMasking(record.amount_masking) ? record.amount_masking : undefined;
+}
+
+function configuredFallbackSettings(councilId: string): SiteSettings {
+  return { ...DEFAULT_SITE_SETTINGS, councilId, amountMasking: "all" };
+}
+
+class UncacheableSiteSettingsError extends Error {
+  readonly settings: SiteSettings;
+
+  constructor(settings: SiteSettings) {
+    super("Public site settings are unavailable");
+    this.settings = settings;
+  }
+}
+
 /**
  * Reads one `site_settings` row for the council via anon REST.
- * Graceful fallback to DEFAULT_SITE_SETTINGS on any error, offline,
- * missing env, or missing row. Never throws, never logs secrets.
+ * Unconfigured environments use built-in defaults; configured live reads fail
+ * closed to `amountMasking: "all"` whenever a trustworthy live policy cannot
+ * be established. Never throws, never logs secrets.
  */
 export async function getSiteSettings(
   councilId: string = DEFAULT_SITE_SETTINGS.councilId,
 ): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) return (await getSiteSettingsWithSource(councilId)).settings;
   try {
-    return (await cachedSiteSettings(councilId)).settings;
-  } catch {
-    return { ...DEFAULT_SITE_SETTINGS, councilId };
+    const result = await cachedSiteSettings(councilId);
+    if (
+      result?.source !== "supabase" ||
+      result.settings?.councilId !== councilId ||
+      !isAmountMasking(result.settings?.amountMasking)
+    ) {
+      return configuredFallbackSettings(councilId);
+    }
+    return result.settings;
+  } catch (error) {
+    if (error instanceof UncacheableSiteSettingsError) {
+      return { ...error.settings, amountMasking: "all" };
+    }
+    return configuredFallbackSettings(councilId);
   }
 }
 
 const cachedSiteSettings = cachePublicRead(
-  "site-settings",
+  SITE_SETTINGS_CACHE_KEY,
   [SITE_SETTINGS_TAG],
   async (councilId: string): Promise<SiteSettingsResult> => {
     const result = await getSiteSettingsWithSource(councilId);
-    if (result.source !== "supabase") throw new Error("Public site settings are unavailable");
+    if (result.source !== "supabase") throw new UncacheableSiteSettingsError(result.settings);
     return result;
   },
 );
@@ -102,9 +169,11 @@ const cachedSiteSettings = cachePublicRead(
 export async function getSiteSettingsWithSource(
   councilId: string = DEFAULT_SITE_SETTINGS.councilId,
 ): Promise<SiteSettingsResult> {
-  const fallback: SiteSettings = { ...DEFAULT_SITE_SETTINGS, councilId };
-  if (!isSupabaseConfigured()) return { settings: fallback, source: "fixture" };
+  if (!isSupabaseConfigured()) {
+    return { settings: { ...DEFAULT_SITE_SETTINGS, councilId }, source: "fixture" };
+  }
 
+  const fallback = configuredFallbackSettings(councilId);
   try {
     const client = createSupabaseServerClient();
     if (client === null) return { settings: fallback, source: "fixture" };
@@ -115,7 +184,23 @@ export async function getSiteSettingsWithSource(
       logger.warn("site_settings_fallback", { councilId, reason: "missing_row" });
       return { settings: fallback, source: "fixture" };
     }
-    return { settings: parseSiteSettings(rows[0], councilId), source: "supabase" };
+    const row = rows[0];
+    if (typeof row !== "object" || row === null || Array.isArray(row)) {
+      logger.warn("site_settings_fallback", { councilId, reason: "invalid_row" });
+      return { settings: fallback, source: "fixture" };
+    }
+    const record = row as Record<string, unknown>;
+    if (!hasMatchingLiveCouncilId(record, councilId)) {
+      logger.warn("site_settings_fallback", { councilId, reason: "mismatched_council_id" });
+      return { settings: fallback, source: "fixture" };
+    }
+    const liveAmountMasking = readLiveAmountMasking(record);
+    const parsed = parseSiteSettings(record, councilId);
+    if (!isAmountMasking(liveAmountMasking)) {
+      logger.warn("site_settings_fallback", { councilId, reason: "invalid_amount_masking" });
+      return { settings: { ...parsed, amountMasking: "all" }, source: "fixture" };
+    }
+    return { settings: { ...parsed, amountMasking: liveAmountMasking }, source: "supabase" };
   } catch {
     logger.warn("site_settings_fallback", { councilId, reason: "supabase_error" });
     return { settings: fallback, source: "fixture" };

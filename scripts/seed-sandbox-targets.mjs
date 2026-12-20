@@ -62,6 +62,20 @@ export function isExpectedSeedRestRefusal(status, body) {
   );
 }
 
+// Accept only structured PostgreSQL 42501 permission-denial evidence for RPC calls
+// (explicitly rejecting 404/PGRST202 missing-RPC and 401/PGRST301 bad-auth responses).
+export function isExpectedSeedRpcRefusal(status, body) {
+  if (
+    body === null ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    !Object.hasOwn(body, "code")
+  ) {
+    return false;
+  }
+  return (status === 401 || status === 403) && body.code === "42501";
+}
+
 // psql -f - with ON_ERROR_STOP and VERBOSITY=verbose reports the primary SQL error on stderr.
 export function isExpectedSeedSqlRefusal(status, stderr, expectedMessage) {
   if (status !== 3 || typeof stderr !== "string" || !expectedMessage) return false;

@@ -1,13 +1,16 @@
 export const PUBLIC_BOARD_TAG = "public-board";
 export const PUBLIC_TERMS_TAG = "public-terms";
+export const PUBLIC_EVENTS_TAG = "public-events";
 export const SITE_SETTINGS_TAG = "site-settings";
 export const PUBLIC_SITE_ACTIVITY_TAG = "public-site-activity";
+
+export const PUBLIC_EVENTS_TAGS = [PUBLIC_TERMS_TAG, PUBLIC_EVENTS_TAG];
 
 export const PUBLIC_BOARD_TAGS = [
   PUBLIC_BOARD_TAG,
   PUBLIC_TERMS_TAG,
   "public-projects",
-  "public-events",
+  PUBLIC_EVENTS_TAG,
   "public-officers",
   "public-finances",
   "public-documents",
@@ -18,7 +21,7 @@ export function publicTagsForAdminSection(section: string): readonly string[] {
     case "projects":
       return [PUBLIC_BOARD_TAG, "public-projects"];
     case "events":
-      return [PUBLIC_BOARD_TAG, "public-events"];
+      return [PUBLIC_BOARD_TAG, PUBLIC_EVENTS_TAG];
     case "officers":
     case "meetings":
       return [PUBLIC_BOARD_TAG, "public-officers"];

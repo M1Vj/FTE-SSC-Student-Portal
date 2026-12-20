@@ -1,7 +1,17 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/public/cache", () => ({
+  cachePublicRead: (_key: string, _tags: string[], read: (...args: unknown[]) => unknown) => read,
+}));
+import { publicAmount, publicProject, publicPublication } from "@/domain/amount-masking";
+import { livePublicBoardRepository } from "@/domain/live-public-board";
 
 const directory = new URL("../supabase/migrations/", import.meta.url);
+const stagedPhase2Fixture = new URL(
+  "./fixtures/restrict-public-financial-amounts-phase2.sql",
+  import.meta.url,
+);
 const pgliteModule = process.env.CLEARANCE_PGLITE_MODULE;
 const baselineEndMigration = "20261204000002_site_settings_student_placeholders.sql";
 
@@ -14,6 +24,7 @@ const allRoles = [
   "service_role",
 ] as const;
 const apiRoles = ["anon", "authenticated"] as const;
+const clearanceRoles = ["fte_clearance_runtime", "fte_clearance_operator"] as const;
 const nonServiceRoles = [
   "anon",
   "authenticated",
@@ -40,10 +51,11 @@ function migrationFiles(): string[] {
     .sort();
 }
 
-function locatePhase1Migration(): {
+function locateRolloutMigrations(): {
   all: string[];
   phase1File: string;
   phase1Sql: string;
+  phase2Sql: string;
 } {
   const all = migrationFiles();
   const phase1Matches = all.filter((name) => name.endsWith("_public_project_details.sql"));
@@ -55,7 +67,7 @@ function locatePhase1Migration(): {
   }
   if (phase2Matches.length !== 0) {
     throw new Error(
-      `Phase-2 migration must not exist during phase-1 expand, found ${phase2Matches.length}`,
+      `Phase-2 migration must stay in the test fixture during app cutover, found ${phase2Matches.length} in supabase/migrations`,
     );
   }
   const phase1File = phase1Matches[0]!;
@@ -63,6 +75,7 @@ function locatePhase1Migration(): {
     all,
     phase1File,
     phase1Sql: readFileSync(new URL(phase1File, directory), "utf8"),
+    phase2Sql: readFileSync(stagedPhase2Fixture, "utf8"),
   };
 }
 
@@ -312,17 +325,193 @@ async function runLegacyClientQueries(db: Database, role: (typeof apiRoles)[numb
   });
 }
 
+async function verifyServerMaskedBoard(db: Database, label: string): Promise<void> {
+  const { expenses, projectRows, fundRows } = await asRole(db, "service_role", async () => {
+    const expenseRows = (
+      await db.query(
+        `select e.receipt, e.description, e.category, e.transacted_on, e.posted_on,
+                e.amount_cents, e.status, e.file_path
+         from public.expenses e
+         join public.academic_terms t on t.id = e.term_id
+         where e.council_id = 'fte-ssc' and e.term_id = 'term-pub'
+           and e.status = 'Published' and t.publication_status = 'published'
+           and t.council_id = 'fte-ssc'
+         order by e.receipt`,
+      )
+    ).rows;
+    const projectedRows = (
+      await db.query(
+        `select * from public.public_project_details('term-pub')
+         where council_id = 'fte-ssc'
+         order by id`,
+      )
+    ).rows;
+    const { rows: draftRows } = await db.query(
+      "select id from public.public_project_details('term-draft')",
+    );
+    const { rows: archRows } = await db.query(
+      "select id from public.public_project_details('term-arch')",
+    );
+    const { rows: otherRows } = await db.query(
+      "select id from public.public_project_details('term-other') where council_id = 'fte-ssc'",
+    );
+    expect(draftRows, `${label} draft term hidden`).toEqual([]);
+    expect(archRows, `${label} archived term hidden`).toEqual([]);
+    expect(otherRows, `${label} other council hidden`).toEqual([]);
+
+    const ledgerRows = (
+      await db.query(
+        `select tf.inflow_cents, tf.committed_cents, tf.spent_override_cents, tf.spent_note,
+                t.opening_cents
+         from public.term_funds tf
+         join public.academic_terms t on t.id = tf.term_id
+         where tf.term_id = 'term-pub' and t.publication_status = 'published'
+           and t.council_id = 'fte-ssc'`,
+      )
+    ).rows;
+    return { expenses: expenseRows, projectRows: projectedRows, fundRows: ledgerRows };
+  });
+
+  expect(projectRows, `${label} sanitized RPC projection`).toEqual([
+    {
+      id: "proj-card",
+      council_id: "fte-ssc",
+      slug: "proj-card",
+      name: "Card Only Project",
+      status: "Ongoing",
+      summary: "Card only summary",
+      details: {
+        sdgs: [9],
+        owner: "Finance Committee",
+        timeline: "1 Sep 2026 – 10 Dec 2026",
+      },
+      details_public: false,
+      card_meta_public: true,
+      card_budget_spent_cents: 43210,
+    },
+    {
+      id: "proj-page",
+      council_id: "fte-ssc",
+      slug: "proj-page",
+      name: "Public Page Project",
+      status: "Completed",
+      summary: "Public page summary",
+      details: {
+        sdgs: [4],
+        owner: "Education Committee",
+        timeline: "1 Sep 2026 – 10 Dec 2026",
+        budgetPlannedCents: 98765,
+        description: "Public rationale",
+        linkedReceipts: ["EXP-PUB"],
+        budgetSpentCents: 43210,
+      },
+      details_public: null,
+      card_meta_public: null,
+      card_budget_spent_cents: null,
+    },
+  ]);
+
+  vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
+  vi.stubEnv("SUPABASE_ANON_KEY", "local-test-anon");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const path = url.pathname.split("/rest/v1/")[1];
+      expect(path, `${label} must never fall back to raw projects`).not.toBe("projects");
+      const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(
+        path ?? "",
+      );
+      const expectedKey = restricted ? "synthetic-server-key" : "local-test-anon";
+      expect(new Headers(init?.headers).get("apikey"), `${label} apikey for ${path}`).toBe(
+        expectedKey,
+      );
+      expect(
+        new Headers(init?.headers).get("authorization"),
+        `${label} auth header for ${path}`,
+      ).toBe(`Bearer ${expectedKey}`);
+      if (restricted) expect(init?.redirect, `${label} redirect guard`).toBe("error");
+      if (path === "academic_terms") {
+        return Response.json([
+          {
+            id: "term-pub",
+            council_id: "fte-ssc",
+            slug: "term-pub",
+            academic_year: "2026-2027",
+            name: "First Semester",
+            starts_on: "2026-08-01",
+            ends_on: "2026-12-31",
+            publication_status: "published",
+            is_current: true,
+          },
+        ]);
+      }
+      if (path === "expenses") return Response.json(expenses);
+      if (path === "rpc/public_project_details") return Response.json(projectRows);
+      if (path === "term_funds") {
+        return Response.json(
+          fundRows.map((row) => ({
+            inflow_cents: row.inflow_cents,
+            committed_cents: row.committed_cents,
+            spent_override_cents: row.spent_override_cents,
+            spent_note: row.spent_note,
+            academic_terms: { opening_cents: row.opening_cents },
+          })),
+        );
+      }
+      return Response.json([]);
+    }),
+  );
+
+  const board = await livePublicBoardRepository.getPublicBoard();
+  expect(board.state, `${label} board state`).toBe("ready");
+  if (board.state !== "ready") throw new Error(`${label} expected ready board`);
+
+  const masked = publicPublication(board.publication, "leading");
+  expect(masked.funds.openingCents).toEqual(publicAmount(100000, "leading"));
+  expect(masked.funds.inflowCents).toEqual(publicAmount(50000, "leading"));
+  expect(masked.funds.outflowCents).toEqual(publicAmount(27500, "leading"));
+  expect(masked.funds.committedCents).toEqual(publicAmount(12500, "leading"));
+  expect(masked.funds.availableCents).toEqual(publicAmount(110000, "leading"));
+  expect(masked.expenses[0]?.amountCents).toEqual(publicAmount(43210, "leading"));
+
+  const card = masked.projects.find((project) => project.id === "proj-card")!;
+  expect(card).not.toHaveProperty("cardBudgetSpentCents");
+  expect(card.details).not.toHaveProperty("linkedReceipts");
+  expect(card.details?.budgetSpentCents).toEqual(publicAmount(43210, "leading"));
+  expect(JSON.stringify(masked)).not.toMatch(
+    /43210|87650|98765|55555|130860|100000|50000|12500|27500|110000|EXP-APR|Admin secret|Hidden card story/,
+  );
+
+  const story = await livePublicBoardRepository.getProjectStory("proj-page");
+  expect(story?.state, `${label} project story state`).toBe("ready");
+  if (story?.state !== "ready") throw new Error(`${label} expected ready project story`);
+  const maskedStory = publicProject(story.project, "leading");
+  expect(maskedStory.details?.budgetPlannedCents).toEqual(publicAmount(98765, "leading"));
+  expect(maskedStory.details?.budgetSpentCents).toEqual(publicAmount(43210, "leading"));
+  expect(maskedStory.details?.budgetVariance).toEqual(publicAmount(55555, "leading"));
+  expect(JSON.stringify(maskedStory)).not.toMatch(
+    /98765|43210|55555|87650|130860|EXP-APR|Admin secret/,
+  );
+
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", undefined);
+  const events = await livePublicBoardRepository.getPublicEvents();
+  expect(events.state, `${label} anon-only events state`).toBe("ready");
+}
+
 describe("staged finance migration separation contract", () => {
-  it("locates unique phase-1 migration after baseline without premature phase 2", () => {
-    const { all, phase1File } = locatePhase1Migration();
+  it("locates unique phase-1 migration after baseline with phase 2 in fixture", () => {
+    const { all, phase1File, phase2Sql } = locateRolloutMigrations();
     const versions = all.map((name) => name.split("_")[0]);
     expect(new Set(versions).size).toBe(versions.length);
     expect(all).toContain(baselineEndMigration);
     expect(phase1File > baselineEndMigration).toBe(true);
+    expect(phase2Sql.length).toBeGreaterThan(0);
   });
 
   it("keeps phase 1 limited to atomic service-only RPC creation without table grants", () => {
-    const { phase1Sql } = locatePhase1Migration();
+    const { phase1Sql } = locateRolloutMigrations();
     const statements = sqlStatements(phase1Sql);
     expect(statements).toHaveLength(6);
     expect(statements[0]).toBe("begin");
@@ -340,16 +529,53 @@ describe("staged finance migration separation contract", () => {
     expect(statements[4]).toBe("notify pgrst, 'reload schema'");
     expect(statements[5]).toBe("commit");
   });
+
+  it("concentrates all financial column revocations and metadata grants in phase 2", () => {
+    const { phase2Sql } = locateRolloutMigrations();
+    const statements = sqlStatements(phase2Sql);
+    expect(statements[0]).toBe("begin");
+    expect(statements.at(-1)).toBe("commit");
+    expect(statements).toContain("notify pgrst, 'reload schema'");
+    expect(
+      statements.some((statement) =>
+        statement.startsWith(
+          "revoke select on table public.expenses, public.projects, public.academic_terms, public.term_funds from public, anon, authenticated, fte_clearance_runtime, fte_clearance_operator",
+        ),
+      ),
+    ).toBe(true);
+    for (const [table, columns] of Object.entries(restrictedColumns)) {
+      const colList = columns.join(", ");
+      expect(
+        statements.some(
+          (statement) =>
+            statement ===
+            `revoke select (${colList}) on public.${table} from public, anon, authenticated, fte_clearance_runtime, fte_clearance_operator`,
+        ),
+        `phase 2 column revoke for ${table}(${colList})`,
+      ).toBe(true);
+    }
+    expect(statements).toContain(
+      "revoke all on function public.public_project_details(text) from public, anon, authenticated, service_role, fte_clearance_runtime, fte_clearance_operator",
+    );
+    expect(statements).toContain(
+      "grant execute on function public.public_project_details(text) to service_role",
+    );
+  });
 });
 
-describe.skipIf(!pgliteModule)("staged finance rollout phase-1 expand transition", () => {
-  it("transitions from baseline to phase-1 RPC without altering prior-release table access", async () => {
-    const { phase1File, phase1Sql } = locatePhase1Migration();
+describe.skipIf(!pgliteModule)("staged finance rollout transition and fail-closed rollback", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("transitions from baseline through phase-1 service-only RPC to phase-2 restrictions", async () => {
+    const { phase1File, phase1Sql, phase2Sql } = locateRolloutMigrations();
     const db = await createBaseDb(phase1File);
     try {
       await seedRolloutFixture(db);
 
-      // Stage 0: baseline main before phase 1.
+      // Stage 0: baseline main before phase 1 or phase 2.
       const missingProc = (
         await db.query<{ oid: string | null }>(
           "select to_regprocedure('public.public_project_details(text)')::text as oid",
@@ -452,70 +678,139 @@ describe.skipIf(!pgliteModule)("staged finance rollout phase-1 expand transition
         ).toEqual(stage0LegacyByRole[role]);
       }
 
-      // Service-role RPC returns sanitized project rows and enforces publication scope.
-      await asRole(db, "service_role", async () => {
-        const projectRows = (
-          await db.query(
-            `select * from public.public_project_details('term-pub')
-               where council_id = 'fte-ssc'
-               order by id`,
+      // New server-masked reads operate cleanly during stage 1.
+      await verifyServerMaskedBoard(db, "stage 1");
+
+      // Stage 2: apply phase 2 AFTER server-masked reads verified (contract — final restrictions).
+      await db.exec(phase2Sql);
+
+      for (const role of allRoles) {
+        const allowed = (
+          await db.query<{ allowed: boolean }>(
+            "select has_function_privilege($1, to_regprocedure('public.public_project_details(text)'), 'EXECUTE') as allowed",
+            [role],
           )
-        ).rows;
-        expect(projectRows, "stage 1 sanitized RPC projection").toEqual([
-          {
-            id: "proj-card",
-            council_id: "fte-ssc",
-            slug: "proj-card",
-            name: "Card Only Project",
-            status: "Ongoing",
-            summary: "Card only summary",
-            details: {
-              sdgs: [9],
-              owner: "Finance Committee",
-              timeline: "1 Sep 2026 – 10 Dec 2026",
-            },
-            details_public: false,
-            card_meta_public: true,
-            card_budget_spent_cents: 43210,
-          },
-          {
-            id: "proj-page",
-            council_id: "fte-ssc",
-            slug: "proj-page",
-            name: "Public Page Project",
-            status: "Completed",
-            summary: "Public page summary",
-            details: {
-              sdgs: [4],
-              owner: "Education Committee",
-              timeline: "1 Sep 2026 – 10 Dec 2026",
-              budgetPlannedCents: 98765,
-              description: "Public rationale",
-              linkedReceipts: ["EXP-PUB"],
-              budgetSpentCents: 43210,
-            },
-            details_public: null,
-            card_meta_public: null,
-            card_budget_spent_cents: null,
-          },
-        ]);
-        expect(
-          (await db.query("select id from public.public_project_details('term-draft')")).rows,
-          "stage 1 draft term hidden",
-        ).toEqual([]);
-        expect(
-          (await db.query("select id from public.public_project_details('term-arch')")).rows,
-          "stage 1 archived term hidden",
-        ).toEqual([]);
-        expect(
-          (
-            await db.query(
-              "select id from public.public_project_details('term-other') where council_id = 'fte-ssc'",
+        ).rows[0]?.allowed;
+        expect(allowed, `stage 2 ${role} EXECUTE on public_project_details`).toBe(
+          role === "service_role",
+        );
+      }
+
+      for (const [table, columns] of Object.entries(restrictedColumns)) {
+        for (const role of allRoles.filter((entry) => entry !== "service_role")) {
+          const tableAllowed = (
+            await db.query<{ allowed: boolean }>(
+              "select has_table_privilege($1, $2, 'SELECT') as allowed",
+              [role, `public.${table}`],
             )
-          ).rows,
-          "stage 1 other council hidden",
-        ).toEqual([]);
-      });
+          ).rows[0]?.allowed;
+          expect(tableAllowed, `stage 2 ${role} table SELECT on ${table}`).toBe(false);
+        }
+        for (const column of columns) {
+          for (const role of allRoles) {
+            const colAllowed = (
+              await db.query<{ allowed: boolean }>(
+                "select has_column_privilege($1, $2, $3, 'SELECT') as allowed",
+                [role, `public.${table}`, column],
+              )
+            ).rows[0]?.allowed;
+            expect(colAllowed, `stage 2 ${role} SELECT on ${table}.${column}`).toBe(
+              role === "service_role",
+            );
+          }
+        }
+      }
+
+      for (const role of apiRoles) {
+        await asRole(db, role, async () => {
+          // Final denials and fail-closed rollback proof: legacy anon queries fail with 42501.
+          await expect(
+            db.query("select details from public.projects"),
+            `stage 2 ${role} projects.details denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select * from public.projects"),
+            `stage 2 ${role} projects.* denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select amount_cents from public.expenses"),
+            `stage 2 ${role} expenses.amount_cents denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select opening_cents from public.academic_terms"),
+            `stage 2 ${role} academic_terms.opening_cents denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query(
+              "select inflow_cents, committed_cents, spent_override_cents from public.term_funds",
+            ),
+            `stage 2 ${role} term_funds amounts denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select * from public.public_project_details('term-pub')"),
+            `stage 2 ${role} public_project_details denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+
+          // Non-financial metadata columns remain readable under existing RLS policies.
+          expect(
+            (
+              await db.query(
+                "select id from public.projects where council_id = 'fte-ssc' order by id",
+              )
+            ).rows,
+          ).toEqual([{ id: "proj-card" }, { id: "proj-page" }]);
+          expect(
+            (
+              await db.query(
+                "select receipt from public.expenses where council_id = 'fte-ssc' order by receipt",
+              )
+            ).rows,
+          ).toEqual([{ receipt: "EXP-PUB" }]);
+          expect(
+            (
+              await db.query(
+                "select id from public.academic_terms where council_id = 'fte-ssc' and publication_status = 'published' order by id",
+              )
+            ).rows,
+          ).toEqual([{ id: "term-pub" }]);
+          expect(
+            (
+              await db.query(
+                "select term_id, spent_note from public.term_funds where term_id in ('term-pub', 'term-draft') order by term_id",
+              )
+            ).rows,
+          ).toEqual([{ term_id: "term-pub", spent_note: "Verified audit override" }]);
+        });
+      }
+
+      for (const role of clearanceRoles) {
+        await asRole(db, role, async () => {
+          await expect(
+            db.query("select * from public.public_project_details('term-pub')"),
+            `stage 2 ${role} public_project_details denied`,
+          ).rejects.toMatchObject({ code: "42501" });
+        });
+      }
+
+      // New server-masked reads continue operating cleanly after phase 2 lock-down.
+      await verifyServerMaskedBoard(db, "stage 2");
+    } finally {
+      await db.close();
+    }
+  }, 30_000);
+
+  it("fails closed atomically if phase 2 runs out of order before phase 1", async () => {
+    const { phase1File, phase2Sql } = locateRolloutMigrations();
+    const db = await createBaseDb(phase1File);
+    try {
+      await seedRolloutFixture(db);
+      const beforePrivileges = await snapshotFinancialPrivileges(db);
+      await expect(db.exec(phase2Sql)).rejects.toMatchObject({ code: "42883" });
+      await db.exec("rollback");
+      expect(
+        await snapshotFinancialPrivileges(db),
+        "out-of-order phase 2 failure must roll back all table grant changes",
+      ).toEqual(beforePrivileges);
     } finally {
       await db.close();
     }

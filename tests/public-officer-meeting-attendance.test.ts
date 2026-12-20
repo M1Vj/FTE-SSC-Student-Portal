@@ -42,10 +42,13 @@ function mockLive(
 ) {
   vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_ANON_KEY", "test-anon");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
   const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    expect(new Headers(init?.headers).get("apikey")).toBe("test-anon");
     const name = new URL(String(input)).pathname.split("/").at(-1);
-    if (name === "public_officer_meeting_attendance") return response();
+    if (name === "public_officer_meeting_attendance") {
+      expect(new Headers(init?.headers).get("apikey")).toBe("test-anon");
+      return response();
+    }
     if (name === "academic_terms") return Response.json([term]);
     if (name === "officers")
       return Response.json([

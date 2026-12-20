@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   terms: vi.fn(),
   board: vi.fn(),
+  events: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/domain/supabase-board-repository", () => ({
-  publicBoardRepository: { getPublishedTerms: mocks.terms, getPublicBoard: mocks.board },
+  publicBoardRepository: {
+    getPublishedTerms: mocks.terms,
+    getPublicBoard: mocks.board,
+    getPublicEvents: mocks.events,
+  },
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -24,8 +29,8 @@ import {
 
 describe("public ISR term routing", () => {
   beforeEach(() => {
-    mocks.terms.mockResolvedValue([{ slug: "older" }, { slug: "current" }]);
-    mocks.board.mockImplementation(async (term: string) => ({
+    mocks.terms.mockReset().mockResolvedValue([{ slug: "older" }, { slug: "current" }]);
+    mocks.board.mockReset().mockImplementation(async (term: string) => ({
       state: "ready",
       requestedTermFound: true,
       term: { slug: term },
@@ -35,6 +40,17 @@ describe("public ISR term routing", () => {
           { slug: "draft", published: false, detailsPublic: true },
           { slug: "hidden", published: true, detailsPublic: false },
         ],
+        events: [
+          { slug: "event", published: true },
+          { slug: "draft-event", published: false },
+        ],
+      },
+    }));
+    mocks.events.mockReset().mockImplementation(async (term: string) => ({
+      state: "ready",
+      requestedTermFound: true,
+      term: { slug: term },
+      publication: {
         events: [
           { slug: "event", published: true },
           { slug: "draft-event", published: false },
@@ -93,14 +109,18 @@ describe("public ISR term routing", () => {
 
   it("prerenders all published terms and only published visible stories", async () => {
     expect(await publishedTermParams()).toEqual([{ term: "older" }, { term: "current" }]);
-    expect(await publishedStoryParams("projects", true)).toEqual([
-      { term: "older", slug: "visible" },
-      { term: "current", slug: "visible" },
-    ]);
     expect(await publishedStoryParams("events", true)).toEqual([
       { term: "older", slug: "event" },
       { term: "current", slug: "event" },
     ]);
+    expect(await publishedStoryParams("events")).toEqual([{ slug: "event" }]);
+    expect(mocks.events).toHaveBeenCalledTimes(4);
+    expect(mocks.board).not.toHaveBeenCalled();
+    expect(await publishedStoryParams("projects", true)).toEqual([
+      { term: "older", slug: "visible" },
+      { term: "current", slug: "visible" },
+    ]);
     expect(await publishedStoryParams("projects")).toEqual([{ slug: "visible" }]);
+    expect(mocks.board).toHaveBeenCalledTimes(4);
   });
 });

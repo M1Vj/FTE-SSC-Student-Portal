@@ -19,6 +19,11 @@ vi.mock("@/components/public/event-context", async () => ({
       await import("@/domain/public-board-fixture")
     ).fixturePublicBoardRepository.getPublicBoard(query.term),
   }),
+  resolveEventDetail: async (slug: string, query: { term?: string }) => ({
+    board: await (
+      await import("@/domain/public-board-fixture")
+    ).fixturePublicBoardRepository.getPublicEvent(slug, query.term),
+  }),
 }));
 import { generateMetadata as projectMetadata } from "../app/(public-details)/projects/[slug]/page";
 import { generateMetadata as eventMetadata } from "../app/(public-details)/events/[slug]/page";
