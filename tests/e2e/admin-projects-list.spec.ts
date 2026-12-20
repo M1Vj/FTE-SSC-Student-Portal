@@ -374,9 +374,8 @@ test.describe.serial("projects list v3", () => {
           // The dialog-open tree is scanned too, not just the resting page.
           // Scoped to the dialog: the dimmed page behind it is the kit
           // backdrop pattern, not this lane's content.
-          const { AxeBuilder } = (await import(
-            "@axe-core/playwright"
-          )) as typeof import("@axe-core/playwright");
+          const { AxeBuilder } =
+            (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
           const openResults = await new AxeBuilder({ page })
             .include("dialog")
             .withTags(["wcag2a", "wcag2aa"])
@@ -405,9 +404,8 @@ test.describe.serial("projects list v3", () => {
         await expect(dialog).toBeHidden();
       });
 
-      const { AxeBuilder } = (await import(
-        "@axe-core/playwright"
-      )) as typeof import("@axe-core/playwright");
+      const { AxeBuilder } =
+        (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();

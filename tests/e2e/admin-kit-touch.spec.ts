@@ -309,9 +309,8 @@ test("overflow controls reveal the last Settings tab", async ({ page }) => {
 
 test("dialog and error states have no serious axe violations", async ({ page }) => {
   test.setTimeout(180_000);
-  const { AxeBuilder } = (await import(
-    "@axe-core/playwright"
-  )) as typeof import("@axe-core/playwright");
+  const { AxeBuilder } =
+    (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => window.localStorage.setItem("fte-ssc-theme", t), theme);
     await page.setViewportSize({ width: 390, height: 800 });

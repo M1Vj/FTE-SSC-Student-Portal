@@ -263,9 +263,8 @@ describe("DAL4 same-timestamp history paging (sandbox)", () => {
       vi.useRealTimers();
     }
 
-    const { encodeHistoryCursor, parseHistoryCursor } = await import(
-      "../src/server/admin/history-cursor"
-    );
+    const { encodeHistoryCursor, parseHistoryCursor } =
+      await import("../src/server/admin/history-cursor");
     const seen: string[] = [];
     let pages = 0;
     let cursor: string | null = null;
@@ -292,9 +291,8 @@ describe("DAL4 same-timestamp history paging (sandbox)", () => {
 
 describe("DAL4 message transition table", () => {
   it("allows triage moves and locks resolved messages to the corrections flow", async () => {
-    const { messageTransitionError, messageCorrectionError } = await import(
-      "../src/server/admin/message-transitions"
-    );
+    const { messageTransitionError, messageCorrectionError } =
+      await import("../src/server/admin/message-transitions");
     expect(messageTransitionError("New", "In review")).toBeNull();
     expect(messageTransitionError("New", "Resolved")).toBeNull();
     expect(messageTransitionError("In review", "New")).toBeNull();
@@ -310,9 +308,8 @@ describe("DAL4 message transition table", () => {
 
 describe("DAL4 history cursor codec", () => {
   it("round-trips and rejects malformed cursors", async () => {
-    const { encodeHistoryCursor, parseHistoryCursor } = await import(
-      "../src/server/admin/history-cursor"
-    );
+    const { encodeHistoryCursor, parseHistoryCursor } =
+      await import("../src/server/admin/history-cursor");
     const cursor = encodeHistoryCursor("2026-10-03T08:00:00.000Z", "abc-123");
     expect(parseHistoryCursor(cursor)).toEqual({
       before: "2026-10-03T08:00:00.000Z",

@@ -55,9 +55,8 @@ describe("PM-04 transaction references are canonical in the store", () => {
 
 describe("M-6 receipt email filter for volume", () => {
   it("Scenario: officers filter by receipt email state and rows carry it", async () => {
-    const { submissionPage, updateSubmission, savePayable, getPayable } = await import(
-      "../src/server/payments/store"
-    );
+    const { submissionPage, updateSubmission, savePayable, getPayable } =
+      await import("../src/server/payments/store");
     const { upgradeSandbox } = await import("../src/server/payments/upgrade-store");
     const p = (await getPayable(shirt.id))!;
     await savePayable(

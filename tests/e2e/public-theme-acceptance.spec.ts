@@ -38,7 +38,7 @@ async function point(locator: Locator) {
       };
     };
     const hitAncestors = [];
-    for (let ancestor = hit?.parentElement; ancestor && hitAncestors.length < 3; ) {
+    for (let ancestor = hit?.parentElement; ancestor && hitAncestors.length < 3;) {
       hitAncestors.push(describe(ancestor));
       ancestor = ancestor.parentElement;
     }

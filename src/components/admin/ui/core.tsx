@@ -212,14 +212,7 @@ export function Badge({ tone = "neutral", children }: WithChildren & { tone?: Ba
 }
 
 export type StatusChipTone =
-  | "default"
-  | "neutral"
-  | "positive"
-  | "success"
-  | "warning"
-  | "danger"
-  | "info"
-  | "muted";
+  "default" | "neutral" | "positive" | "success" | "warning" | "danger" | "info" | "muted";
 const STATUS_TONE_MAP: Record<
   StatusChipTone,
   "neutral" | "success" | "warning" | "danger" | "info" | "muted"

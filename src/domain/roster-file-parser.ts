@@ -160,7 +160,7 @@ function validateXmlCharStep(xml: string, index: number, end: number): number {
 }
 
 function validateXmlChars(xml: string, start: number, end: number): void {
-  for (let i = start; i < end; ) i += validateXmlCharStep(xml, i, end);
+  for (let i = start; i < end;) i += validateXmlCharStep(xml, i, end);
 }
 
 function validateXmlEntityAt(xml: string, ampIndex: number, end: number): number {
@@ -202,7 +202,7 @@ function validateXmlTextSegment(
     }
     return;
   }
-  for (let i = start; i < end; ) {
+  for (let i = start; i < end;) {
     const code = xml.charCodeAt(i);
     if (code === 0x26) {
       i = validateXmlEntityAt(xml, i, end) + 1;

@@ -16,12 +16,10 @@ vi.mock("@/components/admin/ui", async (original) => {
 
 describe("post-save cleanliness after a project save", () => {
   it("makes the freshly saved baseline the live draft so the save bar reads clean", async () => {
-    const { mergeSavedProjectFields } = await import(
-      "@/components/admin/projects/project-editor-client"
-    );
-    const { initialDraft, projectPersistenceSnapshot } = await import(
-      "@/components/admin/projects/project-editor-helpers"
-    );
+    const { mergeSavedProjectFields } =
+      await import("@/components/admin/projects/project-editor-client");
+    const { initialDraft, projectPersistenceSnapshot } =
+      await import("@/components/admin/projects/project-editor-helpers");
     const source = {
       name: "  Garden Reading Corners  ",
       slug: "garden-reading-corners",

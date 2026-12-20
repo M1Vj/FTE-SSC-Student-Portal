@@ -137,9 +137,8 @@ describe("admin DAL core", () => {
   });
 
   it("rejects malformed, oversized, and prototype-polluting validator inputs", async () => {
-    const { parseId, parseMessageStatus, parseVisibilityInput } = await import(
-      "@/server/admin/validation"
-    );
+    const { parseId, parseMessageStatus, parseVisibilityInput } =
+      await import("@/server/admin/validation");
     const polluted = JSON.parse(
       '{"id":"P-1","cardMetaPublic":false,"__proto__":{"detailsPublic":true}}',
     ) as unknown;

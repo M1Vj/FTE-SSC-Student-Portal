@@ -8,9 +8,7 @@
  */
 
 export type ChipRemoveFocusTarget =
-  | { kind: "chip"; index: number }
-  | { kind: "add-control" }
-  | { kind: "heading" };
+  { kind: "chip"; index: number } | { kind: "add-control" } | { kind: "heading" };
 
 /**
  * Pure resolution: which neighbor should receive focus after removing the

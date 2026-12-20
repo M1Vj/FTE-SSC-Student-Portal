@@ -10,8 +10,7 @@ import { formatPublicDate } from "@/lib/public-format";
 export type FundsMetricKey = "available" | "starting" | "expenditure" | "budget";
 
 export type FundsCategorySelection =
-  | Readonly<{ scope: "all" }>
-  | Readonly<{ scope: "category"; category: string }>;
+  Readonly<{ scope: "all" }> | Readonly<{ scope: "category"; category: string }>;
 
 export const ALL_FUNDS_CATEGORIES: FundsCategorySelection = Object.freeze({ scope: "all" });
 

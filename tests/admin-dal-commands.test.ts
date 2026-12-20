@@ -195,9 +195,8 @@ describe("DAL-2 admin commands", () => {
   it("preserves an untouched raw project timeline until an explicit current clear", async () => {
     const store = await getStore();
     const { updateProjectAction } = await import("@/server/admin/actions/projects");
-    const { buildProjectFormData, initialDraft } = await import(
-      "@/components/admin/projects/project-editor-helpers"
-    );
+    const { buildProjectFormData, initialDraft } =
+      await import("@/components/admin/projects/project-editor-helpers");
 
     const summary = "Fictional project notes.";
     const created = await store.createProject(
@@ -416,16 +415,13 @@ describe("DAL-2 admin commands", () => {
         useUnsavedChangesGuard: runtime.guard,
       }));
 
-      const { ProjectEditorClient } = await import(
-        "@/components/admin/projects/project-editor-client"
-      );
+      const { ProjectEditorClient } =
+        await import("@/components/admin/projects/project-editor-client");
       const { BasicsSection } = await import("@/components/admin/projects/editor/basics-section");
-      const { TimelineSection } = await import(
-        "@/components/admin/projects/editor/timeline-section"
-      );
-      const { VisibilitySection } = await import(
-        "@/components/admin/projects/editor/visibility-sections"
-      );
+      const { TimelineSection } =
+        await import("@/components/admin/projects/editor/timeline-section");
+      const { VisibilitySection } =
+        await import("@/components/admin/projects/editor/visibility-sections");
       const { updateProjectAction } = await import("@/server/admin/actions/projects");
       type Draft = import("@/components/admin/projects/project-editor-helpers").EditorDraft;
 

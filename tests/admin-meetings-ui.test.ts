@@ -47,9 +47,8 @@ describe("meeting empty and accessible row states", () => {
   });
 
   it("gives the open schedule dialog exactly one primary and a Cancel", async () => {
-    const { MeetingScheduleDialog } = await import(
-      "@/components/admin/meetings/meeting-schedule-dialog"
-    );
+    const { MeetingScheduleDialog } =
+      await import("@/components/admin/meetings/meeting-schedule-dialog");
     const html = renderToStaticMarkup(
       createElement(MeetingScheduleDialog, {
         open: true,

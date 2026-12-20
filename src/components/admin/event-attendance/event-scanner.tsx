@@ -1160,8 +1160,8 @@ export function EventScanner({
         const activeSnap = snap.current;
         const activeSnapExpired = Boolean(
           activeSnap &&
-            (Number.isNaN(Date.parse(activeSnap.expiresAt)) ||
-              now >= Date.parse(activeSnap.expiresAt)),
+          (Number.isNaN(Date.parse(activeSnap.expiresAt)) ||
+            now >= Date.parse(activeSnap.expiresAt)),
         );
         if (activeSnapExpired) {
           scanAck.current = undefined;
@@ -1465,7 +1465,7 @@ export function EventScanner({
       );
       const hasActiveScope = Boolean(
         finalScope &&
-          (finalScope.activeDeviceId || finalScope.snapshot || finalScope.snapshotExpired),
+        (finalScope.activeDeviceId || finalScope.snapshot || finalScope.snapshotExpired),
       );
       if (hasLocalEvidence) {
         setNotice(
@@ -1923,10 +1923,10 @@ export function EventScanner({
   const reviewCount = queueCounts.review;
   const offlineReady = Boolean(
     snapshot &&
-      snapshot.actor === actor &&
-      snapshot.revision === event.revision &&
-      snapshot.deviceId &&
-      !isExpiredAt(snapshot.expiresAt),
+    snapshot.actor === actor &&
+    snapshot.revision === event.revision &&
+    snapshot.deviceId &&
+    !isExpiredAt(snapshot.expiresAt),
   );
   const offlineNote = offlineReady
     ? "Scans save on this phone now and sync automatically when you reconnect."

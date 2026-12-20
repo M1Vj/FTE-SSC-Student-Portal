@@ -11,9 +11,8 @@ const shellCss = readFileSync(
   "utf8",
 );
 const fidelityCss = readFileSync(resolve(process.cwd(), "styles/reference-fidelity.css"), "utf8");
-const { DEFAULT_SITE_SETTINGS, footerStatementLines, footerStatementSentence } = await import(
-  "@/domain/site-settings"
-);
+const { DEFAULT_SITE_SETTINGS, footerStatementLines, footerStatementSentence } =
+  await import("@/domain/site-settings");
 
 describe("reference public shell details", () => {
   it("keeps header pointer lighting decorative, gated to fine hover and instant for reduced motion", () => {

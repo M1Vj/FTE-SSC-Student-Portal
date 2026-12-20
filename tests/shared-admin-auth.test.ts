@@ -50,9 +50,8 @@ describe("shared primary accounts", () => {
   it("Given hosted rows, When resolving two domains, Then sessions bind to each origin", async () => {
     vi.mocked(fetch).mockResolvedValue(response([row()]));
     const { resolvePrimaryAccounts } = await import("../src/server/admin/primary-accounts");
-    const { createAccountSession, verifyAccountSession } = await import(
-      "../src/lib/auth/local-auth"
-    );
+    const { createAccountSession, verifyAccountSession } =
+      await import("../src/lib/auth/local-auth");
     const [a] = await resolvePrimaryAccounts("https://a.example");
     const [b] = await resolvePrimaryAccounts("https://b.example");
     expect(a?.origin).toBe("https://a.example");
@@ -71,9 +70,8 @@ describe("shared primary accounts", () => {
   it("Given changed password or epoch, When rereading hosted state, Then old tokens fail", async () => {
     vi.mocked(fetch).mockResolvedValue(response([row()]));
     const { resolvePrimaryAccounts } = await import("../src/server/admin/primary-accounts");
-    const { createAccountSession, verifyAccountSession } = await import(
-      "../src/lib/auth/local-auth"
-    );
+    const { createAccountSession, verifyAccountSession } =
+      await import("../src/lib/auth/local-auth");
     const [account] = await resolvePrimaryAccounts("https://a.example");
     const token = createAccountSession(account!);
     for (const change of [
@@ -90,18 +88,16 @@ describe("shared primary accounts", () => {
 
   it("Given disabled identity, Then login refuses it and ownership stays reserved", async () => {
     vi.mocked(fetch).mockResolvedValue(response([row({ active: false })]));
-    const { resolvePrimaryAccounts, primaryOwnsIdentifier } = await import(
-      "../src/server/admin/primary-accounts"
-    );
+    const { resolvePrimaryAccounts, primaryOwnsIdentifier } =
+      await import("../src/server/admin/primary-accounts");
     expect(await resolvePrimaryAccounts("https://a.example")).toEqual([]);
     expect(await primaryOwnsIdentifier("ADMIN@example.edu")).toBe(true);
     expect(await primaryOwnsIdentifier("fte-admin")).toBe(true);
   });
 
   it("Given malformed or ambiguous hosted rows, Then authorization and ownership fail closed", async () => {
-    const { resolvePrimaryAccounts, primaryOwnsIdentifier } = await import(
-      "../src/server/admin/primary-accounts"
-    );
+    const { resolvePrimaryAccounts, primaryOwnsIdentifier } =
+      await import("../src/server/admin/primary-accounts");
     for (const rows of [
       [row(), row({ id: "invalid" })],
       [row(), row({ id: "22222222-2222-2222-2222-222222222222" })],
@@ -113,9 +109,8 @@ describe("shared primary accounts", () => {
   });
 
   it("Given unavailable hosted state, Then env credentials never become a fallback", async () => {
-    const { resolvePrimaryAccounts, primaryOwnsIdentifier } = await import(
-      "../src/server/admin/primary-accounts"
-    );
+    const { resolvePrimaryAccounts, primaryOwnsIdentifier } =
+      await import("../src/server/admin/primary-accounts");
     expect(await resolvePrimaryAccounts("http://localhost:3002")).toEqual([]);
     expect(await primaryOwnsIdentifier("other@example.edu")).toBeNull();
     vi.mocked(fetch).mockRejectedValue(new Error("synthetic outage"));
@@ -179,9 +174,8 @@ describe("shared primary accounts", () => {
 describe("serving origin policy", () => {
   it("Given production, Then HTTPS exact origin is required and unsafe hosts reject", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    const { resolveRequestOrigin, isAllowedRequestOrigin } = await import(
-      "../src/lib/auth/request-origin"
-    );
+    const { resolveRequestOrigin, isAllowedRequestOrigin } =
+      await import("../src/lib/auth/request-origin");
     expect(resolveRequestOrigin("board.example")).toBe("https://board.example");
     expect(isAllowedRequestOrigin("https://board.example", "board.example")).toBe(true);
     for (const origin of [

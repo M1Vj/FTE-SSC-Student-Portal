@@ -208,9 +208,7 @@ export type PublicBoardUnavailable = Readonly<{
 }>;
 
 export type PublicBoardResult =
-  | PublicBoardReady
-  | PublicBoardNoCurrentPublication
-  | PublicBoardUnavailable;
+  PublicBoardReady | PublicBoardNoCurrentPublication | PublicBoardUnavailable;
 
 export type ProjectStoryReady = Readonly<{
   state: "ready";

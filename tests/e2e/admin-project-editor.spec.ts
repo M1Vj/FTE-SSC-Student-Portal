@@ -331,9 +331,8 @@ async function ensureHidden(page: Page, reason: string) {
 }
 
 async function axeClean(page: Page, width: number, theme: string) {
-  const { AxeBuilder } = (await import(
-    "@axe-core/playwright"
-  )) as typeof import("@axe-core/playwright");
+  const { AxeBuilder } =
+    (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   // Known kit gap (report §9.10): RadioGroupField puts aria-required on the
   // <fieldset>, which axe flags as aria-allowed-attr. Required state is also
@@ -1243,9 +1242,8 @@ test.describe.serial("project editor", () => {
       // otherwise decide whether the toolbar passes contrast. The open menu
       // and its contrast waiver are gone with the obsolete popover.
       {
-        const { AxeBuilder } = (await import(
-          "@axe-core/playwright"
-        )) as typeof import("@axe-core/playwright");
+        const { AxeBuilder } =
+          (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
         for (const theme of ["light", "dark"] as const) {
           await page.emulateMedia({ colorScheme: theme });
           await page.evaluate((value) => {
@@ -1483,9 +1481,8 @@ test.describe.serial("project editor", () => {
         // backdrop. (Phone projects keep the functional flow; the dialog
         // axe runs once to bound the long test's runtime.)
         if (testInfo.project.name === "chromium") {
-          const { AxeBuilder } = (await import(
-            "@axe-core/playwright"
-          )) as typeof import("@axe-core/playwright");
+          const { AxeBuilder } =
+            (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
           await page.evaluate(async () => {
             const finite = document
               .getAnimations()

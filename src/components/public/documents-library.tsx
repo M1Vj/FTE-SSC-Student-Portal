@@ -223,14 +223,7 @@ export function libraryItemsForPublication(
 }
 
 export type DocumentSort =
-  | "date-desc"
-  | "date-asc"
-  | "title-asc"
-  | "title-desc"
-  | "type-asc"
-  | "newest"
-  | "oldest"
-  | "type";
+  "date-desc" | "date-asc" | "title-asc" | "title-desc" | "type-asc" | "newest" | "oldest" | "type";
 
 export const sortOptions: readonly {
   value: DocumentSort;

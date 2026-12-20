@@ -352,9 +352,8 @@ for (const theme of ["light", "dark"] as const)
     test(`axe reports no serious violations with the filter open, and nothing scrolls sideways (${theme}, ${width})`, async ({
       page,
     }) => {
-      const { AxeBuilder } = (await import(
-        "@axe-core/playwright"
-      )) as typeof import("@axe-core/playwright");
+      const { AxeBuilder } =
+        (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
       await page.evaluate((t) => window.localStorage.setItem("fte-ssc-theme", t), theme);
       await openFilter(page, width);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

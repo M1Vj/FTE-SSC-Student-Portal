@@ -1420,9 +1420,9 @@ export function compensateRetiredScope(
 function isStoredSnapshotRecord(stored: StoredSnapshot | undefined): stored is OfflineSnapshot {
   return Boolean(
     stored &&
-      typeof stored === "object" &&
-      "expiresAt" in stored &&
-      Object.hasOwn(stored, "expiresAt"),
+    typeof stored === "object" &&
+    "expiresAt" in stored &&
+    Object.hasOwn(stored, "expiresAt"),
   );
 }
 

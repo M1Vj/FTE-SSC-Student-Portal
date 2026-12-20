@@ -20,9 +20,8 @@ vi.mock("@/components/admin/ui", async (original) => {
 
 describe("project UI safety contracts", () => {
   it("creates an unpublished project so the server deletion policy can clean it up", async () => {
-    const { NewProjectDialog } = await import(
-      "@/components/admin/projects/list/new-project-dialog"
-    );
+    const { NewProjectDialog } =
+      await import("@/components/admin/projects/list/new-project-dialog");
     const html = renderToStaticMarkup(
       createElement(NewProjectDialog, { open: true, onOpenChange: vi.fn() }),
     );
@@ -30,9 +29,8 @@ describe("project UI safety contracts", () => {
   });
 
   it("locks public fields and offers an explicit correction entry", async () => {
-    const { ProjectEditorClient } = await import(
-      "@/components/admin/projects/project-editor-client"
-    );
+    const { ProjectEditorClient } =
+      await import("@/components/admin/projects/project-editor-client");
     const html = renderToStaticMarkup(
       createElement(ProjectEditorClient, {
         project: {
@@ -79,9 +77,8 @@ describe("project UI safety contracts", () => {
   });
 
   it("offers officers a deletion request for a project with corrections off", async () => {
-    const { ProjectEditorClient } = await import(
-      "@/components/admin/projects/project-editor-client"
-    );
+    const { ProjectEditorClient } =
+      await import("@/components/admin/projects/project-editor-client");
     const props = {
       project: {
         id: "PROJ-2026-777",

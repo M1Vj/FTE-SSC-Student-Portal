@@ -155,17 +155,16 @@ export async function logout(expectedAdmissionId?: unknown) {
   }
   if (hasBoundAdmission) {
     const { timingSafeEqual } = await import("node:crypto");
-    const { deriveAdminAdmissionId, isValidAdminAdmissionId } = await import(
-      "@/server/admin/admission"
-    );
+    const { deriveAdminAdmissionId, isValidAdminAdmissionId } =
+      await import("@/server/admin/admission");
     if (!isValidAdminAdmissionId(boundAdmissionId)) {
       redirect("/");
     }
     const matchesExpected = (actual: string | null): boolean =>
       Boolean(
         actual &&
-          isValidAdminAdmissionId(actual) &&
-          timingSafeEqual(Buffer.from(actual, "utf8"), Buffer.from(boundAdmissionId, "utf8")),
+        isValidAdminAdmissionId(actual) &&
+        timingSafeEqual(Buffer.from(actual, "utf8"), Buffer.from(boundAdmissionId, "utf8")),
       );
 
     const cookieStore = await cookies();
@@ -177,9 +176,8 @@ export async function logout(expectedAdmissionId?: unknown) {
 
     const { readOfficerSessionCookie, resolveOfficerLogoutSession, revokeOfficerSessions } =
       await import("@/server/admin/admin-accounts");
-    const { readOfficerSessionSecret, verifyOfficerSession } = await import(
-      "@/lib/auth/officer-session"
-    );
+    const { readOfficerSessionSecret, verifyOfficerSession } =
+      await import("@/lib/auth/officer-session");
     const officerRaw = await readOfficerSessionCookie();
     const officerSecret = readOfficerSessionSecret();
     const verifiedOfficer =
@@ -334,9 +332,8 @@ export async function logout(expectedAdmissionId?: unknown) {
   }
   const requestHeaders = await headers();
   const logoutOrigin = resolveRequestOrigin(requestHeaders.get("host"));
-  const { resolvePrimaryAccounts, revokePrimaryAccountSessions } = await import(
-    "@/server/admin/primary-accounts"
-  );
+  const { resolvePrimaryAccounts, revokePrimaryAccountSessions } =
+    await import("@/server/admin/primary-accounts");
   const accounts = await resolvePrimaryAccounts(logoutOrigin);
   const candidates = accounts.filter((account) =>
     allowedRequestOriginForAccount(
@@ -466,9 +463,8 @@ async function tryOfficerSignIn(
   identifier: string,
   password: string,
 ): Promise<null | "unavailable" | string> {
-  const { issueOfficerSession, officerSessionCookieFlagsForOrigin } = await import(
-    "@/lib/auth/officer-session"
-  );
+  const { issueOfficerSession, officerSessionCookieFlagsForOrigin } =
+    await import("@/lib/auth/officer-session");
   const {
     clearOfficerLoginFailures,
     isOfficerLoginLocked,

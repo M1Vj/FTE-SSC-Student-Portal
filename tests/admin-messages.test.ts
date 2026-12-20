@@ -383,9 +383,8 @@ describe("messages correction and reply actions", () => {
   beforeEach(async () => {
     vi.resetModules();
     resetSandboxState();
-    const { __resetFeedbackContactsForTests } = await import(
-      "../src/server/admin/feedback-contacts"
-    );
+    const { __resetFeedbackContactsForTests } =
+      await import("../src/server/admin/feedback-contacts");
     __resetFeedbackContactsForTests();
     const { __resetEmailForTests } = await import("../src/server/admin/email");
     __resetEmailForTests();

@@ -49,8 +49,7 @@ export function createConfigurationSqlRepository(
           args,
         );
         const record = loaded.rows[0]?.result as
-          | { generation: number; state: ConfigurationState }
-          | undefined;
+          { generation: number; state: ConfigurationState } | undefined;
         if (
           !record ||
           !Number.isSafeInteger(record.generation) ||

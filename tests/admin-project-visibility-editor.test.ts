@@ -167,14 +167,12 @@ describe("admin project visibility editor", () => {
     const { getAdminStore } = await import("@/server/admin/get-store");
     const store = getAdminStore();
     const { PATCH } = await import("../app/api/admin/projects/route");
-    const { ProjectEditorClient } = await import(
-      "@/components/admin/projects/project-editor-client"
-    );
+    const { ProjectEditorClient } =
+      await import("@/components/admin/projects/project-editor-client");
     const { BasicsSection } = await import("@/components/admin/projects/editor/basics-section");
     const { TimelineSection } = await import("@/components/admin/projects/editor/timeline-section");
-    const { PublicSections, VisibilitySection } = await import(
-      "@/components/admin/projects/editor/visibility-sections"
-    );
+    const { PublicSections, VisibilitySection } =
+      await import("@/components/admin/projects/editor/visibility-sections");
     const { EditorToolbar } = await import("@/components/admin/projects/editor/editor-toolbar");
     const { PermanentDeleteButton } = await import("@/components/admin/ui/permanent-delete-button");
     vi.stubGlobal("window", {
@@ -370,8 +368,7 @@ describe("admin project visibility editor", () => {
 
     const hiddenValue = (tree: Tree, name: string) =>
       findNode(tree, (el) => el.type === "input" && el.props.name === name)?.props.value as
-        | string
-        | undefined;
+        string | undefined;
 
     return {
       store,
@@ -433,9 +430,8 @@ describe("admin project visibility editor", () => {
     ).toBeUndefined();
 
     // Server page readiness check: passes publicPageReady from current term + details validity.
-    const { default: AdminProjectEditPage } = await import(
-      "../app/(admin)/admin/projects/[slug]/edit/page"
-    );
+    const { default: AdminProjectEditPage } =
+      await import("../app/(admin)/admin/projects/[slug]/edit/page");
     const readyPage = (await AdminProjectEditPage({
       params: Promise.resolve({ slug: h.loaded.slug }),
     })) as ReactElement<{ publicPageReady?: boolean }>;

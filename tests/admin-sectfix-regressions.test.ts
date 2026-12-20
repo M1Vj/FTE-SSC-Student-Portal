@@ -671,9 +671,8 @@ describe("SECFIX fix round 2: ordering, preservation and mandatory CAS", () => {
   });
 
   it("M7 rejected per-client attempts do not consume global capacity", async () => {
-    const { checkFeedbackRate, __resetFeedbackThrottleForTests } = await import(
-      "../src/server/admin/feedback"
-    );
+    const { checkFeedbackRate, __resetFeedbackThrottleForTests } =
+      await import("../src/server/admin/feedback");
     __resetFeedbackThrottleForTests();
     const now = Date.now();
     for (let i = 0; i < 5; i += 1) expect(checkFeedbackRate("trusted-a", now)).toBe(true);

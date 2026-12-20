@@ -172,10 +172,10 @@ export function canManuallyVerify(item: ClearanceCase, requirementId: string): b
   const requirement = item.evaluation.requirements.find((value) => value.id === requirementId);
   return Boolean(
     item.canVerifyManual === true &&
-      item.studentId === item.evaluation.scope.studentId &&
-      requirement &&
-      ["unknown", "outstanding"].includes(requirement.status) &&
-      (!requirement.override || requirement.override.decision === "verify_manual"),
+    item.studentId === item.evaluation.scope.studentId &&
+    requirement &&
+    ["unknown", "outstanding"].includes(requirement.status) &&
+    (!requirement.override || requirement.override.decision === "verify_manual"),
   );
 }
 export function acceptManualVerificationReceipt(

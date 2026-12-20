@@ -52,10 +52,7 @@ export const ADMIN_MOTION = {
 export type DismissPhase = "closed" | "open" | "closing";
 
 export type DismissEvent =
-  | { type: "open" }
-  | { type: "request-close" }
-  | { type: "exit-finished" }
-  | { type: "cancel" };
+  { type: "open" } | { type: "request-close" } | { type: "exit-finished" } | { type: "cancel" };
 
 /**
  * Finite-state machine for animated dismissal. Pure so it stays testable:

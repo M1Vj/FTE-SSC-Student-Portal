@@ -297,9 +297,8 @@ test("header actions share a center line and Close grows to 44px on phones", asy
 test("axe reports no serious or critical violation in the added dialog states", async ({
   page,
 }) => {
-  const { AxeBuilder } = (await import(
-    "@axe-core/playwright"
-  )) as typeof import("@axe-core/playwright");
+  const { AxeBuilder } =
+    (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
   await openShowcase(page);
   await page.getByTestId("kit-open-dialog").click();
   const dialog = page.getByRole("dialog", { name: "Add project", exact: true });

@@ -103,9 +103,8 @@ describe("council email settings", () => {
 
 describe("email encryption at rest", () => {
   it("round-trips through AES-256-GCM and hides the plaintext", async () => {
-    const { deriveEmailKey, decryptEmailKey, encryptEmailKey } = await import(
-      "../src/server/admin/account-crypto"
-    );
+    const { deriveEmailKey, decryptEmailKey, encryptEmailKey } =
+      await import("../src/server/admin/account-crypto");
     const derived = deriveEmailKey("e".repeat(64));
     expect(derived).not.toBeNull();
     if (!derived) return;
@@ -125,9 +124,8 @@ describe("sandbox outbox and replies", () => {
   it("never calls fetch in test mode and records the outbox", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
-    const { getEmailSettings, saveEmailSettings, sendEmail } = await import(
-      "../src/server/admin/email"
-    );
+    const { getEmailSettings, saveEmailSettings, sendEmail } =
+      await import("../src/server/admin/email");
     await saveEmailSettings(
       { emailFrom: "council@vsu.edu.ph", emailNotifyTo: ["board@vsu.edu.ph"] },
       LIVE_KEY,

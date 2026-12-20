@@ -343,9 +343,8 @@ describe("past-meeting attendance lock (server, no UI)", () => {
   });
 
   it("refuses a restricted officer before single or bulk attendance reaches the store", async () => {
-    const { setAttendanceAction, setAttendanceBulkAction } = await import(
-      "@/server/admin/actions/meetings"
-    );
+    const { setAttendanceAction, setAttendanceBulkAction } =
+      await import("@/server/admin/actions/meetings");
     const store = await getStore();
     const write = vi.spyOn(store, "setAttendance");
     actionMocks.guardMutation.mockResolvedValueOnce({
@@ -434,9 +433,8 @@ describe("past-meeting attendance lock (server, no UI)", () => {
   });
 
   it("returns conflict for a Held attendance write with a stale version", async () => {
-    const { setAttendanceAction, updateMeetingAction } = await import(
-      "@/server/admin/actions/meetings"
-    );
+    const { setAttendanceAction, updateMeetingAction } =
+      await import("@/server/admin/actions/meetings");
     const store = await getStore();
     await store.saveAdminSettings({ allowCorrections: true }, ctx);
     const meetingId = await createMeeting(manilaKey(-30), "Held stale-version meeting");
@@ -585,9 +583,8 @@ describe("past-meeting attendance lock (server, no UI)", () => {
   });
 
   it("refuses a Held bulk correction with a stale version before writing anything", async () => {
-    const { setAttendanceBulkAction, updateMeetingAction } = await import(
-      "@/server/admin/actions/meetings"
-    );
+    const { setAttendanceBulkAction, updateMeetingAction } =
+      await import("@/server/admin/actions/meetings");
     const store = await getStore();
     await store.saveAdminSettings({ allowCorrections: true }, ctx);
     const meetingId = await createMeeting(manilaKey(-30), "Held bulk-stale meeting");

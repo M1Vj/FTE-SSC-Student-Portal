@@ -547,8 +547,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     const image = sourceImage
       ? (sourceImage.cloneNode(true) as HTMLImageElement)
       : (sourcePhoto.querySelector(".officer-initials")?.cloneNode(true) as
-          | HTMLElement
-          | undefined);
+          HTMLElement | undefined);
     if (image) {
       if (image instanceof HTMLImageElement) {
         image.alt = "";

@@ -1232,9 +1232,8 @@ test.describe.serial("records v3", () => {
             ),
         )
         .toBe(0);
-      const { AxeBuilder } = (await import(
-        "@axe-core/playwright"
-      )) as typeof import("@axe-core/playwright");
+      const { AxeBuilder } =
+        (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
       const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
       const blocking = results.violations.filter(
         (violation) =>
@@ -1333,9 +1332,8 @@ test.describe.serial("records v3", () => {
     test.setTimeout(180_000);
     await login(page);
     await withCorrections(page, async () => {
-      const { AxeBuilder } = (await import(
-        "@axe-core/playwright"
-      )) as typeof import("@axe-core/playwright");
+      const { AxeBuilder } =
+        (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
       const scan = async (label: string) => {
         // Contrast measures the revealed view, not a translucent entrance frame.
         await page.locator("dialog[open]").evaluate(async (dialog) => {

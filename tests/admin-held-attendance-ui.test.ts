@@ -15,9 +15,8 @@ async function render(
   recorded: boolean,
   correctionAllowed = false,
 ) {
-  const { MeetingAttendancePanel } = await import(
-    "@/components/admin/meetings/meeting-attendance-panel"
-  );
+  const { MeetingAttendancePanel } =
+    await import("@/components/admin/meetings/meeting-attendance-panel");
   return renderToStaticMarkup(
     createElement(MeetingAttendancePanel, {
       meeting: {

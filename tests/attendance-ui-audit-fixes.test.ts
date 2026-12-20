@@ -400,9 +400,8 @@ describe("F-01 / F-13 / F-15 / F-19 / F-21 focus, naming and anchors", () => {
 describe("F-06 excuse history endpoint (sandbox)", () => {
   it("returns submission and decision events for one excuse, with no evidence", async () => {
     const { saveAttendanceEvent } = await import("@/server/event-attendance/store");
-    const { submitExcuse, decideExcuse, listEventExcuses, listExcuseHistory } = await import(
-      "@/server/event-attendance/excuses"
-    );
+    const { submitExcuse, decideExcuse, listEventExcuses, listExcuseHistory } =
+      await import("@/server/event-attendance/excuses");
     const { attendanceNotice } = await import("./fixtures/attendance-privacy");
     const now = Date.now();
     const saved = await saveAttendanceEvent(

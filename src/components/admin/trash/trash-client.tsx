@@ -33,9 +33,7 @@ import {
 import styles from "./trash.module.css";
 
 type Pending =
-  | { type: "restore"; item: TrashItem }
-  | { type: "purge"; item: TrashItem }
-  | { type: "empty" };
+  { type: "restore"; item: TrashItem } | { type: "purge"; item: TrashItem } | { type: "empty" };
 
 const EMPTY_WORD = "EMPTY";
 

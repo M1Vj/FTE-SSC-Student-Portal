@@ -395,9 +395,7 @@ export function correctionVisibility(options: {
  */
 export function isVersionConflictError(
   error:
-    | { code?: string; message?: string; fieldErrors?: Record<string, string> }
-    | null
-    | undefined,
+    { code?: string; message?: string; fieldErrors?: Record<string, string> } | null | undefined,
 ): boolean {
   if (!error) return false;
   return error.code === "conflict" || error.fieldErrors?.version !== undefined;
@@ -410,18 +408,16 @@ export function isVersionConflictError(
  */
 export function isRecordEditReloadError(
   error:
-    | { code?: string; message?: string; fieldErrors?: Record<string, string> }
-    | null
-    | undefined,
+    { code?: string; message?: string; fieldErrors?: Record<string, string> } | null | undefined,
 ): boolean {
   if (!error) return false;
   if (isVersionConflictError(error)) return true;
   const fields = error.fieldErrors;
   return Boolean(
     fields &&
-      (fields.record !== undefined ||
-        fields.corrections !== undefined ||
-        fields.reason !== undefined),
+    (fields.record !== undefined ||
+      fields.corrections !== undefined ||
+      fields.reason !== undefined),
   );
 }
 

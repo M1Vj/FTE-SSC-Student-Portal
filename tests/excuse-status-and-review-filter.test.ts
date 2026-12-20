@@ -139,12 +139,10 @@ describe.skipIf(!jsdomModule)("ExcuseStatusLookup and ExcusesTab interactive flo
     });
     installDomGlobals();
     ({ createRoot: createRootFn } = await import("react-dom/client"));
-    ({ ExcuseStatusLookup: ExcuseStatusLookupComp } = await import(
-      "@/components/event-attendance/excuse-status"
-    ));
-    ({ ExcusesTab: ExcusesTabComp } = await import(
-      "@/components/admin/event-attendance/excuses-tab"
-    ));
+    ({ ExcuseStatusLookup: ExcuseStatusLookupComp } =
+      await import("@/components/event-attendance/excuse-status"));
+    ({ ExcusesTab: ExcusesTabComp } =
+      await import("@/components/admin/event-attendance/excuses-tab"));
     ({ AdminIdentityProvider: AdminIdentityProviderComp } = await import("@/components/admin/ui"));
   });
 

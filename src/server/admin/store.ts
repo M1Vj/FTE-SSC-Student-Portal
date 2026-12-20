@@ -111,10 +111,7 @@ export type EmailKeyStatus = {
 
 /** Email delivery test status (DAL3c #17), persisted in admin_settings. */
 export type EmailTestState =
-  | "not_configured"
-  | "configured_untested"
-  | "test_succeeded"
-  | "test_failed";
+  "not_configured" | "configured_untested" | "test_succeeded" | "test_failed";
 
 export type EmailTestStatus = {
   state: EmailTestState;
@@ -137,11 +134,7 @@ export type HistoryKind = CorrectionKind | "event" | "officer" | "account" | "se
 export type HistoryReadScope = "all" | "site_text";
 
 export type CorrectedEntity =
-  | AdminExpense
-  | AdminRecord
-  | AdminMeeting
-  | AdminMessage
-  | AdminProject;
+  AdminExpense | AdminRecord | AdminMeeting | AdminMessage | AdminProject;
 
 export type HistoryEvent = {
   id: string;

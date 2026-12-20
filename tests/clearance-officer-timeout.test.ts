@@ -40,9 +40,8 @@ describe.skipIf(!process.env.CLEARANCE_JSDOM_MODULE)("mounted officer deadline r
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("requestAnimationFrame", () => 1);
     ({ createRoot } = await import("react-dom/client"));
-    ({ HttpOfficerClearanceApplication: Application } = await import(
-      "../src/components/admin/clearance/http-officer-application"
-    ));
+    ({ HttpOfficerClearanceApplication: Application } =
+      await import("../src/components/admin/clearance/http-officer-application"));
   });
   beforeEach(() => {
     container = document.createElement("div");

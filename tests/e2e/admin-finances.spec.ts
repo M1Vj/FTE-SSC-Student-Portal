@@ -1863,9 +1863,8 @@ test.describe.serial("admin finances", () => {
     // Audit F: nine axe passes (page, log dialog, detail dialog at two
     // widths, then the correction review stage) need more than the 30s default.
     test.setTimeout(180_000);
-    const { AxeBuilder } = (await import(
-      "@axe-core/playwright"
-    )) as typeof import("@axe-core/playwright");
+    const { AxeBuilder } =
+      (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
     const analyze = async () => {
       const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
       const blocking = results.violations.filter(

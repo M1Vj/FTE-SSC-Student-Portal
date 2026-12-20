@@ -126,8 +126,7 @@ export function parseClassList(text: string): { students: ClassStudent[]; proble
 }
 
 export type ClassCashOrder =
-  | { variantId: string; unitCents: number; paidCents: number }
-  | { error: string };
+  { variantId: string; unitCents: number; paidCents: number } | { error: string };
 
 /**
  * Integer-centavo order for one ticked class-cash row. A contribution's order

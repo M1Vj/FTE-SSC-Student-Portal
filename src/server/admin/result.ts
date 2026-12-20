@@ -20,8 +20,7 @@ export type AdminError = {
 };
 
 export type AdminResult<T> =
-  | { ok: true; mode: AdminMode; data: T }
-  | { ok: false; error: AdminError };
+  { ok: true; mode: AdminMode; data: T } | { ok: false; error: AdminError };
 
 export function ok<T>(mode: AdminMode, data: T): AdminResult<T> {
   return { ok: true, mode, data };

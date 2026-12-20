@@ -869,9 +869,8 @@ test.describe.serial("meetings v3", () => {
       // header-text to first-cell check belongs to the KIT3 lane (report
       // §9). The toolbar-to-surface edge alignment is asserted above.
 
-      const { AxeBuilder } = (await import(
-        "@axe-core/playwright"
-      )) as typeof import("@axe-core/playwright");
+      const { AxeBuilder } =
+        (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const view of ["List", "Calendar"] as const) {

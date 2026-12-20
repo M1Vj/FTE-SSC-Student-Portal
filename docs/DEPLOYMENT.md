@@ -1,6 +1,6 @@
 # Deployment runbook — FTE SSC Student Portal
 
-This application uses Next 16.4.6 and React 19.3.1, with fixture and Supabase-backed operation. A successful fixture build does not establish production configuration or acceptance. This runbook records the release gates separately.
+This application uses Next 16.5.3 and React 19.3.1, with fixture and Supabase-backed operation. A successful fixture build does not establish production configuration or acceptance. This runbook records the release gates separately.
 
 Companion docs: `docs/deploy.md` (existing headless build/verify detail), `docs/SECURITY.md`, `docs/BACKUP-RECOVERY.md`, `docs/ISO-COMPLIANCE.md`, `docs/ADMIN-DATA.md`.
 

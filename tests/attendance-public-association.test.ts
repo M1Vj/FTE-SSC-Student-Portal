@@ -33,9 +33,8 @@ const config = () => ({
 
 it("Given an explicit public-event association, preserves it through rename and clears it on sandbox deletion", async () => {
   const { getAdminStore } = await import("@/server/admin/get-store");
-  const { saveAttendanceEvent, getAttendanceEvent } = await import(
-    "@/server/event-attendance/store"
-  );
+  const { saveAttendanceEvent, getAttendanceEvent } =
+    await import("@/server/event-attendance/store");
   const store = getAdminStore();
   const term = await store.getCurrentTerm();
   const ctx = { actor: "synthetic", requestId: "association" };
@@ -111,9 +110,8 @@ it("Given live storage, takes the canonical nullable FK and requests no roster o
     )
     .mockResolvedValueOnce(Response.json([]));
   vi.stubGlobal("fetch", fetch);
-  const { getAttendanceEvent, listPublicAttendanceLinks } = await import(
-    "@/server/event-attendance/store"
-  );
+  const { getAttendanceEvent, listPublicAttendanceLinks } =
+    await import("@/server/event-attendance/store");
   expect((await getAttendanceEvent("a".repeat(32)))?.publicEventId).toBeNull();
   await listPublicAttendanceLinks();
   const query = String(fetch.mock.calls[1]![0]);

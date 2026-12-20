@@ -40,9 +40,8 @@ describe("meetings calendar view chrome", () => {
     "shows earlier and later meetings without When or single-date filtering: %s",
     async (query) => {
       state.query = query;
-      const { MeetingsPageClient } = await import(
-        "@/components/admin/meetings/meetings-page-client"
-      );
+      const { MeetingsPageClient } =
+        await import("@/components/admin/meetings/meetings-page-client");
       const html = renderToStaticMarkup(
         createElement(MeetingsPageClient, {
           meetings: [meeting("past", "2026-10-01"), meeting("future", "2026-10-06")],

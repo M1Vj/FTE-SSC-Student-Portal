@@ -74,9 +74,8 @@ describe("shared email sending boundary", () => {
     async (sender) => {
       state.mode = "live";
       state.sender = sender;
-      const { deriveEmailKey, encryptEmailKey } = await import(
-        "../src/server/admin/account-crypto"
-      );
+      const { deriveEmailKey, encryptEmailKey } =
+        await import("../src/server/admin/account-crypto");
       const secret = encryptEmailKey("re_fake_boundary_key", deriveEmailKey("e".repeat(64))!);
       const fetchSpy = vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method !== "GET") throw new Error("Only mocked settings reads are allowed");
@@ -97,9 +96,8 @@ describe("shared email sending boundary", () => {
   it("preserves ordinary whitespace, inline tabs and body newlines in sandbox previews", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    const { sendEmail, listOutbox, EMAIL_FROM_FALLBACK } = await import(
-      "../src/server/admin/email"
-    );
+    const { sendEmail, listOutbox, EMAIL_FROM_FALLBACK } =
+      await import("../src/server/admin/email");
     expect(
       await sendEmail({ ...valid, to: " reader@example.test ", subject: " Council\tupdate " }),
     ).toMatchObject({ ok: true, mode: "sandbox", data: { testMode: true } });

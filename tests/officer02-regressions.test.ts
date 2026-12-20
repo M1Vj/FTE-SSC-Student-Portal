@@ -173,9 +173,8 @@ describeMounted(
       ({ UnsavedChangesProvider } = await import("@/components/admin/ui/guarded-link"));
       ({ ToastProvider } = await import("@/components/admin/ui/toast"));
       ({ EventEditorClient } = await import("@/components/admin/events/event-editor-client"));
-      ({ EventAttendanceAdmin } = await import(
-        "@/components/admin/event-attendance/event-attendance-admin"
-      ));
+      ({ EventAttendanceAdmin } =
+        await import("@/components/admin/event-attendance/event-attendance-admin"));
     });
 
     beforeEach(() => {

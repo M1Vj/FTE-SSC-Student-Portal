@@ -37,8 +37,7 @@ import {
 export type { CreateEventInput, EventPatch } from "@/domain/events";
 
 export type ValidationResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; fieldErrors: Record<string, string> };
+  { ok: true; value: T } | { ok: false; fieldErrors: Record<string, string> };
 
 const EVENT_IMAGE_BUDGET_MESSAGE =
   "Images exceed the combined size limit. Shorten image URLs, captions or alt text.";

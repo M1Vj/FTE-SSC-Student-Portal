@@ -112,8 +112,7 @@ export function manilaTodayISO(now = new Date()): string {
 }
 
 export type TermInputValidation =
-  | { ok: true; value: CreateTermInput }
-  | { ok: false; fieldErrors: Record<string, string> };
+  { ok: true; value: CreateTermInput } | { ok: false; fieldErrors: Record<string, string> };
 
 function failField(field: string, message: string): TermInputValidation {
   return { ok: false, fieldErrors: { [field]: message } };
@@ -204,8 +203,7 @@ export function validateCreateTerm(
 }
 
 export type TermPatchValidation =
-  | { ok: true; value: TermPatch }
-  | { ok: false; fieldErrors: Record<string, string> };
+  { ok: true; value: TermPatch } | { ok: false; fieldErrors: Record<string, string> };
 
 /**
  * Validates a term edit (dates, opening funds, published flag). Overlap is

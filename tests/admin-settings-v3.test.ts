@@ -77,9 +77,8 @@ describe("footer statement settings contract", () => {
 
   it("keeps Hero first so a hero-less database seed still submits", async () => {
     const { normalizeSections } = await import("@/domain/site-settings");
-    const { validHomepageSectionOrder } = await import(
-      "@/components/admin/settings/settings-helpers"
-    );
+    const { validHomepageSectionOrder } =
+      await import("@/components/admin/settings/settings-helpers");
     // supabase/seed.sql and core.sql's column default both write no "hero".
     const fromSeededDatabase = normalizeSections(["projects", "funds", "documents", "officers"]);
     expect(fromSeededDatabase[0]).toBe("hero");

@@ -31,9 +31,8 @@ test.afterAll(async () => {
 });
 
 test("probe dark contrast nodes", async ({ page }) => {
-  const { AxeBuilder } = (await import(
-    "@axe-core/playwright"
-  )) as typeof import("@axe-core/playwright");
+  const { AxeBuilder } =
+    (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
   await page.evaluate(() => window.localStorage.setItem("fte-ssc-theme", "dark"));
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/admin/records");

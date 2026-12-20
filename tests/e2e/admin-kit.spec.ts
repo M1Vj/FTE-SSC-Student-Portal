@@ -823,9 +823,8 @@ test("kit contrast meets 4.5:1 text and 3:1 boundaries", async ({ page }) => {
 });
 
 test("axe reports no serious or critical violations", async ({ page }) => {
-  const { AxeBuilder } = (await import(
-    "@axe-core/playwright"
-  )) as typeof import("@axe-core/playwright");
+  const { AxeBuilder } =
+    (await import("@axe-core/playwright")) as typeof import("@axe-core/playwright");
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => window.localStorage.setItem("fte-ssc-theme", t), theme);
     for (const width of [1440, 390]) {

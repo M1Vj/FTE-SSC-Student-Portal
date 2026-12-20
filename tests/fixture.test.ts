@@ -146,15 +146,15 @@ describe("populated canonical fixture", () => {
         const details = project.details;
         return Boolean(
           details &&
-            details.description &&
-            details.objectives.length > 0 &&
-            details.owner &&
-            details.timeline &&
-            details.sdgs &&
-            details.currentStatus &&
-            details.accomplishment.length > 0 &&
-            details.photos.length > 0 &&
-            details.documents.length > 0,
+          details.description &&
+          details.objectives.length > 0 &&
+          details.owner &&
+          details.timeline &&
+          details.sdgs &&
+          details.currentStatus &&
+          details.accomplishment.length > 0 &&
+          details.photos.length > 0 &&
+          details.documents.length > 0,
         );
       }),
     ).toBe(true);

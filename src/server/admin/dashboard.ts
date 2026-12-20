@@ -6,14 +6,7 @@ import { getTermFinance } from "./finance";
 import type { AdminStore, AuditEntry } from "./store";
 
 export type DashboardSection =
-  | "records"
-  | "finances"
-  | "messages"
-  | "officers"
-  | "projects"
-  | "meetings"
-  | "events"
-  | "super";
+  "records" | "finances" | "messages" | "officers" | "projects" | "meetings" | "events" | "super";
 
 export function sectionForAuditEntry(
   entry: Pick<AuditEntry, "action" | "entityType">,

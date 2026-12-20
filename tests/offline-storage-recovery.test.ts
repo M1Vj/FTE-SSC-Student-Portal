@@ -996,9 +996,8 @@ describe.skipIf(!jsdomModule)("mounted EventScanner untrusted IndexedDB recovery
       root = null;
       Object.defineProperty(dom.window.navigator, "onLine", { configurable: true, value: true });
       vi.resetModules();
-      const { EventScanner: ValidScanner } = await import(
-        "@/components/admin/event-attendance/event-scanner"
-      );
+      const { EventScanner: ValidScanner } =
+        await import("@/components/admin/event-attendance/event-scanner");
       root = createRoot(container);
       await act(async () => {
         root!.render(

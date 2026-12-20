@@ -476,11 +476,11 @@ function StudentRosterSectionInner({
       rows.some((r) =>
         Boolean(
           r.name.trim() ||
-            r.studentId.trim() ||
-            r.correction.trim() ||
-            r.exclude ||
-            r.reason.trim() ||
-            r.evidence.trim(),
+          r.studentId.trim() ||
+          r.correction.trim() ||
+          r.exclude ||
+          r.reason.trim() ||
+          r.evidence.trim(),
         ),
       ),
     [rows],

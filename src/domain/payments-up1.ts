@@ -290,10 +290,7 @@ export function studentGroupKey(report: { withoutRoster: boolean }, s: ReportStu
   return !report.withoutRoster && !s.onRoster ? NOT_ON_ROSTER : reportGroupKey(s);
 }
 export type ReportStatusLabel =
-  | "Verified"
-  | "Pending verification"
-  | "Not yet paid"
-  | "Paid, not on roster";
+  "Verified" | "Pending verification" | "Not yet paid" | "Paid, not on roster";
 export function reportStudentStatus(
   report: { withoutRoster: boolean },
   s: ReportStudent,

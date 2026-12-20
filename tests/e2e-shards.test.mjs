@@ -51,7 +51,7 @@ function dryRunAsPassed(args) {
   return report;
 }
 
-test("four shards preserve the exact 34 release files and keep focused recovery and native PDF cases at zero retries", () => {
+test("four shards preserve the exact 35 release files and keep focused recovery and native PDF cases at zero retries", () => {
   const plan = shardPlan(script);
   assert.deepEqual(
     plan.map(({ id }) => id),
@@ -60,14 +60,21 @@ test("four shards preserve the exact 34 release files and keep focused recovery 
   const groups = plan.flatMap(({ groups }) => groups);
   const files = groups.filter(({ name }) => name !== "native").flatMap(({ files }) => files);
   const baseline = script.match(/tests\/e2e\/[\w-]+\.spec\.ts/g);
-  assert.equal(files.length, 34);
-  assert.equal(new Set(files).size, 34);
+  assert.equal(files.length, 35);
+  assert.equal(new Set(files).size, 35);
   assert.deepEqual([...files].sort(), baseline.sort());
   const focused = plan[1].groups.find(({ name }) => name === "focused");
   assert.ok(focused);
   assert.ok(focused.args.includes("--retries=0"));
   assert.ok(focused.files.includes("tests/e2e/admin-records.spec.ts"));
   assert.ok(focused.files.includes("tests/e2e/admin-payables-empty-state.spec.ts"));
+  assert.ok(focused.files.includes("tests/e2e/public-services-pages.spec.ts"));
+  const focusedGrep = focused.args[focused.args.indexOf("--grep") + 1];
+  assert.match(focusedGrep, /Attendance links and queries preserve the selected term/);
+  assert.match(
+    focusedGrep,
+    /Historical Attendance stays visible and aligned on desktop with Payment disabled/,
+  );
   const native = groups.filter(({ name }) => name === "native");
   assert.equal(native.length, 1);
   assert.deepEqual(native[0].files, ["tests/e2e/document-pdf-preview.spec.ts"]);
@@ -98,7 +105,7 @@ test("real Playwright discovery proves case parity and the fan-in rejects invali
   const verify = (reports = executions) =>
     verifyShardCoverage(script, lists, (id, name) => reports[`${id}/${name}`]);
   const total = lists.reduce((sum, report) => sum + report.stats.skipped, 0);
-  assert.deepEqual(verify(), { specs: 34, cases: total, native: 2 });
+  assert.deepEqual(verify(), { specs: 35, cases: total, native: 2 });
 
   for (const [key, mutate, error] of [
     ["4/ordinary", (r) => delete r["4/ordinary"], /4 ordinary/],

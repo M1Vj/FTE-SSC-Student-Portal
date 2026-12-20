@@ -317,8 +317,7 @@ export function projectLinksWithExpenses(
 export type CorrectionChange = { label: string; from: string; to: string };
 
 export type SelectedValueToken =
-  | { kind: "inline"; value: string }
-  | { kind: "collapsed"; count: number; label: string };
+  { kind: "inline"; value: string } | { kind: "collapsed"; count: number; label: string };
 
 /**
  * Summarizes a multi-select filter group's checked values for token display.

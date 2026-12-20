@@ -150,9 +150,8 @@ it("confirms global revocation and rejects the old token afterwards", async () =
 });
 
 it("scopes live officer credentials and session lookups to the portal council", async () => {
-  const { verifyOfficerCredentials, resolveOfficerSession } = await import(
-    "@/server/admin/admin-accounts"
-  );
+  const { verifyOfficerCredentials, resolveOfficerSession } =
+    await import("@/server/admin/admin-accounts");
   const password = "synthetic-officer-password";
   const local = { ...row, password_hash: await hashOfficerPassword(password) };
   const foreign = { ...local, id: "OFF-other", council_id: "other-council" };
@@ -185,9 +184,8 @@ it("scopes live officer credentials and session lookups to the portal council", 
 it.each(["other-council", undefined])(
   "rejects account rows with council ownership %s even if returned by the backend",
   async (council_id) => {
-    const { verifyOfficerCredentials, resolveOfficerSession } = await import(
-      "@/server/admin/admin-accounts"
-    );
+    const { verifyOfficerCredentials, resolveOfficerSession } =
+      await import("@/server/admin/admin-accounts");
     const password = "synthetic-officer-password";
     const account = { ...row, council_id, password_hash: await hashOfficerPassword(password) };
     vi.stubGlobal(

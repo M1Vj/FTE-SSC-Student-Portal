@@ -34,9 +34,8 @@ beforeEach(async () => {
   mockHeaders.current = {};
   const { __resetEmailForTests } = await import("../src/server/admin/email");
   __resetEmailForTests();
-  const { __resetFeedbackThrottleForTests, __resetFeedbackContactsForTests } = await import(
-    "../src/server/admin/feedback"
-  );
+  const { __resetFeedbackThrottleForTests, __resetFeedbackContactsForTests } =
+    await import("../src/server/admin/feedback");
   __resetFeedbackThrottleForTests();
   __resetFeedbackContactsForTests();
   vi.clearAllMocks();
