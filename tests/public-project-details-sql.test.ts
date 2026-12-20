@@ -106,7 +106,7 @@ function omitKeys<T extends Record<string, unknown>, K extends keyof T>(
 }
 
 it.skipIf(!pgliteModule)(
-  "keeps raw project bookkeeping private in public_project_details during phase 1",
+  "keeps raw project bookkeeping private and only returns spending from published receipts",
   async () => {
     const db = await createMigratedDb();
     try {
@@ -176,10 +176,24 @@ it.skipIf(!pgliteModule)(
 
       for (const role of ["anon", "authenticated"]) {
         await db.exec(`set role ${role}`);
+        await expect(db.query("select details from public.projects")).rejects.toMatchObject({
+          code: "42501",
+        });
+        await expect(db.query("select * from public.projects")).rejects.toMatchObject({
+          code: "42501",
+        });
+        await expect(db.query("select amount_cents from public.expenses")).rejects.toMatchObject({
+          code: "42501",
+        });
+        await expect(
+          db.query("select opening_cents from public.academic_terms"),
+        ).rejects.toMatchObject({ code: "42501" });
+        await expect(db.query("select inflow_cents from public.term_funds")).rejects.toMatchObject({
+          code: "42501",
+        });
         await expect(
           db.query("select id, details from public.public_project_details('term') order by id"),
         ).rejects.toMatchObject({ code: "42501" });
-        // Phase 1 preserves prior-release table SELECT grants under RLS until phase 2 runs.
         expect(
           (
             await db.query(
@@ -187,43 +201,6 @@ it.skipIf(!pgliteModule)(
             )
           ).rows,
         ).toEqual([{ id: "legacy" }, { id: "public" }]);
-        expect(
-          (
-            await db.query(
-              "select id, details from public.projects where council_id = 'fte-ssc' and id = 'public'",
-            )
-          ).rows,
-        ).toEqual([
-          {
-            id: "public",
-            details: {
-              description: "Keep this",
-              linkedReceipts: ["PRIVATE", "VISIBLE"],
-              budgetSpentCents: 570,
-            },
-          },
-        ]);
-        expect(
-          (
-            await db.query(
-              "select receipt, amount_cents from public.expenses where council_id = 'fte-ssc' order by receipt",
-            )
-          ).rows,
-        ).toEqual([{ receipt: "VISIBLE", amount_cents: 120 }]);
-        expect(
-          (
-            await db.query(
-              "select id, opening_cents from public.academic_terms where council_id = 'fte-ssc' order by id",
-            )
-          ).rows,
-        ).toEqual([{ id: "term", opening_cents: 10000 }]);
-        expect(
-          (
-            await db.query(
-              "select term_id, inflow_cents, committed_cents from public.term_funds where term_id = 'term'",
-            )
-          ).rows,
-        ).toEqual([{ term_id: "term", inflow_cents: 5000, committed_cents: 1000 }]);
         await db.exec("reset role");
       }
 

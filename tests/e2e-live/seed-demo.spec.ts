@@ -108,6 +108,20 @@ const ANON_PUBLIC_COUNTS: Readonly<Record<string, number>> = Object.freeze({
   event_images: 12,
 });
 
+/** Use explicit metadata projections where SELECT is granted per column. */
+const ANON_METADATA_COLUMNS: Readonly<Record<string, string>> = {
+  academic_terms: "id",
+  projects: "id",
+  expenses: "receipt",
+  term_funds: "term_id",
+};
+const RESTRICTED_FINANCIAL_COLUMNS = {
+  academic_terms: "opening_cents",
+  projects: "details",
+  expenses: "amount_cents",
+  term_funds: "inflow_cents,committed_cents,spent_override_cents",
+};
+
 /** Tables no unauthenticated caller may touch at all. */
 const PRIVATE_TABLES = [
   "meetings",
@@ -579,7 +593,10 @@ test.describe.serial("seed-demo", () => {
     expect(head.body.length).toBe(1);
 
     for (const [table, expected] of Object.entries(ANON_PUBLIC_COUNTS)) {
-      const response = await restGet(`/${table}?select=*&limit=1000`, jwt);
+      const response = await restGet(
+        `/${table}?select=${ANON_METADATA_COLUMNS[table] ?? "*"}&limit=1000`,
+        jwt,
+      );
       expectOk(response, `REST ${table}`);
       expect(response.body.length, `REST ${table} rows`).toBe(expected);
     }
@@ -594,11 +611,21 @@ test.describe.serial("seed-demo", () => {
       ).toBe(true);
     }
   });
-  test("anon REST refuses project financial RPC", async () => {
+  test("anon REST refuses raw financial columns and project financial RPC", async () => {
     test.skip(
       seedTargets.mode === "sql-only",
       "Explicit SQL-only diagnostic; not complete SEED acceptance",
     );
+    for (const [table, columns] of Object.entries(RESTRICTED_FINANCIAL_COLUMNS)) {
+      for (const column of columns.split(",")) {
+        const { status, body } = await restGet(
+          `/${table}?select=${column}&limit=1`,
+          anonJwt as string,
+        );
+        expect([401, 403], `REST anon read of ${table}.${column}`).toContain(status);
+        expect(body).toMatchObject({ code: "42501" });
+      }
+    }
     const serviceJwt = process.env.SEED_SERVICE_ROLE_JWT;
     expect(
       typeof serviceJwt === "string" && serviceJwt.trim().length > 0 && !/\s/.test(serviceJwt),

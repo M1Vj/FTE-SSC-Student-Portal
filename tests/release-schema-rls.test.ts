@@ -30,6 +30,28 @@ const tablePrivileges = [
   "REFERENCES",
   "TRIGGER",
 ] as const;
+const publicTable = "public.projects";
+const publicProjectMetadataColumns = [
+  "card_meta_public",
+  "council_id",
+  "created_at",
+  "details_public",
+  "id",
+  "name",
+  "published",
+  "slug",
+  "status",
+  "summary",
+  "term_id",
+  "updated_at",
+] as const;
+const privateProjectColumns = ["details"] as const;
+const restrictedColumns = {
+  expenses: ["amount_cents"],
+  projects: ["details"],
+  academic_terms: ["opening_cents"],
+  term_funds: ["inflow_cents", "committed_cents", "spent_override_cents"],
+} as const;
 const restrictedFinancialTables = [
   "public.expenses",
   "public.projects",
@@ -80,7 +102,7 @@ const privilegeMatrix: readonly {
         object,
         role,
         privilege,
-        expected: privilege === "SELECT",
+        expected: false,
         columnExpected: privilege === "SELECT",
       })),
     ),
@@ -126,6 +148,27 @@ it.skipIf(!process.env.CLEARANCE_PGLITE_MODULE)(
       for (const file of migrations)
         await db.exec(readFileSync(new URL(file, migrationDir), "utf8"));
 
+      for (const [table, columns] of Object.entries(restrictedColumns)) {
+        for (const role of apiRoles) {
+          const { rows } = await db.query<{ allowed: boolean }>(
+            "select has_table_privilege($1, $2, 'SELECT') as allowed",
+            [role, `public.${table}`],
+          );
+          expect(rows[0]?.allowed, `${role} table-level SELECT on ${table}`).toBe(false);
+        }
+        for (const column of columns) {
+          for (const role of rpcRoles) {
+            const { rows } = await db.query<{ allowed: boolean }>(
+              "select has_column_privilege($1, $2, $3, 'SELECT') as allowed",
+              [role, `public.${table}`, column],
+            );
+            expect(rows[0]?.allowed, `${role} SELECT on ${table}.${column}`).toBe(
+              role === "service_role",
+            );
+          }
+        }
+      }
+
       for (const object of [...privateTables, ...restrictedFinancialTables]) {
         const {
           rows: [table],
@@ -170,6 +213,25 @@ it.skipIf(!process.env.CLEARANCE_PGLITE_MODULE)(
         publicExecRows[0]?.allowed,
         `public EXECUTE on ${publicProjectDetailsRpc.object}`,
       ).toBe(false);
+
+      for (const role of apiRoles) {
+        const { rows } = await db.query<{ column_name: string; allowed: boolean }>(
+          `select attname::text as column_name,
+                  has_column_privilege($1, attrelid, attname::text, 'SELECT') as allowed
+           from pg_attribute
+           where attrelid = to_regclass($2) and attnum > 0 and not attisdropped
+           order by attname::text collate "C"`,
+          [role, publicTable],
+        );
+        expect(
+          rows.filter((column) => column.allowed).map((column) => column.column_name),
+          `${role} selectable columns on ${publicTable}`,
+        ).toEqual([...publicProjectMetadataColumns]);
+        expect(
+          rows.filter((column) => !column.allowed).map((column) => column.column_name),
+          `${role} restricted columns on ${publicTable}`,
+        ).toEqual([...privateProjectColumns]);
+      }
 
       await db.exec(`
       insert into public.councils(id, name)
@@ -223,50 +285,50 @@ it.skipIf(!process.env.CLEARANCE_PGLITE_MODULE)(
               message: `permission denied for table ${object.split(".")[1]}`,
             });
           }
+          await expect(
+            db.query("select details from public.projects"),
+            `${role} raw details column read of ${publicTable}`,
+          ).rejects.toMatchObject({
+            code: "42501",
+            message: "permission denied for table projects",
+          });
+          await expect(
+            db.query("select * from public.projects"),
+            `${role} table-wide read of ${publicTable}`,
+          ).rejects.toMatchObject({
+            code: "42501",
+            message: "permission denied for table projects",
+          });
+          await expect(
+            db.query("select amount_cents from public.expenses where receipt = 'visible-expense'"),
+            `${role} raw expense amount read`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query("select opening_cents from public.academic_terms where id = 'rls-published'"),
+            `${role} raw opening_cents read`,
+          ).rejects.toMatchObject({ code: "42501" });
+          await expect(
+            db.query(
+              "select inflow_cents, committed_cents, spent_override_cents from public.term_funds where term_id = 'rls-published'",
+            ),
+            `${role} raw term_funds amounts read`,
+          ).rejects.toMatchObject({ code: "42501" });
           expect(
             (
               await db.query(
-                "select id, details from public.projects where council_id = 'rls-test' and id = 'rls-visible'",
+                "select receipt from public.expenses where council_id = 'rls-test' order by receipt",
               )
             ).rows,
-            `${role} phase-1 published project details read`,
-          ).toEqual([
-            {
-              id: "rls-visible",
-              details: {
-                description: "Public overview",
-                linkedReceipts: ["RLS-APPROVED", "RLS-PUBLISHED"],
-                budgetSpentCents: 550,
-              },
-            },
-          ]);
+            `${role} published expense metadata visibility`,
+          ).toEqual([{ receipt: "RLS-PUBLISHED" }, { receipt: "visible-expense" }]);
           expect(
             (
               await db.query(
-                "select receipt, amount_cents from public.expenses where council_id = 'rls-test' order by receipt",
+                "select term_id from public.term_funds where term_id in ('rls-published', 'rls-draft') order by term_id",
               )
             ).rows,
-            `${role} phase-1 published expense visibility`,
-          ).toEqual([
-            { receipt: "RLS-PUBLISHED", amount_cents: 150 },
-            { receipt: "visible-expense", amount_cents: 91234 },
-          ]);
-          expect(
-            (
-              await db.query(
-                "select id, opening_cents from public.academic_terms where council_id = 'rls-test' order by id",
-              )
-            ).rows,
-            `${role} phase-1 published term visibility`,
-          ).toEqual([{ id: "rls-published", opening_cents: 10000 }]);
-          expect(
-            (
-              await db.query(
-                "select term_id, inflow_cents, committed_cents from public.term_funds where term_id in ('rls-published', 'rls-draft') order by term_id",
-              )
-            ).rows,
-            `${role} phase-1 published term_funds visibility`,
-          ).toEqual([{ term_id: "rls-published", inflow_cents: 5000, committed_cents: 1000 }]);
+            `${role} published term_funds metadata visibility`,
+          ).toEqual([{ term_id: "rls-published" }]);
           expect((await readProjects()).rows, `${role} project visibility`).toEqual([
             { id: "rls-card-only" },
             { id: "rls-visible" },
