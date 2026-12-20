@@ -256,8 +256,15 @@ export async function saveSiteSettingsAction(
     );
   }
 
-  const result = await getAdminStore().saveSiteSettings(checked.value, guarded.data);
-  if (result.ok) {
+  const store = getAdminStore();
+  let result: AdminResult<SiteSettings>;
+  try {
+    result = await store.saveSiteSettings(checked.value, guarded.data);
+  } catch (error) {
+    revalidateAfterAdminChange("settings");
+    throw error;
+  }
+  if (result.ok || result.error.mutationApplied || result.error.code === "upstream_error") {
     revalidateAfterAdminChange("settings");
   }
   return result;

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { publicAmount, publicProject, publicPublication } from "../src/domain/amount-masking";
+import {
+  publicAmount,
+  publicProject,
+  publicProjectCard,
+  publicPublication,
+} from "../src/domain/amount-masking";
 import { CURRENT_PUBLICATION } from "../src/domain/public-board-fixture";
 import {
   DEFAULT_SITE_SETTINGS,
@@ -113,6 +118,80 @@ describe("public amount privacy", () => {
       );
     },
   );
+
+  it("uses SQL cardBudgetSpentCents only for hidden-page card metadata without trusting unlinked raw spend", () => {
+    const [source] = CURRENT_PUBLICATION.projects;
+    const unlinkedRaw = {
+      ...source,
+      detailsPublic: false,
+      cardMetaPublic: true,
+      details: {
+        ...source.details!,
+        linkedReceipts: [],
+        linkedReceipt: undefined,
+        budgetSpentCents: 1234567,
+      },
+    };
+    expect(publicProjectCard(unlinkedRaw, "off").details?.budgetSpentCents).toEqual(
+      publicAmount(0, "off"),
+    );
+
+    const sqlCardOnly = {
+      ...unlinkedRaw,
+      details: { ...unlinkedRaw.details, budgetSpentCents: 0 },
+      cardBudgetSpentCents: 1234567,
+    };
+    for (const mode of ["leading", "thousands", "all", "off"] as const) {
+      const card = publicProjectCard(sqlCardOnly, mode);
+      expect(card).not.toHaveProperty("cardBudgetSpentCents");
+      expect(card.details).not.toHaveProperty("linkedReceipts");
+      expect(card.details).not.toHaveProperty("linkedReceipt");
+      expect(card.details?.budgetSpentCents).toEqual(publicAmount(1234567, mode));
+      if (mode !== "off") {
+        expect(card.details?.budgetSpentCents).not.toHaveProperty("cents");
+        expect(JSON.stringify(card)).not.toContain("1234567");
+      }
+    }
+    const pubMasked = publicPublication(
+      { ...CURRENT_PUBLICATION, projects: [sqlCardOnly] },
+      "leading",
+    );
+    expect(pubMasked.projects[0]?.details?.budgetSpentCents).toEqual(
+      publicAmount(1234567, "leading"),
+    );
+    expect(pubMasked.projectDocumentLinks).toEqual([]);
+    expect(JSON.stringify(pubMasked.projects)).not.toContain("1234567");
+
+    const hiddenAll = publicProjectCard({ ...sqlCardOnly, cardMetaPublic: false }, "off");
+    expect(hiddenAll.details).toEqual({ sdgs: source.details!.sdgs });
+
+    const pagePublic = {
+      ...sqlCardOnly,
+      detailsPublic: true,
+      details: {
+        ...source.details!,
+        budgetPlannedCents: 2500000,
+        budgetSpentCents: 1234567,
+        linkedReceipts: ["OR-PUBLIC-1"],
+      },
+    };
+    expect(
+      publicProjectCard({ ...sqlCardOnly, detailsPublic: true }, "off").details?.budgetSpentCents,
+    ).toEqual(publicAmount(0, "off"));
+    for (const mode of ["leading", "thousands", "all", "off"] as const) {
+      const story = publicProject(pagePublic, mode);
+      expect(story).not.toHaveProperty("cardBudgetSpentCents");
+      expect(story.details?.budgetPlannedCents).toEqual(publicAmount(2500000, mode));
+      expect(story.details?.budgetSpentCents).toEqual(publicAmount(1234567, mode));
+      expect(story.details?.budgetVariance).toEqual(publicAmount(2500000 - 1234567, mode));
+      if (mode !== "off") {
+        expect(story.details?.budgetPlannedCents).not.toHaveProperty("cents");
+        expect(story.details?.budgetSpentCents).not.toHaveProperty("cents");
+        expect(story.details?.budgetVariance).not.toHaveProperty("cents");
+        expect(JSON.stringify(story)).not.toMatch(/2500000|1234567|1265433/);
+      }
+    }
+  });
 
   it.each(["leading", "thousands", "all", "off"] as const)(
     "round trips the %s storage value",

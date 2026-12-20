@@ -23,6 +23,8 @@ import type {
   AcademicTerm,
   PublicBoardRepository,
   PublicBoardResult,
+  PublicEventBoardResult,
+  PublicEventResult,
   TermPublication,
 } from "./public-board";
 
@@ -262,6 +264,41 @@ async function board(slug?: string): Promise<PublicBoardResult> {
     ...(slug ? { requestedTermSlug: slug } : {}),
   };
 }
+async function eventBoard(slug?: string): Promise<PublicEventBoardResult> {
+  const available = await terms();
+  const requested = available.find((t) => t.slug === slug);
+  const term = requested ?? available.find((t) => t.isCurrent);
+  const selection = slug === undefined ? {} : { requestedTermSlug: slug };
+  if (!term)
+    return {
+      state: "no-current-publication",
+      councilId: "fte-ssc",
+      terms: available,
+      ...selection,
+    };
+  return {
+    state: "ready",
+    councilId: "fte-ssc",
+    terms: available,
+    term,
+    publication: {
+      events: await publicSandboxStore.listPublicEvents(term.id),
+    },
+    requestedTermFound: slug === undefined || !!requested,
+    ...selection,
+  };
+}
+async function eventDetail(eventSlug: string, slug?: string): Promise<PublicEventResult> {
+  const result = await eventBoard(slug);
+  if (result.state !== "ready") return result;
+  const event = result.publication.events.find(
+    (candidate) => candidate.slug === eventSlug && candidate.published !== false,
+  );
+  return {
+    ...result,
+    ...(event ? { event } : {}),
+  };
+}
 export const sandboxPublicBoardRepository: PublicBoardRepository = {
   getPublishedTerms: () => (enabled() ? terms() : fixturePublicBoardRepository.getPublishedTerms()),
   getCurrentPublishedTerm: async () =>
@@ -270,6 +307,12 @@ export const sandboxPublicBoardRepository: PublicBoardRepository = {
       : fixturePublicBoardRepository.getCurrentPublishedTerm(),
   getPublicBoard: (slug) =>
     enabled() ? board(slug) : fixturePublicBoardRepository.getPublicBoard(slug),
+  getPublicEvents: (slug) =>
+    enabled() ? eventBoard(slug) : fixturePublicBoardRepository.getPublicEvents(slug),
+  getPublicEvent: (eventSlug, slug) =>
+    enabled()
+      ? eventDetail(eventSlug, slug)
+      : fixturePublicBoardRepository.getPublicEvent(eventSlug, slug),
   getPublicSiteActivity: () =>
     Promise.resolve(
       enabled()

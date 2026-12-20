@@ -592,6 +592,20 @@ test.describe.serial("seed-demo", () => {
       ).toBe(true);
     }
   });
+  test("anon REST refuses project financial RPC", async () => {
+    test.skip(
+      seedTargets.mode === "sql-only",
+      "Explicit SQL-only diagnostic; not complete SEED acceptance",
+    );
+    const rpc = await restGet(
+      "/rpc/public_project_details?p_term_key=TERM-2026-2027-FIRST",
+      anonJwt as string,
+    );
+    expect([401, 403, 404], "REST anon read of rpc/public_project_details").toContain(rpc.status);
+    expect(JSON.stringify(rpc.body), "REST refusal reason for rpc/public_project_details").toMatch(
+      /42501|permission denied|PGRST/,
+    );
+  });
   test("the seed refuses a target it does not own", () => {
     function checkFixture() {
       // Two loud guards, and each is proved to bite by breaking its own

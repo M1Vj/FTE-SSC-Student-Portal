@@ -2,13 +2,14 @@ import "server-only";
 
 import { logger } from "@/lib/logger";
 import { getSupabaseEnv, type SupabaseEnv } from "./env";
+import { readServiceRoleKey } from "./service-role";
 
 /**
  * Minimal fetch-based Supabase REST client (server-only).
  *
  * Zero new dependencies by design: uses native fetch against
- * `<SUPABASE_URL>/rest/v1` with the anon `apikey` header. Reads are
- * public anon read-only; no secrets are ever logged.
+ * `<SUPABASE_URL>/rest/v1` with the anon key by default. Restricted reads can opt into the
+ * server-only service role; no credentials are logged.
  */
 export type SupabaseServerClient = Readonly<{
   env: SupabaseEnv;
@@ -19,9 +20,14 @@ export type SupabaseServerClient = Readonly<{
  * Returns a minimal REST client, or null when Supabase env is missing.
  * Null means connection details are unavailable; it does not authorize fixture data.
  */
-export function createSupabaseServerClient(): SupabaseServerClient | null {
+export function createSupabaseServerClient(
+  access: "anon" | "service-role" = "anon",
+): SupabaseServerClient | null {
   const env = getSupabaseEnv();
   if (env === null) return null;
+
+  const key = access === "service-role" ? readServiceRoleKey() : env.anonKey;
+  if (key === null) return null;
 
   const baseUrl = env.url.replace(/\/+$/, "");
 
@@ -31,11 +37,12 @@ export function createSupabaseServerClient(): SupabaseServerClient | null {
       const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
         ...init,
         cache: "no-store",
+        ...(access === "service-role" ? { redirect: "error" } : {}),
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
-          apikey: env.anonKey,
-          Authorization: `Bearer ${env.anonKey}`,
+          apikey: key,
+          Authorization: `Bearer ${key}`,
           ...(init?.headers ?? {}),
         },
       });
@@ -50,7 +57,10 @@ export function createSupabaseServerClient(): SupabaseServerClient | null {
             : "unknown";
         const message =
           typeof fields.message === "string"
-            ? fields.message.replaceAll(env.anonKey, "[redacted]").slice(0, 200)
+            ? fields.message
+                .replaceAll(key, "[redacted]")
+                .replaceAll(env.anonKey, "[redacted]")
+                .slice(0, 200)
             : "Unavailable";
         logger.warn("supabase_rest_error", { status: response.status, code, message });
         throw new Error(`Supabase REST request failed (${response.status})`);

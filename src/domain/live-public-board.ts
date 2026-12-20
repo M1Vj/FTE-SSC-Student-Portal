@@ -1,11 +1,20 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { portraitUrl } from "@/server/admin/officer-portraits";
 import { formatPublicDate } from "@/lib/public-format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { pickCurrentTerm } from "./terms";
 import { resolveProjectDetailsPublic, resolveProjectCardMetaPublic } from "./public-board";
-import type { AcademicTerm, PublicBoardResult, TermPublication } from "./public-board";
+import type {
+  AcademicTerm,
+  PublicBoardResult,
+  PublicEventBoardReady,
+  PublicEventBoardResult,
+  PublicEventResult,
+  TermPublication,
+} from "./public-board";
+import type { CouncilEvent, EventArticleSection } from "./events";
 import type { PublicBoardRepository } from "./repository";
 import type { ProjectStatus } from "./fixture";
 import {
@@ -16,11 +25,29 @@ import {
 import { cachePublicRead } from "@/server/public/cache";
 import {
   PUBLIC_BOARD_TAGS,
+  PUBLIC_EVENTS_TAGS,
   PUBLIC_SITE_ACTIVITY_TAG,
   PUBLIC_TERMS_TAG,
 } from "@/server/public/cache-tags";
 import { NO_PUBLIC_SITE_ACTIVITY, type PublicSiteActivity } from "./site-activity";
 import { isPublicSpentNote, publicAvailableCents } from "./public-funds";
+
+export class InvalidPublicEventArticleError extends Error {
+  constructor() {
+    super("Invalid public event article");
+    this.name = "InvalidPublicEventArticleError";
+  }
+}
+
+const boardReadSignal = new AsyncLocalStorage<AbortSignal>();
+
+/** Scopes an AbortSignal to live board reads without changing cache keys or global timeouts. */
+export function withPublicBoardAbortSignal<T>(
+  signal: AbortSignal,
+  read: () => Promise<T>,
+): Promise<T> {
+  return boardReadSignal.run(signal, read);
+}
 
 type Row = Record<string, unknown>;
 function text(row: Row, key: string): string {
@@ -49,16 +76,21 @@ async function rows(
   optional = false,
   signal?: AbortSignal,
 ): Promise<Row[]> {
-  const client = createSupabaseServerClient();
+  const effectiveSignal = signal ?? boardReadSignal.getStore();
+  effectiveSignal?.throwIfAborted();
+  const restricted =
+    table === "expenses" || table === "rpc/public_project_details" || table === "term_funds";
+  const client = createSupabaseServerClient(restricted ? "service-role" : "anon");
   if (!client) throw new Error("Public database configuration is unavailable");
   const result: Row[] = [];
   for (let offset = 0; offset < 100_000; offset += 1000) {
+    effectiveSignal?.throwIfAborted();
     const path = `${table}?${query}&limit=1000&offset=${offset}`;
     // Optional projections must degrade quietly before their migration is deployed.
     const page: unknown = optional
       ? await fetch(`${client.env.url.replace(/\/+$/, "")}/rest/v1/${path}`, {
           cache: "no-store",
-          signal,
+          signal: effectiveSignal,
           headers: {
             Accept: "application/json",
             apikey: client.env.anonKey,
@@ -68,7 +100,8 @@ async function rows(
           if (!response.ok) throw new Error("Optional public projection unavailable");
           return response.json();
         })
-      : await client.rest<unknown>(path);
+      : await client.rest<unknown>(path, effectiveSignal ? { signal: effectiveSignal } : undefined);
+    effectiveSignal?.throwIfAborted();
     if (
       !Array.isArray(page) ||
       page.some((row) => !row || typeof row !== "object" || Array.isArray(row))
@@ -84,7 +117,13 @@ async function officerMeetingAttendance(
 ): Promise<Pick<TermPublication, "meetings" | "attendance" | "officerAttendanceDetailsAvailable">> {
   // Optional detail must not hold the entire board open if its transport stalls.
   // One budget covers every page and response body; required ledger reads are unchanged.
+  const parentSignal = boardReadSignal.getStore();
+  if (parentSignal?.aborted) {
+    return { meetings: [], attendance: [], officerAttendanceDetailsAvailable: false };
+  }
   const controller = new AbortController();
+  const abortFromParent = () => controller.abort(parentSignal?.reason);
+  parentSignal?.addEventListener("abort", abortFromParent, { once: true });
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const result = await rows(
@@ -126,6 +165,7 @@ async function officerMeetingAttendance(
     return { meetings: [], attendance: [], officerAttendanceDetailsAvailable: false };
   } finally {
     clearTimeout(timeout);
+    parentSignal?.removeEventListener("abort", abortFromParent);
   }
 }
 // A signal opts fetch out of React's request memoization. Keep identical metadata/page
@@ -170,12 +210,131 @@ async function terms(): Promise<AcademicTerm[]> {
     });
 }
 const publishedTerms = cachePublicRead("terms", [PUBLIC_TERMS_TAG], terms);
-async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
-  // A board miss must not renew the lifetime of an older terms cache entry.
+async function selectPublishedTerm(requestedTermSlug?: string) {
+  // A cache miss must not renew the lifetime of an older terms cache entry.
   const available = await terms();
   const requested = available.find((term) => term.slug === requestedTermSlug);
   const term = requested ?? available.find((term) => term.isCurrent);
   const selection = requestedTermSlug === undefined ? {} : { requestedTermSlug };
+  return { available, requested, term, selection };
+}
+function eventQuery(scope: string): string {
+  return `${scope}&published=eq.true&select=id,slug,title,event_date,location,summary,cover,image_description,article,event_images(*)&order=event_date.desc,id.asc`;
+}
+function mapEventArticle(raw: unknown) {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const sections: EventArticleSection[] = [];
+  for (const section of raw) {
+    if (!section || typeof section !== "object" || Array.isArray(section)) return null;
+    const { heading, paragraphs } = section as Row;
+    if (
+      typeof heading !== "string" ||
+      !heading.trim() ||
+      !Array.isArray(paragraphs) ||
+      !paragraphs.length ||
+      paragraphs.some((paragraph) => typeof paragraph !== "string" || !paragraph.trim())
+    ) {
+      return null;
+    }
+    sections.push({ heading, paragraphs });
+  }
+  return sections;
+}
+
+type MappedPublicEvents = Readonly<{
+  events: CouncilEvent[];
+  invalidArticleIds: string[];
+}>;
+
+function mapPublicEvents(termId: string, eventRows: Row[]): MappedPublicEvents {
+  const invalidArticleIds: string[] = [];
+  const events = eventRows
+    .filter((row) => row.published !== false)
+    .map((row) => {
+      if (row.event_images != null && !Array.isArray(row.event_images)) {
+        throw new Error("Invalid public event images");
+      }
+      const id = text(row, "id");
+      // Keep term summaries and healthy sibling details usable when one event article is malformed.
+      const article = mapEventArticle(row.article);
+      if (article === null) {
+        invalidArticleIds.push(id);
+      }
+      const images = Array.isArray(row.event_images)
+        ? [...row.event_images]
+            .map((image) => {
+              if (!image || typeof image !== "object" || Array.isArray(image)) {
+                throw new Error("Invalid public event image");
+              }
+              const record = image as Row;
+              if (record.position !== undefined && !Number.isFinite(Number(record.position))) {
+                throw new Error("Invalid public event image position");
+              }
+              return record;
+            })
+            .sort((a, b) => Number(a.position) - Number(b.position))
+            .map((image) => ({
+              src: text(image, "src"),
+              alt: text(image, "alt"),
+              caption: text(image, "caption"),
+              isCover: image.is_cover === true,
+            }))
+        : undefined;
+      return {
+        id,
+        termId,
+        slug: text(row, "slug"),
+        title: text(row, "title"),
+        date: text(row, "event_date"),
+        location: text(row, "location"),
+        summary: text(row, "summary"),
+        cover: text(row, "cover"),
+        imageDescription: text(row, "image_description"),
+        published: true,
+        images,
+        article: article ?? [],
+      };
+    });
+  return { events, invalidArticleIds };
+}
+
+type CachedPublicEventBoardReady = PublicEventBoardReady &
+  Readonly<{
+    invalidArticleIds?: readonly string[];
+  }>;
+
+type CachedPublicEventBoardResult =
+  CachedPublicEventBoardReady | Exclude<PublicEventBoardResult, PublicEventBoardReady>;
+
+function publicEventBoardReady(result: CachedPublicEventBoardReady): PublicEventBoardReady {
+  return {
+    state: "ready",
+    councilId: result.councilId,
+    ...(result.requestedTermSlug === undefined
+      ? {}
+      : { requestedTermSlug: result.requestedTermSlug }),
+    requestedTermFound: result.requestedTermFound,
+    term: result.term,
+    terms: result.terms,
+    publication: result.publication,
+  };
+}
+async function resolveCachedTermRead<Result extends PublicBoardResult | PublicEventBoardResult>(
+  requestedTermSlug: string | undefined,
+  read: (termSlug?: string) => Promise<Result>,
+): Promise<Result> {
+  const requested = (await publishedTerms()).find((term) => term.slug === requestedTermSlug);
+  const result = await read(requested?.slug);
+  if (requestedTermSlug === undefined || requested) return result;
+  return {
+    ...result,
+    requestedTermSlug,
+    ...(result.state === "ready" ? { requestedTermFound: false } : {}),
+  };
+}
+async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
+  const { available, requested, term, selection } = await selectPublishedTerm(requestedTermSlug);
   if (!term)
     return {
       state: "no-current-publication",
@@ -184,6 +343,10 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
       ...selection,
     };
   const scope = `council_id=eq.fte-ssc&term_id=eq.${encodeURIComponent(term.id)}`;
+  // Service-role reads bypass RLS. Check the current parent publication state in
+  // each restricted read, even if the term changed after terms() returned.
+  const publishedParent =
+    "academic_terms.publication_status=eq.published&academic_terms.council_id=eq.fte-ssc";
   const [
     expenseRows,
     projectRows,
@@ -198,11 +361,11 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
   ] = await Promise.all([
     rows(
       "expenses",
-      `${scope}&status=eq.Published&select=receipt,description,category,transacted_on,posted_on,amount_cents,status,file_path&order=receipt.asc`,
+      `${scope}&status=eq.Published&${publishedParent}&select=receipt,description,category,transacted_on,posted_on,amount_cents,status,file_path,academic_terms!inner()&order=receipt.asc`,
     ),
     rows(
-      "projects",
-      `${scope}&published=eq.true&select=id,slug,name,status,published,summary,details,details_public,card_meta_public&order=id.asc`,
+      "rpc/public_project_details",
+      `p_term_key=${encodeURIComponent(term.id)}&council_id=eq.fte-ssc&order=id.asc`,
     ),
     rows(
       "finance_documents",
@@ -220,13 +383,10 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
       "officers",
       `${scope}&active=eq.true&select=id,name,position,committee,email,office_hours,portrait_path,sort_order&order=sort_order.asc,name.asc,id.asc`,
     ),
-    rows(
-      "events",
-      `${scope}&published=eq.true&select=id,slug,title,event_date,location,summary,cover,image_description,article,event_images(*)&order=event_date.desc,id.asc`,
-    ),
+    rows("events", eventQuery(scope)),
     rows(
       "term_funds",
-      `term_id=eq.${encodeURIComponent(term.id)}&select=inflow_cents,committed_cents,spent_override_cents,spent_note,academic_terms!inner(opening_cents)`,
+      `term_id=eq.${encodeURIComponent(term.id)}&${publishedParent}&select=inflow_cents,committed_cents,spent_override_cents,spent_note,academic_terms!inner(opening_cents)`,
     ),
     rows("rpc/public_officer_attendance", `p_term_key=${encodeURIComponent(term.id)}`),
     cachedOfficerMeetingAttendance(term.id),
@@ -247,7 +407,13 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     const status = text(row, "status");
     if (!["Completed", "Ongoing", "Proposed"].includes(status))
       throw new Error("Invalid public project status");
+    const detailsPublic = resolveProjectDetailsPublic(status as ProjectStatus, row.details_public);
+    const cardMetaPublic = resolveProjectCardMetaPublic(row.card_meta_public);
     const projectDetails = normalizePublicProjectDetails(row.details);
+    const cardBudgetSpentCents =
+      !detailsPublic && cardMetaPublic && projectDetails && row.card_budget_spent_cents != null
+        ? cents(row.card_budget_spent_cents)
+        : undefined;
     return projectWithPublicSections({
       id: text(row, "id"),
       slug: text(row, "slug"),
@@ -257,8 +423,9 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
       published: true,
       summary: text(row, "summary"),
       termId: term.id,
-      detailsPublic: resolveProjectDetailsPublic(status as ProjectStatus, row.details_public),
-      cardMetaPublic: resolveProjectCardMetaPublic(row.card_meta_public),
+      detailsPublic,
+      cardMetaPublic,
+      ...(cardBudgetSpentCents !== undefined ? { cardBudgetSpentCents } : {}),
       ...(projectDetails ? { details: withProjectReceiptSpend(projectDetails, amounts) } : {}),
     });
   });
@@ -347,32 +514,9 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
       if (attendedCount > heldCount) throw new Error("Invalid public attendance counts");
       return { personId: text(row, "officer_id"), heldCount, attendedCount };
     }),
-    events: eventRows.map((row) => ({
-      id: text(row, "id"),
-      termId: term.id,
-      slug: text(row, "slug"),
-      title: text(row, "title"),
-      date: text(row, "event_date"),
-      location: text(row, "location"),
-      summary: text(row, "summary"),
-      cover: text(row, "cover"),
-      imageDescription: text(row, "image_description"),
-      published: true,
-      images: Array.isArray(row.event_images)
-        ? [...row.event_images]
-            .sort((a, b) => Number(a.position) - Number(b.position))
-            .map((image) => ({
-              src: text(image, "src"),
-              alt: text(image, "alt"),
-              caption: text(image, "caption"),
-              isCover: image.is_cover === true,
-            }))
-        : undefined,
-      article: Array.isArray(row.article)
-        ? (row.article as NonNullable<TermPublication["events"]>[number]["article"])
-        : [],
-    })),
+    events: mapPublicEvents(term.id, eventRows).events,
   };
+  boardReadSignal.getStore()?.throwIfAborted();
   return {
     state: "ready",
     councilId: "fte-ssc",
@@ -383,15 +527,60 @@ async function board(requestedTermSlug?: string): Promise<PublicBoardResult> {
     requestedTermFound: requestedTermSlug === undefined || requested !== undefined,
   };
 }
-const cachedPublicBoard = cachePublicRead("board", PUBLIC_BOARD_TAGS, board);
+const PUBLIC_BOARD_CACHE_KEY = "board-v2";
+const cachedPublicBoard = cachePublicRead(PUBLIC_BOARD_CACHE_KEY, PUBLIC_BOARD_TAGS, board);
 async function publicBoard(requestedTermSlug?: string): Promise<PublicBoardResult> {
-  const requested = (await publishedTerms()).find((term) => term.slug === requestedTermSlug);
-  const result = await cachedPublicBoard(requested?.slug);
-  if (requestedTermSlug === undefined || requested) return result;
+  return resolveCachedTermRead(requestedTermSlug, cachedPublicBoard);
+}
+async function eventBoard(requestedTermSlug?: string): Promise<CachedPublicEventBoardResult> {
+  const { available, requested, term, selection } = await selectPublishedTerm(requestedTermSlug);
+  if (!term)
+    return {
+      state: "no-current-publication",
+      councilId: "fte-ssc",
+      terms: available,
+      ...selection,
+    };
+  const scope = `council_id=eq.fte-ssc&term_id=eq.${encodeURIComponent(term.id)}`;
+  const eventRows = await rows("events", eventQuery(scope));
+  const { events, invalidArticleIds } = mapPublicEvents(term.id, eventRows);
   return {
-    ...result,
-    requestedTermSlug,
-    ...(result.state === "ready" ? { requestedTermFound: false } : {}),
+    state: "ready",
+    councilId: "fte-ssc",
+    terms: available,
+    term,
+    publication: {
+      events,
+    },
+    ...(invalidArticleIds.length > 0 ? { invalidArticleIds } : {}),
+    ...selection,
+    requestedTermFound: requestedTermSlug === undefined || requested !== undefined,
+  };
+}
+const cachedPublicEvents = cachePublicRead("events", PUBLIC_EVENTS_TAGS, eventBoard);
+async function publicEvents(requestedTermSlug?: string): Promise<PublicEventBoardResult> {
+  const result = await resolveCachedTermRead(requestedTermSlug, cachedPublicEvents);
+  return result.state === "ready" ? publicEventBoardReady(result) : result;
+}
+async function publicEvent(
+  eventSlug: string,
+  requestedTermSlug?: string,
+): Promise<PublicEventResult> {
+  const result = await resolveCachedTermRead(requestedTermSlug, cachedPublicEvents);
+  if (result.state !== "ready") return result;
+  const event = result.publication.events.find(
+    (candidate) => candidate.slug === eventSlug && candidate.published !== false,
+  );
+  if (
+    event &&
+    Array.isArray(result.invalidArticleIds) &&
+    result.invalidArticleIds.includes(event.id)
+  ) {
+    throw new InvalidPublicEventArticleError();
+  }
+  return {
+    ...publicEventBoardReady(result),
+    ...(event ? { event } : {}),
   };
 }
 
@@ -421,6 +610,8 @@ export const livePublicBoardRepository: PublicBoardRepository = {
     return (await publishedTerms()).find((term) => term.isCurrent);
   },
   getPublicBoard: publicBoard,
+  getPublicEvents: publicEvents,
+  getPublicEvent: publicEvent,
   getPublicSiteActivity: async () => {
     try {
       return await cachedSiteActivity();

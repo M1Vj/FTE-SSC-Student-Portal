@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 const reads = vi.hoisted(() => ({
   board: vi.fn(),
   publicBoard: vi.fn(),
+  publicEvents: vi.fn(),
   links: vi.fn(),
   safeAttendance: vi.fn(),
   settings: vi.fn(),
@@ -14,7 +15,10 @@ const reads = vi.hoisted(() => ({
 }));
 vi.mock("@/components/public/event-context", () => ({ resolveEventBoard: reads.board }));
 vi.mock("@/domain/supabase-board-repository", () => ({
-  publicBoardRepository: { getPublicBoard: reads.publicBoard },
+  publicBoardRepository: {
+    getPublicBoard: reads.publicBoard,
+    getPublicEvents: reads.publicEvents,
+  },
 }));
 vi.mock("@/server/admin/get-store", () => ({ getWriteCapability: () => ({ mode: "live" }) }));
 vi.mock("@/lib/supabase/env", () => ({ canUsePublicFixtures: () => false }));
@@ -60,7 +64,7 @@ beforeEach(() => {
   reads.navigation = { showPayments: true, showAttendance: true };
   reads.settings.mockResolvedValue({ showAttendance: true });
   reads.board.mockImplementation(resolveEventBoard);
-  reads.publicBoard.mockResolvedValue({
+  reads.publicEvents.mockResolvedValue({
     state: "ready",
     term: { slug: "current" },
     publication: { events: [published] },
@@ -94,7 +98,7 @@ describe("public attendance discovery", () => {
     "resolves query %j through the real resolver to the %s publication",
     async (term, selected, notice) => {
       const historicalCode = "h".repeat(32);
-      reads.publicBoard.mockImplementation(async (requested?: string) => {
+      reads.publicEvents.mockImplementation(async (requested?: string) => {
         const slug = requested === "historical" ? "historical" : "current";
         return {
           state: "ready",
@@ -119,9 +123,10 @@ describe("public attendance discovery", () => {
       if (notice) expect(result).toContain(notice);
       else expect(result).not.toContain("Showing the header selection.");
       expect(reads.board).toHaveBeenCalledExactlyOnceWith(query);
-      expect(reads.publicBoard).toHaveBeenCalledExactlyOnceWith(
+      expect(reads.publicEvents).toHaveBeenCalledExactlyOnceWith(
         typeof term === "string" ? term : undefined,
       );
+      expect(reads.publicBoard).not.toHaveBeenCalled();
     },
   );
   it("links only published, explicitly associated events with open registration", async () => {

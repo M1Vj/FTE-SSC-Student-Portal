@@ -12,6 +12,7 @@ import {
   ADMIN_RATE_LIMIT_RETRY_AFTER_SECONDS,
   adminErrorStatus,
   type AdminErrorCode,
+  type AdminResult,
 } from "@/server/admin/result";
 
 export function storeErrorResponse(code: AdminErrorCode) {
@@ -96,8 +97,18 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "invalid_payload", errors: checked.errors }, { status: 400 });
   }
 
-  const result = await getAdminStore().saveSiteSettings(checked.value, ctx);
+  const store = getAdminStore();
+  let result: AdminResult<SiteSettings>;
+  try {
+    result = await store.saveSiteSettings(checked.value, ctx);
+  } catch (error) {
+    revalidateAfterAdminChange("settings", "route");
+    throw error;
+  }
   if (!result.ok) {
+    if (result.error.mutationApplied || result.error.code === "upstream_error") {
+      revalidateAfterAdminChange("settings", "route");
+    }
     if (result.error.code === "invalid_input") {
       return NextResponse.json(
         { error: "invalid_payload", errors: Object.values(result.error.fieldErrors ?? {}) },

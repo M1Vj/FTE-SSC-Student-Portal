@@ -5,7 +5,7 @@ import Image from "next/image";
 import "../../../../styles/events.css";
 import "../../../../styles/event-gallery.css";
 import { EventGallery } from "@/components/public/event-gallery";
-import { resolveEventBoard } from "@/components/public/event-context";
+import { resolveEventDetail } from "@/components/public/event-context";
 import { CURRENT_EVENTS, HISTORICAL_EVENTS } from "@/domain/events-fixture";
 import { eventDateLabel, eventImages, eventCover } from "@/domain/events";
 import { EventPhoto } from "@/components/public/event-photo";
@@ -40,11 +40,10 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
   if (getPublicDataMode() === "unavailable")
     return { title: "Public records unavailable", robots: { index: false } };
   const { slug } = await params;
-  const { board } = await resolveEventBoard(await publicRouteQuery({ params }));
-  const identity =
-    board.state === "ready"
-      ? board.publication.events?.find((event) => event.slug === slug && event.published !== false)
-      : undefined;
+  const { board } = await resolveEventDetail(slug, await publicRouteQuery({ params }));
+  if (board.state === "unavailable" || board.state === "article-unavailable")
+    return { title: "Public records unavailable", robots: { index: false } };
+  const identity = board.state === "ready" ? board.event : undefined;
   if (!identity) return { title: "Event not found" };
   const description = `Event details for ${identity.title} on the FTE SSC Student Portal.`;
   return {
@@ -63,19 +62,21 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
 export default async function EventArticlePage({ params }: EventPageProps) {
   if (getPublicDataMode() === "unavailable") return <PublicDataUnavailable />;
   const { slug } = await params;
-  const { board, notice } = await resolveEventBoard(await publicRouteQuery({ params }));
+  const { board, notice } = await resolveEventDetail(slug, await publicRouteQuery({ params }));
+  if (board.state === "unavailable" || board.state === "article-unavailable")
+    return <PublicDataUnavailable />;
   if (board.state !== "ready") notFound();
   const events = (board.publication.events ?? []).filter((event) => event.published !== false);
+  const event = board.event;
   const identity = !canUsePublicFixtures()
-    ? events.find((event) => event.slug === slug)
-    : (events.find((event) => event.slug === slug) ??
+    ? event
+    : (event ??
       eventIdentities.find(
-        (event) =>
-          event.slug === slug &&
-          (process.env.NODE_ENV !== "development" || sandboxHasEvent(event.id)),
+        (candidate) =>
+          candidate.slug === slug &&
+          (process.env.NODE_ENV !== "development" || sandboxHasEvent(candidate.id)),
       ));
   if (!identity) notFound();
-  const event = events.find((candidate) => candidate.slug === slug);
   const query = `?term=${encodeURIComponent(board.term.slug)}`;
   const back = `/events${query}`;
   if (!event)

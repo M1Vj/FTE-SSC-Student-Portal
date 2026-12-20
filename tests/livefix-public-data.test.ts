@@ -23,13 +23,19 @@ const term = {
 function setup(overrides: Record<string, unknown[]> = {}) {
   vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("SUPABASE_ANON_KEY", "local-only-anon");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-server-key");
   const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      expect(new Headers(init?.headers).get("apikey")).toBe("local-only-anon");
       const url = new URL(String(input));
       const table = url.pathname.split("/rest/v1/")[1];
+      expect(table).not.toBe("projects");
+      const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(table);
+      const expectedKey = restricted ? "synthetic-server-key" : "local-only-anon";
+      expect(new Headers(init?.headers).get("apikey")).toBe(expectedKey);
+      expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${expectedKey}`);
+      if (restricted) expect(init?.redirect).toBe("error");
       calls.push(table);
       const defaults: Record<string, unknown[]> = {
         academic_terms: [term],
@@ -81,7 +87,7 @@ describe("LIVEFIX live public evidence", () => {
     const response = await proxy(new NextRequest("http://localhost:3011/projects/new-db-project"));
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
-  it("reconciles funds with the fixture equation using the anon reader", async () => {
+  it("reconciles funds with the fixture equation using the live reader", async () => {
     setup();
     const result = await livePublicBoardRepository.getPublicBoard();
     expect(result.state).toBe("ready");
@@ -133,7 +139,7 @@ describe("LIVEFIX live public evidence", () => {
   });
   it("builds the live sitemap from DB public slugs with current-term canonical URLs", async () => {
     setup({
-      projects: [
+      "rpc/public_project_details": [
         {
           id: "P",
           slug: "db-only",

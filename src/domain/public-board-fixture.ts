@@ -18,6 +18,8 @@ import {
   resolveProjectCardMetaPublic,
   resolveProjectStory,
   resolvePublicBoard,
+  resolvePublicEvent,
+  resolvePublicEvents,
   type AcademicTermInput,
   type DurableProjectIdentity,
   type PublicBoardDataset,
@@ -1355,6 +1357,12 @@ export const fixturePublicBoardRepository: PublicBoardRepository = {
   },
   async getPublicBoard(termSlug?: string) {
     return resolvePublicBoard(PUBLIC_BOARD_FIXTURE, termSlug);
+  },
+  async getPublicEvents(termSlug?: string) {
+    return resolvePublicEvents(PUBLIC_BOARD_FIXTURE, termSlug);
+  },
+  async getPublicEvent(eventSlug: string, termSlug?: string) {
+    return resolvePublicEvent(PUBLIC_BOARD_FIXTURE, eventSlug, termSlug);
   },
   async getProjectStory(projectSlug: string, termSlug?: string) {
     return resolveProjectStory(PUBLIC_BOARD_FIXTURE, projectSlug, termSlug);

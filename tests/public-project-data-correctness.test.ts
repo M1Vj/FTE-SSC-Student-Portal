@@ -7,13 +7,28 @@ vi.mock("@/server/public/cache", () => ({
   cachePublicRead: (_key: string, _tags: string[], read: (...args: unknown[]) => unknown) => read,
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: () => ({
+  createSupabaseServerClient: (access: "anon" | "service-role" = "anon") => ({
     env: { url: "http://127.0.0.1:54321", anonKey: "local-test-only" },
     rest: async (path: string) => {
       const table = path.split("?")[0];
-      if (table === "academic_terms") return [liveTerm];
-      if (table === "projects") return [{ ...liveProject, details: storedDetails }];
-      if (table === "expenses") return storedExpenses;
+      expect(table).not.toBe("projects");
+      if (table === "academic_terms") {
+        expect(access).toBe("anon");
+        return [liveTerm];
+      }
+      if (table === "rpc/public_project_details") {
+        expect(access).toBe("service-role");
+        return [{ ...liveProject, details: storedDetails }];
+      }
+      if (table === "expenses") {
+        expect(access).toBe("service-role");
+        return storedExpenses;
+      }
+      if (table === "term_funds") {
+        expect(access).toBe("service-role");
+        return [];
+      }
+      expect(access).toBe("anon");
       return [];
     },
   }),

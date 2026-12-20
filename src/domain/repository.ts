@@ -29,6 +29,8 @@ import {
   type AcademicTerm,
   type PublicBoardDataset,
   type PublicBoardResult,
+  type PublicEventBoardResult,
+  type PublicEventResult,
   type ProjectStoryResult,
 } from "./public-board";
 import type { PublicSiteActivity } from "./site-activity";
@@ -65,6 +67,8 @@ export type PublicBoardRepository = Pick<
   TransparencyRepository,
   "getPublishedTerms" | "getCurrentPublishedTerm" | "getPublicBoard" | "getProjectStory"
 > & {
+  getPublicEvents: (termSlug?: string) => Promise<PublicEventBoardResult>;
+  getPublicEvent: (eventSlug: string, termSlug?: string) => Promise<PublicEventResult>;
   /** Footer freshness stamps; loaders never throw — failures collapse to null stamps. */
   getPublicSiteActivity: () => Promise<PublicSiteActivity>;
 };

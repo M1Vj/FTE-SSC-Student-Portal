@@ -66,6 +66,8 @@ export type TermProjectPublication = Readonly<
     /** Whether /projects/<slug> renders for visitors. Resolved, never undefined. */
     detailsPublic: boolean;
     cardMetaPublic: boolean;
+    /** SQL-computed published spend for card-only projects whose receipts are omitted. */
+    cardBudgetSpentCents?: number;
     /** A presentation-friendly alias for durable project names. */
     title?: string;
   }
@@ -210,6 +212,32 @@ export type PublicBoardUnavailable = Readonly<{
 export type PublicBoardResult =
   PublicBoardReady | PublicBoardNoCurrentPublication | PublicBoardUnavailable;
 
+/** Lean event-only publication payload for public event routes; never invents finance state. */
+export type PublicEventsPublication = Readonly<{
+  events: readonly CouncilEvent[];
+}>;
+
+export type PublicEventBoardReady = Readonly<{
+  state: "ready";
+  councilId: string;
+  requestedTermSlug?: string;
+  requestedTermFound: boolean;
+  term: AcademicTerm;
+  terms: readonly AcademicTerm[];
+  publication: PublicEventsPublication;
+}>;
+
+export type PublicEventBoardResult =
+  PublicEventBoardReady | PublicBoardNoCurrentPublication | PublicBoardUnavailable;
+
+export type PublicEventReady = PublicEventBoardReady &
+  Readonly<{
+    event?: CouncilEvent;
+  }>;
+
+export type PublicEventResult =
+  PublicEventReady | PublicBoardNoCurrentPublication | PublicBoardUnavailable;
+
 export type ProjectStoryReady = Readonly<{
   state: "ready";
   councilId: string;
@@ -325,6 +353,8 @@ export type PublicBoardRepository = Readonly<{
   getPublishedTerms: () => Promise<readonly AcademicTerm[]>;
   getCurrentPublishedTerm: () => Promise<AcademicTerm | undefined>;
   getPublicBoard: (termSlug?: string) => Promise<PublicBoardResult>;
+  getPublicEvents: (termSlug?: string) => Promise<PublicEventBoardResult>;
+  getPublicEvent: (eventSlug: string, termSlug?: string) => Promise<PublicEventResult>;
   getProjectStory: (projectSlug: string, termSlug?: string) => Promise<ProjectStoryResult>;
   /** Footer freshness stamps; loaders never throw — failures collapse to null stamps. */
   getPublicSiteActivity: () => Promise<PublicSiteActivity>;
@@ -698,6 +728,12 @@ function assertPublication(
     includeEvidenceDate(record.date, `${record.type} ${record.id}`);
   }
   for (const project of publication.projects) {
+    if (project.cardBudgetSpentCents !== undefined) {
+      assertIntegerCents(
+        project.cardBudgetSpentCents,
+        `project ${project.id} cardBudgetSpentCents`,
+      );
+    }
     if (project.details) {
       let spent = 0;
       for (const receipt of readProjectReceipts(project.details)) {
@@ -934,6 +970,41 @@ export function resolvePublicBoard(
     term,
     terms: availableTerms,
     publication: { ...publication, projects: publication.projects.map(projectWithPublicSections) },
+  });
+}
+
+export function resolvePublicEvents(
+  dataset: PublicBoardDataset,
+  requestedTermSlug?: string,
+): PublicEventBoardResult {
+  const result = resolvePublicBoard(dataset, requestedTermSlug);
+  if (result.state !== "ready") return result;
+  return freezeDeep({
+    state: "ready",
+    councilId: result.councilId,
+    ...(result.requestedTermSlug === undefined
+      ? {}
+      : { requestedTermSlug: result.requestedTermSlug }),
+    requestedTermFound: result.requestedTermFound,
+    term: result.term,
+    terms: result.terms,
+    publication: { events: result.publication.events ?? [] },
+  });
+}
+
+export function resolvePublicEvent(
+  dataset: PublicBoardDataset,
+  eventSlug: string,
+  requestedTermSlug?: string,
+): PublicEventResult {
+  const result = resolvePublicEvents(dataset, requestedTermSlug);
+  if (result.state !== "ready") return result;
+  const event = result.publication.events.find(
+    (candidate) => candidate.slug === eventSlug && candidate.published !== false,
+  );
+  return freezeDeep({
+    ...result,
+    ...(event ? { event } : {}),
   });
 }
 

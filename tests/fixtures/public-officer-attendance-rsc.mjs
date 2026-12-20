@@ -17,6 +17,7 @@ for (const key of Object.keys(process.env)) {
 }
 process.env.SUPABASE_URL = "https://attendance-test.invalid";
 process.env.SUPABASE_ANON_KEY = "synthetic-attendance-anon";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "synthetic-server-key";
 const React = require("react");
 const {
   renderToPipeableStream,
@@ -40,10 +41,10 @@ const requests = [];
 globalThis.fetch = createDedupeFetch(async (input, init) => {
   const url = new URL(String(input));
   assert.equal(url.origin, "https://attendance-test.invalid", "No network is permitted");
-  assert.equal(new Headers(init?.headers).get("apikey"), "synthetic-attendance-anon");
   const table = url.pathname.split("/").at(-1);
   if (table === "academic_terms") return Response.json(terms);
   if (table !== "public_officer_meeting_attendance") return Response.json([]);
+  assert.equal(new Headers(init?.headers).get("apikey"), "synthetic-attendance-anon");
   const termId = url.searchParams.get("p_term_key");
   assert.ok(terms.some((term) => term.id === termId));
   assert.ok(init?.signal instanceof AbortSignal);
