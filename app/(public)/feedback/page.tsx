@@ -1,38 +1,47 @@
-"use client";
-
 // Root decision (D5): KEEP /feedback as the consolidation point for suggestions
 // & feedback instead of deleting it or bouncing to home content. Feedback entry
 // is dialog-driven (the global #feedback FAB owns the form), so this route
-// renders that same entry inline: one honest heading, a short prototype-only
-// note, and an open-dialog CTA that clicks the global trigger. When the FAB
-// is absent the CTA says so visibly and offers a plain <a> to /contact
-// (term preserved) instead of failing silently. No network
-// submit happens here; the dialog submit stays a local no-op (preventDefault +
-// toast). Term query is preserved client-side for the back link.
+// renders that same entry inline: one honest heading, a short note, and an
+// open-dialog CTA that clicks the global trigger. When the FAB is absent the
+// CTA says so visibly and offers a plain <a> to /contact (term preserved)
+// instead of failing silently. Term query is resolved on the server so both
+// initial portal links preserve a valid selected semester even before
+// hydration or with JavaScript disabled.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { publicBoardRepository } from "@/domain/supabase-board-repository";
+import { getPublicDataMode } from "@/lib/supabase/env";
+import { FeedbackDialogTrigger } from "./feedback-client";
 
-export default function FeedbackPage() {
-  // Keep the initial back link identical on the server and client.
-  const [termQuery, setTermQuery] = useState("");
-  useEffect(() => {
-    const term = new URLSearchParams(window.location.search).get("term");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL state is read after hydration.
-    setTermQuery(term ? `?term=${encodeURIComponent(term)}` : "");
-  }, []);
+type FeedbackPageProps = {
+  searchParams?: Promise<Readonly<Record<string, string | readonly string[] | undefined>>>;
+};
 
-  const [fabMissing, setFabMissing] = useState(false);
-
-  const openDialog = () => {
-    const trigger = document.getElementById("feedback");
-    if (trigger) {
-      trigger.click();
-      return;
+async function resolveFeedbackTermQuery(
+  rawTerm: string | readonly string[] | undefined,
+): Promise<string> {
+  if (typeof rawTerm !== "string") return "";
+  const candidate = rawTerm.trim();
+  if (
+    !candidate ||
+    candidate !== rawTerm ||
+    [".", "..", "__multiple", "__unknown"].includes(candidate)
+  ) {
+    return "";
+  }
+  if (getPublicDataMode() !== "unavailable") {
+    try {
+      const terms = await publicBoardRepository.getPublishedTerms();
+      if (!terms.some((published) => published.slug === candidate)) return "";
+    } catch {
+      return "";
     }
-    // Guard, never silent: when the global FAB is absent the page must say so
-    // and offer the plain contact fallback below.
-    setFabMissing(true);
-  };
+  }
+  return `?term=${encodeURIComponent(candidate)}`;
+}
+
+export default async function FeedbackPage({ searchParams }: FeedbackPageProps = {}) {
+  const query = await searchParams;
+  const termQuery = await resolveFeedbackTermQuery(query?.term);
 
   return (
     <div className="public-information-page">
@@ -44,24 +53,7 @@ export default function FeedbackPage() {
         Share a suggestion, concern, or question about the Student Portal. Sent privately to the
         student council.
       </p>
-      <button
-        type="button"
-        className="public-information-action"
-        data-testid="feedback-page-open-dialog"
-        onClick={openDialog}
-      >
-        Share feedback <span aria-hidden="true">↗</span>
-      </button>
-      {fabMissing ? (
-        <p
-          className="public-information-note"
-          data-testid="feedback-fab-missing-note"
-          role="status"
-        >
-          The feedback dialog is unavailable right now. You can still reach the council through the
-          plain <a href={`/contact${termQuery}`}>contact page</a>.
-        </p>
-      ) : null}
+      <FeedbackDialogTrigger termQuery={termQuery} />
       <p className="public-information-note">
         Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.
       </p>

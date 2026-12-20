@@ -334,6 +334,7 @@ test.describe("single shared admin login dialog", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await ready(page, "/");
+    const initialUrl = page.url();
     const dialog = await openFromHeader(page);
     // Rotating to desktop rebuilds the header and moves the trigger; the shared
     // dialog must survive it and keep focus on a field, not on the body.
@@ -352,6 +353,12 @@ test.describe("single shared admin login dialog", () => {
     expect(state.focusTag).not.toBe("BODY");
     await dialog.dispatchEvent("cancel");
     await closed(page);
+    expect(page.url()).toBe(initialUrl);
+    const desktopTrigger = page.locator(
+      "header.public-site-header:not(.public-navigation-fallback) .public-header-admin",
+    );
+    await expect(desktopTrigger).toBeVisible();
+    await expect(desktopTrigger).toBeFocused();
   });
 
   test("a failing sign-in request leaves the dialog usable with its fields intact", async ({
@@ -359,14 +366,36 @@ test.describe("single shared admin login dialog", () => {
   }, info) => {
     await ready(page, "/");
     const dialog = await openFromHeader(page);
-    // Cut the server action off, then submit: the officer must still be able to
-    // correct and resubmit, with nothing cleared and no second dialog.
-    await page.route("**/access", (route) => route.abort("failed"));
+    const origin = new URL(page.url()).origin;
+    let interceptedCount = 0;
+    const unexpectedMutations: string[] = [];
+    // Cut the same-origin Server Action POST off before it reaches the app, and
+    // fail closed on any unexpected mutation so a missed interceptor fails loudly.
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== origin || request.method() === "GET" || request.method() === "HEAD") {
+        await route.continue();
+        return;
+      }
+      const isSignInServerAction =
+        request.method() === "POST" &&
+        Boolean(request.headers()["next-action"]) &&
+        (url.pathname === "/" || url.pathname === "/access");
+      if (isSignInServerAction) {
+        interceptedCount += 1;
+        await route.abort("failed");
+        return;
+      }
+      unexpectedMutations.push(`${request.method()} ${url.pathname}`);
+      await route.abort("blockedbyclient");
+    });
     await page.locator('dialog.public-admin-login-dialog input[name="username"]').fill("officer");
     await page
       .locator('dialog.public-admin-login-dialog input[name="password"]')
       .fill("not-a-real-password");
     await page.locator("dialog.public-admin-login-dialog button[type=submit]").click();
+    await expect.poll(() => interceptedCount, { timeout: 20_000 }).toBe(1);
     // Wait for the submit button to leave its pending state instead of a fixed
     // sleep: that is the state the failed request ends in.
     await expect(page.locator("dialog.public-admin-login-dialog button[type=submit]")).toBeEnabled({
@@ -382,6 +411,12 @@ test.describe("single shared admin login dialog", () => {
           'dialog.public-admin-login-dialog input[name="username"]',
         ) as HTMLInputElement
       )?.value,
+      passwordPreserved:
+        (
+          document.querySelector(
+            'dialog.public-admin-login-dialog input[name="password"]',
+          ) as HTMLInputElement
+        )?.value === "not-a-real-password",
       messages: Array.from(
         document.querySelectorAll(
           'dialog.public-admin-login-dialog [role="alert"], dialog.public-admin-login-dialog [role="status"], dialog.public-admin-login-dialog .public-access-form-error',
@@ -389,9 +424,12 @@ test.describe("single shared admin login dialog", () => {
       ).map((node) => node.textContent?.trim() ?? ""),
       focusInside: Boolean(document.activeElement?.closest("dialog.public-admin-login-dialog")),
     }));
+    expect(unexpectedMutations).toEqual([]);
+    expect(interceptedCount).toBe(1);
     expect(state.dialogs).toBe(1);
     expect(state.open).toBe(true);
     expect(state.username).toBe("officer");
+    expect(state.passwordPreserved).toBe(true);
     // The failed submit leaves the form usable: one dialog, still open, values
     // intact and the submit control live again. Focus is recorded as evidence,
     // not asserted: both sign-in forms set `disabled={pending}` on the submit
@@ -399,15 +437,10 @@ test.describe("single shared admin login dialog", () => {
     // element that becomes disabled drops focus to the body in Chromium. That
     // is a real, separately reported accessibility item, not a property of the
     // shared dialog this lane owns.
-    // Focus is recorded, not asserted: both sign-in forms set `disabled={pending}`
-    // on the submit button (their own contract tests require that pattern), and a
-    // focused element that becomes disabled drops focus to the body in Chromium.
-    // That belongs to the form contract, not to the shared dialog, so the state
-    // is written to the evidence file for review instead of failing here.
     mkdirSync("tmp/admin-loop/shots-PUBM/owner-additions", { recursive: true });
     writeFileSync(
       `tmp/admin-loop/shots-PUBM/owner-additions/server-failure-${info.project.name}.json`,
-      JSON.stringify(state, null, 2),
+      JSON.stringify({ ...state, interceptedCount }, null, 2),
     );
     await dialog.dispatchEvent("cancel");
     await closed(page);

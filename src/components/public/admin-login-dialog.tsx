@@ -276,11 +276,19 @@ export function AdminLoginDialogHost() {
       const menuButton = document.querySelector<HTMLElement>(
         '.public-menu-trigger[aria-label="Menu"]',
       );
+      const desktopTrigger = document.querySelector<HTMLElement>(
+        "header.public-site-header:not(.public-navigation-fallback) .public-header-admin",
+      );
+      const portalBrand = document.querySelector<HTMLElement>(
+        "header.public-site-header:not(.public-navigation-fallback) .public-brand",
+      );
       const target = chooseAdminLoginFocusTarget([
         opener,
         state.variant === "menu" ? menuButton : null,
         state.trigger,
         menuButton,
+        desktopTrigger,
+        portalBrand,
       ]);
       target?.focus({ preventScroll: true });
     };

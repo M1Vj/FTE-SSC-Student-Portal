@@ -31,6 +31,7 @@ import { ScrollReveal } from "@/components/public/scroll-reveal";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { footerStatementSentence, usesLegacyFooterQuote } from "@/domain/site-settings";
 import type { AcademicTerm } from "@/domain/public-board";
+import { publicCanonical } from "@/domain/public-metadata";
 import type { PublicFooterActivity } from "@/domain/site-activity";
 import { SamplePreviewProvider } from "@/components/ui/sample-preview";
 import { ToastProvider } from "@/components/ui/toast";
@@ -72,24 +73,81 @@ function fallbackTermSlug(terms: readonly AcademicTerm[], currentTerm?: Academic
   return currentTerm?.slug ?? terms.find((term) => term.isCurrent)?.slug ?? terms[0]?.slug ?? "";
 }
 
-function resolveTermValue(
+function homeHref(term: string, hash?: string): string {
+  const query = term ? `?term=${encodeURIComponent(term)}` : "";
+  const fragment = hash ? `#${hash}` : "";
+  return `/${query}${fragment}`;
+}
+
+function canFocusHeaderControl(node: HTMLElement | null | undefined): node is HTMLElement {
+  if (!node?.isConnected) return false;
+  if (node.closest('[aria-hidden="true"], [inert]')) return false;
+  if (typeof node.checkVisibility === "function") {
+    return node.checkVisibility({ checkVisibilityCSS: true, contentVisibilityAuto: true });
+  }
+  return node.getClientRects().length > 0;
+}
+
+/**
+ * Issue #421: When the mobile menu closes because the viewport widens past the
+ * desktop breakpoint, transfer focus only if it currently lives inside the
+ * closing menu or on its now-hidden Menu trigger.
+ */
+export function chooseDesktopMenuCloseFocusTarget({
+  activeElement,
+  menu,
+  menuTrigger,
+  header,
+}: {
+  activeElement: Element | null;
+  menu: HTMLElement | null;
+  menuTrigger: HTMLElement | null;
+  header: HTMLElement | null;
+}): HTMLElement | null {
+  if (!(activeElement instanceof HTMLElement) || !header) return null;
+  const focusInMenu = Boolean(menu?.contains(activeElement));
+  const focusOnTrigger = Boolean(menuTrigger?.contains(activeElement));
+  if (!focusInMenu && !focusOnTrigger) return null;
+
+  let candidate: HTMLElement | null = null;
+  if (focusInMenu) {
+    const href = activeElement.tagName === "A" ? activeElement.getAttribute("href") : null;
+    if (href) {
+      candidate =
+        Array.from(header.querySelectorAll<HTMLAnchorElement>(".public-nav a[href]")).find(
+          (link) => link.getAttribute("href") === href && canFocusHeaderControl(link),
+        ) ?? null;
+    } else if (activeElement.classList.contains("public-mobile-admin-trigger")) {
+      const desktopAdmin = header.querySelector<HTMLElement>(".public-header-admin");
+      if (canFocusHeaderControl(desktopAdmin)) candidate = desktopAdmin;
+    }
+  }
+  if (candidate) return candidate;
+  const brand = header.querySelector<HTMLElement>(".public-brand");
+  return canFocusHeaderControl(brand) ? brand : null;
+}
+
+function resolveTermSelection(
   values: readonly string[],
   terms: readonly AcademicTerm[],
   currentTerm?: AcademicTerm,
   pathname?: string,
-): string {
-  const fallback = fallbackTermSlug(terms, currentTerm);
+) {
+  let explicitTerm: AcademicTerm | undefined;
   // Publication pages read their semester from the route even with a conflicting query.
   if (pathname?.startsWith("/publication/")) {
     try {
       const slug = decodeURIComponent(pathname.split("/", 3)[2]);
-      return terms.some((term) => term.slug === slug) ? slug : fallback;
+      explicitTerm = terms.find((term) => term.slug === slug);
     } catch {
-      return fallback;
+      explicitTerm = undefined;
     }
+  } else if (values.length === 1) {
+    explicitTerm = terms.find((term) => term.slug === values[0]);
   }
-  if (values.length !== 1) return fallback;
-  return terms.some((term) => term.slug === values[0]) ? values[0] : fallback;
+  const selectedTerm = explicitTerm ?? currentTerm;
+  // The selector can display a fallback without choosing a publication for Attendance.
+  return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? fallbackTermSlug(terms, currentTerm) };
 }
 
 function PublicNavigationFallback({
@@ -97,7 +155,12 @@ function PublicNavigationFallback({
   currentTerm,
   links,
 }: PublicNavigationProps): React.ReactElement {
-  const term = resolveTermValue([], terms, currentTerm, usePathname());
+  const { selectedTerm, resolvedTerm: term } = resolveTermSelection(
+    [],
+    terms,
+    currentTerm,
+    usePathname(),
+  );
 
   return (
     <header className="site-header public-site-header public-navigation-fallback" aria-busy="true">
@@ -105,7 +168,7 @@ function PublicNavigationFallback({
       <div className="public-header-inner">
         <a
           className="public-brand"
-          href={`/?term=${encodeURIComponent(term)}#main-content`}
+          href={homeHref(term, "main-content")}
           aria-label="FTE SSC Student Portal home"
         >
           <span className="public-brand-mark">
@@ -118,11 +181,11 @@ function PublicNavigationFallback({
         </a>
         <nav className="public-nav public-navigation-fallback-links" aria-label="Public">
           {links.map((link) => (
-            <a key={link.id} href={`/?term=${encodeURIComponent(term)}#${link.id}`}>
+            <a key={link.id} href={homeHref(term, link.id)}>
               {link.label}
             </a>
           ))}
-          <PublicServiceLinks />
+          <PublicServiceLinks attendanceHref={publicCanonical("/attendance", selectedTerm)} />
           <span className="public-navigation-fallback-context">Loading portal navigation</span>
         </nav>
         <div className="public-header-actions">
@@ -164,7 +227,13 @@ function PublicNavigation({
   const [isScrolled, setIsScrolled] = useState(false);
   const [isInteractive, setIsInteractive] = useState(false);
   usePublicPopoverMotion(menuRef, menuTriggerRef, menuOpen);
-  const resolvedTerm = resolveTermValue(searchParams.getAll("term"), terms, currentTerm, pathname);
+  const { selectedTerm, resolvedTerm } = resolveTermSelection(
+    searchParams.getAll("term"),
+    terms,
+    currentTerm,
+    pathname,
+  );
+  const attendanceHref = publicCanonical("/attendance", selectedTerm);
 
   const alignMobileMenu = useCallback(() => {
     const trigger = menuTriggerRef.current;
@@ -739,14 +808,24 @@ function PublicNavigation({
 
   useEffect(() => {
     const closeOnDesktop = () => {
-      if (window.innerWidth > 1120 && menuOpen) closeMobileMenu();
+      if (window.innerWidth <= 1120 || !menuOpen) return;
+      const target = chooseDesktopMenuCloseFocusTarget({
+        activeElement: document.activeElement,
+        menu: menuRef.current,
+        menuTrigger: menuTriggerRef.current,
+        header: headerRef.current,
+      });
+      closeMobileMenu();
+      if (target) {
+        window.requestAnimationFrame(() => target.focus({ preventScroll: true }));
+      }
     };
 
     window.addEventListener("resize", closeOnDesktop);
     return () => window.removeEventListener("resize", closeOnDesktop);
   }, [closeMobileMenu, menuOpen]);
 
-  const sectionHref = (id: string) => `/?term=${encodeURIComponent(resolvedTerm)}#${id}`;
+  const sectionHref = (id: string) => homeHref(resolvedTerm, id);
   const handleTermChange = (nextTerm: string) => {
     const url = new URL(window.location.href);
     url.pathname = "/";
@@ -830,7 +909,7 @@ function PublicNavigation({
       <div className="public-header-inner">
         <Link
           className="public-brand"
-          href={`/?term=${encodeURIComponent(resolvedTerm)}`}
+          href={homeHref(resolvedTerm)}
           prefetch={true}
           aria-label="FTE SSC Student Portal home"
           onClick={handleBrandClick}
@@ -856,7 +935,7 @@ function PublicNavigation({
               {link.label}
             </a>
           ))}
-          <PublicServiceLinks onNavigate={closeMobileMenu} />
+          <PublicServiceLinks attendanceHref={attendanceHref} onNavigate={closeMobileMenu} />
         </nav>
 
         <div className="public-header-actions">
@@ -923,7 +1002,7 @@ function PublicNavigation({
           <p className="public-menu-heading" aria-hidden="true">
             Student services
           </p>
-          <PublicServiceLinks onNavigate={closeMobileMenu} />
+          <PublicServiceLinks attendanceHref={attendanceHref} onNavigate={closeMobileMenu} />
           <p className="public-menu-heading" aria-hidden="true">
             Actions
           </p>
@@ -949,7 +1028,12 @@ function PublicFooter({
   const footerRef = useRef<HTMLElement>(null);
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const resolvedTerm = resolveTermValue(searchParams.getAll("term"), terms, currentTerm, pathname);
+  const { resolvedTerm } = resolveTermSelection(
+    searchParams.getAll("term"),
+    terms,
+    currentTerm,
+    pathname,
+  );
 
   const termQuery = resolvedTerm ? `?term=${encodeURIComponent(resolvedTerm)}` : "";
 

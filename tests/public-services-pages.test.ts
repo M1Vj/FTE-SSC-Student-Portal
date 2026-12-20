@@ -35,7 +35,7 @@ vi.mock("../app/(public)/layout", () => ({
     createElement("main", { "data-public-shell": true }, children),
 }));
 
-import AttendancePage from "../app/(public)/attendance/page";
+import AttendancePage from "../app/(public-attendance)/attendance/page";
 import PaymentLayout, { metadata as paymentMetadata } from "../app/pay/layout";
 import AttendanceLayout from "../app/attend/layout";
 import { PublicServiceLinks } from "@/components/public/public-service-links";

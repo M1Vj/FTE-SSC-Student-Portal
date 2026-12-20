@@ -197,6 +197,38 @@ describe("admin login trigger contract", () => {
       const legacy = { ...visible("legacy"), checkVisibility: undefined };
       expect(chooseAdminLoginFocusTarget([asElement(legacy)])).toBe(asElement(legacy));
     });
+
+    it("falls back to the visible desktop trigger or portal brand when mobile controls hide after desktop resize", () => {
+      const hiddenMenu = hidden("menu");
+      const inertTrigger = inert("mobile-trigger");
+      const desktopTrigger = visible("desktop-admin");
+      const portalBrand = visible("portal-brand");
+      expect(
+        chooseAdminLoginFocusTarget([
+          asElement(hiddenMenu),
+          asElement(hiddenMenu),
+          asElement(inertTrigger),
+          asElement(hiddenMenu),
+          asElement(desktopTrigger),
+          asElement(portalBrand),
+        ]),
+      ).toBe(asElement(desktopTrigger));
+      expect(
+        chooseAdminLoginFocusTarget([
+          asElement(hiddenMenu),
+          asElement(hiddenMenu),
+          asElement(inertTrigger),
+          asElement(hiddenMenu),
+          asElement(hidden("desktop-admin")),
+          asElement(portalBrand),
+        ]),
+      ).toBe(asElement(portalBrand));
+    });
+  });
+
+  it("includes desktop trigger and portal brand fallbacks when closing across a desktop resize", () => {
+    expect(dialog).toContain(".public-header-admin");
+    expect(dialog).toContain(".public-brand");
   });
 
   it("exposes an onOpen callback so the mobile menu can close first", () => {

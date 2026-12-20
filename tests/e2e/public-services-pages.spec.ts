@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { CURRENT_EVENTS, HISTORICAL_EVENTS } from "../../src/domain/events-fixture";
 import type { AttendanceEvent } from "../../src/domain/event-attendance";
 import type { Payable } from "../../src/domain/payments";
@@ -7,10 +7,12 @@ import { attendanceNotice } from "../fixtures/attendance-privacy";
 import { adminLogin } from "./helpers/admin-login.mjs";
 import { postAttendanceFixture } from "./helpers/attendance-fixtures";
 import { afterPaymentRateLimit } from "./helpers/payments-rate-limit";
+import { selectSettingsTab } from "./helpers/settings-tabs";
 
 const origin = "http://localhost:3002";
 const headerSelector = "header.public-site-header:not(.public-navigation-fallback)";
 const currentTerm = "ay-2026-2027-first-semester";
+const historicalTerm = "ay-2025-2026-second-semester";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(180_000);
@@ -483,11 +485,110 @@ test("Given no, one and multiple registrations or no collections, enabled servic
   }
 });
 
-test("Given published terms with disjoint registrations, Attendance queries match the header and exclude unpublished events", async ({
+test("Historical Attendance stays visible and aligned on desktop with Payment disabled", async ({
   browser,
   page,
 }) => {
-  const historicalTerm = "ay-2025-2026-second-semester";
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ baseURL: origin });
+  try {
+    const admin = await context.newPage();
+    expect(await adminLogin(admin, origin)).toBe(true);
+    const paymentSetting = admin.getByRole("switch", {
+      name: "Show Payments in Student services",
+      exact: true,
+    });
+    const save = admin.getByRole("button", { name: "Save changes", exact: true });
+    const openSettings = async () => {
+      await admin.goto("/admin/settings", { timeout: 20_000 });
+      await selectSettingsTab(admin, "Homepage");
+      await expect(paymentSetting).toBeVisible();
+    };
+    const setPayment = async (checked: boolean) => {
+      await paymentSetting.setChecked(checked, { timeout: 5_000 });
+      const [response] = await Promise.all([
+        admin.waitForResponse(
+          (item) => {
+            const url = new URL(item.url());
+            return (
+              item.request().method() === "POST" &&
+              url.origin === origin &&
+              url.pathname === "/admin/settings"
+            );
+          },
+          { timeout: 15_000 },
+        ),
+        save.press("Enter", { timeout: 5_000 }),
+      ]);
+      expect(response.ok()).toBe(true);
+      await expect(
+        admin.locator(".admin-kit-toast").getByText("Saved in test mode", { exact: true }),
+      ).toBeVisible();
+      await expect(save).toHaveCount(0);
+    };
+
+    await openSettings();
+    const original = await paymentSetting.isChecked();
+    let restoreNeeded = false;
+    try {
+      if (original) {
+        // A save can commit even if its response is lost. Arm cleanup before submitting.
+        restoreNeeded = true;
+        await setPayment(false);
+      }
+      await test.step(
+        "Historical desktop header without a Payment link",
+        async () => {
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+          await page.goto(`/?term=${historicalTerm}`, { timeout: 20_000 });
+          await ready(page);
+          const header = page.locator(headerSelector);
+          const nav = header.locator(".public-nav");
+          const link = nav.getByRole("link", { name: "Attendance", exact: true });
+          await expect(nav.getByRole("link", { name: "Payment", exact: true })).toHaveCount(0);
+          await expect(link).toBeVisible();
+          await expect(link).toHaveAttribute("href", `/attendance?term=${historicalTerm}`);
+          await expect(nav).toHaveCSS("margin-left", "16px");
+          await expect(header.locator(".public-brand")).toHaveCSS("justify-self", "start");
+          const overlap = await header.evaluate((root) => {
+            const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+            const intersects = (a: DOMRect, b: DOMRect) =>
+              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+            const brand = box(".public-brand");
+            const nav = box(".public-nav");
+            const actions = box(".public-header-actions");
+            return {
+              brandNav: intersects(brand, nav),
+              navActions: intersects(nav, actions),
+              brandActions: intersects(brand, actions),
+            };
+          });
+          expect(overlap).toEqual({ brandNav: false, navActions: false, brandActions: false });
+        },
+        { timeout: 35_000 },
+      );
+    } finally {
+      await openSettings();
+      if (restoreNeeded && (await paymentSetting.isChecked()) !== original) {
+        // Start from the latest settings so no other field is restored or overwritten.
+        await setPayment(original);
+        await openSettings();
+      }
+      await expect(paymentSetting).toBeChecked({ checked: original });
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("Given published terms with disjoint registrations, Attendance links and queries preserve the selected term", async ({
+  browser,
+  page,
+}) => {
+  const historicalOverview = `/?term=${historicalTerm}`;
+  const historicalAttendance = `/attendance?term=${historicalTerm}`;
   const currentEvent = CURRENT_EVENTS[0]!;
   const historicalEvent = HISTORICAL_EVENTS[0]!;
   const unpublishedEvent = CURRENT_EVENTS[1]!;
@@ -561,11 +662,33 @@ test("Given published terms with disjoint registrations, Attendance queries matc
     await expect(admin.getByRole("button", { name: "Publish event", exact: true })).toBeVisible();
     unpublished = true;
 
+    const assertRegistration = async (target: Page, historical: boolean) => {
+      const event = historical ? historicalEvent : currentEvent;
+      const registration = created[historical ? 1 : 0]!;
+      const main = target.getByRole("main");
+      await expect(main.getByRole("heading", { level: 2 })).toHaveText(`${event.title} ↗`);
+      const link = main.getByRole("link", { name: "Attendance and excuses", exact: true });
+      await expect(link).toHaveCount(1);
+      await expect(link).toHaveAttribute("href", `/attend/${registration.code}`);
+      await expect(main).not.toContainText(unpublishedEvent.title);
+      await expect(main).not.toContainText(historical ? currentEvent.title : historicalEvent.title);
+      await expect(main).not.toContainText("Term verification");
+      await expect(main.locator("form")).toHaveCount(0);
+    };
+    const followHistoricalAttendance = async (target: Page, section: Locator) => {
+      await expect(section.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+        "href",
+        "/pay",
+      );
+      const link = section.getByRole("link", { name: "Attendance", exact: true });
+      await expect(link).toHaveAttribute("href", historicalAttendance);
+      await link.click();
+      await expect(target).toHaveURL(`${origin}${historicalAttendance}`);
+      await assertRegistration(target, true);
+    };
     const assertSelection = async (historical: boolean, notice?: string) => {
       await ready(page);
       const selected = historical ? historicalTerm : currentTerm;
-      const event = historical ? historicalEvent : currentEvent;
-      const registration = created[historical ? 1 : 0]!;
       const header = page.locator(headerSelector);
       await expect(header.locator(".term-selector-trigger")).toContainText(
         historical ? "Second Semester" : "First Semester",
@@ -580,37 +703,66 @@ test("Given published terms with disjoint registrations, Attendance queries matc
         await header.getByRole("button", { name: "Menu", exact: true }).click();
         await expect(navigation).toBeVisible();
       }
-      await expect(
-        navigation.getByRole("link", { name: "Attendance", exact: true }),
-      ).toHaveAttribute("aria-current", "page");
+      const attendance = navigation.getByRole("link", { name: "Attendance", exact: true });
+      await expect(attendance).toHaveAttribute("aria-current", "page");
+      await expect(attendance).toHaveAttribute(
+        "href",
+        historical ? historicalAttendance : "/attendance",
+      );
       if (mobile) {
         await header.getByRole("button", { name: "Menu", exact: true }).click();
         await expect(navigation).toBeHidden();
       }
-      const main = page.getByRole("main");
-      await expect(main.getByRole("heading", { level: 2 })).toHaveText(`${event.title} ↗`);
-      await expect(
-        main.getByRole("link", { name: "Attendance and excuses", exact: true }),
-      ).toHaveAttribute("href", `/attend/${registration.code}`);
-      await expect(
-        main.getByRole("link", { name: "Attendance and excuses", exact: true }),
-      ).toHaveCount(1);
-      await expect(main).not.toContainText(unpublishedEvent.title);
-      await expect(main).not.toContainText(historical ? currentEvent.title : historicalEvent.title);
-      await expect(main).not.toContainText("Term verification");
-      await expect(main.locator("form")).toHaveCount(0);
-      const status = main.locator(".public-term-status");
+      await assertRegistration(page, historical);
+      const status = page.getByRole("main").locator(".public-term-status");
       if (notice) await expect(status).toHaveText(notice);
       else await expect(status).toHaveCount(0);
     };
     for (const [width, theme] of [
       [1440, "light"],
-      [390, "dark"],
+      [320, "dark"],
+      [393, "dark"],
     ] as const) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
-      await page.goto(`/attendance?term=${historicalTerm}`);
-      await assertSelection(true);
+      await test.step(`Historical overview and header at ${width}px`, async () => {
+        await page.goto(historicalOverview);
+        await ready(page);
+        const services = page.getByRole("region", { name: "Student services", exact: true });
+        await expect(
+          services.getByRole("link", { name: "Check a payment", exact: true }),
+        ).toHaveAttribute("href", "/pay/status");
+        await followHistoricalAttendance(page, services);
+
+        await page.goto(historicalOverview);
+        await ready(page);
+        const header = page.locator(headerSelector);
+        const navigation = header.locator(width < 1121 ? "[data-public-menu]" : ".public-nav");
+        if (width < 1121) {
+          await header.getByRole("button", { name: "Menu", exact: true }).click();
+          await expect(navigation).toBeVisible();
+        }
+        await followHistoricalAttendance(page, navigation);
+        await assertSelection(true);
+        if (width === 1440) {
+          await page.goBack();
+          await expect(page).toHaveURL(`${origin}${historicalOverview}`);
+          await ready(page);
+          await expect(
+            page.locator(headerSelector).locator(".term-selector-trigger"),
+          ).toContainText("Second Semester");
+          await expect(
+            page
+              .getByRole("region", { name: "Student services", exact: true })
+              .getByRole("link", { name: "Attendance", exact: true }),
+          ).toHaveAttribute("href", historicalAttendance);
+          await page.goForward();
+          await expect(page).toHaveURL(`${origin}${historicalAttendance}`);
+          await assertSelection(true);
+        }
+      });
+      // Exercise both narrow layouts without repeating every direct-query diagnostic.
+      if (width === 320) continue;
       await page.reload();
       await assertSelection(true);
       await page.goto(`/attendance?term=${currentTerm}`);
@@ -626,7 +778,38 @@ test("Given published terms with disjoint registrations, Attendance queries matc
         "Multiple publication selections were provided. Showing the header selection.",
       );
     }
-    await page.goto(`/attend/${created[1]!.code}`);
+    await test.step("Historical overview and server-rendered header without JavaScript", async () => {
+      const context = await browser.newContext({
+        baseURL: origin,
+        javaScriptEnabled: false,
+        reducedMotion: "reduce",
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        const noJs = await context.newPage();
+        await noJs.goto(historicalOverview);
+        await followHistoricalAttendance(
+          noJs,
+          noJs.getByRole("region", { name: "Student services", exact: true }),
+        );
+
+        await noJs.goto(historicalOverview);
+        const nav = noJs.locator("header.public-site-header .public-nav:visible");
+        await expect(nav).toBeVisible();
+        await followHistoricalAttendance(noJs, nav);
+        await noJs.getByRole("link", { name: "Attendance and excuses", exact: true }).click();
+        await expect(noJs).toHaveURL(`${origin}/attend/${created[1]!.code}`);
+        await expect(noJs.getByRole("heading", { level: 1 })).toContainText(
+          `Term verification ${historicalEvent.id}`,
+        );
+      } finally {
+        await context.close();
+      }
+    });
+
+    await page.goto(historicalAttendance);
+    await page.getByRole("link", { name: "Attendance and excuses", exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/attend/${created[1]!.code}`);
     await ready(page);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { assertSandbox, sandboxOrigin } from "./helpers/admin-login.mjs";
+
 const HISTORICAL_TERM = "ay-2025-2026-second-semester";
 const legacyRoutes = [
   ["/funds", "funds"],
@@ -51,6 +53,71 @@ test("legacy public routes preserve the selected term and land on the current bo
     expect(alignment?.targetTop).toBeGreaterThanOrEqual((alignment?.headerBottom ?? 0) - 2);
   }
   await cdp.detach();
+});
+
+test("legacy Records preserves duplicate and explicit empty publication selections", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await assertSandbox();
+  const health = await page.request.get(`${sandboxOrigin}/api/health`, { maxRedirects: 0 });
+  expect(health.ok()).toBe(true);
+  expect(await health.json()).toMatchObject({ publicDataMode: "sandbox" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  await page.goto(`/records?term=${HISTORICAL_TERM}&term=${HISTORICAL_TERM}`);
+  await expect(page).toHaveURL((url) => {
+    const terms = url.searchParams.getAll("term");
+    return (
+      url.pathname === "/" &&
+      url.hash === "#records" &&
+      terms.length === 2 &&
+      terms.every((term) => term === HISTORICAL_TERM)
+    );
+  });
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "Multiple publication selections were provided. Showing the header selection.",
+    }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#hero")).toHaveAttribute("data-term", "ay-2026-2027-first-semester", {
+    timeout: 15_000,
+  });
+  const documents = page.locator("#documents").first();
+  await expect(documents).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        documents.evaluate((element) => {
+          const header = document.querySelector("header.public-site-header");
+          if (!header) return false;
+          const { top, bottom } = element.getBoundingClientRect();
+          return (
+            window.scrollY > 0 &&
+            top >= header.getBoundingClientRect().bottom - 2 &&
+            bottom > 0 &&
+            top < innerHeight
+          );
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+
+  for (const path of ["/?term=", "/records?term="]) {
+    await page.goto(path);
+    await expect(page).toHaveURL((url) => {
+      const terms = url.searchParams.getAll("term");
+      return (
+        url.pathname === "/" &&
+        url.hash === (path.startsWith("/records") ? "#records" : "") &&
+        terms.length === 1 &&
+        terms[0] === ""
+      );
+    });
+    await expect(
+      page.getByRole("heading", { name: "That page is not published.", exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+  }
 });
 
 test("projects route opens the selected term's dedicated index", async ({ page }) => {
