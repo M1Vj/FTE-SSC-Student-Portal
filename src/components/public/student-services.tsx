@@ -5,7 +5,13 @@ import type { StudentServicesState } from "@/domain/student-services";
 import IntentLink from "./intent-link";
 import { useSectionArrival } from "./section-arrival";
 
-export function StudentServices({ state }: { state: StudentServicesState }) {
+export function StudentServices({
+  state,
+  attendanceHref = "/attendance",
+}: {
+  state: StudentServicesState;
+  attendanceHref?: string;
+}) {
   const root = useRef<HTMLElement>(null);
   useSectionArrival(root, ".student-services-content", state);
   if (!state.showPayments && !state.showAttendance) return null;
@@ -26,7 +32,7 @@ export function StudentServices({ state }: { state: StudentServicesState }) {
             </IntentLink>
           ) : null}
           {state.showAttendance ? (
-            <IntentLink href="/attendance" className="ds-button ds-button--secondary">
+            <IntentLink href={attendanceHref} className="ds-button ds-button--secondary">
               Attendance
             </IntentLink>
           ) : null}

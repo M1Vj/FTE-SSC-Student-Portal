@@ -959,6 +959,11 @@ html[data-initial-section-hash]
   margin-top: 40px;
   font-size: 13px;
 }
+/* The public link reset removes underlines; preserve a visible link cue in prose. */
+.public-contact-page .public-information-note a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 /* R-NEW-3: .public-experience a (0-1-1) overrode this rule (0-1-0), forcing
    inherited dark text on the #094bc9 fill (2.33:1). The scoped (0-2-0)
    selector below restores white text inside .public-experience. */

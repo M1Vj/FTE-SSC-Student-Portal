@@ -48,8 +48,8 @@ export default async function PrivacyPage(props: PublicRouteProps) {
         <p>
           Council sign-in is for authorised officers. Passwords are sent over HTTPS and checked on
           the server against a stored hash; they are never saved in your browser. A successful
-          sign-in keeps you signed in for one hour through a secure, HttpOnly session cookie, and
-          repeated failed attempts are temporarily blocked.
+          sign-in can last up to one hour through a secure, HttpOnly session cookie. An inactive
+          session may end sooner. Repeated failed attempts are temporarily blocked.
         </p>
       </section>
     </div>

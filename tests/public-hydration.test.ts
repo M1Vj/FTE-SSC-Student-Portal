@@ -2,12 +2,14 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: vi.fn() }) }));
 import { PublicThemeProvider } from "@/components/public/theme-provider";
 import { ThemeToggle } from "@/components/public/theme-toggle";
 import { EventHero } from "@/components/public/event-hero";
 import { DocumentViewerDialog } from "@/components/public/document-viewer-dialog";
 import FeedbackPage from "../app/(public)/feedback/page";
+import { FeedbackDialogTrigger } from "../app/(public)/feedback/feedback-client";
 import { CURRENT_EVENTS } from "@/domain/events-fixture";
 import { publicThemeNoFlashScript } from "@/components/public/theme-script";
 import { REVEAL_GROUPS } from "@/components/public/scroll-reveal";
@@ -52,10 +54,31 @@ describe("public initial render matches SSR", () => {
       expect(server).toContain(`data-${name}="false"`);
   });
 
-  it("feedback links defer browser query reads until mount", () => {
-    const server = renderToString(createElement(FeedbackPage));
-    vi.stubGlobal("window", { location: { search: "?term=previous-term" } });
-    expect(renderToString(createElement(FeedbackPage))).toBe(server);
+  it("feedback portal links resolve on the server and trigger does not read window.location during render", async () => {
+    const serverTree = await FeedbackPage({
+      searchParams: Promise.resolve({ term: "ay-2025-2026-second-semester" }),
+    });
+    const serverHtml = renderToString(serverTree);
+    expect(serverHtml).toContain('href="/?term=ay-2025-2026-second-semester"');
+    const triggerServer = renderToString(
+      createElement(FeedbackDialogTrigger, { termQuery: "?term=ay-2025-2026-second-semester" }),
+    );
+    const read = vi.fn(() => {
+      throw new Error("Browser location read during initial render");
+    });
+    vi.stubGlobal("window", {
+      location: {
+        get search() {
+          return read();
+        },
+      },
+    });
+    expect(
+      renderToString(
+        createElement(FeedbackDialogTrigger, { termQuery: "?term=ay-2025-2026-second-semester" }),
+      ),
+    ).toBe(triggerServer);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("document preview height does not read session storage during initial render", () => {

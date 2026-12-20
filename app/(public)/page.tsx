@@ -116,7 +116,13 @@ export default async function HomePage(props: PublicRouteProps) {
           </section>
         ) : null;
       case "services":
-        return services ? <StudentServices key="services" state={services} /> : null;
+        return services ? (
+          <StudentServices
+            key="services"
+            state={services}
+            attendanceHref={publicCanonical("/attendance", board.term)}
+          />
+        ) : null;
       case "projects":
         return (
           <ReferenceProjectsCarousel
