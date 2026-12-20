@@ -176,17 +176,17 @@ describe("DAL-2 admin commands", () => {
   it("clears all project SDGs when the update form is empty", async () => {
     const { updateProjectAction } = await import("@/server/admin/actions/projects");
     const store = await getStore();
-    // Touch state once so entity versions are seeded before reading the stamp.
-    await store.listProjects();
+    const project = (await store.getAdminProject("project-basa"))!;
+    const hidden = await store.updateProjectVisibility(
+      project.id,
+      { detailsPublic: false },
+      { ...ctx, expectedUpdatedAt: project.updatedAt, reason: "Hide details while revising SDGs." },
+    );
+    if (!hidden.ok) throw new Error(hidden.error.message);
     const form = new FormData();
-    form.set("id", "PROJ-2026-001");
+    form.set("id", project.id);
     form.set("sdgs", "");
-    // Lane DAL2 item V4: the form carries the rendered stamp, like the
-    // project edit form does.
-    const { readEntityVersion } = await import("@/server/admin/sandbox-store");
-    const projectVersion = readEntityVersion("project", "PROJ-2026-001");
-    if (!projectVersion) throw new Error("Expected a project version.");
-    form.set("version", projectVersion);
+    form.set("version", hidden.data.updatedAt!);
     const result = await updateProjectAction(null, form);
 
     expect(result).toMatchObject({ ok: true, data: { details: { sdgs: [] } } });
@@ -1074,6 +1074,7 @@ describe("DAL-2 admin commands", () => {
     // receive the trimmed value -- never the raw padded string.
     const stamp = "2026-10-01T00:00:00.000Z";
     let rpcStamp: unknown = "unset";
+    let reasonHeader: string | null | undefined;
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
       const table = url.pathname.split("/").at(-1) ?? "";
@@ -1096,6 +1097,7 @@ describe("DAL-2 admin commands", () => {
         const body =
           typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
         rpcStamp = body.p_expected_updated_at;
+        reasonHeader = new Headers(init?.headers).get("x-admin-reason-b64");
         return new Response(
           JSON.stringify([
             {
@@ -1122,11 +1124,12 @@ describe("DAL-2 admin commands", () => {
     const result = await store.updateProject(
       "PROJ-2026-001",
       { name: "Project Basa v2" },
-      { ...ctx, expectedUpdatedAt: `  ${stamp}  ` },
+      { ...ctx, expectedUpdatedAt: `  ${stamp}  `, reason: "A reason for a different action." },
     );
 
     expect(result.ok).toBe(true);
     expect(rpcStamp).toBe(stamp);
+    expect(reasonHeader).toBeNull();
   });
 
   it("derives meeting status from the meeting date and current day", async () => {

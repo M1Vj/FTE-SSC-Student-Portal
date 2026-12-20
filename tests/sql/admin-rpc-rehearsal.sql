@@ -27,7 +27,7 @@ values
 insert into public.meetings
   (id, council_id, term_id, meeting_date, title, time_label, location, meeting_type, agenda)
 values
-  ('rehearse-meet-1', 'fte-ssc', 'rehearse-term', '2026-09-01',
+  ('rehearse-meet-1', 'fte-ssc', 'rehearse-term', (clock_timestamp() at time zone 'Asia/Manila')::date + 1,
    'Rehearse Meeting', '10:00 AM', 'Room 1', 'Regular', '[]')
   on conflict (id) do nothing;
 

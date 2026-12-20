@@ -81,6 +81,20 @@ describe("DAL4 message versions on the DTO", () => {
     expect(noted.data.updatedAt).toBeTruthy();
     expect(noted.data.updatedAt).not.toBe(moved.data.updatedAt);
   });
+
+  it("keeps saved notes and the message version when an append exceeds capacity", async () => {
+    const store = await sandboxStore();
+    for (let i = 1; i <= 100; i += 1) {
+      expect((await store.addMessageNote("FB-001", `Note ${i}`, ctx)).ok).toBe(true);
+    }
+    const before = (await store.listMessages()).find((message) => message.id === "FB-001");
+    expect(before?.internalNotes).toHaveLength(100);
+    expect(await store.addMessageNote("FB-001", "One more note", ctx)).toMatchObject({
+      ok: false,
+      error: { code: "conflict", message: expect.stringContaining("100 internal notes") },
+    });
+    expect((await store.listMessages()).find((message) => message.id === "FB-001")).toEqual(before);
+  });
 });
 
 describe("DAL4 locked message transitions (sandbox)", () => {
@@ -600,6 +614,20 @@ describe("DAL4 message versions + locked transitions (live transport)", () => {
     expect(result.data.updatedAt).toBe(minted);
     expect(result.data.internalNotes).toEqual(["Follow up with the sender"]);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/rpc/admin_add_message_note");
+  });
+
+  it("reports the database note limit as a conflict the officer can understand", async () => {
+    const { store, fetchMock } = await liveStore([]);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "PT409", message: "message_note_limit_reached" }), {
+        status: 409,
+      }),
+    );
+    expect(await store.addMessageNote("FB-001", "One more note", ctx)).toMatchObject({
+      ok: false,
+      error: { code: "conflict", message: expect.stringContaining("100 internal notes") },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("escapes LIKE wildcards in the meeting-attendance history leg", async () => {

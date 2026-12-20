@@ -220,7 +220,7 @@ test.describe.serial("live database round-trips", () => {
     }
   });
 
-  test("meeting attendance correction: only the supplied rows change", () => {
+  test("ordinary meeting attendance: only the supplied row changes", () => {
     const meeting = tag("meeting");
     const officerA = tag("officer-a");
     const officerB = tag("officer-b");
@@ -228,7 +228,7 @@ test.describe.serial("live database round-trips", () => {
     try {
       psql(
         `insert into meetings (id,council_id,term_id,meeting_date,label,title,time_label,location,meeting_type,agenda) ` +
-          `values (${literal(meeting)},${literal(COUNCIL)},${literal(TERM)},'2026-09-15','Live probe','Live probe','10:00','Room 1','Regular','[]');`,
+          `values (${literal(meeting)},${literal(COUNCIL)},${literal(TERM)},(clock_timestamp() at time zone 'Asia/Manila')::date + 1,'Live probe','Live probe','10:00','Room 1','Regular','[]');`,
       );
       for (const officer of [officerA, officerB]) {
         psql(
@@ -254,7 +254,7 @@ test.describe.serial("live database round-trips", () => {
           `select status from meeting_attendance where meeting_id=${literal(meeting)} and officer_id=${literal(officerB)};`,
         ),
       ).toBe("Present");
-      // The correction is audited with its reason and actor, scoped by stamp.
+      // The attendance change is audited with its reason and actor, scoped by stamp.
       expect(
         psql(
           `select count(*) from admin_audit_log where entity_type='meeting_attendance' and action='meeting_attendance.update' and reason=${literal(reason)} and actor='zz-LIVE';`,

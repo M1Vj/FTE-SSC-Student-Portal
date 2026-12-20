@@ -351,12 +351,15 @@ describe("fix B officer versions and term funds", () => {
     async (flag) => {
       const store = new SandboxAdminStore();
       const project = (await store.listProjects())[0]!;
-      const saved = await store.updateProject(
+      await store.saveAdminSettings({ allowCorrections: true }, ctx);
+      const saved = await store.correctEntity(
+        "project",
         project.id,
         { summary: "Edited project summary." },
         {
           ...ctx,
           expectedUpdatedAt: project.updatedAt,
+          reason: "Correct the project summary.",
         },
       );
       if (!saved.ok) throw new Error(saved.error.message);
@@ -403,7 +406,11 @@ describe("fix B officer versions and term funds", () => {
             expectedUpdatedAt: newStamp,
           },
         ),
-      ).toMatchObject({ ok: true, data: { summary: "Follow-up project edit." } });
+      ).toMatchObject(
+        flag === "detailsPublic"
+          ? { ok: true, data: { summary: "Follow-up project edit." } }
+          : { ok: false, error: { code: "forbidden" } },
+      );
     },
   );
 });

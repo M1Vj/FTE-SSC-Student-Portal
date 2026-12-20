@@ -167,13 +167,16 @@ describe("sandbox permanent deletes", () => {
       };
       const sandbox = Reflect.get(globalThis, "__fteAdminSandbox");
       sandbox.projectDetails[id].documents = [deletedLink, independentLink];
+      await store.saveAdminSettings({ allowCorrections: true }, ctx);
       expect(
-        await store.updateProject(
+        await store.correctEntity(
+          "project",
           id,
           { description: "Capture both original links" },
           {
             ...ctx,
             expectedUpdatedAt: updatedAt,
+            reason: "Document both original links.",
           },
         ),
       ).toMatchObject({ ok: true });
@@ -192,9 +195,10 @@ describe("sandbox permanent deletes", () => {
         ({ entityId }) => entityId === id,
       );
       expect(projectHistory).toHaveLength(3);
-      expect(projectHistory.filter(({ action }) => action === "project.update")).toEqual(
-        Array.from({ length: 2 }, () =>
+      expect(projectHistory.slice(0, 2)).toEqual(
+        ["project.update", "project.correct"].map((action) =>
           expect.objectContaining({
+            action,
             before: expect.objectContaining({
               details: expect.objectContaining({ documents: [independentLink] }),
             }),

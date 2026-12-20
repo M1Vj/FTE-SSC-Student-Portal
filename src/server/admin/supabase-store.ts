@@ -112,6 +112,7 @@ import {
   parseFeedbackInput,
   parseId,
   parseMeetingPatch,
+  MESSAGE_NOTE_LIMIT_MESSAGE,
   parseMessageNote,
   parseMessageStatus,
   parseOfficerPatch,
@@ -1195,6 +1196,10 @@ export class SupabaseAdminStore implements AdminStore {
   }
 
   async updateProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
+    return this.writeProject(id, patch, { ...ctx, reason: undefined });
+  }
+
+  private async writeProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
     // M3 fix round 2: direct edits carry the version they loaded; a missing
     // version fails instead of silently overwriting.
     if (!versionProvided(ctx)) return missingVersion();
@@ -1242,6 +1247,16 @@ export class SupabaseAdminStore implements AdminStore {
       return fail("invalid_input", "Project input is invalid.", {
         linkedReceipts: result.data.message,
       });
+    }
+    if (
+      !result.ok &&
+      result.status === 403 &&
+      isRecord(result.data) &&
+      result.data.code === "PT403" &&
+      result.data.hint === "project_correction" &&
+      typeof result.data.message === "string"
+    ) {
+      return fail("forbidden", result.data.message);
     }
     if (!result.ok)
       return result.status === 409
@@ -2216,7 +2231,10 @@ export class SupabaseAdminStore implements AdminStore {
     });
     if (!result.ok) {
       if (result.status === 409)
-        return fail("conflict", "Attendance could not be saved for that meeting.");
+        return fail(
+          "conflict",
+          "Attendance could not be saved for that meeting. Reload and review.",
+        );
       const message =
         isRecord(result.data) && typeof result.data.message === "string" ? result.data.message : "";
       return message.includes("Inactive officers")
@@ -2540,6 +2558,12 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok) {
+      if (
+        isRecord(result.data) &&
+        result.data.code === "PT409" &&
+        result.data.message === "message_note_limit_reached"
+      )
+        return fail("conflict", MESSAGE_NOTE_LIMIT_MESSAGE);
       if (result.status === 400 || result.status === 422) {
         const pgCode =
           isRecord(result.data) && typeof result.data.code === "string" ? result.data.code : "";
@@ -3368,7 +3392,7 @@ export class SupabaseAdminStore implements AdminStore {
         const checked = parseProjectPatch(patch);
         if (!checked.ok)
           return fail("invalid_input", "Project input is invalid.", checked.fieldErrors);
-        return this.updateProject(checkedId.value, checked.value, auditedCtx);
+        return this.writeProject(checkedId.value, checked.value, auditedCtx);
       }
     }
   }

@@ -121,7 +121,11 @@ export async function updateProjectAction(
   // Lane DAL2 item V4: direct edits carry the version they loaded (optional
   // `version` field). A missing version is never re-read: the store rejects
   // it, so a writer can never silently overwrite a concurrent change.
-  const ctx: import("@/server/admin/store").MutationCtx = { ...guarded.data };
+  // Only the correction action can supply a validated reason to the store.
+  const ctx: import("@/server/admin/store").MutationCtx = {
+    actor: guarded.data.actor,
+    requestId: guarded.data.requestId,
+  };
   const supplied = normalizeExpectedUpdatedAt(fields.value.version);
   if (supplied !== undefined) ctx.expectedUpdatedAt = supplied;
   const result = await getAdminStore().updateProject(id.value, checked.value, ctx);

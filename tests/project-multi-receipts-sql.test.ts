@@ -3,11 +3,12 @@ import { expect, it } from "vitest";
 
 const directory = new URL("../supabase/migrations/", import.meta.url);
 const migrationName = "20261130000201_project_multi_receipts.sql";
+const correctionMigration = "20261204000003_guard_public_project_updates.sql";
 const migration = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const pgliteModule = process.env.CLEARANCE_PGLITE_MODULE;
 
 it.skipIf(!pgliteModule)(
-  "migrates legacy receipts and enforces same-term, exclusive, atomic receipt writes and deletes",
+  "migrates legacy receipts and enforces same-term, exclusive, atomic receipt writes, corrections and deletes",
   async () => {
     const { PGlite } = await import(/* @vite-ignore */ pgliteModule!);
     const db = new PGlite();
@@ -73,6 +74,80 @@ it.skipIf(!pgliteModule)(
                 '{"linkedReceipt":"OR-NOT-FOUND"}', '2026-01-01');
       `);
       expect((await remove("legacy")).rows).toEqual([]);
+
+      await db.exec(migration(correctionMigration));
+      await db.exec(`
+        insert into public.projects
+          (id, term_id, council_id, slug, name, status, published, details_public, updated_at)
+        values
+          ('public-fallback', 'term', 'fte-ssc', 'public-fallback', 'Public', 'Completed', true, null, '2026-01-01'),
+          ('public-explicit', 'term', 'fte-ssc', 'public-explicit', 'Public', 'Ongoing', true, true, '2026-01-01'),
+          ('hidden', 'term', 'fte-ssc', 'hidden', 'Hidden', 'Completed', true, false, '2026-01-01');
+      `);
+      const edit = (id: string, patch: object, version = "2026-01-01") =>
+        db.query(
+          `select summary, updated_at = $3::timestamptz as same_version
+             from public.admin_update_project($1, 'term', $2::jsonb, $3::timestamptz)`,
+          [id, patch, version],
+        );
+      const setReason = (reason: string) =>
+        db.query("select set_config('request.headers', $1, false)", [
+          JSON.stringify({
+            "x-admin-reason-b64": Buffer.from(reason).toString("base64"),
+            "x-admin-actor": "officer@example.test",
+          }),
+        ]);
+
+      await db.exec("set role authenticated");
+      await expect(edit("public-fallback", { status: "Completed" })).rejects.toMatchObject({
+        code: "42501",
+      });
+      await db.exec("set role service_role");
+      const blockedCorrection = { code: "PT403", hint: "project_correction" };
+      await expect(
+        edit("public-fallback", { status: "Ongoing", published: false, summary: "Changed" }),
+      ).rejects.toMatchObject(blockedCorrection);
+      await expect(
+        edit("public-explicit", { details: { description: "Changed" } }),
+      ).rejects.toMatchObject(blockedCorrection);
+      expect((await edit("public-fallback", { status: "Completed" })).rows).toEqual([
+        { summary: "", same_version: true },
+      ]);
+      expect((await edit("hidden", { summary: "Ordinary edit" })).rows).toEqual([
+        { summary: "Ordinary edit", same_version: false },
+      ]);
+
+      const reason = "Correct the public summary.";
+      await setReason(reason);
+      await expect(edit("public-fallback", { summary: "Corrected" })).rejects.toMatchObject(
+        blockedCorrection,
+      );
+      await db.exec("reset role");
+      await db.exec(`
+        insert into public.admin_settings (council_id, allow_corrections)
+        values ('fte-ssc', true) on conflict (council_id) do update set allow_corrections = true;
+      `);
+      await db.exec("set role service_role");
+      for (const invalidReason of ["", "Short", " ".repeat(10), "x".repeat(501)]) {
+        await setReason(invalidReason);
+        await expect(edit("public-fallback", { summary: "Corrected" })).rejects.toMatchObject(
+          blockedCorrection,
+        );
+      }
+      await setReason(reason);
+      expect((await edit("public-fallback", { summary: "Stale" }, "2025-12-31")).rows).toEqual([]);
+      expect((await edit("public-fallback", { summary: "Corrected" })).rows).toEqual([
+        { summary: "Corrected", same_version: false },
+      ]);
+      await db.exec("reset role");
+      expect(
+        (
+          await db.query(
+            "select reason from admin_audit_log where entity_id = 'public-fallback' and action = 'projects.update'",
+          )
+        ).rows,
+      ).toEqual([{ reason }]);
+      await db.exec("reset request.headers");
 
       const invalid = [
         [["OR-2026-901", "OR-2026-901"], /once/],

@@ -1009,6 +1009,10 @@ export function parseActive(value: unknown): ValidationResult<boolean> {
   return booleanValue(value, "active");
 }
 
+// The live cap is enforced by admin_add_message_note under the database row lock.
+export const MESSAGE_NOTE_LIMIT = 100;
+export const MESSAGE_NOTE_LIMIT_MESSAGE = `This message already has the maximum of ${MESSAGE_NOTE_LIMIT} internal notes.`;
+
 export function parseMessageNote(value: unknown): ValidationResult<string> {
   return text(value, "note", 1, 1000);
 }

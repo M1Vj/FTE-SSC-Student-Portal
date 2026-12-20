@@ -178,6 +178,24 @@ describe("Supabase Held first entries", () => {
     expect(request.mock.calls.filter(([input]) => input.method === "POST")).toHaveLength(0);
   });
 
+  it("asks the caller to reload when the ordinary RPC returns a conflict", async () => {
+    const { store, boundary, request } = await setup(true, "2099-01-01");
+    const original = request.getMockImplementation()!;
+    request.mockImplementation(async (input) =>
+      input.path === "rpc/admin_set_meeting_attendance"
+        ? { ok: false, status: 409, data: { code: "PT409" } }
+        : original(input),
+    );
+    expect(await store.setAttendance("meeting-test", "officer-test", "Present", ctx)).toMatchObject(
+      {
+        ok: false,
+        error: { code: "conflict", message: expect.stringContaining("Reload and review") },
+      },
+    );
+    expect(request.mock.calls.filter(([input]) => input.method === "POST")).toHaveLength(1);
+    expect(boundary.refreshedMeetingResult).not.toHaveBeenCalled();
+  });
+
   it("keeps upcoming attendance on its normal RPC", async () => {
     const { store, request } = await setup(true, "2099-01-01");
     expect(await store.setAttendance("meeting-test", "officer-test", "Present", ctx)).toMatchObject(

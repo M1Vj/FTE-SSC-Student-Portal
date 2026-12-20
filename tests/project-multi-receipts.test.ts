@@ -37,12 +37,14 @@ describe("project receipt selection", () => {
     expect(expense).toMatchObject({ status: "Approved", postedOn: null });
     await store.saveAdminSettings({ allowCorrections: true }, ctx);
     expect(
-      await store.updateProject(
+      await store.correctEntity(
+        "project",
         project.id,
         { linkedReceipts: [receipts[0]!, old] },
         {
           ...ctx,
           expectedUpdatedAt: project.updatedAt,
+          reason: "Correct the expense evidence.",
         },
       ),
     ).toMatchObject({ ok: true });
@@ -143,14 +145,23 @@ describe("project receipt selection", () => {
     expect(project.details).toHaveProperty("linkedReceipts", [receipts[0]]);
     expect(project.details).not.toHaveProperty("linkedReceipt");
     await store.saveAdminSettings({ allowCorrections: true }, ctx);
-    const updateCtx = { ...ctx, expectedUpdatedAt: project.updatedAt };
-    const saved = await store.updateProject(project.id, { linkedReceipts: receipts }, updateCtx);
+    const updateCtx = {
+      ...ctx,
+      expectedUpdatedAt: project.updatedAt,
+      reason: "Correct the expense evidence.",
+    };
+    const saved = await store.correctEntity(
+      "project",
+      project.id,
+      { linkedReceipts: receipts },
+      updateCtx,
+    );
     expect(saved).toMatchObject({
       ok: true,
       data: { details: { linkedReceipts: receipts, budgetSpentCents: 3_223_625 } },
     });
     if (!saved.ok) throw new Error(saved.error.message);
-    expect(saved.data.details).not.toHaveProperty("linkedReceipt");
+    expect(saved.data).not.toHaveProperty("details.linkedReceipt");
     const listedProjects = (await store.listProjects()).map((entry) => ({
       slug: entry.slug,
       title: entry.name,
@@ -182,12 +193,14 @@ describe("project receipt selection", () => {
       ok: false,
       error: { code: "conflict", message: "Unlink its expenses first." },
     });
-    const cleared = await store.updateProject(
+    const cleared = await store.correctEntity(
+      "project",
       project.id,
       { linkedReceipts: [] },
       {
         ...ctx,
         expectedUpdatedAt: repriced.updatedAt,
+        reason: "Remove the incorrect expense links.",
       },
     );
     expect(cleared).toMatchObject({
@@ -222,7 +235,12 @@ describe("project receipt selection", () => {
       ),
     ).toMatchObject({ ok: true });
     expect(await switchTerm(currentTerm!)).toMatchObject({ ok: true });
-    const updateCtx = { ...ctx, expectedUpdatedAt: project.updatedAt };
+    await store.saveAdminSettings({ allowCorrections: true }, ctx);
+    const updateCtx = {
+      ...ctx,
+      expectedUpdatedAt: project.updatedAt,
+      reason: "Correct the expense evidence.",
+    };
     const invalid = [
       [[receipts[0]!, receipts[0]!], /only once/],
       [["OR-2026-999"], /this term/],
@@ -233,7 +251,7 @@ describe("project receipt selection", () => {
     ] as const;
     for (const [linkedReceipts, message] of invalid) {
       await expect(
-        store.updateProject(project.id, { linkedReceipts }, updateCtx),
+        store.correctEntity("project", project.id, { linkedReceipts }, updateCtx),
       ).resolves.toMatchObject({
         ok: false,
         error: { code: "invalid_input", fieldErrors: { linkedReceipts: message } },
