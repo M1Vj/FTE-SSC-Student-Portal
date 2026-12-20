@@ -8,10 +8,6 @@ import { publicAmount, publicProject, publicPublication } from "@/domain/amount-
 import { livePublicBoardRepository } from "@/domain/live-public-board";
 
 const directory = new URL("../supabase/migrations/", import.meta.url);
-const stagedPhase2Fixture = new URL(
-  "./fixtures/restrict-public-financial-amounts-phase2.sql",
-  import.meta.url,
-);
 const pgliteModule = process.env.CLEARANCE_PGLITE_MODULE;
 const baselineEndMigration = "20261204000002_site_settings_student_placeholders.sql";
 
@@ -54,6 +50,7 @@ function migrationFiles(): string[] {
 function locateRolloutMigrations(): {
   all: string[];
   phase1File: string;
+  phase2File: string;
   phase1Sql: string;
   phase2Sql: string;
 } {
@@ -65,17 +62,17 @@ function locateRolloutMigrations(): {
   if (phase1Matches.length !== 1) {
     throw new Error(`Expected exactly 1 phase-1 migration, found ${phase1Matches.length}`);
   }
-  if (phase2Matches.length !== 0) {
-    throw new Error(
-      `Phase-2 migration must stay in the test fixture during app cutover, found ${phase2Matches.length} in supabase/migrations`,
-    );
+  if (phase2Matches.length !== 1) {
+    throw new Error(`Expected exactly 1 phase-2 migration, found ${phase2Matches.length}`);
   }
   const phase1File = phase1Matches[0]!;
+  const phase2File = phase2Matches[0]!;
   return {
     all,
     phase1File,
+    phase2File,
     phase1Sql: readFileSync(new URL(phase1File, directory), "utf8"),
-    phase2Sql: readFileSync(stagedPhase2Fixture, "utf8"),
+    phase2Sql: readFileSync(new URL(phase2File, directory), "utf8"),
   };
 }
 
@@ -501,13 +498,13 @@ async function verifyServerMaskedBoard(db: Database, label: string): Promise<voi
 }
 
 describe("staged finance migration separation contract", () => {
-  it("locates unique phase-1 migration after baseline with phase 2 in fixture", () => {
-    const { all, phase1File, phase2Sql } = locateRolloutMigrations();
+  it("locates unique phase-1 and phase-2 rollout migrations after main baseline", () => {
+    const { all, phase1File, phase2File } = locateRolloutMigrations();
     const versions = all.map((name) => name.split("_")[0]);
     expect(new Set(versions).size).toBe(versions.length);
     expect(all).toContain(baselineEndMigration);
     expect(phase1File > baselineEndMigration).toBe(true);
-    expect(phase2Sql.length).toBeGreaterThan(0);
+    expect(phase1File < phase2File).toBe(true);
   });
 
   it("keeps phase 1 limited to atomic service-only RPC creation without table grants", () => {
