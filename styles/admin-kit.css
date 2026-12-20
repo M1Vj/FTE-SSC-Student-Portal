@@ -2366,6 +2366,9 @@
   font-size: 14px;
   font-weight: 600;
 }
+.admin-shell .admin-account-avatar__initial::before {
+  content: attr(data-initial);
+}
 [data-theme="dark"] .admin-shell .admin-account-avatar,
 [data-theme="dark"] .admin-shell .admin-officers-avatar {
   background: #1e3a8a;
@@ -5864,6 +5867,9 @@
   line-height: 20px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.admin-shell .admin-nav-count::before {
+  content: attr(data-count);
 }
 .admin-shell .admin-more-list .admin-nav-count {
   margin-inline-start: 8px;

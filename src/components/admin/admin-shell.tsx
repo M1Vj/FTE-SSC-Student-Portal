@@ -799,7 +799,11 @@ function AccountMenu({ identity, testMode }: { identity: AdminIdentity; testMode
             className="admin-account-avatar"
             aria-description={testMode ? "Test mode" : undefined}
           >
-            <span aria-hidden="true">{initial}</span>
+            <span
+              className="admin-account-avatar__initial"
+              aria-hidden="true"
+              data-initial={initial}
+            />
             {testMode ? <span className="admin-account-testdot" aria-hidden="true" /> : null}
           </span>
           <span className="admin-account-name">{identity.displayName}</span>
@@ -823,9 +827,11 @@ function navName(item: NavItem) {
 
 function NavCount({ item }: { item: NavItem }) {
   return item.count ? (
-    <span className="admin-nav-count" aria-hidden="true">
-      {item.count > 99 ? "99+" : item.count}
-    </span>
+    <span
+      className="admin-nav-count"
+      aria-hidden="true"
+      data-count={item.count > 99 ? "99+" : String(item.count)}
+    />
   ) : null;
 }
 
@@ -1055,8 +1061,7 @@ function ShellBody({
                 <FteSscMark decorative />
               </span>
               <span className="brand-text">
-                <strong>FTE-SSC</strong>
-                <span className="brand-subtitle">Officer workspace</span>
+                <strong>FTE-SSC</strong> <span className="brand-subtitle">Officer workspace</span>
               </span>
             </GuardedLink>
             <nav id="admin-nav" aria-label="Admin sections" className="admin-nav">

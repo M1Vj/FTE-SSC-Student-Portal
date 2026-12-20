@@ -184,6 +184,7 @@ async function openRecordDetail(page: Page, title: string): Promise<Locator> {
   await opener.click();
   const detail = page.getByRole("dialog", { name: "Record details" });
   await expect(detail).toBeVisible();
+  await expect(page).toHaveURL(/[?&]id=/);
   return detail;
 }
 
@@ -455,17 +456,21 @@ test.describe.serial("records v3", () => {
     // round trip and squeeze the fixture teardown's shared-clock budget.
     await detail.getByRole("button", { name: "Close" }).click();
     await expect(detail).toBeHidden();
+    await expect(page).not.toHaveURL(/[?&]id=/);
 
     // Back/Forward restores the detail: row links push history entries.
     const backDesktop = (page.viewportSize()?.width ?? 1440) >= 768;
     const backRow = registerRows(page, backDesktop).filter({ hasText: minutesTitle }).first();
     await backRow.getByRole("link", { name: `Open details for ${minutesTitle}` }).click();
     await expect(page.getByRole("dialog", { name: "Record details" })).toBeVisible();
+    // Wait for Next.js to commit the pushed ?id= history entry before traversing Back.
+    await expect(page).toHaveURL(/[?&]id=/);
     await page.goBack();
     await expect(page.getByRole("dialog", { name: "Record details" })).toBeHidden();
-    await expect(page).not.toHaveURL(/id=/);
+    await expect(page).not.toHaveURL(/[?&]id=/);
     await page.goForward();
     await expect(page.getByRole("dialog", { name: "Record details" })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]id=/);
 
     const reopened = page.getByRole("dialog", { name: "Record details" });
     // Finding 6: Edit is a stacked step with Back; the draft survives Back.
