@@ -358,7 +358,9 @@ describe("lens-5 lane A shell and editor fixes", () => {
     expect(shellSrc).toContain("function SignOutForm(");
     expect(shellSrc.match(/<SignOutForm\b/g)?.length).toBe(2);
     expect(shellSrc).toContain('<GuardedLink\n                      className="admin-term-chip"');
-    expect(shellSrc).toContain('aria-label="FTE SSC Student Portal"');
+    expect(shellSrc).toMatch(
+      /<GuardedLink\s+href="\/admin"\s+className="brand"\s+aria-label="FTE-SSC Officer workspace dashboard"/,
+    );
     expect(shellSrc).toContain("<FteSscMark decorative />");
     expect(kitCss).toContain(".admin-shell :is(a, button).admin-term-chip");
   });

@@ -13,8 +13,8 @@ import {
 import { getSupabaseEnv, hasAnySupabaseConfiguration } from "@/lib/supabase/env";
 import { readServiceRoleKey } from "@/lib/supabase/service-role";
 import { photoType } from "@/domain/officer-portrait";
-// Pinned Next 16.4.3 uses this same vendored header parser in its optimizer.
-// Keep the fixture tests when upgrading Next; this is an internal API, not a decoder.
+// Next.js's pinned package.json version uses this vendored image header parser in its optimizer.
+// Keep the fixture tests when upgrading Next.js; this is an internal API, not a decoder.
 import { getImageSize } from "next/dist/server/image-optimizer/get-image-size";
 
 export const PUBLIC_MEDIA_BUCKET = "admin-public-media";

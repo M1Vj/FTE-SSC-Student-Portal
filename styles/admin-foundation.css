@@ -909,8 +909,24 @@
 .admin-shell .admin-nav a:not(.admin-nav-item):hover:not([aria-current="page"]) .admin-nav-icon {
   transform: none;
 }
-.admin-shell .admin-rail-toggle {
-  display: none;
+/* Preserve the shared desktop track when legacy grid widths arrive last. */
+@media (min-width: 1024px) {
+  .admin-shell:not(.is-rail-collapsed) {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .admin-shell:not(.is-rail-collapsed) > .admin-sidebar {
+    width: 240px;
+  }
+}
+/* Keep the tablet icon rail compact even when legacy shell rules arrive last. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .admin-shell:has(> .admin-sidebar) {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .admin-shell > aside.admin-sidebar {
+    width: 72px;
+    padding: 16px 8px;
+  }
 }
 .admin-shell .admin-mobile-nav {
   display: none;

@@ -4,6 +4,7 @@ import { readBoundedJson } from "@/lib/auth/api-input";
 import { validateSiteSettings, type SiteSettings } from "@/domain/site-settings";
 import { getSiteSettings } from "@/domain/supabase-board-repository";
 import { withIdempotencyKey } from "@/server/admin/actor";
+import { getDataMode } from "@/server/admin/data-mode";
 import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
 import { revalidateAfterAdminChange } from "@/server/admin/revalidate";
@@ -77,6 +78,7 @@ export async function PUT(request: Request) {
       },
     );
   }
+  if (getDataMode() === "unavailable") return storeErrorResponse("upstream_error");
   const ctx = withIdempotencyKey(guarded.data, request.headers.get("idempotency-key"));
 
   let body: unknown;

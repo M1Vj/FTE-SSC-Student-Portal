@@ -21,6 +21,7 @@ import { usePublicTheme } from "../public/theme-provider";
 import { FteSscMark } from "../brand/fte-ssc-mark";
 import { nextMenuIndex } from "./projects/editor/menu-navigation";
 import {
+  ArrowIcon,
   AttendanceIcon,
   CalendarIcon,
   CheckIcon,
@@ -891,6 +892,8 @@ function ShellBody({
     includeQuickTabs: boolean;
   } | null>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const compactMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const dockMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const resizeFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const railExpanded = useSyncExternalStore(subscribeRailPreference, getRailPreference, () => true);
   const moreOpen = moreMenu?.path === pathname;
@@ -1043,13 +1046,17 @@ function ShellBody({
             Skip to main content
           </a>
           <aside className="admin-sidebar" aria-label="Admin navigation">
-            <GuardedLink href="/admin" className="brand" aria-label="FTE SSC Student Portal">
+            <GuardedLink
+              href="/admin"
+              className="brand"
+              aria-label="FTE-SSC Officer workspace dashboard"
+            >
               <span className="brand-mark-badge">
                 <FteSscMark decorative />
               </span>
               <span className="brand-text">
                 <strong>FTE-SSC</strong>
-                <span className="brand-subtitle">Student Portal</span>
+                <span className="brand-subtitle">Officer workspace</span>
               </span>
             </GuardedLink>
             <nav id="admin-nav" aria-label="Admin sections" className="admin-nav">
@@ -1066,6 +1073,36 @@ function ShellBody({
                 </div>
               ))}
             </nav>
+            <GuardedLink
+              href="/"
+              className="admin-sidebar-public-link"
+              onBlur={(event) => {
+                // The responsive rail hides this link; only recover focus if it fell to the page.
+                if (
+                  event.relatedTarget ||
+                  !document.hasFocus() ||
+                  document.activeElement !== document.body ||
+                  window.location.pathname.replace(/\/+$/, "") !== normalizedPath ||
+                  window.matchMedia("(min-width: 1024px)").matches ||
+                  getComputedStyle(event.currentTarget).display !== "none" ||
+                  document.querySelector("dialog[open], .adm-dialog[open], .adm-popover__panel")
+                ) {
+                  return;
+                }
+                const column = mainColumnRef.current;
+                if (!column) return;
+                const account = column.querySelector<HTMLButtonElement>(
+                  ".admin-topbar .admin-account-button:enabled",
+                );
+                const heading = column.querySelector<HTMLElement>("#admin-page-title");
+                const fallback = [account, heading].find(
+                  (target) => target && isMenuItemVisible(target, column),
+                );
+                fallback?.focus({ preventScroll: true });
+              }}
+            >
+              View public site <ArrowIcon className="admin-sidebar-public-link__icon" />
+            </GuardedLink>
             <button
               type="button"
               className="admin-rail-toggle"
@@ -1117,6 +1154,7 @@ function ShellBody({
                   <AccountMenu identity={identity} testMode={testMode} />
                   <button
                     type="button"
+                    ref={compactMenuTriggerRef}
                     className="admin-topbar-menu"
                     aria-haspopup="dialog"
                     aria-expanded={moreOpen}
@@ -1161,6 +1199,7 @@ function ShellBody({
                 })}
                 <button
                   type="button"
+                  ref={dockMenuTriggerRef}
                   className={`admin-tabbar-item${moreCurrent ? " is-active" : ""}`}
                   aria-haspopup="dialog"
                   aria-current={moreCurrent ? "true" : undefined}
@@ -1183,7 +1222,13 @@ function ShellBody({
                 }}
                 title="More"
                 variant="menu"
-                returnFocus={() => moreTriggerRef.current}
+                returnFocus={() =>
+                  [
+                    moreTriggerRef.current,
+                    compactMenuTriggerRef.current,
+                    dockMenuTriggerRef.current,
+                  ].find((button) => button?.getClientRects().length)
+                }
               >
                 <nav aria-label="More navigation">
                   {(moreMenu?.includeQuickTabs ? groups : moreGroups).map((group) => {

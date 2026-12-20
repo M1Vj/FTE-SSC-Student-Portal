@@ -37,7 +37,13 @@ function AttentionRow({ item }: { item: AttentionItem }) {
   );
 }
 
-export function AttentionList({ items }: { items: readonly AttentionItem[] }) {
+export function AttentionList({
+  items,
+  dashboardOnly = false,
+}: {
+  items: readonly AttentionItem[];
+  dashboardOnly?: boolean;
+}) {
   return (
     <Surface
       header={{ title: "To do", help: "dashboard.todo" }}
@@ -46,7 +52,9 @@ export function AttentionList({ items }: { items: readonly AttentionItem[] }) {
     >
       {items.length === 0 ? (
         <p className="dash-quiet" role="status">
-          Nothing needs your attention.
+          {dashboardOnly
+            ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."
+            : "Nothing needs your attention."}
         </p>
       ) : (
         <ScrollRegion label="To do items">
