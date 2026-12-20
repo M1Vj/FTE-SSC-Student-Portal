@@ -114,7 +114,20 @@ export async function processTrashStorage(
       }
     }
   } finally {
-    await trashRpc("admin_trash_object_state", { p_id: id, p_states: states, p_lease: job.lease });
+    const saved = await trashRpc("admin_trash_object_state", {
+      p_id: id,
+      p_states: states,
+      p_lease: job.lease,
+    });
+    if (status === "restored") {
+      const returned = new Set(
+        saved.objects
+          .filter(({ state }) => state === "returned")
+          .map(({ trash_path }) => trash_path),
+      );
+      if (states.some(({ state, trash_path }) => state === "returned" && !returned.has(trash_path)))
+        incomplete = true;
+    }
   }
   if (status === "purging" && !incomplete)
     await trashRpc("admin_trash_mark_purged", { p_ids: [id] });
@@ -133,12 +146,32 @@ export async function moveDeletedStorage(id: string, kind: TrashKind, requestId:
   }
 }
 
-export async function purgeLiveTrash(
-  id: string | null,
-  all = false,
+export async function verifyRestoredStorage(
+  objects: readonly { bucket: string; path: string }[],
   deadline = Date.now() + 35_000,
-) {
-  const { purged } = await trashRpc("admin_trash_purge", { p_id: id, p_all: all });
+): Promise<{ incomplete: boolean; unavailableFiles: number }> {
+  let incomplete = false;
+  let unavailableFiles = 0;
+  for (const { bucket, path } of objects) {
+    if (!isTrashObjectPath(bucket, path)) {
+      incomplete = true;
+      continue;
+    }
+    if (Date.now() >= deadline) {
+      incomplete = true;
+      break;
+    }
+    try {
+      if (!(await exists(bucket, path))) unavailableFiles += 1;
+    } catch {
+      incomplete = true;
+    }
+  }
+  return { incomplete, unavailableFiles };
+}
+
+export async function purgeLiveTrash(id: string | null, deadline = Date.now() + 35_000) {
+  const { purged } = await trashRpc("admin_trash_purge", { p_id: id });
   const purgedIds: string[] = [];
   const kept = new Set<string>(purged.flatMap(({ keptPaths }) => keptPaths));
   let incomplete = false;
@@ -157,4 +190,38 @@ export async function purgeLiveTrash(
     }
   }
   return { purgedIds, incomplete, keptPaths: [...kept] };
+}
+
+export async function emptyLiveTrash(
+  confirmationId: string,
+  actor: string,
+  deadline = Date.now() + 35_000,
+) {
+  const result = await trashRpc("admin_trash_empty_confirmed", {
+    p_confirmation_id: confirmationId,
+    p_actor: actor,
+  });
+  const kept = new Set<string>(result.keptPaths);
+  let incomplete = false;
+  for (const { trashId, trashPaths, keptPaths } of result.purged) {
+    for (const path of keptPaths) kept.add(path);
+    if (Date.now() >= deadline) {
+      incomplete = true;
+      break;
+    }
+    try {
+      const processed = await processTrashStorage(
+        trashId,
+        "purging",
+        undefined,
+        deadline,
+        trashPaths,
+      );
+      for (const path of processed.keptPaths) kept.add(path);
+      if (processed.incomplete) incomplete = true;
+    } catch {
+      incomplete = true;
+    }
+  }
+  return { purgedIds: result.purgedIds, incomplete, keptPaths: [...kept] };
 }

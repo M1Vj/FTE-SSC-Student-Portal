@@ -1,6 +1,5 @@
 import { DOCUMENT_ID } from "@/domain/document-uploads";
-import { signDocument } from "@/server/admin/document-storage";
-import { publicUploadedDocuments } from "@/server/admin/document-uploads";
+import { publicUploadedDocuments, signUploadedDocument } from "@/server/admin/document-uploads";
 
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 
@@ -19,7 +18,7 @@ export async function GET(
     if (!document) return new Response(null, { status: 404, headers });
     return new Response(null, {
       status: 307,
-      headers: { ...headers, Location: await signDocument(document) },
+      headers: { ...headers, Location: await signUploadedDocument(document) },
     });
   } catch {
     return new Response(null, { status: 503, headers });

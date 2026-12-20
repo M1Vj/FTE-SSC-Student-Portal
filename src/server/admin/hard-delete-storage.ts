@@ -2,15 +2,23 @@ import "server-only";
 
 import { PUBLIC_MEDIA_PATH } from "@/domain/admin-public-media";
 import { isOfficerPortraitPath } from "@/domain/officer-portrait";
-import { takeSandboxExcuseFile } from "@/server/event-attendance/excuse-attachments";
+import {
+  hasSandboxExcuseFile,
+  takeSandboxExcuseFile,
+} from "@/server/event-attendance/excuse-attachments";
 import { paymentSandbox } from "@/server/payments/store";
 import {
   DOCUMENT_BUCKET,
   DOCUMENT_OBJECT_PATH,
+  hasSandboxDocumentBytes,
   takeSandboxDocumentBytes,
 } from "./document-storage";
-import { takeSandboxOfficerPortrait } from "./officer-portraits";
-import { PUBLIC_MEDIA_BUCKET, takeSandboxPublicMedia } from "./public-media";
+import { readSandboxPortrait, takeSandboxOfficerPortrait } from "./officer-portraits";
+import {
+  PUBLIC_MEDIA_BUCKET,
+  readSandboxPublicMedia,
+  takeSandboxPublicMedia,
+} from "./public-media";
 import type { SandboxTrashBytes } from "./sandbox-trash";
 import type { TrashKind } from "./trash-types";
 
@@ -49,6 +57,24 @@ export function isTrashObjectPath(bucket: string, path: string, kind?: TrashKind
     (foundation || kind === "uploaded_document") &&
     DOCUMENT_OBJECT_PATH.test(path)
   );
+}
+
+export async function hasSandboxTrashFile(
+  reference: string,
+  kind?: TrashKind,
+): Promise<boolean | null> {
+  const mediaPrefix = "/api/sandbox/admin-media/";
+  const [bucket, path] = reference.startsWith(mediaPrefix)
+    ? [PUBLIC_MEDIA_BUCKET, reference.slice(mediaPrefix.length)]
+    : [reference.split("/")[0] ?? "", reference.slice(reference.indexOf("/") + 1)];
+  if (!bucket || !path || !isTrashObjectPath(bucket, path, kind)) return null;
+  if (bucket === DOCUMENT_BUCKET) return hasSandboxDocumentBytes(path);
+  if (bucket === PUBLIC_MEDIA_BUCKET) return (await readSandboxPublicMedia(path)) !== null;
+  if (bucket === "officer-portraits")
+    return (await readSandboxPortrait(`officer-portraits/${path}`)) !== null;
+  if (bucket === EXCUSE_BUCKET) return hasSandboxExcuseFile(path);
+  if (bucket === PROOF_BUCKET) return paymentSandbox().proofs.has(path);
+  return null;
 }
 
 export async function captureSandboxTrashFiles(references: readonly string[], kind: TrashKind) {

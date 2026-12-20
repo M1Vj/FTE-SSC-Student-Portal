@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -18,10 +18,15 @@ import {
 } from "@/components/admin/ui";
 import {
   emptyTrashAction,
+  prepareEmptyTrashAction,
   purgeTrashAction,
   restoreTrashAction,
 } from "@/server/admin/actions/trash";
-import type { TrashItem, TrashRestoreResult } from "@/server/admin/trash-types";
+import type {
+  TrashEmptyConfirmation,
+  TrashItem,
+  TrashRestoreResult,
+} from "@/server/admin/trash-types";
 import {
   expiryLabel,
   isRestorable,
@@ -165,14 +170,14 @@ function TrashRow({
 
 function TrashDialog({
   pending,
-  itemCount,
   onClose,
+  onRefresh,
   onDone,
 }: {
   pending: Pending;
-  itemCount: number;
   onClose: () => void;
-  onDone: (removedIds: string[] | "all", notice: { message: string; warn: boolean }) => void;
+  onRefresh: () => void;
+  onDone: (removedIds: string[], notice: { message: string; warn: boolean }) => void;
 }) {
   const fieldId = useId();
   const formId = `${fieldId}-form`;
@@ -180,13 +185,18 @@ function TrashDialog({
   const [typed, setTyped] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<TrashEmptyConfirmation | null>(null);
+  const [preparing, setPreparing] = useState(pending.type === "empty");
+  const [conflictNeedsRefresh, setConflictNeedsRefresh] = useState(false);
   const inFlight = useRef(false);
+  const prepareSeq = useRef(0);
 
+  const isEmpty = pending.type === "empty";
   const restore = pending.type === "restore";
   const expected =
     pending.type === "purge"
       ? pending.item.label || kindLabel(pending.item.kind)
-      : pending.type === "empty"
+      : isEmpty
         ? EMPTY_WORD
         : null;
   const title =
@@ -195,7 +205,58 @@ function TrashDialog({
       : pending.type === "purge"
         ? "Delete forever?"
         : "Empty Trash?";
-  const ready = expected === null || typed === expected;
+
+  const fetchConfirmation = useCallback(
+    async (seq: number) => {
+      try {
+        const result = await prepareEmptyTrashAction();
+        if (seq !== prepareSeq.current) return;
+        if (!result.ok) {
+          setConfirmation(null);
+          setError(result.error.message);
+          requestAnimationFrame(() => errorRef.current?.focus());
+          return;
+        }
+        setConfirmation(result.data);
+        if (result.data.itemCount === 0) onRefresh();
+      } catch {
+        if (seq !== prepareSeq.current) return;
+        setConfirmation(null);
+        setError("Trash could not be prepared. Reload and try again.");
+        requestAnimationFrame(() => errorRef.current?.focus());
+      } finally {
+        if (seq === prepareSeq.current) setPreparing(false);
+      }
+    },
+    [onRefresh],
+  );
+
+  const reloadConfirmation = useCallback(() => {
+    const seq = ++prepareSeq.current;
+    setPreparing(true);
+    setError(null);
+    setConflictNeedsRefresh(false);
+    setTyped("");
+    void fetchConfirmation(seq);
+  }, [fetchConfirmation]);
+
+  useEffect(() => {
+    if (!isEmpty) return;
+    const seq = ++prepareSeq.current;
+    void fetchConfirmation(seq);
+    return () => {
+      prepareSeq.current += 1;
+    };
+  }, [isEmpty, fetchConfirmation]);
+
+  const ready = isEmpty
+    ? !preparing &&
+      confirmation !== null &&
+      confirmation.confirmationId !== null &&
+      confirmation.itemCount > 0 &&
+      !conflictNeedsRefresh &&
+      typed === EMPTY_WORD
+    : expected === null || typed === expected;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -214,11 +275,27 @@ function TrashDialog({
         if (!result.ok) throw new Error(result.error.message);
         onDone([pending.item.id], { message: `“${expected}” deleted forever.`, warn: false });
       } else {
-        const result = await emptyTrashAction();
-        if (!result.ok) throw new Error(result.error.message);
+        if (!confirmation?.confirmationId) return;
+        const result = await emptyTrashAction(confirmation.confirmationId);
+        if (!result.ok) {
+          setError(result.error.message);
+          if (
+            result.error.code === "conflict" ||
+            result.error.code === "not_found" ||
+            result.error.code === "invalid_input"
+          ) {
+            setTyped("");
+            setConflictNeedsRefresh(true);
+            onRefresh();
+          }
+          requestAnimationFrame(() => errorRef.current?.focus());
+          return;
+        }
         const count = result.data.purgedIds.length;
-        onDone("all", {
-          message: `Trash emptied. ${count === 1 ? "1 item was" : `${count} items were`} deleted forever.`,
+        onDone(result.data.purgedIds, {
+          message: confirmation.hasMore
+            ? `${count === 1 ? "1 item was" : `${count} items were`} deleted forever. Remaining items are still in Trash.`
+            : `Trash emptied. ${count === 1 ? "1 item was" : `${count} items were`} deleted forever.`,
           warn: false,
         });
       }
@@ -235,6 +312,11 @@ function TrashDialog({
     }
   }
 
+  const remainingAfterBatch =
+    confirmation && confirmation.hasMore ? confirmation.totalEligible - confirmation.itemCount : 0;
+  const showRefreshConfirmation =
+    isEmpty && !preparing && !working && (conflictNeedsRefresh || confirmation === null);
+
   return (
     <Dialog
       open
@@ -250,6 +332,11 @@ function TrashDialog({
           <Button variant="secondary" data-dialog-cancel="" disabled={working} onClick={onClose}>
             Cancel
           </Button>
+          {showRefreshConfirmation ? (
+            <Button variant="secondary" onClick={reloadConfirmation}>
+              Review updated list
+            </Button>
+          ) : null}
           <Button
             type="submit"
             form={formId}
@@ -263,7 +350,7 @@ function TrashDialog({
                 : "Restore"
               : working
                 ? "Deleting…"
-                : pending.type === "empty"
+                : isEmpty
                   ? "Empty Trash"
                   : "Delete forever"}
           </Button>
@@ -275,7 +362,7 @@ function TrashDialog({
         className="adm-permanent-delete-form"
         onSubmit={submit}
         noValidate
-        aria-busy={working}
+        aria-busy={working || preparing}
       >
         <div className="adm-reason-summary">
           {pending.type === "restore" ? (
@@ -285,21 +372,32 @@ function TrashDialog({
             </>
           ) : pending.type === "purge" ? (
             <p>This removes it and its files for good. You can’t undo this.</p>
+          ) : preparing ? (
+            <p>Reviewing items in Trash…</p>
+          ) : confirmation === null ? (
+            <p>Trash could not be reviewed yet.</p>
+          ) : confirmation.itemCount === 0 ? (
+            <p>Trash is already empty.</p>
+          ) : confirmation.hasMore ? (
+            <p>
+              The {confirmation.itemCount} items in this batch (of {confirmation.totalEligible} in
+              Trash) and their files will be removed for good. The remaining{" "}
+              {remainingAfterBatch === 1 ? "1 item" : `${remainingAfterBatch} items`} will stay in
+              Trash. You can’t undo this.
+            </p>
           ) : (
             <p>
-              {itemCount === 1
+              {confirmation.itemCount === 1
                 ? "The 1 item in Trash and its files will be removed for good."
-                : `All ${itemCount} items in Trash and their files will be removed for good.`}{" "}
+                : `All ${confirmation.itemCount} items in Trash and their files will be removed for good.`}{" "}
               You can’t undo this.
             </p>
           )}
         </div>
-        {expected !== null ? (
+        {expected !== null && (!isEmpty || confirmation === null || confirmation.itemCount > 0) ? (
           <div className="admin-kit-field">
             <label className="admin-ui-label admin-kit-field__label" htmlFor={fieldId}>
-              {pending.type === "empty"
-                ? "Type EMPTY to confirm"
-                : "Type the exact name to confirm"}
+              {isEmpty ? "Type EMPTY to confirm" : "Type the exact name to confirm"}
             </label>
             <code id={`${fieldId}-expected`} className="adm-permanent-delete-name">
               {expected}
@@ -310,7 +408,11 @@ function TrashDialog({
               autoComplete="off"
               spellCheck={false}
               value={typed}
-              disabled={working}
+              disabled={
+                working ||
+                preparing ||
+                (isEmpty && (!confirmation?.confirmationId || conflictNeedsRefresh))
+              }
               onChange={(event) => setTyped(event.target.value)}
               aria-describedby={`${fieldId}-expected`}
             />
@@ -390,10 +492,12 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
     setPending(next);
   }
 
-  function finish(removed: string[] | "all", notice: { message: string; warn: boolean }) {
-    setItems((list) =>
-      removed === "all" ? [] : (list ?? []).filter((item) => !removed.includes(item.id)),
-    );
+  const refresh = useCallback(() => {
+    router.refresh();
+  }, [router]);
+
+  function finish(removed: string[], notice: { message: string; warn: boolean }) {
+    setItems((list) => (list ?? []).filter((item) => !removed.includes(item.id)));
     setPending(null);
     notify(notice.message, { tone: notice.warn ? "warning" : "success" });
     router.refresh();
@@ -500,8 +604,8 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
         <TrashDialog
           key={dialogKey}
           pending={pending}
-          itemCount={items.length}
           onClose={() => setPending(null)}
+          onRefresh={refresh}
           onDone={finish}
         />
       ) : null}

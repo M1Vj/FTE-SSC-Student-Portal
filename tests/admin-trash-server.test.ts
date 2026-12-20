@@ -3,9 +3,18 @@ import { GET } from "../app/api/cron/trash-purge/route";
 import {
   emptyTrashAction,
   listTrash,
+  prepareEmptyTrashAction,
   purgeTrashAction,
   restoreTrashAction,
 } from "@/server/admin/actions/trash";
+import {
+  addSandboxTrash,
+  emptySandboxTrash,
+  prepareSandboxEmptyTrash,
+  purgeSandboxTrashDetailed,
+  restoreSandboxTrash,
+  SandboxTrashCapture,
+} from "@/server/admin/sandbox-trash";
 import { moveDeletedStorage, processTrashStorage } from "@/server/admin/trash-storage";
 
 const mocks = vi.hoisted(() => ({ guard: vi.fn(), requireSuperAdmin: vi.fn(), cache: vi.fn() }));
@@ -99,7 +108,7 @@ function backend() {
         });
       case "/rest/v1/rpc/admin_trash_object_state":
         state = body.p_states[0]?.state ?? state;
-        return Response.json({ trashId: id, objects });
+        return Response.json({ trashId: id, objects: [{ ...objects[0], state }] });
       case "/rest/v1/rpc/admin_trash_restore":
         if (conflict) return Response.json({ code: "PT409", message: conflict }, { status: 409 });
         if (status !== "restored") {
@@ -125,7 +134,7 @@ function backend() {
             : [],
         );
       case "/rest/v1/rpc/admin_trash_purge":
-        if (expired || body.p_id === id || body.p_all) status = "purging";
+        if (expired || body.p_id === id) status = "purging";
         return Response.json({
           purged:
             status === "purging"
@@ -427,10 +436,11 @@ describe("Trash server operations", () => {
     for (const result of await Promise.all([
       restoreTrashAction(id),
       purgeTrashAction(id),
-      emptyTrashAction(),
+      prepareEmptyTrashAction(),
+      emptyTrashAction(id),
     ]))
       expect(result).toEqual(denial);
-    expect(mocks.guard.mock.calls).toEqual(Array.from({ length: 3 }, () => ["admin-hard-delete"]));
+    expect(mocks.guard.mock.calls).toEqual(Array.from({ length: 4 }, () => ["admin-hard-delete"]));
     expect(stub.transport).not.toHaveBeenCalled();
   });
 
@@ -444,5 +454,698 @@ describe("Trash server operations", () => {
       error: { code: "conflict", message },
     });
     expect(stub.transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed confirmation IDs before calling Supabase", async () => {
+    const stub = backend();
+    expect(await emptyTrashAction("not-a-uuid")).toEqual({
+      ok: false,
+      error: { code: "invalid_input", message: "Open Empty Trash again to confirm." },
+    });
+    expect(stub.transport).not.toHaveBeenCalled();
+  });
+
+  it("prepares and executes exact-set Empty Trash, handles PT409 conflicts, and retries only pending rows", async () => {
+    const confirmationId = "00000000-0000-4000-8000-000000000101";
+    const id1 = "00000000-0000-4000-8000-000000000111";
+    const id2 = "00000000-0000-4000-8000-000000000112";
+    const id3Arrived = "00000000-0000-4000-8000-000000000113";
+    const path1 = "00000000-0000-4000-8000-000000000121.pdf";
+    const path2 = "00000000-0000-4000-8000-000000000122.pdf";
+    const path3 = "00000000-0000-4000-8000-000000000123.pdf";
+    const tp1 = `${id1}/${bucket}/${path1}`;
+    const tp2 = `${id2}/${bucket}/${path2}`;
+    const tp3 = `${id3Arrived}/${bucket}/${path3}`;
+
+    const rows = new Map<
+      string,
+      { status: string; path: string; trashPath: string; state: string }
+    >([
+      [id1, { status: "trashed", path: path1, trashPath: tp1, state: "moved" }],
+      [id2, { status: "trashed", path: path2, trashPath: tp2, state: "moved" }],
+    ]);
+    let committed = false;
+    let conflictOnConfirm = false;
+    let failSecondDelete = true;
+    const deletedPrefixes: string[] = [];
+
+    const transport = vi.fn(async (url: string, init: RequestInit) => {
+      const pathname = new URL(url).pathname;
+      const body = init.body ? JSON.parse(init.body as string) : undefined;
+      if (pathname === "/rest/v1/rpc/admin_trash_prepare_empty") {
+        return Response.json({
+          confirmationId,
+          itemIds: [id1, id2],
+          itemCount: 2,
+          totalEligible: 2,
+          hasMore: false,
+          expiresAt: "2026-12-05T00:00:00Z",
+        });
+      }
+      if (pathname === "/rest/v1/rpc/admin_trash_empty_confirmed") {
+        expect(body).toEqual({ p_confirmation_id: confirmationId, p_actor: "Fixture" });
+        if (conflictOnConfirm) {
+          return Response.json(
+            {
+              code: "PT409",
+              message:
+                "Trash changed since you opened Empty Trash. Review the updated list and confirm again.",
+            },
+            { status: 409 },
+          );
+        }
+        const alreadyCommitted = committed;
+        committed = true;
+        const purgingIds = [id1, id2].filter((candidate) => {
+          const row = rows.get(candidate)!;
+          if (!alreadyCommitted) row.status = "purging";
+          return row.status === "purging";
+        });
+        return Response.json({
+          alreadyCommitted,
+          confirmationId,
+          purgedIds: [id1, id2],
+          keptPaths: [],
+          purged: purgingIds.map((candidate) => ({
+            trashId: candidate,
+            trashPaths: [rows.get(candidate)!.trashPath],
+            keptPaths: [],
+          })),
+        });
+      }
+      if (pathname === "/rest/v1/rpc/admin_trash_claim_storage") {
+        const row = rows.get(body.p_id)!;
+        return Response.json({
+          lease,
+          kind: "uploaded_document",
+          keptPaths: [],
+          objects: [{ bucket, path: row.path, trash_path: row.trashPath, state: row.state }],
+        });
+      }
+      if (pathname === "/rest/v1/rpc/admin_trash_object_state") {
+        return Response.json({ trashId: body.p_id, objects: [] });
+      }
+      if (pathname === "/rest/v1/rpc/admin_trash_mark_purged") {
+        for (const purgedId of body.p_ids as string[]) rows.get(purgedId)!.status = "purged";
+        return Response.json({ purgedIds: body.p_ids });
+      }
+      if (pathname === "/storage/v1/object/trash") {
+        const prefixes = body.prefixes as string[];
+        if (failSecondDelete && prefixes.includes(tp2)) return new Response(null, { status: 503 });
+        deletedPrefixes.push(...prefixes);
+        return Response.json([]);
+      }
+      throw new Error(`Unexpected request ${pathname}`);
+    });
+    vi.stubGlobal("fetch", transport);
+
+    const prepared = await prepareEmptyTrashAction();
+    expect(prepared).toMatchObject({
+      ok: true,
+      data: { confirmationId, itemIds: [id1, id2], itemCount: 2, hasMore: false },
+    });
+
+    // Conflict fails closed with zero Storage DELETE calls.
+    conflictOnConfirm = true;
+    expect(await emptyTrashAction(confirmationId)).toEqual({
+      ok: false,
+      error: {
+        code: "conflict",
+        message:
+          "Trash changed since you opened Empty Trash. Review the updated list and confirm again.",
+      },
+    });
+    expect(deletedPrefixes).toEqual([]);
+
+    // New item arrives after preview; first submit deletes id1, fails Storage DELETE on id2.
+    conflictOnConfirm = false;
+    rows.set(id3Arrived, { status: "trashed", path: path3, trashPath: tp3, state: "moved" });
+    expect(await emptyTrashAction(confirmationId)).toEqual({
+      ok: false,
+      error: {
+        code: "upstream_error",
+        message: "Some files could not be removed. Try again to finish emptying Trash.",
+      },
+    });
+    expect(deletedPrefixes).toEqual([tp1]);
+    expect(rows.get(id1)!.status).toBe("purged");
+    expect(rows.get(id2)!.status).toBe("purging");
+    expect(rows.get(id3Arrived)!.status).toBe("trashed");
+
+    // Retry with SAME confirmationId resumes ONLY id2 and never touches id3Arrived.
+    failSecondDelete = false;
+    expect(await emptyTrashAction(confirmationId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { purgedIds: [id1, id2], keptPaths: [] },
+    });
+    expect(deletedPrefixes).toEqual([tp1, tp2]);
+    expect(rows.get(id2)!.status).toBe("purged");
+    expect(rows.get(id3Arrived)!.status).toBe("trashed");
+  });
+
+  it("handles shared-attachment storage orderings (trashed donor, purged donor transfer, purging donor reclaim) and honest restore verification", async () => {
+    const donorId = "00000000-0000-4000-8000-000000000201";
+    const sibId = "00000000-0000-4000-8000-000000000202";
+    const sharedPath = "00000000-0000-4000-8000-000000000203.pdf";
+    const donorKey = `${donorId}/${bucket}/${sharedPath}`;
+
+    function sharedBackend() {
+      const storage = new Set<string>([`trash/${donorKey}`]);
+      const deletes: string[] = [];
+      const moves: unknown[] = [];
+      let donorStatus: "trashed" | "purging" | "purged" = "trashed";
+      let sibStatus: "trashed" | "restored" | "purging" | "purged" = "trashed";
+      let owner: "donor" | "sibling" = "donor";
+      let objState = "moved";
+      let verifyObjects: { bucket: string; path: string }[] | undefined;
+      let infoStatusOverride: number | undefined;
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init: RequestInit) => {
+          const pathname = new URL(url).pathname;
+          const body = init.body ? JSON.parse(init.body as string) : undefined;
+          if (pathname === "/rest/v1/rpc/admin_trash_purge") {
+            const target = body.p_id as string;
+            if (target === donorId) {
+              donorStatus = "purging";
+              if (owner === "donor" && sibStatus === "trashed") {
+                owner = "sibling";
+                return Response.json({
+                  purged: [{ trashId: donorId, trashPaths: [], keptPaths: [donorKey] }],
+                });
+              }
+              return Response.json({
+                purged: [
+                  {
+                    trashId: donorId,
+                    trashPaths: owner === "donor" ? [donorKey] : [],
+                    keptPaths: [],
+                  },
+                ],
+              });
+            }
+            sibStatus = "purging";
+            return Response.json({
+              purged: [
+                {
+                  trashId: sibId,
+                  trashPaths: owner === "sibling" ? [donorKey] : [],
+                  keptPaths: [],
+                },
+              ],
+            });
+          }
+          if (pathname === "/rest/v1/rpc/admin_trash_restore") {
+            sibStatus = "restored";
+            if (owner === "donor" && (donorStatus === "trashed" || donorStatus === "purging")) {
+              owner = "sibling";
+            }
+            const objects =
+              owner === "sibling"
+                ? [
+                    {
+                      bucket,
+                      path: sharedPath,
+                      trash_path: donorKey,
+                      source_trash_id: donorId,
+                      state: "return_pending",
+                    },
+                  ]
+                : [];
+            if (objects.length) objState = "return_pending";
+            return Response.json({
+              trashId: sibId,
+              kind: "uploaded_document",
+              objects,
+              skippedLinks: [],
+              ...(verifyObjects ? { verifyObjects } : {}),
+            });
+          }
+          if (pathname === "/rest/v1/rpc/admin_trash_claim_storage") {
+            const target = body.p_id as string;
+            const owns =
+              (target === donorId && owner === "donor") ||
+              (target === sibId && owner === "sibling");
+            return Response.json({
+              lease,
+              kind: "uploaded_document",
+              keptPaths: [],
+              objects: owns
+                ? [
+                    {
+                      bucket,
+                      path: sharedPath,
+                      trash_path: donorKey,
+                      ...(target === sibId ? { source_trash_id: donorId } : {}),
+                      state: objState,
+                    },
+                  ]
+                : [],
+            });
+          }
+          if (pathname === "/rest/v1/rpc/admin_trash_object_state") {
+            const target = body.p_id as string;
+            if (body.p_states?.[0]?.state) objState = body.p_states[0].state;
+            const owns =
+              (target === donorId && owner === "donor") ||
+              (target === sibId && owner === "sibling");
+            return Response.json({
+              trashId: target,
+              objects: owns
+                ? [
+                    {
+                      bucket,
+                      path: sharedPath,
+                      trash_path: donorKey,
+                      ...(target === sibId ? { source_trash_id: donorId } : {}),
+                      state: objState,
+                    },
+                  ]
+                : [],
+            });
+          }
+          if (pathname === "/rest/v1/rpc/admin_trash_mark_purged") {
+            for (const target of body.p_ids as string[]) {
+              if (target === donorId) donorStatus = "purged";
+              if (target === sibId) sibStatus = "purged";
+            }
+            return Response.json({ purgedIds: body.p_ids });
+          }
+          if (pathname === "/storage/v1/object/move") {
+            moves.push(body);
+            const from = `${body.bucketId}/${body.sourceKey}`;
+            const to = `${body.destinationBucket}/${body.destinationKey}`;
+            if (!storage.has(from)) return missing();
+            storage.delete(from);
+            storage.add(to);
+            return Response.json({});
+          }
+          if (pathname === "/storage/v1/object/trash") {
+            for (const prefix of body.prefixes as string[]) {
+              deletes.push(prefix);
+              storage.delete(`trash/${prefix}`);
+            }
+            return Response.json([]);
+          }
+          if (pathname.startsWith("/storage/v1/object/info/")) {
+            if (infoStatusOverride) return new Response(null, { status: infoStatusOverride });
+            const key = pathname.slice("/storage/v1/object/info/".length);
+            return storage.has(key) ? Response.json({}) : missing();
+          }
+          throw new Error(`Unexpected request ${pathname}`);
+        }),
+      );
+
+      return {
+        storage,
+        deletes,
+        moves,
+        setDonorPurging: () => {
+          donorStatus = "purging";
+        },
+        setVerifyOnly: (objects: { bucket: string; path: string }[], infoStatus?: number) => {
+          owner = "donor";
+          donorStatus = "purged";
+          verifyObjects = objects;
+          infoStatusOverride = infoStatus;
+        },
+      };
+    }
+
+    // Ordering 1: restore sibling while donor is trashed -> bytes moved to live, unavailableFiles: 0.
+    const o1 = sharedBackend();
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 0 },
+    });
+    expect(o1.storage.has(`${bucket}/${sharedPath}`)).toBe(true);
+    expect(o1.deletes).toEqual([]);
+
+    // Ordering 2a: purge donor while sibling trashed -> NO Storage DELETE; then restore sibling -> bytes moved from donor key!
+    const o2a = sharedBackend();
+    expect(await purgeTrashAction(donorId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { purgedIds: [donorId], keptPaths: [donorKey] },
+    });
+    expect(o2a.deletes).toEqual([]);
+    expect(o2a.storage.has(`trash/${donorKey}`)).toBe(true);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 0 },
+    });
+    expect(o2a.storage.has(`${bucket}/${sharedPath}`)).toBe(true);
+
+    // Ordering 2b: purge donor then ALSO purge sibling -> Storage DELETE issued for donor key!
+    const o2b = sharedBackend();
+    expect(await purgeTrashAction(donorId)).toMatchObject({ ok: true });
+    expect(o2b.deletes).toEqual([]);
+    expect(await purgeTrashAction(sibId)).toMatchObject({ ok: true });
+    expect(o2b.deletes).toEqual([donorKey]);
+    expect(o2b.storage.size).toBe(0);
+
+    // Ordering 3: donor enters purging, sibling restores -> reclaims from purging donor, donor deletes nothing!
+    const o3 = sharedBackend();
+    o3.setDonorPurging();
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 0 },
+    });
+    expect(o3.storage.has(`${bucket}/${sharedPath}`)).toBe(true);
+    expect(await purgeTrashAction(donorId)).toMatchObject({ ok: true });
+    expect(o3.deletes).toEqual([]);
+
+    // Honest restore reporting via verifyObjects: live exists -> 0, missing (404) -> 1, error (503) -> incomplete.
+    const vExist = sharedBackend();
+    vExist.storage.clear();
+    vExist.storage.add(`${bucket}/${sharedPath}`);
+    vExist.setVerifyOnly([{ bucket, path: sharedPath }]);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 0 },
+    });
+
+    const vMissing = sharedBackend();
+    vMissing.storage.clear();
+    vMissing.setVerifyOnly([{ bucket, path: sharedPath }]);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 1 },
+    });
+
+    const vError = sharedBackend();
+    vError.storage.clear();
+    vError.setVerifyOnly([{ bucket, path: sharedPath }], 503);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: {
+        trashId: sibId,
+        skippedLinks: [],
+        unavailableFiles: 0,
+        storageCleanupIncomplete: true,
+      },
+    });
+
+    // Cross-kind verifyObjects: legacy_document survivor photo/doc + payment_submission qrUrl verify cleanly.
+    const legPhoto = "events/00000000-0000-4000-8000-000000000211.jpg";
+    const legDoc = "00000000-0000-4000-8000-000000000212.pdf";
+    const qrPath = "payments/00000000-0000-4000-8000-000000000213.png";
+    const crossKindStub = vi.fn(async (url: string) => {
+      const pathname = new URL(url).pathname;
+      if (pathname === "/rest/v1/rpc/admin_trash_restore") {
+        return Response.json({
+          trashId: sibId,
+          kind: "legacy_document",
+          objects: [],
+          verifyObjects: [
+            { bucket: "admin-public-media", path: legPhoto },
+            { bucket: "council-documents", path: legDoc },
+          ],
+          skippedLinks: [],
+        });
+      }
+      if (pathname === `/storage/v1/object/info/admin-public-media/${legPhoto}`)
+        return Response.json({});
+      if (pathname === `/storage/v1/object/info/council-documents/${legDoc}`) return missing();
+      throw new Error(`Unexpected request ${pathname}`);
+    });
+    vi.stubGlobal("fetch", crossKindStub);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 1 },
+    });
+
+    const qrStub = vi.fn(async (url: string) => {
+      const pathname = new URL(url).pathname;
+      if (pathname === "/rest/v1/rpc/admin_trash_restore") {
+        return Response.json({
+          trashId: sibId,
+          kind: "payment_submission",
+          objects: [],
+          verifyObjects: [{ bucket: "admin-public-media", path: qrPath }],
+          skippedLinks: [],
+        });
+      }
+      if (pathname === `/storage/v1/object/info/admin-public-media/${qrPath}`) return missing();
+      throw new Error(`Unexpected request ${pathname}`);
+    });
+    vi.stubGlobal("fetch", qrStub);
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 1 },
+    });
+  });
+
+  it("enforces sandbox parity for confirmed Empty Trash, shared-attachment retention, and honest missing-file reporting", async () => {
+    const sandboxGlobal = globalThis as typeof globalThis & {
+      fteAdminTrash?: Map<string, unknown>;
+      fteAdminTrashConfirmations?: Map<string, unknown>;
+    };
+    sandboxGlobal.fteAdminTrash?.clear();
+    sandboxGlobal.fteAdminTrashConfirmations?.clear();
+
+    const restoredRefs: string[] = [];
+    const sharedRef = `council-documents/00000000-0000-4000-8000-000000000301.pdf`;
+    const missingRef = `council-documents/00000000-0000-4000-8000-000000000302.pdf`;
+
+    const captureSib = new SandboxTrashCapture();
+    captureSib.media.add(sharedRef);
+    const sibId = addSandboxTrash(
+      {
+        kind: "uploaded_document",
+        rootId: "sib",
+        label: "Sib",
+        actor: "AdminA",
+        reason: "Reason for sib",
+      },
+      captureSib,
+      [],
+      [],
+    );
+
+    const captureDonor = new SandboxTrashCapture();
+    captureDonor.media.add(sharedRef);
+    const donorId = addSandboxTrash(
+      {
+        kind: "uploaded_document",
+        rootId: "donor",
+        label: "Donor",
+        actor: "AdminA",
+        reason: "Reason for donor",
+      },
+      captureDonor,
+      [{ reference: sharedRef, restore: () => void restoredRefs.push(sharedRef) }],
+      [],
+    );
+
+    // Purging donor transfers shared bytes to restorable sibling and surfaces keptPaths!
+    expect(purgeSandboxTrashDetailed(donorId)).toEqual({
+      purgedIds: [donorId],
+      keptPaths: [sharedRef],
+    });
+    expect(await restoreSandboxTrash(sibId, "AdminA")).toEqual({
+      ok: true,
+      mode: "sandbox",
+      data: { trashId: sibId, skippedLinks: [], unavailableFiles: 0 },
+    });
+    expect(restoredRefs).toEqual([sharedRef]);
+
+    // Honest missing-file reporting in sandbox for both uploaded_document and payment_submission qrUrl.
+    const captureMissing = new SandboxTrashCapture();
+    captureMissing.media.add(missingRef);
+    const missingId = addSandboxTrash(
+      {
+        kind: "uploaded_document",
+        rootId: "miss",
+        label: "Miss",
+        actor: "AdminA",
+        reason: "Reason for miss",
+      },
+      captureMissing,
+      [],
+      [],
+    );
+    expect(await restoreSandboxTrash(missingId, "AdminA")).toEqual({
+      ok: true,
+      mode: "sandbox",
+      data: {
+        trashId: missingId,
+        skippedLinks: [],
+        unavailableFiles: 1,
+        storageCleanupIncomplete: true,
+      },
+    });
+    const missingQr = "/api/sandbox/admin-media/payments/00000000-0000-4000-8000-000000000303.png";
+    const captureMissingQr = new SandboxTrashCapture();
+    captureMissingQr.media.add(missingQr);
+    const missingQrId = addSandboxTrash(
+      {
+        kind: "payment_submission",
+        rootId: "miss-qr",
+        label: "Miss QR",
+        actor: "AdminA",
+        reason: "Reason for miss qr",
+      },
+      captureMissingQr,
+      [],
+      [],
+    );
+    expect(await restoreSandboxTrash(missingQrId, "AdminA")).toEqual({
+      ok: true,
+      mode: "sandbox",
+      data: {
+        trashId: missingQrId,
+        skippedLinks: [],
+        unavailableFiles: 1,
+        storageCleanupIncomplete: true,
+      },
+    });
+
+    // Confirmed Empty Trash in sandbox: 201 items -> cap 200, arrival untouched, foreign actor blocked, idempotent retry.
+    sandboxGlobal.fteAdminTrash?.clear();
+    sandboxGlobal.fteAdminTrashConfirmations?.clear();
+    for (let i = 0; i < 201; i++) {
+      addSandboxTrash(
+        {
+          kind: "message",
+          rootId: `m-${i}`,
+          label: `Msg ${i}`,
+          actor: "AdminA",
+          reason: "Bulk test reason",
+        },
+        new SandboxTrashCapture(),
+        [],
+        [],
+      );
+    }
+    const prep = prepareSandboxEmptyTrash("AdminA");
+    expect(prep.confirmationId).toEqual(expect.any(String));
+    expect(prep.itemCount).toBe(200);
+    expect(prep.totalEligible).toBe(201);
+    expect(prep.hasMore).toBe(true);
+
+    const arrived = addSandboxTrash(
+      {
+        kind: "message",
+        rootId: "arrived",
+        label: "Arrived",
+        actor: "AdminA",
+        reason: "Arrived later",
+      },
+      new SandboxTrashCapture(),
+      [],
+      [],
+    );
+    expect(emptySandboxTrash(prep.confirmationId!, "AdminB")).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+    const first = emptySandboxTrash(prep.confirmationId!, "AdminA");
+    expect(first).toMatchObject({ ok: true, data: { purgedIds: prep.itemIds } });
+    // Retry returns same receipt without touching arrived or #201.
+    expect(emptySandboxTrash(prep.confirmationId!, "AdminA")).toEqual(first);
+    expect(await restoreSandboxTrash(arrived, "AdminA")).toMatchObject({ ok: true });
+
+    // Restore + arrival swap fails closed.
+    const prep2 = prepareSandboxEmptyTrash("AdminA");
+    expect(prep2.itemCount).toBe(1);
+    await restoreSandboxTrash(prep2.itemIds[0]!, "AdminA");
+    addSandboxTrash(
+      { kind: "message", rootId: "swap", label: "Swap", actor: "AdminA", reason: "Swap reason" },
+      new SandboxTrashCapture(),
+      [],
+      [],
+    );
+    expect(emptySandboxTrash(prep2.confirmationId!, "AdminA")).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+  });
+
+  it("marks restore incomplete when admin_trash_object_state keeps a document return_pending", async () => {
+    const donorId = "00000000-0000-4000-8000-000000000401";
+    const sibId = "00000000-0000-4000-8000-000000000402";
+    const docPath = "00000000-0000-4000-8000-000000000403.pdf";
+    const donorKey = `${donorId}/${bucket}/${docPath}`;
+    const lease = "00000000-0000-4000-8000-000000000404";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const pathname = new URL(url).pathname;
+        if (pathname === "/rest/v1/rpc/admin_trash_restore") {
+          return Response.json({
+            trashId: sibId,
+            kind: "uploaded_document",
+            objects: [
+              {
+                bucket,
+                path: docPath,
+                trash_path: donorKey,
+                source_trash_id: donorId,
+                state: "return_pending",
+              },
+            ],
+            skippedLinks: [],
+          });
+        }
+        if (pathname === "/rest/v1/rpc/admin_trash_claim_storage") {
+          return Response.json({
+            lease,
+            kind: "uploaded_document",
+            keptPaths: [],
+            objects: [
+              {
+                bucket,
+                path: docPath,
+                trash_path: donorKey,
+                source_trash_id: donorId,
+                state: "return_pending",
+              },
+            ],
+          });
+        }
+        if (pathname === "/storage/v1/object/move") {
+          return Response.json({});
+        }
+        if (pathname === "/rest/v1/rpc/admin_trash_object_state") {
+          // Simulate track_document_returns reverting state back to return_pending on hold mismatch.
+          return Response.json({
+            trashId: sibId,
+            objects: [
+              {
+                bucket,
+                path: docPath,
+                trash_path: donorKey,
+                source_trash_id: donorId,
+                state: "return_pending",
+              },
+            ],
+          });
+        }
+        throw new Error(`Unexpected request ${pathname}`);
+      }),
+    );
+
+    expect(await restoreTrashAction(sibId)).toEqual({
+      ok: true,
+      mode: "live",
+      data: {
+        trashId: sibId,
+        skippedLinks: [],
+        unavailableFiles: 0,
+        storageCleanupIncomplete: true,
+      },
+    });
   });
 });

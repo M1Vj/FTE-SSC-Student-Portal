@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
   try {
     const deadline = Date.now() + 30_000;
-    const { purgedIds, incomplete, keptPaths } = await purgeLiveTrash(null, false, deadline);
+    const { purgedIds, incomplete, keptPaths } = await purgeLiveTrash(null, deadline);
     let storageIncomplete = incomplete;
     for (const item of await trashRpc("admin_trash_pending_objects", { p_limit: 20 })) {
       if (Date.now() >= deadline) {

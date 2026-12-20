@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     if (!name || name.length > 1024)
       throw new DocumentError("The file name is invalid.", "invalid_input");
     const scope = await documentScope(parent);
-    const { id, upload } = await acceptDocumentPart(
+    const { token, upload } = await acceptDocumentPart(
       params,
       scope,
       name,
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       await readDocumentChunk(request),
     );
     if (!upload) return Response.json({ ok: true }, { status: 202, headers });
-    const document = await saveDocument(scope, name, upload, guard.data, id);
+    const document = await saveDocument(scope, name, upload, guard.data, token);
     return Response.json({ ok: true, data: document }, { status: 201, headers });
   } catch (error) {
     return failureResponse(error, "The file could not be uploaded. Try again.");

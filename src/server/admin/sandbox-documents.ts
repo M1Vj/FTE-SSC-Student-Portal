@@ -5,7 +5,7 @@ import { DOCUMENT_BUCKET, documentObjectPath } from "./document-storage";
 import type { SandboxTrashCapture } from "./sandbox-trash";
 
 export type DocumentScope = DocumentParent & { termId: string; locked: boolean };
-type SandboxRow = UploadedDocument & { scope: DocumentScope };
+type SandboxRow = UploadedDocument & { scope: DocumentScope; requestKey?: string };
 const state = globalThis as typeof globalThis & { fteDocumentRows?: Map<string, SandboxRow> };
 export const sandboxDocumentRows = (state.fteDocumentRows ??= new Map());
 
@@ -13,6 +13,7 @@ export function captureSandboxDocumentRows(capture: SandboxTrashCapture) {
   capture.map("document_uploads", sandboxDocumentRows, false, (row) => ({
     ...row,
     removing: false,
+    requestKey: undefined,
   }));
 }
 

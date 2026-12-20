@@ -187,13 +187,18 @@ describe("document upload boundaries", () => {
   );
 
   it("assembles valid chunks and gives a short lived signed URL; delete removes bytes and audits", async () => {
-    const id = randomUUID();
+    const token = randomUUID();
     const size = 10 * 1024 * 1024;
     const chunk = new Uint8Array(4 * 1024 * 1024);
     chunk.set(pdf);
-    expect((await upload(project, chunk, size, 0, id)).status).toBe(202);
-    expect((await upload(project, chunk, size, 1, id)).status).toBe(202);
-    expect((await upload(project, chunk.slice(0, 2 * 1024 * 1024), size, 2, id)).status).toBe(201);
+    expect((await upload(project, chunk, size, 0, token)).status).toBe(202);
+    expect((await upload(project, chunk, size, 1, token)).status).toBe(202);
+    const complete = await upload(project, chunk.slice(0, 2 * 1024 * 1024), size, 2, token);
+    expect(complete.status).toBe(201);
+    const {
+      data: { id },
+    } = await complete.json();
+    expect(id).not.toBe(token);
     const signed = await documentDownloadAction(project, id);
     expect(signed.ok).toBe(true);
     if (!signed.ok) throw new Error(signed.error.message);
@@ -241,6 +246,24 @@ describe("document upload boundaries", () => {
       state.allowCorrections = false;
     }
     expect(await removeDocumentAction(meeting, data.id)).toMatchObject({ ok: true });
+  });
+
+  it("keeps the client retry token separate from the identity of a removed upload", async () => {
+    const token = randomUUID();
+    const original = (await (await upload(project, pdf, pdf.length, 0, token)).json()).data;
+    const retried = (await (await upload(project, pdf, pdf.length, 0, token)).json()).data;
+    expect(original.id).not.toBe(token);
+    expect(retried.id).toBe(original.id);
+
+    const removed = await removeDocumentAction(project, original.id, reason);
+    if (!removed.ok) throw new Error(removed.error.message);
+    const other = (await (await upload(finance, pdf, pdf.length, 0, token)).json()).data;
+    expect(other.id).not.toBe(original.id);
+    expect(await restoreSandboxTrash(removed.data.trashId, "Fixture")).toMatchObject({
+      ok: true,
+      data: { unavailableFiles: 0 },
+    });
+    expect(await documentDownloadAction(project, original.id)).toMatchObject({ ok: true });
   });
 
   it("requires the approved term and exact file name before removing an upload", async () => {
