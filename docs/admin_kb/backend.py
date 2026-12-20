@@ -244,7 +244,7 @@ PAGE = Page(
                 _resource(
                     "X-112",
                     "Store mode selection",
-                    "Selects SandboxAdminStore when Supabase configuration or the service-role capability is missing; otherwise constructs SupabaseAdminStore.",
+                    "getAdminStore() returns SupabaseAdminStore when Supabase configuration and the service-role key are present; otherwise it returns SandboxAdminStore only when the explicit sandbox gate permits it (NODE_ENV=test, or NODE_ENV=development with FTE_DATA_MODE=sandbox and no Supabase configuration), and fails closed by throwing database unavailable on missing or partial configuration.",
                     STORE_DISPATCH,
                 ),
                 _resource(

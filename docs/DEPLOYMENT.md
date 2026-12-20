@@ -13,7 +13,7 @@ node scripts/validate-env.mjs
 node scripts/validate-env.mjs --strict
 ```
 
-Strict mode requires the Supabase trio (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) plus the full local-admin set. Required variables and their formats are listed in `docs/deploy.md` section 1 and `.env.example`. Never commit `.env`; only `.env.example` is tracked.
+Strict mode requires the Supabase trio (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) plus the full local-admin set. Set the server-only `CRON_SECRET` for scheduled Trash maintenance; it is required for `--strict` and Vercel production, including ordinary production builds. Required variables and their formats are listed in `docs/deploy.md` section 1 and `.env.example`. Never commit `.env`; only `.env.example` is tracked.
 
 Additional production gates (all must hold before serving real data):
 

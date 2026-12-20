@@ -18,9 +18,10 @@ The application manages primary and officer sign-in with its own cookies and acc
 
 ## 3. Security headers
 
-Shipped from `next.config.ts` (`headers()` on `/(.*)`), with `poweredByHeader: false` and `reactStrictMode: true`:
+Configured in [`next.config.ts`](../next.config.ts) via `headers()`, with route-specific exceptions, `poweredByHeader: false`, and `reactStrictMode: true`:
 
-- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` (2-year, includeSubDomains), `Permissions-Policy` (camera, microphone, geolocation disabled), `X-Frame-Options: SAMEORIGIN`.
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security` (2-year, includeSubDomains), `X-Frame-Options: SAMEORIGIN`.
+- `Permissions-Policy`: camera, microphone, and geolocation are disabled by default. The attendance scanner at `/admin/event-attendance/:code/scan` allows camera access for its own origin (`camera=(self)`), subject to browser permission. Microphone and geolocation remain disabled there.
 - `Content-Security-Policy`: `default-src 'self'`; images `self` + `https://www.vsu.edu.ph` + `data:`; fonts `self` + `data:`; styles `self` + `unsafe-inline`; scripts `self` + `unsafe-inline` with **no `unsafe-eval` in production** (dev only); `connect-src self` plus the Supabase origin when configured; `frame-ancestors self`, `form-action self`, `object-src self`. Inline event handlers stay forbidden. Changing any directive requires updating `tests/handoff-csp.test.ts` and `docs/deploy.md` section 3 together.
 
 ## 4. Logging and audit

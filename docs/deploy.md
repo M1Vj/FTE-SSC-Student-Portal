@@ -70,6 +70,11 @@ if (file || setting) {
 NODE
 ```
 
+These commands are a quick local build and health check, not release
+verification. `pnpm test` can skip isolated SQL and mounted React tests.
+For the full test gate and prerequisites, follow
+[Verification](../README.md#verification).
+
 ```sh
 pnpm install --frozen-lockfile
 node scripts/validate-env.mjs
@@ -113,18 +118,28 @@ defaults, not the source of public records. See the
 
 ## 3. Content-Security-Policy note
 
-CSP ships from `next.config.ts` (`headers()` on `/(.*)`):
+The baseline CSP is defined in `next.config.ts`:
 
-- `default-src 'self'`; images `self` + `https://www.vsu.edu.ph` + `data:`;
-  fonts `self` + `data:`; styles `self` + `unsafe-inline` (design-system
-  requirement); scripts `self` + `unsafe-inline`, **no `unsafe-eval` in
-  production** (dev only — locked by `tests/handoff-csp.test.ts`).
-- `connect-src self` plus the `NEXT_PUBLIC_SUPABASE_URL` origin when set.
-- `frame-ancestors self`, `form-action self`, `object-src self`,
-  `X-Frame-Options: SAMEORIGIN`.
+- `default-src 'self'`; `img-src 'self' https: data:` permits HTTPS image
+  sources, not just the VSU host. Next.js image optimizer sources are configured
+  separately in `images.remotePatterns`. Fonts allow `self` and `data:`. Styles and
+  scripts allow `self` and `unsafe-inline`; `unsafe-eval` is development-only
+  (see `tests/handoff-csp.test.ts`).
+- For supported HTTP(S) Supabase URLs, `connect-src 'self'` also includes the
+  origin of the first nonblank value: `SUPABASE_URL`,
+  then `NEXT_PUBLIC_SUPABASE_URL`. If neither is set or the selected value cannot
+  be parsed as a URL, no additional origin is added. An invalid nonblank
+  `SUPABASE_URL` does not fall back to the public value.
+- `frame-ancestors 'self'`, `base-uri 'self'`, `form-action 'self'`,
+  `object-src 'self'`, and `X-Frame-Options: SAMEORIGIN`.
+
+The admin payments routes also allow `blob:` for images. The attendance
+scanner route allows `blob:` for workers. These are route-specific exceptions,
+not part of the baseline.
 
 Changing any directive requires updating `tests/handoff-csp.test.ts` and this
-note together. Inline event handlers (`onclick=`) stay forbidden by policy.
+note together. Do not add inline HTML event-handler attributes. This is
+contributor guidance, not a restriction enforced by the current CSP.
 
 ## 4. Known constraints (deploy with eyes open)
 
