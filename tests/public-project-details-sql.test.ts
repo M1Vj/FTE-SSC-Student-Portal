@@ -899,7 +899,11 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
         const url = new URL(String(input));
         const path = url.pathname.split("/rest/v1/")[1];
         expect(path).not.toBe("projects");
-        const restricted = ["expenses", "rpc/public_project_details", "term_funds"].includes(path);
+        const restricted = [
+          "expenses",
+          "rpc/public_project_details",
+          "rpc/public_funds_snapshot",
+        ].includes(path);
         const key = restricted ? "synthetic-server-key" : "local-test-anon";
         expect(new Headers(init?.headers).get("apikey")).toBe(key);
         expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${key}`);
@@ -921,6 +925,22 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
         }
         if (path === "expenses") return Response.json(publishedExpenses);
         if (path === "rpc/public_project_details") return Response.json(serviceRows);
+        if (path === "rpc/public_funds_snapshot") {
+          return Response.json([
+            {
+              term_id: "term",
+              opening_cents: null,
+              inflow_cents: null,
+              committed_cents: null,
+              spent_override_cents: null,
+              spent_note: null,
+              published_spent_cents: publishedExpenses.reduce(
+                (sum, row) => sum + Number(row.amount_cents),
+                0,
+              ),
+            },
+          ]);
+        }
         return Response.json([]);
       }),
     );
@@ -1014,7 +1034,9 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
         vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
           const path = new URL(String(input)).pathname.split("/rest/v1/")[1];
           expect(path).not.toBe("projects");
-          if (["expenses", "rpc/public_project_details", "term_funds"].includes(path)) {
+          if (
+            ["expenses", "rpc/public_project_details", "rpc/public_funds_snapshot"].includes(path)
+          ) {
             expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
             expect(init?.redirect).toBe("error");
           }
@@ -1034,6 +1056,19 @@ describe.skipIf(!pgliteModule)("public_project_details visibility projection con
             ]);
           }
           if (path === "rpc/public_project_details") return Response.json(projectRows);
+          if (path === "rpc/public_funds_snapshot") {
+            return Response.json([
+              {
+                term_id: "term",
+                opening_cents: null,
+                inflow_cents: null,
+                committed_cents: null,
+                spent_override_cents: null,
+                spent_note: null,
+                published_spent_cents: 0,
+              },
+            ]);
+          }
           return Response.json([]);
         }),
       );

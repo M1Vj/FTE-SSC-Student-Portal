@@ -58,6 +58,7 @@ describe("public data caching", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
   beforeEach(() => {
     vi.unstubAllEnvs();
@@ -116,20 +117,254 @@ describe("public data caching", () => {
     };
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input));
-      return Response.json(url.pathname.endsWith("/academic_terms") ? [current, past] : []);
+      if (url.pathname.endsWith("/academic_terms")) return Response.json([current, past]);
+      if (url.pathname.endsWith("/public_funds_snapshot")) {
+        return Response.json([
+          {
+            term_id: url.searchParams.get("p_term_key"),
+            opening_cents: null,
+            inflow_cents: null,
+            committed_cents: null,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: 0,
+          },
+        ]);
+      }
+      return Response.json([]);
     });
     vi.stubGlobal("fetch", fetcher);
     return fetcher;
   }
+
+  it("does not replay a cached balance from the old reader after rollout", async () => {
+    const fetcher = configurePublishedTerms();
+    const readTerms = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (input) =>
+      new URL(String(input)).pathname.endsWith("/public_funds_snapshot")
+        ? Response.json([], { status: 503 })
+        : readTerms(input),
+    );
+    const fromOldRelease = cachePublicRead(
+      "board",
+      ["public-board"],
+      async (term: string | undefined) => {
+        expect(term).toBeUndefined();
+        return {
+          state: "ready",
+          publication: { funds: { availableCents: 230, outflowCents: 100 } },
+        };
+      },
+    );
+    const fromPreSnapshotRelease = cachePublicRead(
+      "board-v2",
+      ["public-board"],
+      async (term: string | undefined) => {
+        expect(term).toBeUndefined();
+        return {
+          state: "ready",
+          publication: { funds: { availableCents: 230, outflowCents: 100 } },
+        };
+      },
+    );
+    await fromOldRelease(undefined);
+    await fromPreSnapshotRelease(undefined);
+    const board = await livePublicBoardRepository.getPublicBoard();
+    expect(board).toMatchObject({
+      state: "ready",
+      publication: { funds: { availableCents: null, outflowCents: null } },
+    });
+    expect(await fromOldRelease(undefined)).toMatchObject({
+      publication: { funds: { availableCents: 230 } },
+    });
+    expect(await fromPreSnapshotRelease(undefined)).toMatchObject({
+      publication: { funds: { availableCents: 230 } },
+    });
+  });
+
+  it("retries an empty RPC without inventing zero spending", async () => {
+    const fetcher = configurePublishedTerms();
+    const read = fetcher.getMockImplementation()!;
+    let attempts = 0;
+    fetcher.mockImplementation(async (input) => {
+      if (new URL(String(input)).pathname.endsWith("/public_funds_snapshot") && ++attempts === 1)
+        return Response.json([]);
+      return read(input);
+    });
+    const board = () => livePublicBoardRepository.getPublicBoard("B");
+    expect(await board()).toMatchObject({
+      state: "ready",
+      publication: { funds: { outflowCents: null, availableCents: null } },
+    });
+    const recovered = await board();
+    expect(recovered).toMatchObject({
+      state: "ready",
+      publication: { termId: "T-B", funds: { outflowCents: 0, availableCents: null } },
+    });
+    expect(await board()).toEqual(recovered);
+    expect(attempts).toBe(2);
+  });
+
+  it.each(["HTTP failure", "missing amount", "partial ledger", "bad note"] as const)(
+    "retries an unavailable finance snapshot on the next read: %s",
+    async (defect) => {
+      const fetcher = configurePublishedTerms();
+      const readTerms = fetcher.getMockImplementation()!;
+      let attempts = 0;
+      fetcher.mockImplementation(async (input) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("/public_funds_snapshot")) {
+          const good = {
+            term_id: "T-A",
+            opening_cents: 700,
+            inflow_cents: 300,
+            committed_cents: 0,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: 800,
+          };
+          if (++attempts !== 1) return Response.json([good]);
+          switch (defect) {
+            case "HTTP failure":
+              return Response.json({ code: "PGRST202" }, { status: 404 });
+            case "missing amount":
+              return Response.json([{ ...good, published_spent_cents: undefined }]);
+            case "partial ledger":
+              return Response.json([{ ...good, opening_cents: null }]);
+            case "bad note":
+              return Response.json([{ ...good, spent_override_cents: 0, spent_note: "   " }]);
+          }
+        }
+        if (path.endsWith("/expenses"))
+          return Response.json([
+            {
+              receipt: "RECEIPT-SNAPSHOT-RETRY",
+              description: "Fictional expense",
+              category: "Operations",
+              amount_cents: 800,
+            },
+          ]);
+        return readTerms(input);
+      });
+      const first = await livePublicBoardRepository.getPublicBoard();
+      expect(first).toMatchObject({
+        state: "ready",
+        publication: {
+          expenses: [{ receipt: "RECEIPT-SNAPSHOT-RETRY" }],
+          funds: { outflowCents: null, availableCents: null },
+        },
+      });
+      const second = await livePublicBoardRepository.getPublicBoard();
+      expect(second).toMatchObject({
+        state: "ready",
+        publication: { funds: { outflowCents: 800, availableCents: 200 } },
+      });
+      expect(await livePublicBoardRepository.getPublicBoard()).toEqual(second);
+      expect(attempts).toBe(2);
+    },
+  );
+
+  it("bounds a stalled finance snapshot and still serves published expenses", async () => {
+    vi.useFakeTimers();
+    const fetcher = configurePublishedTerms();
+    const readTerms = fetcher.getMockImplementation()!;
+    let observedSignal: AbortSignal | undefined;
+    fetcher.mockImplementation(async (input, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/public_funds_snapshot")) {
+        observedSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_, reject) => {
+          observedSignal?.addEventListener("abort", () => reject(new Error("Aborted")), {
+            once: true,
+          });
+        });
+      }
+      if (path.endsWith("/expenses"))
+        return Response.json([
+          {
+            receipt: "RECEIPT-DURING-TIMEOUT",
+            description: "Fictional expense",
+            category: "Operations",
+            amount_cents: 800,
+          },
+        ]);
+      return readTerms(input);
+    });
+    const read = livePublicBoardRepository.getPublicBoard();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observedSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(observedSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(observedSignal?.aborted).toBe(true);
+    expect(await read).toMatchObject({
+      state: "ready",
+      publication: {
+        expenses: [{ receipt: "RECEIPT-DURING-TIMEOUT" }],
+        funds: { outflowCents: null, availableCents: null },
+      },
+    });
+  });
+
+  it("does not keep a stale nonzero balance after a finance commit", async () => {
+    const fetcher = configurePublishedTerms();
+    const readTerms = fetcher.getMockImplementation()!;
+    let committed = { openingCents: 700, inflowCents: 300, spentCents: 800 };
+    fetcher.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/public_funds_snapshot")) {
+        expect(url.searchParams.get("p_term_key")).toBe("T-A");
+        return Response.json([
+          {
+            term_id: "T-A",
+            opening_cents: committed.openingCents,
+            inflow_cents: committed.inflowCents,
+            committed_cents: 0,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: committed.spentCents,
+          },
+        ]);
+      }
+      if (url.pathname.endsWith("/expenses")) {
+        return Response.json([
+          {
+            receipt: "SYNTHETIC-FINANCE-001",
+            description: "Test expense",
+            category: "Operations",
+            amount_cents: committed.spentCents,
+          },
+        ]);
+      }
+      return readTerms(input);
+    });
+
+    const readBalance = async () => {
+      const board = await livePublicBoardRepository.getPublicBoard();
+      if (board.state !== "ready") throw new Error("Expected a published board");
+      return board.publication.funds.availableCents;
+    };
+    expect(await readBalance()).toBe(200);
+
+    committed = { openingCents: 900, inflowCents: 400, spentCents: 1030 };
+    expect(await readBalance()).toBe(200);
+    revalidateAfterAdminChange("finances");
+    expect(await readBalance()).toBe(270);
+    expect(
+      fetcher.mock.calls.filter(([input]) =>
+        new URL(String(input)).pathname.endsWith("/public_funds_snapshot"),
+      ),
+    ).toHaveLength(2);
+  });
 
   it("shares the current-term cached reader for unknown terms and preserves each selection", async () => {
     const fetcher = configurePublishedTerms();
     const first = await livePublicBoardRepository.getPublicBoard("zzz-junk");
     const requests = fetcher.mock.calls.length;
     const second = await livePublicBoardRepository.getPublicBoard("yyy-junk");
-    expect(cache.calls.mock.calls.filter(([key]) => key === "board-v2")).toEqual([
-      ["board-v2", "http://127.0.0.1:54321", undefined],
-      ["board-v2", "http://127.0.0.1:54321", undefined],
+    expect(cache.calls.mock.calls.filter(([key]) => key === "board-funds-snapshot-v2")).toEqual([
+      ["board-funds-snapshot-v2", "http://127.0.0.1:54321", undefined],
+      ["board-funds-snapshot-v2", "http://127.0.0.1:54321", undefined],
     ]);
     expect(fetcher).toHaveBeenCalledTimes(requests);
     expect(first).toMatchObject({
@@ -150,9 +385,9 @@ describe("public data caching", () => {
     const requests = fetcher.mock.calls.length;
     expect(await livePublicBoardRepository.getPublicBoard("B")).toEqual(first);
     expect(fetcher).toHaveBeenCalledTimes(requests);
-    expect(cache.calls.mock.calls.filter(([key]) => key === "board-v2")).toEqual([
-      ["board-v2", "http://127.0.0.1:54321", "B"],
-      ["board-v2", "http://127.0.0.1:54321", "B"],
+    expect(cache.calls.mock.calls.filter(([key]) => key === "board-funds-snapshot-v2")).toEqual([
+      ["board-funds-snapshot-v2", "http://127.0.0.1:54321", "B"],
+      ["board-funds-snapshot-v2", "http://127.0.0.1:54321", "B"],
     ]);
     expect(first).toMatchObject({
       state: "ready",
@@ -287,6 +522,17 @@ describe("public data caching", () => {
     };
     const store: Record<string, Record<string, unknown>[]> = {
       academic_terms: [term, draftTerm],
+      public_funds_snapshot: [
+        {
+          term_id: term.id,
+          opening_cents: null,
+          inflow_cents: null,
+          committed_cents: null,
+          spent_override_cents: null,
+          spent_note: null,
+          published_spent_cents: 0,
+        },
+      ],
       public_project_details: [
         project,
         cardProject,
@@ -300,7 +546,9 @@ describe("public data caching", () => {
       expect(url.origin).toBe("http://127.0.0.1:54321");
       expect(url.pathname).not.toBe("/rest/v1/projects");
       const endpoint = url.pathname.split("/").at(-1)!;
-      const restricted = ["expenses", "public_project_details", "term_funds"].includes(endpoint);
+      const restricted = ["expenses", "public_project_details", "public_funds_snapshot"].includes(
+        endpoint,
+      );
       const key = restricted ? "synthetic-server-key" : "local-test-anon";
       expect(new Headers(init?.headers).get("apikey")).toBe(key);
       if (restricted) expect(init?.redirect).toBe("error");
@@ -310,6 +558,10 @@ describe("public data caching", () => {
         rows = rows.filter(
           (row) => row.published && row.term_id === url.searchParams.get("p_term_key"),
         );
+      }
+      if (endpoint === "public_funds_snapshot") {
+        expect(url.pathname).toBe("/rest/v1/rpc/public_funds_snapshot");
+        rows = rows.filter((row) => row.term_id === url.searchParams.get("p_term_key"));
       }
       for (const [field, filter] of url.searchParams) {
         if (filter.startsWith("eq.") && !field.includes("."))
@@ -399,6 +651,22 @@ describe("public data caching", () => {
         expect(url.searchParams.get("council_id")).toBe("eq.fte-ssc");
         projectReads++;
         return Response.json([projectRow]);
+      }
+      if (url.pathname === "/rest/v1/rpc/public_funds_snapshot") {
+        expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
+        expect(init?.redirect).toBe("error");
+        expect(url.searchParams.get("p_term_key")).toBe("T-A");
+        return Response.json([
+          {
+            term_id: "T-A",
+            opening_cents: null,
+            inflow_cents: null,
+            committed_cents: null,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: 12345,
+          },
+        ]);
       }
       if (url.pathname.endsWith("/expenses")) {
         expect(new Headers(init?.headers).get("apikey")).toBe("synthetic-server-key");
@@ -917,7 +1185,13 @@ describe("public data caching", () => {
     expect(anonUrls.some((url) => /\/projects\/|draft-event|draft-term/.test(url))).toBe(false);
     expect(
       calls.some((call) =>
-        ["expenses", "term_funds", "projects", "rpc/public_project_details"].includes(call.table),
+        [
+          "expenses",
+          "term_funds",
+          "projects",
+          "rpc/public_project_details",
+          "rpc/public_funds_snapshot",
+        ].includes(call.table),
       ),
     ).toBe(false);
     expect(calls.every((call) => call.apikey === "local-test-anon")).toBe(true);
@@ -928,7 +1202,6 @@ describe("public data caching", () => {
 
     for (const [table, status] of [
       ["expenses", 503],
-      ["term_funds", 403],
       ["rpc/public_project_details", 403],
     ] as const) {
       cache.entries.clear();
@@ -980,7 +1253,7 @@ describe("public data caching", () => {
 
   it("isolates single-term sitemap fallback and rejects broad outages uncached", async () => {
     const warning = vi.spyOn(logger, "warn").mockImplementation(() => {});
-    configureSitemapLive({ failTable: { table: "term_funds", status: 503, termId: "T-B" } });
+    configureSitemapLive({ failTable: { table: "expenses", status: 503, termId: "T-B" } });
 
     const mixed = (await sitemap()).map((entry) => entry.url);
     expect(mixed).toContain("https://board.example.edu/projects/project-a");
@@ -1008,7 +1281,11 @@ describe("public data caching", () => {
     await expect(sitemap()).rejects.toThrow("Supabase REST request failed (503)");
     expect(
       [...cache.entries.keys()].some(
-        (key) => key.includes('"board-v2"') || key.includes('"board"') || key.includes('"events"'),
+        (key) =>
+          key.includes('"board-funds-snapshot-v2"') ||
+          key.includes('"board-v2"') ||
+          key.includes('"board"') ||
+          key.includes('"events"'),
       ),
     ).toBe(false);
 
@@ -1112,7 +1389,7 @@ describe("public data caching", () => {
       // 1. Stalled restricted read (headers and JSON body) on Term B must not strand healthy Term A
       for (const [stalledTable, stallKind] of [
         ["expenses", "headers"],
-        ["term_funds", "body"],
+        ["expenses", "body"],
         ["rpc/public_project_details", "headers"],
       ] as const) {
         cache.entries.clear();
@@ -1161,7 +1438,7 @@ describe("public data caching", () => {
         ]);
         expect(
           [...cache.entries.keys()].some(
-            (key) => key.includes('"board-v2"') && key.includes('"B"'),
+            (key) => key.includes('"board-funds-snapshot-v2"') && key.includes('"B"'),
           ),
         ).toBe(false);
         expect(vi.getTimerCount()).toBe(0);
@@ -1280,13 +1557,13 @@ describe("public data caching", () => {
       const directRestrictedSignals: (AbortSignal | null | undefined)[] = [];
       vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
         const table = new URL(String(input)).pathname.split("/rest/v1/")[1] ?? "";
-        if (["expenses", "term_funds", "rpc/public_project_details"].includes(table)) {
+        if (["expenses", "rpc/public_project_details"].includes(table)) {
           directRestrictedSignals.push(init?.signal);
         }
         return directBaseFetch(input, init);
       });
       expect((await livePublicBoardRepository.getPublicBoard("A")).state).toBe("ready");
-      expect(directRestrictedSignals).toEqual([undefined, undefined, undefined]);
+      expect(directRestrictedSignals).toEqual([undefined, undefined]);
       expect(unhandled).toEqual([]);
     } finally {
       process.off("unhandledRejection", onUnhandled);
@@ -1401,8 +1678,8 @@ describe("public data caching", () => {
 
       // 1. Immediate sibling rejection must abort stalled restricted siblings before cleanup
       for (const [rejectTable, rejectStatus, stallTable, stallKind] of [
-        ["term_funds", 503, "expenses", "headers"],
-        ["finance_documents", 503, "term_funds", "body"],
+        ["rpc/public_project_details", 503, "expenses", "headers"],
+        ["finance_documents", 503, "rpc/public_funds_snapshot", "body"],
         ["expenses", 403, "rpc/public_project_details", "headers"],
       ] as const) {
         cache.entries.clear();
@@ -1461,7 +1738,7 @@ describe("public data caching", () => {
         ]);
         expect(
           [...cache.entries.keys()].some(
-            (key) => key.includes('"board-v2"') && key.includes('"B"'),
+            (key) => key.includes('"board-funds-snapshot-v2"') && key.includes('"B"'),
           ),
         ).toBe(false);
         await vi.advanceTimersByTimeAsync(deadlineMs * 2);
@@ -1479,8 +1756,11 @@ describe("public data caching", () => {
       vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input));
         const table = url.pathname.split("/rest/v1/")[1] ?? "";
-        const termId = url.searchParams.get("term_id")?.replace(/^eq\./, "") ?? "";
-        if (table === "term_funds" && termId === "T-A") {
+        const termId =
+          url.searchParams.get("term_id")?.replace(/^eq\./, "") ??
+          url.searchParams.get("p_term_key") ??
+          "";
+        if (table === "rpc/public_project_details" && termId === "T-A") {
           return Response.json({ message: "upstream unavailable" }, { status: 503 });
         }
         if (table === "expenses" && termId === "T-A") {
@@ -1503,7 +1783,9 @@ describe("public data caching", () => {
       expect(origAbortFired).toBe(true);
       expect(remainingAbortListeners(origStalledSignal)).toBe(0);
       expect(vi.getTimerCount()).toBe(0);
-      expect([...cache.entries.keys()].some((key) => key.includes('"board-v2"'))).toBe(false);
+      expect(
+        [...cache.entries.keys()].some((key) => key.includes('"board-funds-snapshot-v2"')),
+      ).toBe(false);
 
       // 3. Signal-ignoring sibling rejecting late after immediate rejection leaves no unhandled rejections or cache pollution
       cache.entries.clear();
@@ -1514,8 +1796,11 @@ describe("public data caching", () => {
       vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input));
         const table = url.pathname.split("/rest/v1/")[1] ?? "";
-        const termId = url.searchParams.get("term_id")?.replace(/^eq\./, "") ?? "";
-        if (table === "term_funds" && termId === "T-B") {
+        const termId =
+          url.searchParams.get("term_id")?.replace(/^eq\./, "") ??
+          url.searchParams.get("p_term_key") ??
+          "";
+        if (table === "rpc/public_project_details" && termId === "T-B") {
           return Response.json({ message: "denied" }, { status: 503 });
         }
         if (table === "expenses" && termId === "T-B") {
@@ -1534,7 +1819,9 @@ describe("public data caching", () => {
       await vi.advanceTimersByTimeAsync(deadlineMs * 2);
       expect(vi.getTimerCount()).toBe(0);
       expect(
-        [...cache.entries.keys()].some((key) => key.includes('"board-v2"') && key.includes('"B"')),
+        [...cache.entries.keys()].some(
+          (key) => key.includes('"board-funds-snapshot-v2"') && key.includes('"B"'),
+        ),
       ).toBe(false);
 
       // 4. Healthy resolution does not abort signals or leak listeners or timers
@@ -1590,6 +1877,19 @@ describe("public data caching", () => {
       if (url.pathname === "/rest/v1/rpc/public_project_details") {
         rpcReads += 1;
         return Response.json([projectRow]);
+      }
+      if (url.pathname === "/rest/v1/rpc/public_funds_snapshot") {
+        return Response.json([
+          {
+            term_id: "T-A",
+            opening_cents: null,
+            inflow_cents: null,
+            committed_cents: null,
+            spent_override_cents: null,
+            spent_note: null,
+            published_spent_cents: 4567,
+          },
+        ]);
       }
       if (url.pathname.endsWith("/expenses")) {
         return Response.json([
@@ -1752,7 +2052,9 @@ describe("public data caching", () => {
     await livePublicBoardRepository.getPublicBoard("A");
     expect(getRpcReads()).toBe(2);
 
-    const v2Keys = [...cache.entries.keys()].filter((key) => key.includes('"board-v2"'));
+    const v2Keys = [...cache.entries.keys()].filter((key) =>
+      key.includes('"board-funds-snapshot-v2"'),
+    );
     expect(v2Keys).toHaveLength(2);
     for (const key of v2Keys) {
       expect(cache.entries.get(key)?.tags).toEqual(PUBLIC_BOARD_TAGS);
@@ -1817,7 +2119,9 @@ describe("public data caching", () => {
     await livePublicBoardRepository.getPublicBoard("A");
     expect(getRpcReads()).toBe(4);
     expect([...cache.entries.keys()].some((key) => key.includes('"board"'))).toBe(false);
-    expect([...cache.entries.keys()].filter((key) => key.includes('"board-v2"'))).toHaveLength(2);
+    expect(
+      [...cache.entries.keys()].filter((key) => key.includes('"board-funds-snapshot-v2"')),
+    ).toHaveLength(2);
 
     expect(await legacyCachedBoard(undefined)).toEqual(legacyPayload());
     expect(await legacyCachedBoard("A")).toEqual(legacyPayload("A"));

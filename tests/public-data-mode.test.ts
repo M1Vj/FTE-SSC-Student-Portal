@@ -271,7 +271,7 @@ describe("scoped public events negative controls", () => {
       for (const call of seen) {
         expect(["/rest/v1/academic_terms", "/rest/v1/events"]).toContain(call.pathname);
         expect(call.pathname).not.toMatch(
-          /\/(expenses|term_funds|projects|public_project_details|finance_documents|official_records|reports|officers|public_officer_attendance|public_officer_meeting_attendance)$/,
+          /\/(expenses|term_funds|projects|public_project_details|public_funds_snapshot|finance_documents|official_records|reports|officers|public_officer_attendance|public_officer_meeting_attendance)$/,
         );
         expect(call.apikey).toBe("synthetic-anon");
         expect(call.auth).toBe("Bearer synthetic-anon");
@@ -303,7 +303,7 @@ describe("scoped public events negative controls", () => {
 
       for (const [input] of network.mock.calls) {
         expect(new URL(String(input)).pathname).not.toMatch(
-          /\/(expenses|term_funds|projects|public_project_details)$/,
+          /\/(expenses|term_funds|projects|public_project_details|public_funds_snapshot)$/,
         );
       }
     },
