@@ -268,7 +268,14 @@ test("Sign-out clears another scanner tab and rejects its pending preparation", 
     window.addEventListener("release-test-preparation", () => delivery.resolve(), { once: true });
     window.fetch = async (input, init) => {
       const response = await fetch(input, init);
-      if (typeof input === "string" && input.includes("prepare=1") && response.ok) {
+      if (
+        typeof input === "string" &&
+        input.includes("/api/admin/event-attendance/scanner") &&
+        init?.method === "POST" &&
+        typeof init.body === "string" &&
+        init.body.includes('"action":"prepare"') &&
+        response.ok
+      ) {
         const json = response.json.bind(response);
         response.json = async () => {
           const snapshot = await json();
@@ -445,7 +452,11 @@ test("R5 admin pass actions use kit and prepared devices keep finished sessions 
   page,
 }) => {
   const { event } = await fixture(page);
-  await page.request.get(`${scanEndpoint}?code=${event.code}&prepare=1&device=${randomUUID()}`);
+  const prepared = await page.request.post(scanEndpoint, {
+    headers: { Origin: "http://localhost:3002" },
+    data: { action: "prepare", code: event.code, deviceId: randomUUID() },
+  });
+  expect(prepared.ok()).toBe(true);
   const response = await page.request.post(endpoint, {
     headers: { Origin: "http://localhost:3002" },
     data: {

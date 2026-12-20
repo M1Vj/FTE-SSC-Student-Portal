@@ -30,26 +30,14 @@ export async function GET(request: Request) {
   }
   try {
     const url = new URL(request.url);
+    if (url.searchParams.has("prepare"))
+      return Response.json(
+        { error: "Reload the scanner to prepare offline." },
+        { status: 400, headers },
+      );
     const code = text(url.searchParams.get("code"), "Event code", 32);
     if (url.searchParams.has("counts"))
       return Response.json(await attendanceCounts(code), { headers });
-    if (url.searchParams.has("prepare")) {
-      if (!url.searchParams.has("device"))
-        return Response.json(
-          { error: "A device ID is required to prepare offline." },
-          { status: 400, headers },
-        );
-      return Response.json(
-        await prepareOffline(
-          code,
-          access.accountId || access.email || "",
-          uuid(url.searchParams.get("device")),
-        ),
-        {
-          headers,
-        },
-      );
-    }
     const event = await getAttendanceEvent(code);
     if (!event) throw new Error("Event was not found.");
     const registrations = await listRegistrations(event.id);
@@ -87,6 +75,14 @@ export async function POST(request: Request) {
   try {
     const input = object(await readBoundedJson(request, 128_000));
     const code = text(input.code, "Event code", 32);
+    if (input.action === "prepare") {
+      // HTML forms cannot send application/json. The mutation guard also requires the serving origin.
+      const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json")
+        return Response.json({ error: "JSON content type required." }, { status: 415, headers });
+      if (input.deviceId == null) throw new Error("A device ID is required to prepare offline.");
+      return Response.json(await prepareOffline(code, actor, uuid(input.deviceId)), { headers });
+    }
     if (input.action === "reconcile") {
       const a = object(input.attempt);
       const attempt: OfflineAttempt = {

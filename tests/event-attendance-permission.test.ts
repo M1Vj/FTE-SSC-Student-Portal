@@ -112,7 +112,7 @@ describe("independent Event attendance permission", () => {
         ).status,
       ).toBe(200);
     }
-    for (const suffix of [`&prepare=1&device=${randomUUID()}`, "&counts=1", "&q=S-01"]) {
+    for (const suffix of ["&counts=1", "&q=S-01"]) {
       expect(
         (
           await scannerGet(
@@ -123,6 +123,10 @@ describe("independent Event attendance permission", () => {
         ).status,
       ).toBe(200);
     }
+    expect(
+      (await scannerPost(request({ action: "prepare", code: event.code, deviceId: randomUUID() })))
+        .status,
+    ).toBe(200);
     expect(
       (
         await scannerPost(
@@ -165,6 +169,7 @@ describe("independent Event attendance permission", () => {
       ).rejects.toThrow("not-found");
       expect((await adminPost(request({ action: "save" }))).status).toBe(403);
       expect((await scannerPost(request({ action: "scan" }))).status).toBe(403);
+      expect((await scannerPost(request({ action: "prepare" }))).status).toBe(403);
     }
   });
   it("anonymous callers fail closed and both page entry points require the new grant", async () => {

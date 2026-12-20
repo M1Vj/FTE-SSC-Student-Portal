@@ -17,7 +17,7 @@ import {
 import { excuseHistory, shortExcuseRef, type EventExcuse } from "@/domain/event-excuses";
 import { ExcuseAttachment } from "@/components/admin/event-attendance/excuse-detail";
 import { FinesTab } from "@/components/admin/event-attendance/fines-tab";
-import { ExcusesTab } from "@/components/admin/event-attendance/excuses-tab";
+import { ExcusesTab, selectReviewQueue } from "@/components/admin/event-attendance/excuses-tab";
 import { PolicySettings } from "@/components/admin/event-attendance/required-attendees";
 import { StudentCheckIn } from "@/components/event-attendance/student-check-in";
 import {
@@ -224,6 +224,58 @@ describe("Excuse links for draft and published events", () => {
     const html = excusesTab(draft, [waiting]);
     expect(html).toContain("Review next");
     expect(html).not.toContain("Copy excuse link");
+  });
+  it("Review next queue respects the active Status filter and disables when no pending excuses are in scope", () => {
+    const submitted: EventExcuse = {
+      ...approved,
+      id: randomUUID(),
+      reference: `FTEEX1:${"b".repeat(37)}Sub001`,
+      student: { studentId: "S-1", name: "One" },
+      status: "Submitted",
+      createdAt: "2026-10-24T01:00:00Z",
+      decision: undefined,
+    };
+    const appealed: EventExcuse = {
+      ...approved,
+      id: randomUUID(),
+      reference: `FTEEX1:${"c".repeat(37)}App002`,
+      student: { studentId: "S-3", name: "Three" },
+      status: "Appealed",
+      createdAt: "2026-10-24T02:30:00Z",
+      decision: undefined,
+    };
+    const base = { search: "", session: "any", file: "any" };
+    expect(selectReviewQueue([approved, submitted], { ...base, statuses: ["Approved"] })).toEqual(
+      [],
+    );
+    expect(
+      selectReviewQueue([approved, submitted], {
+        ...base,
+        statuses: ["Submitted", "Appealed"],
+      }).map((e) => e.id),
+    ).toEqual([submitted.id]);
+    expect(
+      selectReviewQueue([approved, submitted, appealed], {
+        ...base,
+        statuses: ["Appealed"],
+      }).map((e) => e.id),
+    ).toEqual([appealed.id]);
+    expect(
+      selectReviewQueue([approved, submitted, appealed], {
+        ...base,
+        statuses: ["Submitted", "Appealed"],
+        exclude: [submitted.id],
+      }).map((e) => e.id),
+    ).toEqual([appealed.id]);
+
+    const onlyApprovedHtml = excusesTab(event, [approved]);
+    expect(onlyApprovedHtml).toMatch(/class="[^"]*ea-review-next[^"]*"[^>]*disabled/);
+    expect(onlyApprovedHtml).toContain('aria-describedby="ea-review-none"');
+    expect(onlyApprovedHtml).toContain("Nothing to review");
+
+    const source = read("src/components/admin/event-attendance/excuses-tab.tsx");
+    expect(source).toContain("disabled={inScopeOpen === 0}");
+    expect(source).toContain("Nothing to review in this view");
   });
   it("Given a draft, the Rules tab keeps rules editable and replaces the student link with publish steps", () => {
     const html = rules(draft);

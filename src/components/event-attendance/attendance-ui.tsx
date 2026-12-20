@@ -58,11 +58,19 @@ export function focusAttendance(
   target.scrollIntoView({ block });
 }
 
-export function AttendanceAlert({ id, message }: { id: string; message: string }) {
+export function AttendanceAlert({
+  id,
+  message,
+  focusOnMessage = true,
+}: {
+  id: string;
+  message: string;
+  focusOnMessage?: boolean;
+}) {
   const ref = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (message) focusAttendance(ref.current, "center");
-  }, [message]);
+    if (message && focusOnMessage) focusAttendance(ref.current, "center");
+  }, [message, focusOnMessage]);
 
   if (!message) return null;
   return (

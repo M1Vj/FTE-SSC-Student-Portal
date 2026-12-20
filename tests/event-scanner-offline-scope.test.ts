@@ -591,9 +591,15 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as {
+                  action?: string;
+                  deviceId?: string;
+                  attempts?: Array<{ attemptId: string }>;
+                })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               preparedIds.push(dev);
               return jsonResponse(
                 makeSnapshot({
@@ -602,13 +608,6 @@ describe.skipIf(!jsdomModule)(
                 }),
               );
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as {
-                  action?: string;
-                  deviceId?: string;
-                  attempts?: Array<{ attemptId: string }>;
-                })
-              : {};
             if (payload.action === "sync") {
               syncedAttempts = (payload.attempts ?? []).map((a) => a.attemptId);
               return jsonResponse({
@@ -699,11 +698,13 @@ describe.skipIf(!jsdomModule)(
 
         vi.stubGlobal(
           "fetch",
-          vi.fn(async (url: string) => {
+          vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               return jsonResponse(makeSnapshot({ deviceId: dev }));
             }
             return jsonResponse({ ok: true });
@@ -1096,15 +1097,14 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
-              preparedIds.push(dev);
-              return jsonResponse(makeSnapshot({ deviceId: dev }));
-            }
             const payload = init?.body
               ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
               : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
+              preparedIds.push(dev);
+              return jsonResponse(makeSnapshot({ deviceId: dev }));
+            }
             if (payload.action === "clear-device") {
               clearCalls.push(payload.deviceId ?? "");
               if (clearStatus >= 400) {
@@ -1345,11 +1345,11 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
+            const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
+            if (payload.action === "prepare") {
               prepareCalls2 += 1;
               return jsonResponse(makeSnapshot({ deviceId: "unexpected" }));
             }
-            const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
             if (payload.action === "clear-device") {
               clearCalls2 += 1;
               if (clearCalls2 === 1) return jsonResponse({ error: "Transient 503" }, 503);
@@ -1408,16 +1408,15 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               serverDevices.add(dev);
               stalePrepareStarted.resolve(dev);
               return await stalePrepareReply.promise;
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-              : {};
             if (payload.action === "clear-device") {
               const dev = payload.deviceId ?? "";
               clearedIds.push(dev);
@@ -1513,7 +1512,7 @@ describe.skipIf(!jsdomModule)(
     it.each(schemas)(
       "session invalidation during in-flight prepare and in-flight clear-device drain aborts writes and closes scanner ($label)",
       async ({ legacyV1 }) => {
-        // Subcase A: peer sign-out under quota while prepare=1 is in flight.
+        // Subcase A: peer sign-out under quota while prepare POST is in flight.
         const db1 = createFakeIndexedDB({ legacyV1 });
         vi.stubGlobal("indexedDB", db1.indexedDB);
         vi.stubGlobal("localStorage", createQuotaLocalStorage());
@@ -1523,11 +1522,13 @@ describe.skipIf(!jsdomModule)(
         const prepareReply = Promise.withResolvers<ReturnType<typeof jsonResponse>>();
         vi.stubGlobal(
           "fetch",
-          vi.fn(async (url: string) => {
+          vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               prepareStarted.resolve(dev);
               return await prepareReply.promise;
             }
@@ -1641,16 +1642,15 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               serverDevices.add(dev);
               prepareStarted.resolve(dev);
               return await prepareReply.promise;
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-              : {};
             if (payload.action === "clear-device") {
               const dev = payload.deviceId ?? "";
               clearedIds.push(dev);
@@ -1756,16 +1756,15 @@ describe.skipIf(!jsdomModule)(
             "fetch",
             vi.fn(async (url: string, init?: { body?: string }) => {
               if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-              if (url.includes("prepare=1")) {
-                const dev =
-                  new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+              const payload = init?.body
+                ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+                : {};
+              if (payload.action === "prepare") {
+                const dev = payload.deviceId ?? "";
                 srv.add(dev);
                 started.resolve(dev);
                 return await reply.promise;
               }
-              const payload = init?.body
-                ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-                : {};
               if (payload.action === "clear-device") {
                 const dev = payload.deviceId ?? "";
                 clears.push(dev);
@@ -1853,9 +1852,11 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               ctrlPrepared.push(dev);
               if (failFirstPrepare) {
                 failFirstPrepare = false;
@@ -1863,9 +1864,6 @@ describe.skipIf(!jsdomModule)(
               }
               return jsonResponse(makeSnapshot({ deviceId: dev }));
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-              : {};
             if (payload.action === "clear-device") ctrlClears.push(payload.deviceId ?? "");
             return jsonResponse({ ok: true });
           }),
@@ -1909,16 +1907,15 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               srvUnmount.add(dev);
               prepStart1.resolve(dev);
               return await prepReply1.promise;
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-              : {};
             if (payload.action === "clear-device") {
               const dev = payload.deviceId ?? "";
               clearsUnmount.push(dev);
@@ -1992,16 +1989,15 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               srvPause.add(dev);
               prepStart2.resolve(dev);
               return await prepReply2.promise;
             }
-            const payload = init?.body
-              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-              : {};
             if (payload.action === "clear-device") {
               const dev = payload.deviceId ?? "";
               clearsPause.push(dev);
@@ -2077,13 +2073,14 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               prepStart3.resolve(dev);
               return await prepReply3.promise;
             }
-            const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
             if (payload.action === "clear-device" && signedOutCommitted) {
               postSignOutClears += 1;
             }
@@ -2132,15 +2129,14 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
-              prepStart4a.resolve(dev);
-              return await prepReply4a.promise;
-            }
             const payload = init?.body
               ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
               : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
+              prepStart4a.resolve(dev);
+              return await prepReply4a.promise;
+            }
             if (payload.action === "clear-device") clears4a.push(payload.deviceId ?? "");
             return jsonResponse({ ok: true });
           }),
@@ -2200,15 +2196,14 @@ describe.skipIf(!jsdomModule)(
                 ? await countsGate.promise
                 : jsonResponse({ counts: { "session-1": 0 } });
             }
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
-              prepStart4b.resolve(dev);
-              return await prepReply4b.promise;
-            }
             const payload = init?.body
               ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
               : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
+              prepStart4b.resolve(dev);
+              return await prepReply4b.promise;
+            }
             if (payload.action === "clear-device") clears4b.push(payload.deviceId ?? "");
             return jsonResponse({ ok: true });
           }),
@@ -2267,13 +2262,14 @@ describe.skipIf(!jsdomModule)(
           "fetch",
           vi.fn(async (url: string, init?: { body?: string }) => {
             if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-            if (url.includes("prepare=1")) {
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "";
+            const payload = init?.body
+              ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+              : {};
+            if (payload.action === "prepare") {
+              const dev = payload.deviceId ?? "";
               prepStart5.resolve(dev);
               return await prepReply5.promise;
             }
-            const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
             if (payload.action === "clear-device") {
               return jsonResponse({ error: "Transient 503" }, 503);
             }
@@ -2333,18 +2329,17 @@ describe.skipIf(!jsdomModule)(
           vi.fn(async (url: string, init?: RequestInit) => {
             const method = init?.method ?? "GET";
             const body = init?.body
-              ? (JSON.parse(String(init.body)) as { action?: string })
+              ? (JSON.parse(String(init.body)) as { action?: string; deviceId?: string })
               : undefined;
             seen.push({ method, url, action: body?.action, header: readHeader(init) });
             if (url.includes("counts=1")) {
               return jsonResponse({ counts: { "session-1": 0 } });
             }
-            if (url.includes("prepare=1")) {
+            if (body?.action === "prepare") {
               if (denyTarget === "prepare") {
                 return jsonResponse({ error: "Session revoked." }, 403);
               }
-              const dev =
-                new URL(url, "https://synthetic.invalid").searchParams.get("device") ?? "dev-1";
+              const dev = body.deviceId ?? "dev-1";
               return jsonResponse(await makeSnapshot({ deviceId: dev }));
             }
             if (url.includes("&q=")) {
@@ -2432,7 +2427,9 @@ describe.skipIf(!jsdomModule)(
           await clickButton("More");
           await clickButton("Prepare offline");
           await flushUntil(() => (container.textContent ?? "").includes("Session revoked."));
-          expect(seen.some((c) => c.url.includes("prepare=1") && c.header === admA)).toBe(true);
+          expect(
+            seen.some((c) => c.method === "POST" && c.action === "prepare" && c.header === admA),
+          ).toBe(true);
         } else if (target === "scan") {
           await clickButton("Start camera");
           await flushUi();

@@ -10,9 +10,9 @@ const auth = vi.hoisted(() => ({
 vi.mock("@/server/admin/guard", () => ({ guardMutation: auth.guard }));
 vi.mock("@/server/admin/permissions", () => ({ requireAdminSection: auth.access }));
 import { GET, POST } from "../app/api/admin/event-attendance/route";
-import { GET as scannerGet } from "../app/api/admin/event-attendance/scanner/route";
+import { POST as scannerPost } from "../app/api/admin/event-attendance/scanner/route";
 import { memory, saveAttendanceEvent } from "@/server/event-attendance/store";
-import { markPreparedDevice } from "@/server/event-attendance/passes";
+import { listPreparedDevices, markPreparedDevice } from "@/server/event-attendance/passes";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -92,13 +92,20 @@ it("Given prepare without a device ID, no unreleaseable server device is admitte
   const event = await fixture();
   expect(
     (
-      await scannerGet(
-        new Request(
-          `http://localhost:3002/api/admin/event-attendance/scanner?code=${event.code}&prepare=1`,
-        ),
+      await scannerPost(
+        new Request("http://localhost:3002/api/admin/event-attendance/scanner", {
+          method: "POST",
+          headers: {
+            Origin: "http://localhost:3002",
+            Host: "localhost:3002",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ action: "prepare", code: event.code }),
+        }),
       )
     ).status,
   ).toBe(400);
+  expect(await listPreparedDevices(event.id)).toEqual([]);
 });
 
 it("Given a prepared event moved back to draft, an admin can still retire the device", async () => {

@@ -1715,9 +1715,11 @@ export function EventScanner({
       if (!canUseRoster() || !(await verifySession())) return;
       let s: OfflineSnapshot;
       try {
-        s = await request<OfflineSnapshot>(
-          `${endpoint}?code=${event.code}&prepare=1&device=${encodeURIComponent(scopeToken)}`,
-        );
+        s = await request<OfflineSnapshot>(endpoint, {
+          action: "prepare",
+          code: event.code,
+          deviceId: scopeToken,
+        });
       } catch (reqError) {
         if (isAuthDenial(reqError)) throw reqError;
         if (isPotentiallyAdmittedPrepareFailure(reqError)) {

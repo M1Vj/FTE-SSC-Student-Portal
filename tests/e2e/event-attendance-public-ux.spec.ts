@@ -372,7 +372,7 @@ for (const width of [393, 1440]) {
       } finally {
         continueLookup();
       }
-      await expect(lookup.getByRole("alert")).toBeFocused();
+      await expect(checkStatus).toBeFocused();
       await expect(lookup.getByRole("alert")).toContainText("We couldn't find an excuse");
       await expect(prior).toHaveCount(0);
       await screenshot(page, "excuse-status-failure", width, theme);

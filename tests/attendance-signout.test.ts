@@ -1456,7 +1456,8 @@ describe.skipIf(!jsdomModule)("mounted EventScanner sign-out settlement", () => 
       "fetch",
       vi.fn(async (url: string, init?: { body?: string }) => {
         if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-        if (url.includes("prepare=1")) {
+        const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
+        if (payload.action === "prepare") {
           prepareCalls += 1;
           if (prepareCalls === 1) {
             prepareSent.resolve();
@@ -1464,7 +1465,6 @@ describe.skipIf(!jsdomModule)("mounted EventScanner sign-out settlement", () => 
           }
           return jsonResponse({ ...makeSnapshot(), revision: 2 });
         }
-        const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
         if (payload.action === "sync") {
           syncSent.resolve();
           return jsonResponse(await syncReply.promise);
@@ -1670,11 +1670,11 @@ describe.skipIf(!jsdomModule)("mounted EventScanner sign-out settlement", () => 
       "fetch",
       vi.fn(async (url: string, init?: { body?: string }) => {
         if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-        if (url.includes("prepare=1")) {
+        const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
+        if (payload.action === "prepare") {
           prepareCalls1 += 1;
           return jsonResponse({ ...makeSnapshot(), revision: 2 });
         }
-        const payload = init?.body ? (JSON.parse(init.body) as { action?: string }) : {};
         if (payload.action === "sync") {
           syncCalls1 += 1;
           syncSent1.resolve();
@@ -1899,9 +1899,11 @@ describe.skipIf(!jsdomModule)("mounted EventScanner sign-out settlement", () => 
       "fetch",
       vi.fn(async (url: string, init?: { body?: string }) => {
         if (url.includes("counts=1")) return jsonResponse({ counts: { "session-1": 0 } });
-        if (url.includes("prepare=1")) {
-          const parsedUrl = new URL(url, "https://synthetic.invalid");
-          const requestedDevice = parsedUrl.searchParams.get("device") ?? "";
+        const payload = init?.body
+          ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
+          : {};
+        if (payload.action === "prepare") {
+          const requestedDevice = payload.deviceId ?? "";
           preparedDeviceIds.push(requestedDevice);
           return jsonResponse({
             ...makeSnapshot(),
@@ -1909,9 +1911,6 @@ describe.skipIf(!jsdomModule)("mounted EventScanner sign-out settlement", () => 
             preparedAt: new Date(Date.now() + 1000).toISOString(),
           });
         }
-        const payload = init?.body
-          ? (JSON.parse(init.body) as { action?: string; deviceId?: string })
-          : {};
         if (payload.action === "clear-device") {
           clearDeviceCalls += 1;
           clearDeviceIds.push(payload.deviceId ?? "");
