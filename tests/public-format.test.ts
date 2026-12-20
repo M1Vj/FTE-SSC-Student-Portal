@@ -64,6 +64,7 @@ describe("public date formatting and ISO metadata (#419, #435)", () => {
   it("preserves impossible timestamps across live projection and rendering for Records and Reports", async () => {
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("SUPABASE_ANON_KEY", "test-anon");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role");
 
     const recordRows = [
       {

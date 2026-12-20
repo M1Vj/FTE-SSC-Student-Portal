@@ -128,7 +128,7 @@ it.skipIf(!pgliteModule)(
                ('PRIVATE', 'archive', 'fte-ssc', 999, 'Published'),
                ('OTHER-COUNCIL', 'other-term', 'other-council', 888, 'Published');
         insert into public.projects(id, term_id, council_id, slug, name, status, published, details)
-        values ('public', 'term', 'fte-ssc', 'public', 'Public', 'Completed', true, '{"description":"Keep this"}'),
+        values ('public', 'term', 'fte-ssc', 'public', 'Public', 'Completed', false, '{"description":"Keep this"}'),
                ('legacy', 'term', 'fte-ssc', 'legacy', 'Legacy', 'Completed', true, '{"linkedReceipt":"LEGACY","budgetSpentCents":320}'),
                ('draft', 'term', 'fte-ssc', 'draft', 'Draft', 'Proposed', false, '{}'),
                ('draft-term-project', 'draft-term', 'fte-ssc', 'draft-term-project', 'Draft term project', 'Completed', true, '{"description":"Draft term"}'),
@@ -140,6 +140,9 @@ it.skipIf(!pgliteModule)(
           'public', 'term', '{"details":{"linkedReceipts":["PRIVATE","VISIBLE"]}}',
           (select updated_at from public.projects where id = 'public')
         );
+        reset role;
+        update public.projects set published = true where id = 'public';
+        set role service_role;
       `);
       expect(
         (await db.query("select details from public.projects where id = 'public'")).rows,
