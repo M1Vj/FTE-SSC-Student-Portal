@@ -174,7 +174,7 @@ export function formatRelativeTime(occurredAtIso: string, nowMs: number): string
   const days = Math.floor(hours / 24);
   if (days === 1) return "yesterday";
   if (days < 7) return `${days} days ago`;
-  return formatShortDate(occurredAtIso.slice(0, 10));
+  return formatShortDate(occurredAtIso);
 }
 
 /** The To do block never shows more than this many rows. */

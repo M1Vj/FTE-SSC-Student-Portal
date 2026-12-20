@@ -2066,6 +2066,36 @@
   }
 }
 
+.admin-shell .admin-sidebar-public-link {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .admin-shell:not(.is-rail-collapsed) .admin-sidebar-public-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: var(--adm-control-h);
+    margin-inline: 12px;
+    padding-inline: 12px;
+    border-top: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius-control);
+    color: var(--adm-link);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .admin-shell .admin-sidebar-public-link__icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+  }
+  .admin-shell .admin-sidebar-public-link:is(:hover, :focus-visible) {
+    background: var(--adm-primary-softer);
+    text-decoration: underline;
+  }
+}
+
 /* ---- top bar (56px) ---- */
 .admin-shell .admin-topbar {
   container: admin-topbar / inline-size;

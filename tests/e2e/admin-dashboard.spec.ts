@@ -4,6 +4,7 @@ import { prepareAdmin } from "./helpers/admin";
 import { expectEqualHeights, expectSameLeft } from "./helpers/geometry";
 import { withCorrections } from "./helpers/corrections.mjs";
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 // Each test owns its fixtures and session. Keep failures independent so one
@@ -49,6 +50,310 @@ async function openDashboard(page: Page) {
     await page.getByRole("menuitem", { name: "Take a tour", exact: true }).click();
   }
 }
+
+type DeepLinkReloadSignals = {
+  section: string;
+  urlKeyMatches: boolean;
+  matchingRowLinkVisible: boolean;
+  dialogOpen: boolean;
+};
+
+async function readDeepLinkReloadSignals(
+  page: Page,
+  destinationPath: string,
+  keyParam: "id" | "receipt",
+  expectedKey: string,
+): Promise<DeepLinkReloadSignals> {
+  return page.evaluate(
+    ({ expectedPath, param, expectedValue }) => {
+      const current = new URL(window.location.href);
+      const urlKeyMatches =
+        current.pathname === expectedPath && current.searchParams.get(param) === expectedValue;
+      const links = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>("#admin-content a[href]"),
+      );
+      const matchingRowLinkVisible = links.some((anchor) => {
+        try {
+          const parsed = new URL(anchor.href, window.location.origin);
+          if (
+            parsed.pathname !== expectedPath ||
+            parsed.searchParams.get(param) !== expectedValue
+          ) {
+            return false;
+          }
+          const rect = anchor.getBoundingClientRect();
+          const style = getComputedStyle(anchor);
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            style.display !== "none" &&
+            style.visibility !== "hidden"
+          );
+        } catch {
+          return false;
+        }
+      });
+      const dialogOpen = document.querySelector("dialog[open]") !== null;
+      return {
+        section: current.pathname,
+        urlKeyMatches,
+        matchingRowLinkVisible,
+        dialogOpen,
+      };
+    },
+    { expectedPath: destinationPath, param: keyParam, expectedValue: expectedKey },
+  );
+}
+
+async function deleteDrillRecord(page: Page, title: string): Promise<void> {
+  await page.goto(`/admin/records?q=${encodeURIComponent(title)}`);
+  const search = page.getByRole("searchbox", {
+    name: "Search records",
+    exact: true,
+  });
+  await expect(search).toHaveValue(title);
+  const recordLink = page.getByRole("link", {
+    name: `Open details for ${title}`,
+    exact: true,
+  });
+  if ((await recordLink.count()) === 0) return;
+  await recordLink.click();
+  const detail = page.getByRole("dialog", { name: /record details/i });
+  if (await detail.getByText("Waiting for review", { exact: true }).count()) {
+    await detail.getByRole("button", { name: /^(Back to draft|Move back to draft)$/ }).click();
+    await expect(detail.getByText("Draft", { exact: true })).toBeVisible();
+  }
+  await detail.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", {
+    name: `Move “${title}” to Trash?`,
+    exact: true,
+  });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("textbox", { name: /^Type .* to confirm$/ }).fill(title);
+  await confirm.getByLabel(/^Reason/).fill("Dashboard drill cleanup after verification.");
+  await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  // A rejected write is a failure with a kept reason, not grounds to replay
+  // an unknown-completion mutation. The server response and closed dialog
+  // establish success; no blind second Delete click hides the first failure.
+  try {
+    await expect(confirm).toBeHidden({ timeout: 15_000 });
+  } catch (error) {
+    const rejection = await confirm
+      .locator(".adm-field-error, .adm-field__error, [role=alert]")
+      .allTextContents();
+    throw new Error(
+      `Owned delete did not complete: ${rejection.join("; ") || "no rendered rejection"}`,
+      { cause: error },
+    );
+  }
+  await page.reload();
+  await expect(search).toHaveValue(title);
+  await expect(recordLink).toHaveCount(0);
+}
+
+async function createDrillRecord(page: Page, title: string) {
+  await page.goto("/admin/records");
+  await page.getByRole("button", { name: "Add record", exact: true }).click();
+  const add = page.getByRole("dialog", { name: /add record/i });
+  await add.locator("#record-title").fill(title);
+  // Type and document date are required: an empty select blocks the save
+  // and the dialog never closes.
+  await add.locator("#record-type").selectOption({ label: "Minutes" });
+  await add.locator("#record-docDate").fill("2026-09-29");
+  await add.getByRole("button", { name: "Save record", exact: true }).click();
+  await expect(add).toBeHidden();
+}
+
+const lateCssActivityTitles = new WeakMap<Page, string>();
+
+test.afterEach(async ({ page }) => {
+  const title = lateCssActivityTitles.get(page);
+  if (!title) return;
+  await withCorrections(page, () => deleteDrillRecord(page, title));
+});
+
+// Replay the legacy Admin sheets after the kit to catch an order-dependent regression.
+async function loadLegacyAdminCssLast(page: Page) {
+  for (const name of [
+    "reference-admin",
+    "admin-contrast-overrides",
+    "admin-foundation",
+    "admin-ui",
+  ]) {
+    const css = await readFile(new URL(`../../styles/${name}.css`, import.meta.url), "utf8");
+    await page.addStyleTag({ content: css });
+  }
+}
+
+for (const [width, height] of [
+  [1400, 830],
+  [1280, 720],
+] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`Dashboard survives late legacy CSS at ${width}×${height} in ${theme}`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width, height });
+      await signIn(page);
+      await page.evaluate((mode) => {
+        localStorage.setItem("fte-admin-rail", "collapsed");
+        localStorage.setItem("fte-ssc-theme", mode);
+      }, theme);
+      // A fresh sandbox legitimately has no activity. Create one disposable,
+      // identifiable draft through the same audited Records flow used below.
+      const title = `zz-DASH-${randomBytes(8).toString("hex")} late CSS`;
+      lateCssActivityTitles.set(page, title);
+      await createDrillRecord(page, title);
+      await openDashboard(page);
+      const grid = page.locator(".dash-grid:visible");
+      const activityRow = grid.locator(".dash-activity-list > li").filter({ hasText: title });
+      await expect(activityRow, "the owned draft appears in Recent activity").toHaveCount(1);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const shell = page.locator(".admin-shell");
+      await expect(shell).toHaveClass(/is-rail-collapsed/);
+      await loadLegacyAdminCssLast(page);
+      // Only hide the development badge; it can obscure the genuine rail pointer target.
+      await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+
+      const expectDashboardWidth = async () => {
+        await expect
+          .poll(() =>
+            grid.evaluate((el) => {
+              const frame = el.closest<HTMLElement>(".admin-content");
+              if (!frame) throw new Error("Dashboard is outside the admin content frame");
+              const style = getComputedStyle(frame);
+              const available =
+                frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+              return Math.abs(el.getBoundingClientRect().width - available);
+            }),
+          )
+          .toBeLessThanOrEqual(2);
+        const geometry = await grid.evaluate((el) => {
+          const header = el.querySelector(".dash-meetings .adm-surface__header");
+          const title = header?.querySelector("h2")?.getBoundingClientRect();
+          const action = header?.querySelector("a")?.getBoundingClientRect();
+          const card = el.querySelector(".dash-meetings")?.getBoundingClientRect();
+          const activity = el.querySelector(".dash-activity")?.getBoundingClientRect();
+          if (!title || !action || !card || !activity) {
+            throw new Error("Missing dashboard geometry fixture");
+          }
+          const gridBox = el.getBoundingClientRect();
+          return {
+            overlap: title.right - action.left,
+            meetingOverflow: action.right - card.right,
+            activityOverflow: Math.max(
+              gridBox.left - activity.left,
+              activity.right - gridBox.right,
+            ),
+          };
+        });
+        expect(geometry.overlap).toBeLessThanOrEqual(2);
+        expect(geometry.meetingOverflow).toBeLessThanOrEqual(2);
+        expect(geometry.activityOverflow).toBeLessThanOrEqual(2);
+      };
+
+      await expectDashboardWidth();
+      const rail = shell.locator(".admin-sidebar");
+      const expectRail = async (width: number) => {
+        await expect
+          .poll(() =>
+            rail.evaluate((el) => {
+              const shell = el.closest(".admin-shell");
+              if (!shell) throw new Error("Sidebar is outside the admin shell");
+              return {
+                rail: Math.round(el.getBoundingClientRect().width),
+                track: parseFloat(getComputedStyle(shell).gridTemplateColumns),
+              };
+            }),
+          )
+          .toEqual({ rail: width, track: width });
+      };
+      const toggle = shell.locator(".admin-rail-toggle");
+      await expectRail(72);
+      await expect(toggle).toHaveAccessibleName("Expand sidebar");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      const lastNavLink = rail.locator("nav a:visible").last();
+      await lastNavLink.focus();
+      await page.keyboard.press("Tab");
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAccessibleName("Collapse sidebar");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expectRail(240);
+      await expect(toggle).toBeFocused();
+      await toggle.press("Space");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expectRail(72);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expectRail(240);
+      await expectDashboardWidth();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expectRail(72);
+
+      const account = page.getByRole("button", { name: /^Account menu/ });
+      const accountMenu = page.getByRole("menu", { name: "Account", exact: true });
+      await expect(account).toBeEnabled();
+      for (const input of ["Enter", "pointer"] as const) {
+        if (input === "Enter") await account.press("Enter");
+        else await account.click();
+        await expect(account).toHaveAttribute("aria-expanded", "true");
+        await expect(accountMenu).toBeInViewport({ ratio: 1 });
+        await expect(accountMenu.getByRole("menuitem").first()).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(accountMenu).toBeHidden();
+        await expect(account).toBeFocused();
+      }
+
+      await expect(activityRow).toBeVisible();
+      await activityRow.scrollIntoViewIfNeeded();
+      await expect(activityRow).toBeInViewport({ ratio: 1 });
+    });
+  }
+}
+
+test("Dashboard survives late legacy CSS with a compact tablet rail", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await signIn(page);
+  await openDashboard(page);
+  await loadLegacyAdminCssLast(page);
+  await expect
+    .poll(() =>
+      page.locator(".admin-sidebar").evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+    )
+    .toBe(72);
+  await expect(page.locator(".admin-rail-toggle")).toBeHidden();
+});
+
+test("Dashboard survives late legacy CSS on mobile More and Menu", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await signIn(page);
+  await openDashboard(page);
+  await loadLegacyAdminCssLast(page);
+  await expect(page.locator(".admin-rail-toggle")).toBeHidden();
+  const sheet = page.getByRole("dialog", { name: "More", exact: true });
+  const more = page.locator(".admin-tabbar").getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await page.locator("html").evaluate((root) => {
+    root.style.zoom = "2";
+  });
+  const menu = page.locator(".admin-topbar").getByRole("button", { name: "Menu", exact: true });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(menu).toBeFocused();
+});
 
 test("Given either theme, when Dashboard opens, then its title uses admin ink and its crest is frameless", async ({
   page,
@@ -440,65 +745,6 @@ test.describe("dashboard showpiece", () => {
     expect(fills[0]).not.toBe("");
   });
 
-  async function deleteDrillRecord(page: Page, title: string): Promise<void> {
-    await page.goto(`/admin/records?q=${encodeURIComponent(title)}`);
-    const search = page.getByRole("searchbox", {
-      name: "Search records",
-      exact: true,
-    });
-    await expect(search).toHaveValue(title);
-    const recordLink = page.getByRole("link", {
-      name: `Open details for ${title}`,
-      exact: true,
-    });
-    if ((await recordLink.count()) === 0) return;
-    await recordLink.click();
-    const detail = page.getByRole("dialog", { name: /record details/i });
-    if (await detail.getByText("Waiting for review", { exact: true }).count()) {
-      await detail.getByRole("button", { name: /^(Back to draft|Move back to draft)$/ }).click();
-      await expect(detail.getByText("Draft", { exact: true })).toBeVisible();
-    }
-    await detail.getByRole("button", { name: "Delete", exact: true }).click();
-    const confirm = page.getByRole("dialog", {
-      name: `Move “${title}” to Trash?`,
-      exact: true,
-    });
-    await expect(confirm).toBeVisible();
-    await confirm.getByRole("textbox", { name: /^Type .* to confirm$/ }).fill(title);
-    await confirm.getByLabel(/^Reason/).fill("Dashboard drill cleanup after verification.");
-    await confirm.getByRole("button", { name: "Move to Trash", exact: true }).click();
-    // A rejected write is a failure with a kept reason, not grounds to replay
-    // an unknown-completion mutation. The server response and closed dialog
-    // establish success; no blind second Delete click hides the first failure.
-    try {
-      await expect(confirm).toBeHidden({ timeout: 15_000 });
-    } catch (error) {
-      const rejection = await confirm
-        .locator(".adm-field-error, .adm-field__error, [role=alert]")
-        .allTextContents();
-      throw new Error(
-        `Owned delete did not complete: ${rejection.join("; ") || "no rendered rejection"}`,
-        { cause: error },
-      );
-    }
-    await page.reload();
-    await expect(search).toHaveValue(title);
-    await expect(recordLink).toHaveCount(0);
-  }
-
-  async function createDrillRecord(page: Page, title: string) {
-    await page.goto("/admin/records");
-    await page.getByRole("button", { name: "Add record", exact: true }).click();
-    const add = page.getByRole("dialog", { name: /add record/i });
-    await add.locator("#record-title").fill(title);
-    // Type and document date are required: an empty select blocks the save
-    // and the dialog never closes.
-    await add.locator("#record-type").selectOption({ label: "Minutes" });
-    await add.locator("#record-docDate").fill("2026-09-29");
-    await add.getByRole("button", { name: "Save record", exact: true }).click();
-    await expect(add).toBeHidden();
-  }
-
   /**
    * Owns one activity drill: it creates, transitions and inspects its own
    * record, and it never asserts an absolute row count, because the audit log
@@ -779,8 +1025,33 @@ test.describe("dashboard showpiece", () => {
     // Deep-links deliberately open a modal, making the shell menu inert.
     // Prove hydration inside it while preserving the original destination id.
     const modal = page.locator("dialog[open]");
-    if (destination.searchParams.has("id") || destination.searchParams.has("receipt")) {
-      await expect(modal).toBeVisible();
+    const keyParam = destination.searchParams.has("id")
+      ? "id"
+      : destination.searchParams.has("receipt")
+        ? "receipt"
+        : null;
+    if (keyParam) {
+      const expectedKey = destination.searchParams.get(keyParam)!;
+      const earlySignals = await readDeepLinkReloadSignals(
+        page,
+        destination.pathname,
+        keyParam,
+        expectedKey,
+      );
+      try {
+        await expect(modal).toBeVisible({ timeout: 5_000 });
+      } catch (error) {
+        const deadlineSignals = await readDeepLinkReloadSignals(
+          page,
+          destination.pathname,
+          keyParam,
+          expectedKey,
+        );
+        throw new Error(
+          `Deep-link reload dialog stayed closed at 5s deadline (section=${destination.pathname}, early=${JSON.stringify(earlySignals)}, deadline=${JSON.stringify(deadlineSignals)})`,
+          { cause: error },
+        );
+      }
       if (destination.pathname === "/admin/messages") {
         await expect(modal.locator(".adm-help-tip")).toHaveCount(0);
         await expect(modal.getByRole("button", { name: "Save", exact: true })).toBeDisabled();

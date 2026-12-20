@@ -181,6 +181,12 @@
   max-width: 1360px;
   margin-inline: auto;
 }
+/* The dashboard grid must stretch even when reference styles load after the kit. */
+.admin-shell .admin-content > .dash {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
 .admin-shell .page-heading {
   padding: 30px;
   margin-bottom: 24px;

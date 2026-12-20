@@ -31,6 +31,8 @@ export default async function AdminDashboardPage() {
   const reader = adminReader.for(access);
   const now = new Date();
   const visibility = dashboardSectionVisibility(access.sections);
+  const dashboardOnly =
+    !access.isSuperAdmin && access.sections.length === 1 && access.sections[0] === "dashboard";
   // Fetch only permitted sections; unpermitted sections stay hidden.
   // Audit is filtered to the officer's sections so no other tab leaks.
   const [messages, projects, expenses, records, meetings, funds, org, officers, rawAudit] =
@@ -106,7 +108,7 @@ export default async function AdminDashboardPage() {
       </p>
       <div className="dash-grid">
         <div className={visibility.showMeetings ? "dash-todo" : "dash-todo dash-span-full"}>
-          <AttentionList items={attention.items} />
+          <AttentionList items={attention.items} dashboardOnly={dashboardOnly} />
         </div>
         {visibility.showMeetings ? (
           <div className="dash-meetings">

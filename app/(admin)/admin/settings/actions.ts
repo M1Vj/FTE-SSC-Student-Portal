@@ -6,6 +6,7 @@ import { revalidateAfterAdminChange } from "@/server/admin/revalidate";
 import { DEFAULT_SITE_SETTINGS, validateSiteSettings } from "@/domain/site-settings";
 import { DEFAULT_STUDENT_DETAIL_PLACEHOLDERS } from "@/domain/student-detail-placeholders";
 import { adminReader } from "@/server/admin/reader";
+import { getDataMode } from "@/server/admin/data-mode";
 import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
 import { fail, type AdminResult } from "@/server/admin/result";
@@ -117,6 +118,10 @@ export async function saveSiteSettingsAction(
   // validation messages as an oracle for the stored settings.
   const guarded = await guardMutation("site-settings");
   if (!guarded.ok) return guarded;
+
+  if (getDataMode() === "unavailable") {
+    return fail("upstream_error", "Settings could not be saved. Please try again later.");
+  }
 
   const submitted = readSettingsForm(formData);
   if (Object.keys(submitted.errors).length > 0) {

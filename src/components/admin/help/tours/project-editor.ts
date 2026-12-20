@@ -17,7 +17,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='project-editor-visibility']",
       title: "Choose what the public sees",
-      body: "Switch the public page and card details on or off. Hiding needs a reason.",
+      body: "The card-details switch only applies when Public page is off. Hiding needs a reason.",
     },
     {
       target: "[data-tour='project-editor-savebar']",

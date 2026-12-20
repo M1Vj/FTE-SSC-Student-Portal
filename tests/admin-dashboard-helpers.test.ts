@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { ALL_ADMIN_SECTIONS } from "@/components/admin/ui/sections";
 import { AttentionList } from "@/components/admin/dashboard/attention-list";
 import { RecentChanges } from "@/components/admin/dashboard/recent-changes";
 import { SpendingBars } from "@/components/admin/dashboard/spending-bars";
@@ -1607,7 +1608,8 @@ describe("fix round 2: a cut-off To do block says so (#15)", () => {
 
 type TermStub = { academicYear: string; semester: TermSemester; [key: string]: unknown };
 
-async function renderAdminPage(setup: {
+async function buildAdminPage(setup: {
+  isSuperAdmin?: boolean;
   displayName?: string;
   fixturePeriod?: string;
   currentTerm?: TermStub | null;
@@ -1615,9 +1617,9 @@ async function renderAdminPage(setup: {
   sections?: string[];
   officers?: { id: string; name: string; email?: string }[];
   meetings?: AdminMeeting[];
-}): Promise<string> {
+}) {
   const access = {
-    isSuperAdmin: false,
+    isSuperAdmin: setup.isSuperAdmin ?? false,
     sections: setup.sections ?? [
       "dashboard",
       "records",
@@ -1656,8 +1658,63 @@ async function renderAdminPage(setup: {
     },
   }));
   const { default: page } = await import("../app/(admin)/admin/page");
-  return JSON.stringify(await page());
+  return page();
 }
+
+async function renderAdminPage(setup: Parameters<typeof buildAdminPage>[0]): Promise<string> {
+  return JSON.stringify(await buildAdminPage(setup));
+}
+
+describe("Dashboard access in the empty To do card", () => {
+  it.each([
+    {
+      label: "Dashboard-only officer",
+      sections: ["dashboard"],
+      isSuperAdmin: false,
+      showGuidance: true,
+    },
+    {
+      label: "officer with another section",
+      sections: ["dashboard", "projects"],
+      isSuperAdmin: false,
+      showGuidance: false,
+    },
+    {
+      label: "council administrator",
+      sections: [...ALL_ADMIN_SECTIONS],
+      isSuperAdmin: true,
+      showGuidance: false,
+    },
+    {
+      label: "administrator whose section list only contains Dashboard",
+      sections: ["dashboard"],
+      isSuperAdmin: true,
+      showGuidance: false,
+    },
+  ])("gives the $label the right next step", async ({ sections, isSuperAdmin, showGuidance }) => {
+    const markup = renderToStaticMarkup(await buildAdminPage({ sections, isSuperAdmin }));
+    const guidance =
+      "Your account only has access to the Dashboard. Ask a council administrator if you need another section.";
+    const quiet = "Nothing needs your attention.";
+    expect(markup).toContain(`role="status">${showGuidance ? guidance : quiet}</p>`);
+    expect(markup).not.toContain(showGuidance ? quiet : guidance);
+  });
+
+  it("keeps an existing task ahead of the Dashboard-only hint", () => {
+    const { items } = buildAttention({
+      messages: [message("FB-001")],
+      records: [],
+      expenses: [],
+    });
+    const markup = renderToStaticMarkup(
+      createElement(AttentionList, { items, dashboardOnly: true }),
+    );
+    expect(countAttentionRows(markup)).toBe(1);
+    expect(markup).toContain('href="/admin/messages?id=FB-001"');
+    expect(markup).not.toContain("Ask a council administrator");
+    expect(markup).not.toContain("Nothing needs your attention.");
+  });
+});
 
 describe("fix round 2: the page greeting reads the scoped term (#3)", () => {
   const term: TermStub = { academicYear: "2031-2032", semester: "Midyear" };
