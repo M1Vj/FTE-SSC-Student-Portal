@@ -114,19 +114,69 @@ describe("RFC 5321 SMTP failure classification and lost-final-reply boundary (#4
     expect(classifySmtpFailure({ code: "ECONNREFUSED" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "ENOTFOUND" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EAI_AGAIN" })).toBe("definite_refusal");
-    expect(classifySmtpFailure({ code: "ENETUNREACH" })).toBe("definite_refusal");
-    expect(classifySmtpFailure({ code: "EHOSTUNREACH" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "ENETUNREACH", syscall: "connect" })).toBe(
+      "definite_refusal",
+    );
+    expect(classifySmtpFailure({ code: "EHOSTUNREACH", syscall: "connect" })).toBe(
+      "definite_refusal",
+    );
     expect(classifySmtpFailure({ code: "ETLS" })).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EENVELOPE" })).toBe("definite_refusal");
+    expect(classifySmtpFailure({ code: "EENVELOPE", command: "DATA" })).toBe("definite_refusal");
     expect(
       classifySmtpFailure({ code: "ESOCKET", originalCode: "ECONNREFUSED", command: "CONN" }),
     ).toBe("definite_refusal");
     expect(
       classifySmtpFailure({ code: "ECONNECTION", originalCode: "ENOTFOUND", command: "CONN" }),
     ).toBe("definite_refusal");
+    expect(
+      classifySmtpFailure({
+        code: "ESOCKET",
+        originalCode: "EHOSTUNREACH",
+        syscall: "connect",
+        command: "CONN",
+      }),
+    ).toBe("definite_refusal");
+    expect(
+      classifySmtpFailure({
+        code: "ECONNECTION",
+        originalCode: "ENETUNREACH",
+        syscall: "connect",
+        command: "CONN",
+      }),
+    ).toBe("definite_refusal");
     expect(classifySmtpFailure({ code: "EMESSAGE", command: "DATA", responseCode: 550 })).toBe(
       "definite_refusal",
     );
+
+    // Reachability errors outside connect() (read/write/missing syscall) can happen on an
+    // established socket after DATA, so both direct and wrapped forms must fail closed.
+    for (const osCode of ["EHOSTUNREACH", "ENETUNREACH"] as const) {
+      expect(classifySmtpFailure({ code: osCode })).toBe("unconfirmed");
+      expect(classifySmtpFailure({ code: osCode, syscall: "read" })).toBe("unconfirmed");
+      expect(classifySmtpFailure({ code: osCode, syscall: "write" })).toBe("unconfirmed");
+      for (const wrapper of ["ESOCKET", "ECONNECTION"] as const) {
+        expect(classifySmtpFailure({ code: wrapper, originalCode: osCode, command: "CONN" })).toBe(
+          "unconfirmed",
+        );
+        expect(
+          classifySmtpFailure({
+            code: wrapper,
+            originalCode: osCode,
+            syscall: "read",
+            command: "CONN",
+          }),
+        ).toBe("unconfirmed");
+        expect(
+          classifySmtpFailure({
+            code: wrapper,
+            originalCode: osCode,
+            syscall: "write",
+            command: "CONN",
+          }),
+        ).toBe("unconfirmed");
+      }
+    }
 
     // Ambiguous ECONNECTION/CONN, generic timeouts/disconnects, or post-DATA reply loss must remain unconfirmed.
     expect(classifySmtpFailure({ code: "ECONNECTION", command: "CONN" })).toBe("unconfirmed");

@@ -31,17 +31,16 @@ export const SMTP_PRESETS = [
 
 export type SmtpFailureDisposition = "definite_refusal" | "unconfirmed";
 
-const PRE_CONNECT_OS_CODES = new Set([
-  "ECONNREFUSED",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
+const ALWAYS_PRE_CONNECT_OS_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
+const CONNECT_PHASE_REACHABILITY_CODES = new Set(["EHOSTUNREACH", "ENETUNREACH"]);
+const REACHABILITY_OS_CODES = new Set([
+  ...ALWAYS_PRE_CONNECT_OS_CODES,
+  ...CONNECT_PHASE_REACHABILITY_CODES,
 ]);
 const DEFINITE_PRE_ACCEPTANCE_CODES = new Set([
   "EAUTH",
   "EDNS",
-  ...PRE_CONNECT_OS_CODES,
+  ...ALWAYS_PRE_CONNECT_OS_CODES,
   "ETLS",
   "EENVELOPE",
 ]);
@@ -51,8 +50,8 @@ const POST_DATA_COMMANDS = new Set(["DATA", "DATA_END"]);
  * Classifies an SMTP send failure per RFC 5321 §4.5.3.2.6.
  * Only errors with concrete pre-acceptance or explicit SMTP 4xx/5xx refusal
  * evidence are definite refusals. Generic timeouts, disconnects, ECONNECTION
- * without a pre-connect OS socket error, or post-DATA reply loss remain
- * unconfirmed because the server may have accepted the mail.
+ * without a pre-connect OS socket error, reachability errors outside connect(),
+ * or post-DATA reply loss remain unconfirmed because the server may have accepted the mail.
  */
 export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
   if (!error || typeof error !== "object") return "unconfirmed";
@@ -60,6 +59,7 @@ export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
     name?: unknown;
     code?: unknown;
     originalCode?: unknown;
+    syscall?: unknown;
     command?: unknown;
     responseCode?: unknown;
     message?: unknown;
@@ -68,16 +68,26 @@ export function classifySmtpFailure(error: unknown): SmtpFailureDisposition {
   if (e.preAcceptance === true || e.name === "PaymentError") return "definite_refusal";
   const code = typeof e.code === "string" ? e.code : "";
   const originalCode = typeof e.originalCode === "string" ? e.originalCode : "";
+  const syscall = typeof e.syscall === "string" ? e.syscall : "";
   const command = typeof e.command === "string" ? e.command.toUpperCase() : "";
   const responseCode =
     typeof e.responseCode === "number" && Number.isInteger(e.responseCode) ? e.responseCode : null;
   if (responseCode !== null && responseCode >= 400 && responseCode < 600) {
     return "definite_refusal";
   }
+  // Nodemailer's _actionDATA emits EENVELOPE with command="DATA" before transmitting
+  // the message body when DATA receives a malformed non-2xx/non-3xx reply.
+  if (code === "EENVELOPE") return "definite_refusal";
   if (POST_DATA_COMMANDS.has(command)) return "unconfirmed";
   if (DEFINITE_PRE_ACCEPTANCE_CODES.has(code)) return "definite_refusal";
-  if ((code === "ECONNECTION" || code === "ESOCKET") && PRE_CONNECT_OS_CODES.has(originalCode)) {
+  if (CONNECT_PHASE_REACHABILITY_CODES.has(code) && syscall === "connect") {
     return "definite_refusal";
+  }
+  if (code === "ECONNECTION" || code === "ESOCKET") {
+    if (ALWAYS_PRE_CONNECT_OS_CODES.has(originalCode)) return "definite_refusal";
+    if (CONNECT_PHASE_REACHABILITY_CODES.has(originalCode) && syscall === "connect") {
+      return "definite_refusal";
+    }
   }
   const message = typeof e.message === "string" ? e.message : "";
   if (
@@ -113,8 +123,8 @@ export function smtpFailureReason(error: unknown): string {
   if (
     code === "ECONNECTION" ||
     code === "EDNS" ||
-    code === "ECONNREFUSED" ||
-    PRE_CONNECT_OS_CODES.has(originalCode)
+    REACHABILITY_OS_CODES.has(code) ||
+    REACHABILITY_OS_CODES.has(originalCode)
   )
     return "the mail server could not be reached";
   if (code === "EENVELOPE" || /recipient refused/i.test(message))

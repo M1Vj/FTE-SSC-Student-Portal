@@ -48,10 +48,12 @@ const delivery = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 describe.skipIf(!domModule)("receipt email status with a mounted fictional card", () => {
@@ -383,5 +385,51 @@ describe.skipIf(!domModule)("receipt email status with a mounted fictional card"
     expect(container.textContent).toContain("Sent to");
     expect(container.textContent).not.toContain("1-minute protection window");
     expect(methods()).toEqual(["GET", "POST", "GET"]);
+  });
+
+  it("keeps Check email status busy when reloadNonce aborts an in-flight known_recheck until the superseding reload settles", async () => {
+    const unconfirmed = {
+      status: "sending",
+      unconfirmed: true,
+      reason: "The mail server response was lost after sending.",
+      at: "2026-12-08T00:00:00Z",
+    };
+    const knownRecheck = deferred<Response>();
+    const slowerReload = deferred<Response>();
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery: unconfirmed, emailSetup: "ready" }));
+    fetchMock.mockReturnValueOnce(knownRecheck.promise);
+    fetchMock.mockReturnValueOnce(slowerReload.promise);
+    fetchMock.mockResolvedValueOnce(Response.json({ delivery, emailSetup: "ready" }));
+
+    await mount(first, 0);
+    expect(buttonByText("Check email status")?.disabled).toBe(false);
+    expect(buttonByText("Send another copy")?.disabled).toBe(false);
+
+    // Clicking "Check email status" starts known_recheck and disables both unconfirmed controls.
+    await click("Check email status");
+    expect(buttonByText("Check email status")?.disabled).toBe(true);
+    expect(buttonByText("Send another copy")?.disabled).toBe(true);
+
+    // Parent reload fires mid-flight -> aborts known_recheck and starts a slower reload GET.
+    await mount(first, 1);
+    expect(fetchMock.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+    expect(methods()).toEqual(["GET", "GET", "GET"]);
+
+    // Settling the aborted known_recheck must not clear recheckingKnown while reload is pending.
+    await act(async () => knownRecheck.reject(new DOMException("Aborted", "AbortError")));
+    expect(buttonByText("Check email status")?.disabled).toBe(true);
+    expect(buttonByText("Send another copy")?.disabled).toBe(true);
+
+    // Resolving the slower reload GET clears busy state cleanly and allows subsequent checks.
+    await act(async () =>
+      slowerReload.resolve(Response.json({ delivery: unconfirmed, emailSetup: "ready" })),
+    );
+    expect(buttonByText("Check email status")?.disabled).toBe(false);
+    expect(buttonByText("Send another copy")?.disabled).toBe(false);
+
+    await click("Check email status");
+    expect(container.textContent).toContain("Sent to");
+    expect(actions()).toEqual(["Resend receipt"]);
+    expect(methods()).toEqual(["GET", "GET", "GET", "GET"]);
   });
 });

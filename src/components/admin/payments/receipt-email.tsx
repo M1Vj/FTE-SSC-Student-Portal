@@ -153,8 +153,7 @@ function ReceiptEmailCardForSubmission({
         }
       } finally {
         if (reading.current === controller) reading.current = null;
-        if (mounted.current === instance && (mode === "known_recheck" || loadSeq.current === seq))
-          setRecheckingKnown(false);
+        if (mounted.current === instance && loadSeq.current === seq) setRecheckingKnown(false);
       }
     },
     [endpoint, submission.id],
