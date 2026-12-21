@@ -352,6 +352,16 @@
     scale(calc(0.72 + var(--identity-engage, 0) * 0.28));
 }
 
+.public-officers-section #officersRail .officer-card.is-active .identity {
+  transform: translateY(calc((1 - var(--identity-engage, 1)) * 48px))
+    scale(calc(0.72 + var(--identity-engage, 1) * 0.28));
+}
+
+.public-officers-section #officersRail .officer-card.is-active .attendance-row {
+  opacity: var(--attendance-opacity, 1);
+  transform: translate3d(0, var(--attendance-y, 0px), 0);
+}
+
 .public-officers-section .attendance-breakdown {
   display: grid;
   gap: 8px;
@@ -375,6 +385,10 @@
 .public-officers-section .officer-card .attendance-stacked-bar {
   transform: scaleX(var(--attendance-fill, 0));
   transform-origin: left;
+}
+
+.public-officers-section .officer-card.is-active .attendance-stacked-bar {
+  transform: scaleX(var(--attendance-fill, 1));
 }
 
 .public-officers-section [data-attendance-category="present"] {

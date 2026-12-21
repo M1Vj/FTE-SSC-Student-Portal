@@ -142,4 +142,21 @@ describe("reference public shell details", () => {
       /\.public-experience\.reference-shell \.public-footer-links a\s*\{\s*color:\s*#e1ebfb;/s,
     );
   });
+
+  it("treats Vercel ISR /index canonical pathname as the home route and keeps officer attendance bar visible", async () => {
+    const { publicRouteKind } = await import("@/components/public/public-shell");
+    expect(publicRouteKind("/")).toBe("home");
+    expect(publicRouteKind("/index")).toBe("home");
+    expect(publicRouteKind("/publication/ay-2026-2027-first-semester")).toBe("home");
+    expect(publicRouteKind("/publication/ay-2026-2027-first-semester/index")).toBe("home");
+    expect(publicRouteKind("/pay")).toBe("service");
+    expect(publicRouteKind("/events/opening-day")).toBe("short");
+
+    const patternsCss = readFileSync(
+      resolve(process.cwd(), "src/design-system/patterns.css"),
+      "utf8",
+    );
+    expect(patternsCss).not.toContain("opacity: var(--attendance-opacity, 0) !important");
+    expect(patternsCss).toContain("opacity: var(--attendance-opacity, 1);");
+  });
 });

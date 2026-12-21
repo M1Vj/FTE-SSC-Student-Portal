@@ -48,6 +48,9 @@ const nextConfig: NextConfig = {
   // Lets a second local dev server (for example a Supabase-free admin
   // sandbox) run beside the main one without sharing the build lock.
   distDir: process.env.NEXT_DIST_DIR?.trim() || ".next",
+  // Keep Next.js DevTools floating pill from covering bottom-left mobile links
+  // during Playwright E2E runs (zero effect on production or normal dev).
+  ...(process.env.NEXT_DIST_DIR === ".next/e2e" ? { devIndicators: false as const } : {}),
   // Dev-only safeguard: Next blocks cross-origin dev-resource requests and
   // 127.0.0.1 is not in the default allowlist, so headless probes served
   // from 127.0.0.1 get 403 chunks. No production effect.

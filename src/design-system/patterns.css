@@ -1379,17 +1379,18 @@ dialog.public-officer-attendance-dialog {
   transform-origin: left;
 }
 
-/* Hermite curve visibility */
+/* Hermite curve visibility (no !important on opacity/transform so leaf inline
+   writes in officers.engine.ts win without ancestor CSS-variable recalcs). */
 #officersRail .officer-card.is-active .attendance-row,
 #officersRail .officer-card.is-active .attendance-track {
-  opacity: var(--attendance-opacity, 0) !important;
+  opacity: var(--attendance-opacity, 1);
   visibility: visible !important;
-  transform: translate3d(0, var(--attendance-y, 8px), 0) !important;
+  transform: translate3d(0, var(--attendance-y, 0px), 0);
   transition: none !important;
 }
 
 #officersRail .officer-card .attendance-track span {
-  transform: scaleX(var(--attendance-fill, 0)) !important;
+  transform: scaleX(var(--attendance-fill, 1));
   transition: none !important;
 }
 

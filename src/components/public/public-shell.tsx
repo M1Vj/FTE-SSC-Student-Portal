@@ -319,7 +319,7 @@ function PublicNavigation({
   );
 
   useEffect(() => {
-    if (brandNavFocusRef.current && pathname === "/") {
+    if (brandNavFocusRef.current && (pathname === "/" || pathname === "/index")) {
       brandNavFocusRef.current = false;
       const frame = window.requestAnimationFrame(() => {
         window.scrollTo({ top: 0, behavior: "auto" });
@@ -1330,9 +1330,9 @@ function useNavDirection(pathname: string): "forward" | "back" {
 
 type PublicRouteKind = "home" | "access" | "short" | "service" | "other";
 
-function publicRouteKind(pathname: string): PublicRouteKind {
+export function publicRouteKind(pathname: string): PublicRouteKind {
   const normalized = pathname.replace(/^\/publication\/[^/]+(?=\/|$)/, "") || "/";
-  if (normalized === "/") return "home";
+  if (normalized === "/" || normalized === "/index") return "home";
   if (normalized === "/access" || normalized === "/access/setup") return "access";
   if (
     normalized === "/privacy" ||

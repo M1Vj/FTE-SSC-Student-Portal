@@ -134,7 +134,8 @@ describe("public accessibility contracts", () => {
         ] as const;
       }),
     );
-    const cards = markup.match(/<article class="officer-card"[\s\S]*?<\/article>/gu) ?? [];
+    const cards =
+      markup.match(/<article class="officer-card(?:\s+[^"]*)?"[\s\S]*?<\/article>/gu) ?? [];
 
     expect(cards).toHaveLength(CURRENT_PUBLICATION.appointments.length);
     for (const card of cards) {
