@@ -201,7 +201,7 @@ const ProjectCarouselCard = memo(function ProjectCarouselCard({
             slug={project.slug}
             title={title}
             fill
-            sizes="(max-width: 767px) 85vw, (max-width: 1200px) 55vw, 700px"
+            sizes="(max-width: 620px) 84vw, (max-width: 1200px) 55vw, 700px"
           />
         </div>
       )}

@@ -363,7 +363,7 @@ body {
     --public-feedback-dock-reserve: 0px;
   }
 
-  html:has(.public-experience) {
+  html[data-public-shell-root="true"] {
     --public-feedback-dock-reserve: 0px;
     scroll-padding-block-end: 1rem;
   }

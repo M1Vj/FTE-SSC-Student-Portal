@@ -33,6 +33,7 @@ export function ProjectImage({
       src={`/images/projects/${slug}-cover.jpg`}
       alt={`${title} project photograph`}
       {...(fill ? { fill: true } : { width: 1200, height: 760 })}
+      quality={75}
       priority={priority}
       fetchPriority={priority ? "high" : undefined}
       sizes={sizes}

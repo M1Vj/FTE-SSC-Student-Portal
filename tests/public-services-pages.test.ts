@@ -25,6 +25,7 @@ vi.mock("@/lib/supabase/env", () => ({ canUsePublicFixtures: () => false }));
 vi.mock("@/server/event-attendance/store", () => ({ listPublicAttendanceLinks: reads.links }));
 vi.mock("@/server/event-attendance/public-metadata", () => ({
   cachedPublicAttendance: reads.safeAttendance,
+  cachedPublicAttendanceLinks: reads.links,
 }));
 vi.mock("@/components/public/public-site-settings", () => ({
   getRenderedSiteSettings: reads.settings,

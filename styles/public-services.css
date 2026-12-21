@@ -7,6 +7,10 @@
   font-family: var(--ds-type-family-sans);
   overflow-wrap: anywhere;
 }
+[data-theme="dark"] .reference-shell.reference-shell .event-index.public-service-page {
+  background-color: transparent;
+  box-shadow: none;
+}
 .reference-shell.reference-shell.reference-shell .public-service-page > * {
   box-sizing: border-box;
   width: 100%;
@@ -130,9 +134,9 @@
   }
 }
 @media print {
-  .reference-shell:has(.public-service-page) > :is(header, footer, #fluid-bg, .brand-backdrop),
+  .reference-shell[data-public-route="service"] > :is(header, footer, #fluid-bg, .brand-backdrop),
   .reference-shell .public-service-page .event-crumb,
-  .reference-shell:has(.public-service-page) .feedback-fab {
+  .reference-shell[data-public-route="service"] .feedback-fab {
     display: none !important;
   }
   .reference-shell.reference-shell .event-index.public-service-page {

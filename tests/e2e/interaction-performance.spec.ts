@@ -26,7 +26,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(header).toHaveAttribute("data-public-shell-ready", "true");
     await page.evaluate(() => document.fonts.ready);
     await page
-      .locator(".public-page-enter")
+      .locator("#main-content")
       .evaluate((main) =>
         Promise.allSettled(main.getAnimations().map((animation) => animation.finished)),
       );

@@ -40,6 +40,7 @@ import { captureSandboxTrashFiles } from "./hard-delete-storage";
 import { addSandboxTrash, SandboxTrashCapture } from "./sandbox-trash";
 import { moveDeletedStorage } from "./trash-storage";
 import type { TrashDeleteResult } from "./trash-types";
+import { PUBLIC_BOARD_TAG } from "@/server/public/cache-tags";
 
 const namespaces = {
   projects: "admin-documents-projects",
@@ -506,6 +507,79 @@ export async function removeDocument(
     : { trashId: result.trashId };
 }
 
+const PUBLIC_UPLOADED_DOCUMENTS_TAGS = [
+  PUBLIC_BOARD_TAG,
+  "public-finances",
+  "public-officers",
+  "public-projects",
+];
+
+type LivePublicDocumentsReader = (
+  section: DocumentSection,
+  termId: string | null,
+  parentId: string | null,
+  id: string | null,
+) => Promise<PublishedDocument[]>;
+
+let cachedLivePublicDocumentsPromise: Promise<LivePublicDocumentsReader> | undefined;
+
+function isMissingVitestIncrementalCache(error: unknown): boolean {
+  return (
+    Boolean(process.env.VITEST) &&
+    error instanceof Error &&
+    error.message.startsWith("Invariant: incrementalCache missing")
+  );
+}
+
+async function readLivePublicUploadedDocuments(
+  section: DocumentSection,
+  termId: string | null,
+  parentId: string | null,
+  id: string | null,
+): Promise<PublishedDocument[]> {
+  const rows = await documentRest("rpc/public_uploaded_documents", "POST", {
+    p_section: section,
+    p_term_id: termId,
+    p_parent_id: parentId,
+    p_document_id: id,
+  });
+  return rows.flatMap((row) => {
+    const { id: rowId, name, mime, bytes, parent_title } = row;
+    if (
+      typeof rowId !== "string" ||
+      !DOCUMENT_ID.test(rowId) ||
+      typeof name !== "string" ||
+      typeof mime !== "string" ||
+      !isDocumentMime(mime) ||
+      typeof bytes !== "number" ||
+      (section === "projects" && !normalizePublicProjectDetails(row.project_details))
+    )
+      return [];
+    return [
+      {
+        id: rowId,
+        name,
+        type: mime,
+        bytes,
+        ...(typeof parent_title === "string" && { parentTitle: parent_title }),
+      },
+    ];
+  });
+}
+
+function getCachedLivePublicDocuments(): Promise<LivePublicDocumentsReader> {
+  // Defer importing next/cache until a live read occurs so sandbox unit tests
+  // with minimal next/cache mocks never fail on module evaluation.
+  cachedLivePublicDocumentsPromise ??= import("@/server/public/cache").then(({ cachePublicRead }) =>
+    cachePublicRead(
+      "public-uploaded-documents-v1",
+      PUBLIC_UPLOADED_DOCUMENTS_TAGS,
+      readLivePublicUploadedDocuments,
+    ),
+  );
+  return cachedLivePublicDocumentsPromise;
+}
+
 export async function publicUploadedDocuments(
   section: DocumentSection,
   options: { termId?: string; parentId?: string; id?: string } = {},
@@ -548,32 +622,15 @@ export async function publicUploadedDocuments(
       },
     );
   }
-  const rows = await documentRest("rpc/public_uploaded_documents", "POST", {
-    p_section: section,
-    p_term_id: options.termId ?? null,
-    p_parent_id: options.parentId ?? null,
-    p_document_id: options.id ?? null,
-  });
-  return rows.flatMap((row) => {
-    const { id, name, mime, bytes, parent_title } = row;
-    if (
-      typeof id !== "string" ||
-      !DOCUMENT_ID.test(id) ||
-      typeof name !== "string" ||
-      typeof mime !== "string" ||
-      !isDocumentMime(mime) ||
-      typeof bytes !== "number" ||
-      (section === "projects" && !normalizePublicProjectDetails(row.project_details))
-    )
-      return [];
-    return [
-      {
-        id,
-        name,
-        type: mime,
-        bytes,
-        ...(typeof parent_title === "string" && { parentTitle: parent_title }),
-      },
-    ];
-  });
+  const termId = options.termId ?? null;
+  const parentId = options.parentId ?? null;
+  const id = options.id ?? null;
+  try {
+    const cachedRead = await getCachedLivePublicDocuments();
+    return await cachedRead(section, termId, parentId, id);
+  } catch (error) {
+    if (isMissingVitestIncrementalCache(error))
+      return readLivePublicUploadedDocuments(section, termId, parentId, id);
+    throw error;
+  }
 }

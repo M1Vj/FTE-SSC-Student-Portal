@@ -22,14 +22,11 @@ describe("Payment review guidance", () => {
   it("omits the time estimate when none is configured and skips the cue for cash", () => {
     const payable = { ...paymentFixtures()[0], verifyWithinDays: null };
     const student = renderToStaticMarkup(createElement(PaymentForm, { payable }));
-    const draftNote = "This tab may keep unfinished details";
-    expect(student.indexOf(draftNote)).toBeGreaterThan(0);
-    expect(student.indexOf(draftNote)).toBeLessThan(student.indexOf("<legend>Your details"));
+    expect(student).not.toContain("This tab may keep unfinished details");
     expect(student).not.toContain("only until you close this tab");
     expect(student).toContain('id="pay-submit-note"');
     expect(student).not.toContain("Officers usually check payments within");
     const cash = renderToStaticMarkup(createElement(PaymentForm, { payable, cash: true }));
-    expect(cash).not.toContain(draftNote);
     expect(cash).not.toContain("pay-submit-note");
     expect(cash).toContain("Record cash payment");
   });

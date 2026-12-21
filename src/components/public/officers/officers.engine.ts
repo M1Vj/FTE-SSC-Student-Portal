@@ -84,6 +84,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const mobileRendering = window.matchMedia(MOBILE_RENDERING_QUERY);
   let reduced = motionQuery.matches;
+  let isMobileRender = mobileRendering.matches;
   const cleanups: Array<() => void> = [];
 
   let attendanceExpandable = false;
@@ -146,20 +147,44 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   const cardParts = cards.map((card) => ({
     card,
     nameLink: card.querySelector<HTMLButtonElement>(".officer-name-link"),
+    identity: card.querySelector<HTMLElement>(".identity"),
     attendance: card.querySelector<HTMLElement>(".attendance-row"),
+    attendanceBar: card.querySelector<HTMLElement>(".attendance-stacked-bar"),
+    portraitImg: card.querySelector<HTMLImageElement>(".portrait-wrap img"),
+    farApplied: false,
+    lastTransform: "",
+    lastOpacity: "",
+    lastZIndex: "",
+    lastActive: null as boolean | null,
+    lastLeft: null as boolean | null,
+    lastRight: null as boolean | null,
+    lastIdentityEngage: "",
+    lastAttendanceReveal: "",
   }));
   const deckMetrics = { baseWidth: 360, spread: 280, viewport: 1200, mobile: false, tablet: false };
+  let lastWindowWidth = 0;
+  let lastRailWidth = 0;
+  function hydratePortrait(portraitImg: HTMLImageElement | null) {
+    if (!portraitImg || portraitImg.getAttribute("src")) return;
+    const deferredSrcset = portraitImg.dataset.deferredSrcset;
+    if (deferredSrcset) portraitImg.srcset = deferredSrcset;
+    const deferredSrc = portraitImg.dataset.deferredSrc;
+    if (deferredSrc) portraitImg.src = deferredSrc;
+  }
   function measureDeck() {
-    const baseWidth = cards[0]?.offsetWidth || 360;
+    const baseWidth = cards[active]?.offsetWidth || cards[0]?.offsetWidth || 360;
     const viewport = rail.clientWidth || window.innerWidth;
     const mobile = window.innerWidth <= 560;
     const tablet = window.innerWidth <= 900;
+    lastWindowWidth = window.innerWidth;
+    lastRailWidth = rail.clientWidth;
     deckMetrics.baseWidth = baseWidth;
     deckMetrics.viewport = viewport;
     deckMetrics.mobile = mobile;
     deckMetrics.tablet = tablet;
     deckMetrics.spread = deckSpread(baseWidth, viewport, mobile, tablet);
     stepPx = Math.max(120, deckMetrics.spread);
+    for (const part of cardParts) part.farApplied = false;
     renderDeck(visualProgress);
   }
 
@@ -169,7 +194,8 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     active = nearest;
     const { baseWidth, spread, viewport, mobile, tablet } = deckMetrics;
 
-    cardParts.forEach(({ card, nameLink, attendance }, index) => {
+    cardParts.forEach((part, index) => {
+      const { card, nameLink, identity, attendance, attendanceBar, portraitImg } = part;
       const position = index - progress;
       const distance = Math.abs(position);
       const sign = Math.sign(position);
@@ -177,7 +203,46 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       const beyond = Math.max(distance - 1, 0);
       const visible = mobile ? distance < 1.6 : distance < 2.58;
       const isActive = index === nearest;
-      card.classList.toggle("is-far", !visible);
+      const isLeft = position < -0.035;
+      const isRight = position > 0.035;
+
+      if (!visible) {
+        if (part.farApplied) return;
+        part.farApplied = true;
+        card.classList.add("is-far");
+        if (part.lastActive !== false) {
+          part.lastActive = false;
+          card.classList.remove("is-active");
+        }
+        if (part.lastLeft !== isLeft) {
+          part.lastLeft = isLeft;
+          card.classList.toggle("is-left", isLeft);
+        }
+        if (part.lastRight !== isRight) {
+          part.lastRight = isRight;
+          card.classList.toggle("is-right", isRight);
+        }
+        if (part.lastOpacity !== "0") {
+          part.lastOpacity = "0";
+          card.style.opacity = "0";
+        }
+        if (card.getAttribute("aria-current") !== "false") {
+          card.setAttribute("aria-current", "false");
+        }
+        if (card.getAttribute("aria-hidden") !== "true") {
+          card.setAttribute("aria-hidden", "true");
+        }
+        if (card.tabIndex !== -1) card.tabIndex = -1;
+        if (nameLink && !nameLink.disabled) nameLink.disabled = true;
+        if (attendance && attendance.getAttribute("aria-hidden") !== "true") {
+          attendance.setAttribute("aria-hidden", "true");
+        }
+        return;
+      }
+
+      part.farApplied = false;
+      if (card.classList.contains("is-far")) card.classList.remove("is-far");
+      hydratePortrait(portraitImg);
 
       const x = sign * (easeOut(near) * spread + beyond * spread * 0.42);
       let y: number;
@@ -204,38 +269,71 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       const maxShift = Math.max(0, viewport / 2 - (baseWidth / 2) * scale + (mobile ? 40 : 0));
       const clampedX = Math.max(Math.min(x, maxShift), -maxShift);
       const depth = Math.round((1 - Math.min(distance, 2.3) / 2.3) * 54);
-      const opacity = visible
-        ? clamp(1 - Math.max(distance - (mobile ? 0.35 : 1), 0) * (mobile ? 0.7 : 0.24), 0.4, 1)
-        : 0;
+      const opacity = clamp(
+        1 - Math.max(distance - (mobile ? 0.35 : 1), 0) * (mobile ? 0.7 : 0.24),
+        0.4,
+        1,
+      );
+      const nextTransform = isMobileRender
+        ? `translate(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px)) scale(${scale.toFixed(4)}) rotate(${rotateZ.toFixed(2)}deg)`
+        : `translate3d(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px),${depth}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateZ(${rotateZ.toFixed(2)}deg)`;
+      if (part.lastTransform !== nextTransform) {
+        part.lastTransform = nextTransform;
+        card.style.transform = nextTransform;
+      }
+      const nextOpacity = opacity.toFixed(3);
+      if (part.lastOpacity !== nextOpacity) {
+        part.lastOpacity = nextOpacity;
+        card.style.opacity = nextOpacity;
+      }
+      const nextZIndex = String(1000 - Math.round(distance * 100));
+      if (part.lastZIndex !== nextZIndex) {
+        part.lastZIndex = nextZIndex;
+        card.style.zIndex = nextZIndex;
+      }
       const identityEngage = clamp(1 - distance / 0.96, 0, 1);
-      card.style.setProperty("--identity-engage", identityEngage.toFixed(4));
+      const identityKey = identityEngage.toFixed(3);
+      if (identity && part.lastIdentityEngage !== identityKey) {
+        part.lastIdentityEngage = identityKey;
+        const engage = Number(identityKey);
+        identity.style.transform = `translateY(${((1 - engage) * 48).toFixed(2)}px) scale(${(0.72 + engage * 0.28).toFixed(4)})`;
+      }
       const rawAttendance = clamp((0.32 - distance) / (0.32 - 0.1), 0, 1);
       const attendanceReveal = rawAttendance * rawAttendance * (3 - 2 * rawAttendance);
-      card.style.setProperty("--attendance-opacity", attendanceReveal.toFixed(4));
-      card.style.setProperty("--attendance-fill", attendanceReveal.toFixed(4));
-      card.style.setProperty("--attendance-y", `${((1 - attendanceReveal) * 8).toFixed(2)}px`);
-      card.style.setProperty(
-        "--deck-transform",
-        mobileRendering.matches
-          ? `translate(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px)) scale(${scale.toFixed(4)}) rotate(${rotateZ.toFixed(2)}deg)`
-          : `translate3d(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px),${depth}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateZ(${rotateZ.toFixed(2)}deg)`,
-      );
-      card.style.opacity = opacity.toFixed(3);
-      card.style.zIndex = String(1000 - Math.round(distance * 100));
-      card.classList.toggle("is-active", isActive);
-      card.classList.toggle("is-left", position < -0.035);
-      card.classList.toggle("is-right", position > 0.035);
+      const attendanceKey = attendanceReveal.toFixed(3);
+      if (part.lastAttendanceReveal !== attendanceKey) {
+        part.lastAttendanceReveal = attendanceKey;
+        const reveal = Number(attendanceKey);
+        if (attendance) {
+          attendance.style.opacity = attendanceKey;
+          attendance.style.transform = `translateY(${((1 - reveal) * 8).toFixed(2)}px)`;
+        }
+        if (attendanceBar) {
+          attendanceBar.style.transform = `scaleX(${attendanceKey})`;
+        }
+      }
+      if (part.lastActive !== isActive) {
+        part.lastActive = isActive;
+        card.classList.toggle("is-active", isActive);
+      }
+      if (part.lastLeft !== isLeft) {
+        part.lastLeft = isLeft;
+        card.classList.toggle("is-left", isLeft);
+      }
+      if (part.lastRight !== isRight) {
+        part.lastRight = isRight;
+        card.classList.toggle("is-right", isRight);
+      }
       const activeState = String(isActive);
-      const hiddenState = String(!visible);
       const nextTabIndex = isActive ? 0 : -1;
       if (card.getAttribute("aria-current") !== activeState) {
         card.setAttribute("aria-current", activeState);
       }
-      if (card.getAttribute("aria-hidden") !== hiddenState) {
-        card.setAttribute("aria-hidden", hiddenState);
+      if (card.getAttribute("aria-hidden") !== "false") {
+        card.setAttribute("aria-hidden", "false");
       }
       if (card.tabIndex !== nextTabIndex) card.tabIndex = nextTabIndex;
-      if (nameLink && nameLink.disabled !== !visible) nameLink.disabled = !visible;
+      if (nameLink && nameLink.disabled) nameLink.disabled = false;
       const attendanceHiddenState = String(!isActive);
       if (attendance && attendance.getAttribute("aria-hidden") !== attendanceHiddenState) {
         attendance.setAttribute("aria-hidden", attendanceHiddenState);
@@ -254,12 +352,12 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     if (reduced || drag) {
       visualProgress = targetProgress;
     } else {
-      const alpha = 1 - Math.exp(-delta / 90);
+      const alpha = 1 - Math.exp(-delta / 70);
       visualProgress += (targetProgress - visualProgress) * alpha;
-      if (Math.abs(targetProgress - visualProgress) < 0.0007) visualProgress = targetProgress;
+      if (Math.abs(targetProgress - visualProgress) < 0.002) visualProgress = targetProgress;
     }
     renderDeck(visualProgress);
-    if (Math.abs(targetProgress - visualProgress) > 0.0007) {
+    if (Math.abs(targetProgress - visualProgress) > 0.002) {
       renderRAF = requestAnimationFrame(animateRender);
     } else {
       lastFrame = 0;
@@ -401,7 +499,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       attendanceList.replaceChildren();
       return;
     }
-    attendanceList.replaceChildren();
+    const fragment = document.createDocumentFragment();
     for (const [meetingIndex, meeting] of person.meetings.entries()) {
       const item = document.createElement("li");
       item.className = "attendance-item";
@@ -420,8 +518,9 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       pill.className = `status-pill ${(meeting.status ?? "unrecorded").toLocaleLowerCase()}`;
       pill.textContent = statusLabel(meeting.status);
       item.append(meta, date, pill);
-      attendanceList.appendChild(item);
+      fragment.appendChild(item);
     }
+    attendanceList.replaceChildren(fragment);
   }
 
   function populateProfile(index: number) {
@@ -431,7 +530,10 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     const imageSource =
       sourceCard?.dataset.portraitFailed === "true"
         ? undefined
-        : image?.currentSrc || person.portraitPath;
+        : image?.currentSrc ||
+          image?.getAttribute("src") ||
+          image?.dataset.deferredSrc ||
+          person.portraitPath;
     if (imageSource) dialogImage.src = imageSource;
     else dialogImage.removeAttribute("src");
     dialogImage.hidden = !imageSource;
@@ -508,11 +610,14 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     const sourcePhoto = required<HTMLElement>(sourceCard, ".portrait-wrap");
     const photoFrom = rectOf(sourcePhoto),
       photoTo = rectOf(required<HTMLElement>(dialog, ".dialog-photo"));
+    const surfaceStyle = getComputedStyle(dialog);
+    const finalRadius = surfaceStyle.borderTopLeftRadius || "28px";
+    const sourceRadius = cardRadius(sourceCard);
+    const sourcePhotoBg = getComputedStyle(sourcePhoto).backgroundColor;
     const surface = document.createElement("div");
     surface.className = "officer-morph-surface";
     surface.inert = true;
     surface.setAttribute("aria-hidden", "true");
-    const surfaceStyle = getComputedStyle(dialog);
     Object.assign(surface.style, {
       position: "fixed",
       left: `${to.left}px`,
@@ -522,7 +627,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       background: surfaceStyle.backgroundColor,
       border: surfaceStyle.border,
       boxShadow: surfaceStyle.boxShadow,
-      borderRadius: cardRadius(dialog),
+      borderRadius: finalRadius,
       transformOrigin: "top left",
       pointerEvents: "none",
       zIndex: "0",
@@ -541,7 +646,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       transformOrigin: "top left",
       pointerEvents: "none",
       zIndex: "1",
-      background: getComputedStyle(sourcePhoto).backgroundColor,
+      background: sourcePhotoBg,
     });
     const sourceImage = sourcePhoto.querySelector("img");
     const image = sourceImage
@@ -576,7 +681,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     const left = photoTo.left - excessX / 2,
       top = photoTo.top - excessY * anchorY;
     const photoTransform = `translate(${left - photoFrom.left}px,${top - photoFrom.top}px) scale(${scale})`;
-    const photoClip = `inset(${(excessY * anchorY) / scale}px ${excessX / 2 / scale}px ${(excessY * (1 - anchorY)) / scale}px ${excessX / 2 / scale}px round ${cardRadius(dialog)})`;
+    const photoClip = `inset(${(excessY * anchorY) / scale}px ${excessX / 2 / scale}px ${(excessY * (1 - anchorY)) / scale}px ${excessX / 2 / scale}px round ${finalRadius})`;
     dialog.append(surface, photo);
     return {
       surface,
@@ -586,8 +691,8 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       to,
       photoTransform,
       photoClip,
-      sourceRadius: cardRadius(sourceCard),
-      finalRadius: cardRadius(dialog),
+      sourceRadius,
+      finalRadius,
     };
   }
 
@@ -614,10 +719,10 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       const s = getComputedStyle(element);
       return { transform: s.transform, opacity: s.opacity, clipPath: s.clipPath };
     };
-    const surfaceState = layers ? snapshot(layers.surface) : null;
-    const photoState = layers ? snapshot(layers.photo) : null;
-    const panelState = snapshot(dialogPanel);
-    const backdropOpacity = getComputedStyle(dialog, "::backdrop").opacity;
+    const surfaceState = interrupted && layers ? snapshot(layers.surface) : null;
+    const photoState = interrupted && layers ? snapshot(layers.photo) : null;
+    const panelState = interrupted ? snapshot(dialogPanel) : null;
+    const backdropOpacity = interrupted ? getComputedStyle(dialog, "::backdrop").opacity : null;
     profileAnimations.forEach((a) => a.cancel());
     profileAnimations = [];
     dialog.dataset.morphPhase = opening ? "opening" : "closing";
@@ -682,8 +787,8 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
           ]
         : [
             {
-              opacity: interrupted ? panelState.opacity : 1,
-              transform: interrupted ? panelState.transform : "none",
+              opacity: interrupted ? panelState!.opacity : 1,
+              transform: interrupted ? panelState!.transform : "none",
               offset: 0,
             },
             { opacity: 0, transform: "translateY(8px)", offset: 0.4 },
@@ -697,7 +802,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     profileAnimations.push(
       dialog.animate(
         [
-          { opacity: interrupted ? backdropOpacity : opening ? 0 : 1 },
+          { opacity: interrupted ? backdropOpacity! : opening ? 0 : 1 },
           { opacity: opening ? 1 : 0 },
         ],
         { duration, fill: "both", pseudoElement: "::backdrop" },
@@ -722,12 +827,15 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     if (dialog.open || !cards[index]) return;
 
     const sourceCard = cards[index];
+    hydratePortrait(cardParts[index]?.portraitImg ?? null);
     returnFocus = sourceCard.querySelector<HTMLElement>(".officer-name-link") ?? sourceCard;
     populateProfile(index);
-    lockPage();
+    dialog.dataset.morphPhase = "opening";
     dialog.showModal();
-    // Measure in the native top layer before changing any paint-only state.
+    // Measure in the native top layer before toggling html.profile-scroll-locked
+    // or paint-only morph state to avoid an extra forced document reflow.
     layers = reduced ? null : buildMorph(sourceCard);
+    lockPage();
     if (!reduced) {
       sourceCard.classList.add("is-morph-source");
       dialog.classList.add("is-morphing");
@@ -754,6 +862,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     drag = null;
     rail.classList.remove("is-dragging");
     if (moved) {
+      visualProgress = targetProgress;
       suppressClick = true;
       window.setTimeout(() => {
         suppressClick = false;
@@ -796,8 +905,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     drag.lastX = event.clientX;
     drag.lastT = event.timeStamp;
     targetProgress = deckProgressFromDrag(drag.startProgress, dx, stepPx, cards.length);
-    visualProgress = targetProgress;
-    renderDeck(visualProgress);
+    startRenderLoop();
   });
   onElement(rail, "pointerup", endDrag);
   onElement(rail, "pointercancel", endDrag);
@@ -833,7 +941,8 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   if (previousButton) onElement(previousButton, "click", () => goTo(active - 1));
   if (nextButton) onElement(nextButton, "click", () => goTo(active + 1));
 
-  // URL-bar resize bursts must not queue one full-deck render per event.
+  // URL-bar resize bursts must not queue one full-deck render per event, and
+  // height-only mobile browser-chrome resizes skip redundant deck recomputes.
   on(
     window,
     "resize",
@@ -841,6 +950,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
       if (resizeRAF) return;
       resizeRAF = requestAnimationFrame(() => {
         resizeRAF = 0;
+        if (window.innerWidth === lastWindowWidth && rail.clientWidth === lastRailWidth) return;
         measureDeck();
       });
     },
@@ -860,6 +970,13 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   };
   motionQuery.addEventListener("change", onMotionChange);
   cleanups.push(() => motionQuery.removeEventListener("change", onMotionChange));
+
+  const onMobileRenderingChange = () => {
+    isMobileRender = mobileRendering.matches;
+    renderDeck(visualProgress);
+  };
+  mobileRendering.addEventListener("change", onMobileRenderingChange);
+  cleanups.push(() => mobileRendering.removeEventListener("change", onMobileRenderingChange));
 
   cards.forEach((card, index) => {
     onElement(card, "click", (event) => {

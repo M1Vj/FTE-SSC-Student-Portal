@@ -3,6 +3,8 @@ export const PUBLIC_TERMS_TAG = "public-terms";
 export const PUBLIC_EVENTS_TAG = "public-events";
 export const SITE_SETTINGS_TAG = "site-settings";
 export const PUBLIC_SITE_ACTIVITY_TAG = "public-site-activity";
+export const PUBLIC_PAYABLES_TAG = "public-payables";
+export const PUBLIC_ATTENDANCE_LINKS_TAG = "event-attendance-public";
 
 export const PUBLIC_EVENTS_TAGS = [PUBLIC_TERMS_TAG, PUBLIC_EVENTS_TAG];
 
@@ -31,6 +33,10 @@ export function publicTagsForAdminSection(section: string): readonly string[] {
       return [PUBLIC_BOARD_TAG, "public-documents"];
     case "settings":
       return [PUBLIC_BOARD_TAG, PUBLIC_TERMS_TAG, SITE_SETTINGS_TAG];
+    case "payments":
+      return [PUBLIC_PAYABLES_TAG];
+    case "event-attendance":
+      return [PUBLIC_ATTENDANCE_LINKS_TAG];
     default:
       return [];
   }

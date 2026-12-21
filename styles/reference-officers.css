@@ -64,6 +64,7 @@
   height: auto;
   display: block;
   overflow: visible;
+  contain: layout style size;
   perspective: 1500px;
   transform-style: preserve-3d;
   outline: none;
@@ -149,6 +150,7 @@
   height: var(--officer-card-height);
   overflow: hidden;
   isolation: isolate;
+  contain: layout style;
   border: 1px solid rgb(255 255 255 / 95%);
   border-radius: 34px;
   outline: none;
@@ -197,6 +199,7 @@
 .public-officers-section .portrait-wrap {
   position: absolute;
   overflow: hidden;
+  contain: strict;
   background: #103a82;
   inset: 0;
 }

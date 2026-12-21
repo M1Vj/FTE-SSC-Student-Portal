@@ -1228,6 +1228,35 @@
   }
 }
 
+@media (hover: none), (pointer: coarse), (max-width: 767.98px) {
+  .admin-shell
+    :is(
+      .admin-mobile-nav,
+      .admin-kpi,
+      .admin-panel,
+      .editor-sticky-head,
+      .drawer-backdrop,
+      .admin-drawer
+    ) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .admin-shell :is(.admin-mobile-nav, .admin-kpi, .admin-panel, .admin-drawer) {
+    background: var(--adm-surface, #ffffff);
+  }
+
+  .admin-shell .editor-sticky-head {
+    background: var(--adm-surface-subtle, #f6faff);
+  }
+
+  [data-theme="dark"]
+    .admin-shell
+    :is(.admin-mobile-nav, .admin-kpi, .admin-panel, .editor-sticky-head, .admin-drawer) {
+    background: var(--adm-surface, #102540);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .admin-shell .admin-content > div {
     animation: none !important;

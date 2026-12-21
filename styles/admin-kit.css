@@ -1419,14 +1419,14 @@
 }
 .admin-shell .drawer-backdrop {
   background: var(--adm-backdrop);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .admin-shell .admin-drawer {
   color: var(--adm-ink);
   background: var(--adm-surface);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--adm-shadow-lg);
 }
 .admin-shell .admin-drawer > :is(header, footer) {

@@ -2,6 +2,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import type { EventImage } from "@/domain/events";
+import { canOptimizePublicImage } from "@/lib/public-image";
 import { PublicResponsiveDialog } from "./morph-dialog";
 import "@/design-system/reference-documents.css";
 
@@ -42,7 +43,7 @@ export function EventGallery({ images, title }: { images: readonly EventImage[];
                 alt={image.alt}
                 width={960}
                 height={640}
-                unoptimized
+                unoptimized={!canOptimizePublicImage(image.src)}
                 loading="lazy"
                 sizes="(min-width: 1200px) 33vw, (min-width: 600px) 50vw, 100vw"
               />
@@ -68,7 +69,7 @@ export function EventGallery({ images, title }: { images: readonly EventImage[];
                 alt={image.alt}
                 width={1440}
                 height={960}
-                unoptimized
+                unoptimized={!canOptimizePublicImage(image.src)}
                 loading="eager"
               />
               <figcaption>{image.caption || image.alt}</figcaption>

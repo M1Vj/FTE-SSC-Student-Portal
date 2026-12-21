@@ -53,8 +53,8 @@
   border-radius: var(--ds-public-panel-radius);
   background: var(--ds-public-panel-background);
   box-shadow: var(--ds-public-panel-shadow);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .public-experience #funds .finance-panel::before {

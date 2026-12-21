@@ -701,23 +701,49 @@ const cachedSiteActivity = cachePublicRead(
   siteActivity,
 );
 
+const renderPublishedTerms = cache(() => publishedTerms());
+const renderPublicBoard = cache((requestedTermSlug?: string) => publicBoard(requestedTermSlug));
+const renderPublicEvents = cache((requestedTermSlug?: string) => publicEvents(requestedTermSlug));
+const renderPublicEvent = cache((eventSlug: string, requestedTermSlug?: string) =>
+  publicEvent(eventSlug, requestedTermSlug),
+);
+const renderPublicSiteActivity = cache(async (): Promise<PublicSiteActivity> => {
+  try {
+    return await cachedSiteActivity();
+  } catch {
+    return NO_PUBLIC_SITE_ACTIVITY;
+  }
+});
+
 export const livePublicBoardRepository: PublicBoardRepository = {
-  getPublishedTerms: publishedTerms,
+  getPublishedTerms: () => (boardReadSignal.getStore() ? publishedTerms() : renderPublishedTerms()),
   async getCurrentPublishedTerm() {
-    return (await publishedTerms()).find((term) => term.isCurrent);
+    return (await livePublicBoardRepository.getPublishedTerms()).find((term) => term.isCurrent);
   },
-  getPublicBoard: publicBoard,
-  getPublicEvents: publicEvents,
-  getPublicEvent: publicEvent,
+  getPublicBoard: (requestedTermSlug) =>
+    boardReadSignal.getStore()
+      ? publicBoard(requestedTermSlug)
+      : renderPublicBoard(requestedTermSlug),
+  getPublicEvents: (requestedTermSlug) =>
+    boardReadSignal.getStore()
+      ? publicEvents(requestedTermSlug)
+      : renderPublicEvents(requestedTermSlug),
+  getPublicEvent: (eventSlug, requestedTermSlug) =>
+    boardReadSignal.getStore()
+      ? publicEvent(eventSlug, requestedTermSlug)
+      : renderPublicEvent(eventSlug, requestedTermSlug),
   getPublicSiteActivity: async () => {
-    try {
-      return await cachedSiteActivity();
-    } catch {
-      return NO_PUBLIC_SITE_ACTIVITY;
+    if (boardReadSignal.getStore()) {
+      try {
+        return await cachedSiteActivity();
+      } catch {
+        return NO_PUBLIC_SITE_ACTIVITY;
+      }
     }
+    return renderPublicSiteActivity();
   },
   async getProjectStory(slug, termSlug) {
-    const result = await publicBoard(termSlug);
+    const result = await livePublicBoardRepository.getPublicBoard(termSlug);
     if (result.state !== "ready") return undefined;
     const project = result.publication.projects.find((project) => project.slug === slug);
     if (!project || !project.detailsPublic) return undefined;

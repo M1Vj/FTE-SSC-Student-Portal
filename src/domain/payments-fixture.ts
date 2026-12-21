@@ -81,7 +81,7 @@ export function paymentFixtures(): Payable[] {
         label: "GCash",
         accountName: "SYNTHETIC COUNCIL — TEST ONLY",
         accountNumber: "TEST-ACCOUNT",
-        instructions: "Sandbox only. Do not transfer real money.",
+        instructions: "",
         qrUrl: "",
       },
       ...newPayable().methods,

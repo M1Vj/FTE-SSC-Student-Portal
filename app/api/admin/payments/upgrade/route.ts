@@ -7,6 +7,7 @@ import {
 } from "@/domain/payments-up1";
 import type { ReportFilter } from "@/domain/payments-up1";
 import { paymentAdmin, paymentFailure, paymentJson, PAYMENT_HEADERS } from "@/server/payments/http";
+import { revalidateAfterPaymentChange } from "@/server/admin/revalidate";
 import { getSubmission, getPayable, paymentBackend } from "@/server/payments/store";
 import {
   collectionReport,
@@ -165,7 +166,9 @@ export async function POST(request: Request) {
       return Response.json({ messages: upgradeSandbox().messages }, { headers: PAYMENT_HEADERS });
     }
     demand(typeof v.action === "string", "Choose a collection action.");
-    return Response.json(await changeCollection(id(v.payableId), v.action, v, actor), {
+    const result = await changeCollection(id(v.payableId), v.action, v, actor);
+    revalidateAfterPaymentChange();
+    return Response.json(result, {
       headers: PAYMENT_HEADERS,
     });
   } catch (error) {

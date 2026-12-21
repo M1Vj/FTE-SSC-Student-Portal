@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { PublicDataUnavailable } from "@/components/public/public-data-unavailable";
 import { publicPublication } from "@/domain/amount-masking";
 import { AbstractHero } from "@/components/public/abstract-hero";
@@ -17,15 +18,22 @@ import { studentServices } from "@/server/public/student-services";
 import { publicUploadedDocuments } from "@/server/admin/document-uploads";
 import { PublishedDocuments } from "@/components/public/published-document-uploads";
 
-export const revalidate = 30;
+export const revalidate = 300;
 export const dynamic = "force-static";
+
+const getHomePageData = cache(async (requestedTerm: string | undefined) => {
+  const [settings, { board }] = await Promise.all([
+    getRenderedSiteSettings(),
+    getPublicBoardWithSettings(requestedTerm, "fte-ssc"),
+  ]);
+  return { settings, board };
+});
 
 export async function generateMetadata(props: PublicRouteProps): Promise<Metadata> {
   const query = await publicRouteQuery(props);
-  const [settings, { board }] = await Promise.all([
-    getRenderedSiteSettings(),
-    getPublicBoardWithSettings(typeof query.term === "string" ? query.term : undefined, "fte-ssc"),
-  ]);
+  const { settings, board } = await getHomePageData(
+    typeof query.term === "string" ? query.term : undefined,
+  );
   if (board.state === "unavailable")
     return { title: "Public records unavailable", robots: { index: false } };
   return {
@@ -45,10 +53,7 @@ export default async function HomePage(props: PublicRouteProps) {
   const termValues = Array.isArray(rawTerm) ? rawTerm : rawTerm === undefined ? [] : [rawTerm];
   const hasMultipleTerms = termValues.length > 1;
   const requestedTerm = termValues.length === 1 ? termValues[0] : undefined;
-  const [{ board }, settings] = await Promise.all([
-    getPublicBoardWithSettings(requestedTerm, "fte-ssc"),
-    getRenderedSiteSettings(),
-  ]);
+  const { board, settings } = await getHomePageData(requestedTerm);
 
   if (board.state === "unavailable") return <PublicDataUnavailable />;
   if (board.state !== "ready") {
@@ -70,18 +75,16 @@ export default async function HomePage(props: PublicRouteProps) {
   );
   const alternateDocumentsTerm = alternateTerms.find((term) => term.isCurrent) ?? alternateTerms[0];
   const documentScope = { termId: board.term.id };
-  const [financeUploads, meetingUploads] = await Promise.all([
+  const publicEventIds = (board.publication.events ?? [])
+    .filter((event) => event.published !== false)
+    .map((event) => event.id);
+  const [financeUploads, meetingUploads, services] = await Promise.all([
     publicUploadedDocuments("finances", documentScope).catch(() => []),
     publicUploadedDocuments("meetings", documentScope).catch(() => []),
+    settings.sections.includes("services")
+      ? studentServices(settings, publicEventIds)
+      : Promise.resolve(null),
   ]);
-  const services = settings.sections.includes("services")
-    ? await studentServices(
-        settings,
-        (board.publication.events ?? [])
-          .filter((event) => event.published !== false)
-          .map((event) => event.id),
-      )
-    : null;
 
   const invalidTerm =
     hasMultipleTerms || (requestedTerm !== undefined && !board.requestedTermFound);

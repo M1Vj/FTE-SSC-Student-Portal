@@ -16,8 +16,9 @@ import { publicRouteQuery, publishedStoryParams } from "@/server/public/route-pa
 import { publicCanonical, storySocialMetadata } from "@/domain/public-metadata";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { sandboxHasEvent } from "@/server/admin/sandbox-store";
-import { listPublicAttendanceLinks } from "@/server/event-attendance/store";
+import { cachedPublicAttendanceLinks } from "@/server/event-attendance/public-metadata";
 import { discoverAttendanceHref } from "../../../attend/public-data";
+import { canOptimizePublicImage } from "@/lib/public-image";
 import IntentLink from "@/components/public/intent-link";
 
 const eventIdentities = [...CURRENT_EVENTS, ...HISTORICAL_EVENTS].map(({ id, slug, title }) => ({
@@ -30,7 +31,7 @@ type EventPageProps = {
 };
 
 export const dynamicParams = true;
-export const revalidate = 30;
+export const revalidate = 300;
 export const dynamic = "force-static";
 export function generateStaticParams() {
   if (!canUsePublicFixtures()) return publishedStoryParams("events");
@@ -62,7 +63,11 @@ export async function generateMetadata({ params }: EventPageProps): Promise<Meta
 export default async function EventArticlePage({ params }: EventPageProps) {
   if (getPublicDataMode() === "unavailable") return <PublicDataUnavailable />;
   const { slug } = await params;
-  const { board, notice } = await resolveEventDetail(slug, await publicRouteQuery({ params }));
+  const queryParams = await publicRouteQuery({ params });
+  const [{ board, notice }, settings] = await Promise.all([
+    resolveEventDetail(slug, queryParams),
+    getRenderedSiteSettings(),
+  ]);
   if (board.state === "unavailable" || board.state === "article-unavailable")
     return <PublicDataUnavailable />;
   if (board.state !== "ready") notFound();
@@ -104,9 +109,8 @@ export default async function EventArticlePage({ params }: EventPageProps) {
       </div>
     );
   const related = events.filter((candidate) => candidate.id !== event.id).slice(0, 2);
-  const settings = await getRenderedSiteSettings();
   const attendanceHref = settings.showAttendance
-    ? await listPublicAttendanceLinks()
+    ? await cachedPublicAttendanceLinks()
         .then((links) => discoverAttendanceHref(links, event.id))
         .catch(() => null)
     : null;
@@ -142,7 +146,7 @@ export default async function EventArticlePage({ params }: EventPageProps) {
             src={cover.cover}
             alt={cover.imageDescription}
             fill
-            unoptimized
+            unoptimized={!canOptimizePublicImage(cover.cover)}
             preload
             sizes="(max-width: 1320px) 100vw, 1200px"
           />

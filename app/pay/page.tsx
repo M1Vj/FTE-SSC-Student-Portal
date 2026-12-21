@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { isOpen } from "@/domain/payments";
 import { payablePrice } from "@/components/payments/format";
-import { listPayables } from "@/server/payments/store";
+import { cachedPublicPayables } from "@/server/payments/public-cache";
 import { reportPayablesReadFailure } from "@/server/payments/read-diagnostics";
+
+export const revalidate = 60;
 
 export default async function PaymentsPage() {
   let payables;
   try {
-    payables = (await listPayables()).filter((p) => isOpen(p));
+    payables = (await cachedPublicPayables()).filter((p) => isOpen(p));
   } catch (error) {
     reportPayablesReadFailure(error);
     return (

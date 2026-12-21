@@ -3,7 +3,7 @@ import { PublicServiceFrame } from "@/components/public/public-service-frame";
 import { resolveEventBoard } from "@/components/public/event-context";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import type { CouncilEvent } from "@/domain/events";
-import { listPublicAttendanceLinks } from "@/server/event-attendance/store";
+import { cachedPublicAttendanceLinks } from "@/server/event-attendance/public-metadata";
 import { discoverAttendanceHref } from "../../attend/public-data";
 import "../../../styles/event-attendance.css";
 
@@ -22,12 +22,14 @@ type AttendancePageProps = {
 
 async function attendanceIndex({ searchParams }: AttendancePageProps): Promise<AttendanceIndex> {
   try {
-    const settings = await getRenderedSiteSettings();
-    const { board, notice } = await resolveEventBoard((await searchParams) ?? {});
+    const [settings, { board, notice }] = await Promise.all([
+      getRenderedSiteSettings(),
+      searchParams ? searchParams.then((query) => resolveEventBoard(query)) : resolveEventBoard({}),
+    ]);
     if (!settings.showAttendance || board.state !== "ready") {
       return { events: [], unavailable: true };
     } else {
-      const links = await listPublicAttendanceLinks();
+      const links = await cachedPublicAttendanceLinks();
       const results = await Promise.all(
         (board.publication.events ?? [])
           .filter((event) => event.published !== false)

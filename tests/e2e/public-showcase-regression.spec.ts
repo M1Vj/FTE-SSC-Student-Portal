@@ -204,11 +204,13 @@ test("Given the shirt form, tab order follows the fields and invalid quantity cl
   await expectOrderAmount(page, "₱450.00");
   const options = form.locator(".pay-selection select");
   const quantity = form.getByRole("spinbutton", { name: "Quantity" });
+  const addToOrder = form.getByRole("button", { name: "+ Add to order" });
   await identity.locator("input").last().focus();
   for (const field of [
     options.first(),
     options.nth(1),
     quantity,
+    addToOrder,
     form.locator(".pay-copy").first(),
   ]) {
     await page.keyboard.press("Tab");
@@ -218,7 +220,8 @@ test("Given the shirt form, tab order follows the fields and invalid quantity cl
   await options.nth(1).selectOption("Round");
   await quantity.fill("2");
   const slip = form.locator(".pay-order-slip");
-  await expect(slip.locator("dd")).toHaveText(["M", "Round", "2", "Full payment"]);
+  await expect(slip.locator("dd")).toHaveText(["M", "Round", "2"]);
+  await expect(slip).not.toContainText("Full payment");
   await expectOrderAmount(page, "₱600.00");
   await checkVisibleLabels(page);
   await quantity.fill("0");
@@ -233,7 +236,8 @@ test("Given the shirt form, tab order follows the fields and invalid quantity cl
   await expect(form.locator(".pay-selection select, #pay-quantity, .pay-plan-options")).toHaveCount(
     0,
   );
-  await expect(slip.locator("dd")).toHaveText(["Full payment"]);
+  await expect(slip.locator("dl")).toHaveCount(0);
+  await expect(slip).not.toContainText("Full payment");
   await expectOrderAmount(page, "₱50.00");
 });
 
@@ -271,6 +275,8 @@ test("Given a shirt with half payment enabled, switching plans updates the singl
     await expect(full).toBeChecked();
     await expectOrderAmount(page, "₱450.00");
     await page.locator("#pay-quantity").press("Tab");
+    await expect(page.getByRole("button", { name: "+ Add to order" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(full).toBeFocused();
     await full.press("ArrowRight");
     await expect(plans.getByRole("radio", { name: /Half payment/ })).toBeChecked();
@@ -282,4 +288,140 @@ test("Given a shirt with half payment enabled, switching plans updates the singl
   } finally {
     await save({ ...fixture, status: "archived" });
   }
+});
+
+test("Given the shirt form, multi-item cart merges options, enforces limits, submits and shows all items on the receipt", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const proof = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQSGgAAAGkAQG5hcRHAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/pay/org-shirt");
+  await page.locator('[data-public-shell-ready="true"]').waitFor();
+
+  // Fallback placeholders are visible when admin placeholders are unset.
+  await expect(page.locator('input[name="identity-studentId"]')).toHaveAttribute(
+    "placeholder",
+    "23-1-00241",
+  );
+  await expect(page.locator('input[name="identity-name"]')).toHaveAttribute(
+    "placeholder",
+    "Dela Cruz, Juan",
+  );
+  await expect(page.locator('input[name="identity-program"]')).toHaveAttribute(
+    "placeholder",
+    "BSEd-English",
+  );
+  await expect(page.locator('input[name="identity-year"]')).toHaveAttribute("placeholder", "3");
+  await expect(page.locator('input[name="transactionReference"]')).toHaveAttribute(
+    "placeholder",
+    "1234 567 890123",
+  );
+
+  const form = page.locator(".pay-form--student");
+  const size = form.getByRole("combobox", { name: "Size", exact: true });
+  const type = form.getByRole("combobox", { name: "Type", exact: true });
+  const quantity = form.getByRole("spinbutton", { name: "Quantity" });
+  const addButton = form.getByRole("button", { name: "+ Add to order", exact: true });
+  const slip = form.locator(".pay-order-slip");
+
+  await expect(slip).not.toContainText("Full payment");
+
+  // Add S · Polo (x1)
+  await addButton.click();
+  await expect(form.locator(".pay-cart-feedback")).toHaveText("Added S · Polo to order.");
+  await expect(slip.locator(".pay-cart-count")).toHaveText("1 of 5 items");
+  await expectOrderAmount(page, "₱450.00");
+  await expect(page.locator("#pay-paid-display")).toHaveText("₱450.00");
+
+  // Add M · Round (x2)
+  await size.selectOption("M");
+  await type.selectOption("Round");
+  await quantity.fill("2");
+  await addButton.click();
+  await expect(slip.locator(".pay-cart-list > li")).toHaveCount(2);
+  await expect(slip.locator(".pay-cart-count")).toHaveText("3 of 5 items");
+  await expectOrderAmount(page, "₱1,050.00");
+  await expect(page.locator("#pay-paid-display")).toHaveText("₱1,050.00");
+  await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("1050.00");
+
+  // Adding S · Polo again merges into existing row and stepping enforces maxQuantity (5)
+  await size.selectOption("S");
+  await type.selectOption("Polo");
+  await quantity.fill("1");
+  await addButton.click();
+  await expect(slip.locator(".pay-cart-list > li")).toHaveCount(2);
+  await expect(slip.locator(".pay-cart-count")).toHaveText("4 of 5 items");
+  await expectOrderAmount(page, "₱1,500.00");
+
+  await slip.getByRole("button", { name: "Increase quantity for S · Polo", exact: true }).click();
+  await expect(slip.locator(".pay-cart-count")).toHaveText("5 of 5 items");
+  await expect(addButton).toBeDisabled();
+  await expect(form.locator(".pay-cart-hint")).toContainText("Max 5 items per order reached");
+  await expect(
+    slip.getByRole("button", { name: "Increase quantity for S · Polo", exact: true }),
+  ).toBeDisabled();
+
+  // Step S · Polo back down to 1
+  const decreasePolo = slip.getByRole("button", {
+    name: "Decrease quantity for S · Polo",
+    exact: true,
+  });
+  await decreasePolo.click();
+  await decreasePolo.click();
+  await expect(decreasePolo).toBeDisabled();
+  await expect(slip.locator(".pay-cart-count")).toHaveText("3 of 5 items");
+  await expectOrderAmount(page, "₱1,050.00");
+
+  // Add L · Round and remove it cleanly
+  await size.selectOption("L");
+  await type.selectOption("Round");
+  await quantity.fill("1");
+  await addButton.click();
+  await expect(slip.locator(".pay-cart-list > li")).toHaveCount(3);
+  await slip.getByRole("button", { name: "Remove L · Round", exact: true }).click();
+  await expect(slip.locator(".pay-cart-list > li")).toHaveCount(2);
+  await expectOrderAmount(page, "₱1,050.00");
+  await expect(page.locator("#pay-paid-display")).toHaveText("₱1,050.00");
+
+  // Responsive layout & label checks at 390px and 1440px in light & dark themes
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await checkVisibleLabels(page);
+
+  // Submit real multi-line order and verify both line items appear on the receipt
+  const studentId = `CART-${Date.now().toString().slice(-6)}`;
+  await page.locator('input[name="identity-studentId"]').fill(studentId);
+  await page.locator('input[name="identity-name"]').fill("Cart Tester");
+  await page.locator('input[name="identity-program"]').fill("BSIT");
+  await page.locator('input[name="identity-year"]').fill("3");
+  await page.locator('input[name="transactionReference"]').fill(`CART-${randomUUID().slice(0, 8)}`);
+  await page
+    .getByLabel(/Screenshot of your receipt/)
+    .setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: proof });
+  await page.getByRole("checkbox", { name: "I agree to the privacy notice above." }).check();
+
+  await form.getByRole("button", { name: "Submit payment", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Save your council PAY code", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".pay-result")).toContainText("₱1,050.00");
+  const reference = (await page.locator(".pay-result .pay-reference").textContent())!.trim();
+
+  await page.goto(`/pay/receipt/${reference}`);
+  await page.getByLabel("Student ID", { exact: true }).fill(studentId);
+  await page.getByRole("button", { name: "Show receipt", exact: true }).click();
+  const rows = page.locator(".pay-receipt__items tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Org Shirt · S / Polo");
+  await expect(rows.nth(0)).toContainText("₱450.00");
+  await expect(rows.nth(1)).toContainText("Org Shirt · M / Round");
+  await expect(rows.nth(1)).toContainText("₱600.00");
+  await expect(page.locator(".pay-receipt__items tfoot")).toContainText("₱1,050.00");
 });

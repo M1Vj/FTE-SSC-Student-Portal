@@ -1,8 +1,17 @@
 import { notFound } from "next/navigation";
 import { getPayable, remainingVariantStock } from "@/server/payments/store";
+import { cachedPublicPayables } from "@/server/payments/public-cache";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { payableAvailability, payablePrice } from "@/components/payments/format";
 import { PaymentForm } from "@/components/payments/payment-form";
+
+export const dynamic = "force-dynamic";
+
+async function lookupPayableBySlug(slug: string) {
+  const cached = (await cachedPublicPayables()).find((candidate) => candidate.slug === slug);
+  if (cached) return cached;
+  return getPayable(slug, true);
+}
 
 export default async function PayablePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -10,7 +19,7 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
   let data;
   try {
     const [payable, settings] = await Promise.all([
-      getPayable(slug, true),
+      lookupPayableBySlug(slug),
       getRenderedSiteSettings(),
     ]);
     if (payable && payable.status !== "draft" && payable.status !== "archived") {

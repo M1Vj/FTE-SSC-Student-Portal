@@ -19,11 +19,7 @@ test("Scenario: an over-limit PDF is rejected before upload with the current pro
 }) => {
   await page.goto("/pay/org-shirt");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
-  await expect(
-    page.getByLabel(
-      "Screenshot of your receipt (images auto-compressed under 1 MB WebP; PDFs up to 4 MB after compression)",
-    ),
-  ).toBeVisible();
+  await expect(page.getByLabel("Screenshot of your receipt", { exact: true })).toBeVisible();
   await page.getByLabel(/Screenshot of your receipt/).setInputFiles({
     name: "synthetic-large.pdf",
     mimeType: "application/pdf",
@@ -180,7 +176,7 @@ test("Scenario: given published payment methods, when students review a payable,
       const amount = page.locator("#pay-paid-display");
       await expect(amount).toHaveText("₱450.00");
       await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("450.00");
-      await expect(page.locator("#pay-paid-help")).toContainText("Full payment (₱450.00)");
+      await expect(page.locator("#pay-paid-help")).toHaveCount(0);
       const disclosure = page.locator(".public-privacy__details");
       await expect(disclosure).toHaveJSProperty("open", false);
       const summary = disclosure.locator("summary");
@@ -230,15 +226,11 @@ test("Scenario: given published payment methods, when students review a payable,
       ]);
       const transfer = page.locator(".pay-transfer");
       await expect(transfer).not.toContainText("GCash");
-      await expect(transfer.getByText(/Use InstaPay or PESONet/)).toBeVisible();
-      await expect(transfer.getByText(/Put your student ID/)).toBeVisible();
       await expect(qrDisclosure).toHaveJSProperty("open", width >= 768);
       if (width < 768) await qrDisclosure.locator("summary").click();
       await expect(qrDisclosure.getByText("Scan with your bank app")).toBeVisible();
       const reference = page.getByLabel("Bank transaction / reference no.", { exact: true });
-      await expect(reference).toHaveAccessibleDescription(
-        "Use the transaction or reference number on your bank receipt.",
-      );
+      await expect(reference).toBeVisible();
       if (width >= 768) {
         expect((await reference.boundingBox())!.y).toBe((await amount.boundingBox())!.y);
         expect((await reference.boundingBox())!.height).toBe((await amount.boundingBox())!.height);
@@ -251,7 +243,6 @@ test("Scenario: given published payment methods, when students review a payable,
         "Account name",
         "Maya number",
       ]);
-      await expect(transfer.getByText("Open Maya and choose Send.")).toBeVisible();
       await expect(page.getByLabel("Maya reference no.", { exact: true })).toBeVisible();
       await expect(transfer).not.toContainText("GCash");
       await page.goto("/pay/receipt/PAY-AAAAAA-BBBBBB-CCCCCC-DDDDDD");

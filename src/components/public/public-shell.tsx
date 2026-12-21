@@ -25,7 +25,7 @@ import {
   PUBLIC_CROSSFADE_DURATION_MS,
 } from "./morph-dialog";
 import { AdminLoginDialogHost, AdminLoginTrigger } from "@/components/public/admin-login-dialog";
-import { FluidBackground } from "@/components/public/fluid-background";
+import { LazyFluidBackground as FluidBackground } from "@/components/public/fluid-canvas";
 import { BrandBackdrop } from "@/components/public/brand-backdrop";
 import { ScrollReveal } from "@/components/public/scroll-reveal";
 import { usePublicCopy } from "@/components/public/public-copy";
@@ -155,6 +155,8 @@ function PublicNavigationFallback({
   currentTerm,
   links,
 }: PublicNavigationProps): React.ReactElement {
+  const settings = usePublicCopy();
+  const hasServices = Boolean(settings.showPayments || settings.showAttendance);
   const { selectedTerm, resolvedTerm: term } = resolveTermSelection(
     [],
     terms,
@@ -165,7 +167,7 @@ function PublicNavigationFallback({
   return (
     <header className="site-header public-site-header public-navigation-fallback" aria-busy="true">
       <span className="public-header-surface" aria-hidden="true" />
-      <div className="public-header-inner">
+      <div className="public-header-inner" data-has-services={hasServices ? "true" : undefined}>
         <a
           className="public-brand"
           href={homeHref(term, "main-content")}
@@ -179,7 +181,11 @@ function PublicNavigationFallback({
             <span>Student Portal</span>
           </span>
         </a>
-        <nav className="public-nav public-navigation-fallback-links" aria-label="Public">
+        <nav
+          className="public-nav public-navigation-fallback-links"
+          aria-label="Public"
+          data-has-services={hasServices ? "true" : undefined}
+        >
           {links.map((link) => (
             <a key={link.id} href={homeHref(term, link.id)}>
               {link.label}
@@ -214,6 +220,8 @@ function PublicNavigation({
   currentTerm,
   links,
 }: PublicNavigationProps): React.ReactElement {
+  const settings = usePublicCopy();
+  const hasServices = Boolean(settings.showPayments || settings.showAttendance);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -221,8 +229,14 @@ function PublicNavigation({
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuCloseTimerRef = useRef<number | null>(null);
+  const menuSyncFrameRef = useRef<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpenRef = useRef(false);
+  const syncActiveSectionRef = useRef<(() => void) | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  useEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [isInteractive, setIsInteractive] = useState(false);
@@ -252,6 +266,10 @@ function PublicNavigation({
 
   const closeMobileMenu = useCallback(() => {
     setMenuOpen(false);
+    if (menuSyncFrameRef.current !== null) {
+      window.cancelAnimationFrame(menuSyncFrameRef.current);
+      menuSyncFrameRef.current = null;
+    }
     if (menuCloseTimerRef.current !== null) window.clearTimeout(menuCloseTimerRef.current);
     menuCloseTimerRef.current = window.setTimeout(
       () => {
@@ -322,6 +340,7 @@ function PublicNavigation({
 
   useEffect(
     () => () => {
+      if (menuSyncFrameRef.current !== null) window.cancelAnimationFrame(menuSyncFrameRef.current);
       if (menuCloseTimerRef.current !== null) window.clearTimeout(menuCloseTimerRef.current);
     },
     [],
@@ -411,13 +430,28 @@ function PublicNavigation({
       scheduleUpdate();
     };
     const handleResize = () => {
+      const nextWidth = document.documentElement.clientWidth;
+      if (viewport && nextWidth === viewport) return;
       viewport = 0;
       geometry = "";
       scheduleMeasurement();
     };
     const heroObserver = new ResizeObserver((entries) => {
-      if (entries.some((entry) => entry.target === document.documentElement)) viewport = 0;
-      scheduleMeasurement();
+      let heroChanged = false;
+      let widthChanged = false;
+      for (const entry of entries) {
+        if (entry.target === hero) {
+          heroChanged = true;
+        } else if (entry.target === document.documentElement) {
+          const nextWidth = document.documentElement.clientWidth;
+          if (nextWidth !== viewport) {
+            viewport = 0;
+            geometry = "";
+            widthChanged = true;
+          }
+        }
+      }
+      if (heroChanged || widthChanged) scheduleMeasurement();
     });
     heroObserver.observe(document.documentElement);
     const controlObserver = new ResizeObserver(() => {
@@ -433,16 +467,13 @@ function PublicNavigation({
     // the previous page's hero styling until the next scroll.
     scheduleUpdate();
     const settleTimer = window.setTimeout(scheduleMeasurement, 400);
-    const heroWatcher = new MutationObserver((mutations) => {
-      if (
-        mutations.some(
-          (mutation) => mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0,
-        )
-      ) {
-        scheduleMeasurement();
-      }
+    const heroWatcher = new MutationObserver(() => {
+      if (document.getElementById("hero") !== hero) scheduleMeasurement();
     });
-    heroWatcher.observe(document.documentElement, { childList: true, subtree: true });
+    heroWatcher.observe(document.getElementById("main-content") ?? document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
     const handleRouteSettled = () => {
       scheduleMeasurement();
     };
@@ -707,10 +738,14 @@ function PublicNavigation({
     window.addEventListener("popstate", syncAndScrollFromHash);
 
     let sectionScrollFrame: number | undefined;
-    const updateActiveSection = () => {
+    let lastSectionWidth = document.documentElement.clientWidth;
+    const isSectionNavVisible = () =>
+      document.documentElement.clientWidth > 1120 || menuOpenRef.current;
+    const updateActiveSection = (force = false) => {
       sectionScrollFrame = undefined;
+      if (!force && !isSectionNavVisible()) return;
       if (window.scrollY < 24) {
-        setActiveSection(null);
+        setActiveSection((previous) => (previous === null ? previous : null));
         return;
       }
       const readingLine = Math.max(
@@ -725,12 +760,21 @@ function PublicNavigation({
         ({ bounds }) => bounds.bottom > readingLine && bounds.top < window.innerHeight,
       );
       const current = visible.find(({ bounds }) => bounds.top <= readingLine) ?? visible[0];
-      setActiveSection(current?.id ?? null);
+      const nextId = current?.id ?? null;
+      setActiveSection((previous) => (previous === nextId ? previous : nextId));
     };
+    syncActiveSectionRef.current = () => updateActiveSection(true);
     const scheduleSectionUpdate = () => {
+      if (!isSectionNavVisible()) return;
       if (sectionScrollFrame === undefined) {
-        sectionScrollFrame = window.requestAnimationFrame(updateActiveSection);
+        sectionScrollFrame = window.requestAnimationFrame(() => updateActiveSection(false));
       }
+    };
+    const handleSectionResize = () => {
+      const nextWidth = document.documentElement.clientWidth;
+      if (nextWidth === lastSectionWidth && !isSectionNavVisible()) return;
+      lastSectionWidth = nextWidth;
+      scheduleSectionUpdate();
     };
     const initialScrollFrame = window.requestAnimationFrame(() => {
       setIsInteractive(true);
@@ -740,8 +784,9 @@ function PublicNavigation({
     const main = document.getElementById("main-content");
     if (main) observer.observe(main, { childList: true, subtree: true });
     window.addEventListener("scroll", scheduleSectionUpdate, { passive: true });
-    window.addEventListener("resize", scheduleSectionUpdate);
+    window.addEventListener("resize", handleSectionResize);
     return () => {
+      syncActiveSectionRef.current = null;
       initialLandingCancelled = true;
       window.cancelAnimationFrame(initialRevealFrame);
       if (initialLoadListener) window.removeEventListener("load", initialLoadListener);
@@ -750,7 +795,7 @@ function PublicNavigation({
       window.cancelAnimationFrame(initialScrollFrame);
       if (sectionScrollFrame !== undefined) window.cancelAnimationFrame(sectionScrollFrame);
       window.removeEventListener("scroll", scheduleSectionUpdate);
-      window.removeEventListener("resize", scheduleSectionUpdate);
+      window.removeEventListener("resize", handleSectionResize);
       clearHashWait();
       observer?.disconnect();
     };
@@ -788,7 +833,6 @@ function PublicNavigation({
 
   useEffect(() => {
     if (!menuOpen) return;
-    alignMobileMenu();
     window.addEventListener("resize", alignMobileMenu);
     window.addEventListener("scroll", alignMobileMenu, { passive: true });
     return () => {
@@ -906,7 +950,7 @@ function PublicNavigation({
       }}
     >
       <span className="public-header-surface" aria-hidden="true" />
-      <div className="public-header-inner">
+      <div className="public-header-inner" data-has-services={hasServices ? "true" : undefined}>
         <Link
           className="public-brand"
           href={homeHref(resolvedTerm)}
@@ -923,7 +967,11 @@ function PublicNavigation({
           </span>
         </Link>
 
-        <nav className="public-nav" aria-label="Public">
+        <nav
+          className="public-nav"
+          aria-label="Public"
+          data-has-services={hasServices ? "true" : undefined}
+        >
           {links.map((link) => (
             <a
               key={link.id}
@@ -967,6 +1015,13 @@ function PublicNavigation({
                 alignMobileMenu();
                 setMenuVisible(true);
                 setMenuOpen(true);
+                if (menuSyncFrameRef.current !== null) {
+                  window.cancelAnimationFrame(menuSyncFrameRef.current);
+                }
+                menuSyncFrameRef.current = window.requestAnimationFrame(() => {
+                  menuSyncFrameRef.current = null;
+                  syncActiveSectionRef.current?.();
+                });
               }
             }}
           >
@@ -1273,6 +1328,25 @@ function useNavDirection(pathname: string): "forward" | "back" {
   return direction;
 }
 
+type PublicRouteKind = "home" | "access" | "short" | "service" | "other";
+
+function publicRouteKind(pathname: string): PublicRouteKind {
+  const normalized = pathname.replace(/^\/publication\/[^/]+(?=\/|$)/, "") || "/";
+  if (normalized === "/") return "home";
+  if (normalized === "/access" || normalized === "/access/setup") return "access";
+  if (
+    normalized === "/privacy" ||
+    normalized === "/terms" ||
+    normalized === "/contact" ||
+    normalized === "/feedback" ||
+    /^\/events\/[^/]+$/.test(normalized)
+  ) {
+    return "short";
+  }
+  if (/^\/(?:pay|attend|attendance)(?:\/|$)/.test(normalized)) return "service";
+  return "other";
+}
+
 export function PublicShell({
   children,
   terms,
@@ -1282,9 +1356,27 @@ export function PublicShell({
 }: PublicShellProps) {
   const links = useMemo(() => visiblePublicLinks(sections), [sections]);
   const pathname = usePathname();
+  const publicRoute = publicRouteKind(pathname);
   const navDirection = useNavDirection(pathname);
   const taskPage = /^\/(?:pay|attend)\//.test(pathname);
   const [enteredPath, setEnteredPath] = useState<string | null>(null);
+  const isPageEntering = enteredPath !== pathname;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.publicShellRoot = "true";
+    return () => {
+      delete root.dataset.publicShellRoot;
+      delete root.dataset.pageEntering;
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isPageEntering) root.dataset.pageEntering = "true";
+    else delete root.dataset.pageEntering;
+  }, [isPageEntering]);
+
   // A8: drop the enter animation once it finishes so no fill-mode transform
   // lingers on <main> (a lingering fill makes it the containing block for
   // position:fixed descendants). Under reduced-motion there is no animation
@@ -1295,7 +1387,11 @@ export function PublicShell({
   return (
     <ToastProvider>
       <SamplePreviewProvider>
-        <div className="public-experience reference-shell" data-public-shell>
+        <div
+          className="public-experience reference-shell"
+          data-public-shell
+          data-public-route={publicRoute}
+        >
           <BrandBackdrop />
           <FluidBackground />
           <ScrollReveal />

@@ -30,6 +30,7 @@ import "../../design-system/reference-spending.css";
 import { useSectionArrival } from "./section-arrival";
 import { useToast } from "@/components/ui/toast";
 import { MOBILE_RENDERING_QUERY } from "./mobile-rendering";
+export { fixedHostOffset } from "./fixed-host-offset";
 import {
   ALL_FUNDS_CATEGORIES,
   SEMESTRAL_BUDGET_EXPLANATION,
@@ -181,27 +182,6 @@ function AvailableBalanceFigure({ amount }: { amount: PublicAmount | null }) {
       <Money cents={displayedAmount} />
     </span>
   );
-}
-
-/** Offset of the fixed-position containing block for fixed popovers.
- *  A transformed/filtered ancestor (e.g. the page-enter wrapper) becomes the
- *  containing block, so viewport coords must be shifted into its space. */
-export function fixedHostOffset(anchor: HTMLElement): { x: number; y: number } {
-  let host: HTMLElement | null = anchor.parentElement;
-  while (host) {
-    const style = getComputedStyle(host);
-    if (
-      style.transform !== "none" ||
-      style.filter !== "none" ||
-      style.backdropFilter !== "none" ||
-      style.perspective !== "none"
-    ) {
-      const rect = host.getBoundingClientRect();
-      return { x: rect.left + host.clientLeft, y: rect.top + host.clientTop };
-    }
-    host = host.parentElement;
-  }
-  return { x: 0, y: 0 };
 }
 
 /** Viewport origin of an absolute-position containing block's padding box. */
@@ -944,12 +924,16 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     }
   }, [categorySummaries, effectiveSelectedCategory]);
 
+  const fundsVisibleRef = useRef(true);
+
   const animateConnector = useCallback(
     (duration = 300) => {
       if (typeof window === "undefined") return;
       if (connectorRafRef.current) {
         cancelAnimationFrame(connectorRafRef.current);
+        connectorRafRef.current = 0;
       }
+      if (!fundsVisibleRef.current) return;
       const path = connectorPathRef.current;
       if (path) {
         path.classList.remove("trace");
@@ -962,9 +946,15 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       drawConnector();
       const start = performance.now();
       const frame = (now: number) => {
+        if (!fundsVisibleRef.current) {
+          connectorRafRef.current = 0;
+          return;
+        }
         drawConnector();
         if (now - start < duration) {
           connectorRafRef.current = requestAnimationFrame(frame);
+        } else {
+          connectorRafRef.current = 0;
         }
       };
       connectorRafRef.current = requestAnimationFrame(frame);
@@ -979,11 +969,44 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
 
   useEffect(() => {
     if (!showShareBar) return;
+    const section = fundsSectionRef.current;
+    let observer: IntersectionObserver | undefined;
+    if (section && typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const isVisible = entries.some((entry) => entry.isIntersecting);
+          const wasVisible = fundsVisibleRef.current;
+          fundsVisibleRef.current = isVisible;
+          if (!isVisible && connectorRafRef.current) {
+            cancelAnimationFrame(connectorRafRef.current);
+            connectorRafRef.current = 0;
+          } else if (isVisible && !wasVisible) {
+            drawConnector();
+          }
+        },
+        { rootMargin: "120px 0px" },
+      );
+      observer.observe(section);
+    }
     animateConnector(260);
-    const handleResize = () => animateConnector(160);
+    let lastWidth = window.innerWidth;
+    const handleResize = () => {
+      const nextWidth = window.innerWidth;
+      if (nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      if (!fundsVisibleRef.current) return;
+      animateConnector(160);
+    };
     window.addEventListener("resize", handleResize, { passive: true });
-    return () => window.removeEventListener("resize", handleResize);
-  }, [showShareBar, animateConnector]);
+    return () => {
+      observer?.disconnect();
+      if (connectorRafRef.current) {
+        cancelAnimationFrame(connectorRafRef.current);
+        connectorRafRef.current = 0;
+      }
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [showShareBar, animateConnector, drawConnector]);
 
   // Click outside and escape listeners for popovers
   useEffect(() => {

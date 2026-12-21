@@ -1,5 +1,5 @@
 import { readBoundedJson } from "@/lib/auth/api-input";
-import { revalidateTag } from "next/cache";
+import { revalidateAfterAttendanceChange } from "@/server/admin/revalidate";
 import {
   attendanceCsv,
   attendanceSummary,
@@ -159,7 +159,7 @@ export async function POST(request: Request) {
         previous = { code: text(input.code, "Event code", 32), revision: Number(input.revision) };
       }
       const event = await saveAttendanceEvent(parseAttendanceEvent(input.event), actor, previous);
-      revalidateTag("event-attendance-public", { expire: 0 });
+      revalidateAfterAttendanceChange();
       return Response.json({ event }, { headers });
     }
     const code = text(input.code, "Event code", 32);

@@ -5,9 +5,21 @@ import { visibleNavigableSections } from "@/domain/home-sections";
 import { publicBoardRepository } from "@/domain/supabase-board-repository";
 import { footerActivity } from "@/domain/site-activity";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
+import type { SiteSettings } from "@/domain/site-settings";
 import "./static-navigation.css";
 
 export const revalidate = 300;
+
+function pickPublicCopySettings(settings: SiteSettings): SiteSettings {
+  const publicCopy: SiteSettings = { ...settings };
+  delete publicCopy.attendancePrivacyNotice;
+  delete publicCopy.attendancePrivacyNoticeAvailable;
+  delete publicCopy.studentDetailPlaceholders;
+  delete publicCopy.studentDetailPlaceholdersAvailable;
+  delete publicCopy.optionListsAvailable;
+  delete publicCopy.version;
+  return publicCopy;
+}
 
 export default async function PublicLayout({
   children,
@@ -32,7 +44,7 @@ export default async function PublicLayout({
   const selectedTerm = terms.find((term) => term.slug === requestedTerm) ?? currentTerm;
 
   return (
-    <PublicCopyProvider settings={settings}>
+    <PublicCopyProvider settings={pickPublicCopySettings(settings)}>
       <PublicShell
         terms={terms}
         currentTerm={selectedTerm}

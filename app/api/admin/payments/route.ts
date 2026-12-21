@@ -1,6 +1,7 @@
 import { readBoundedJson } from "@/lib/auth/api-input";
 import { PaymentError, parseSubmissionFilters, submissionsCsv } from "@/domain/payments";
 import { paymentAdmin, paymentFailure, PAYMENT_HEADERS } from "@/server/payments/http";
+import { revalidateAfterPaymentChange } from "@/server/admin/revalidate";
 import { scheduleVerifiedReceipt } from "@/server/payments/schedule-email";
 import {
   listPayables,
@@ -75,28 +76,29 @@ export async function POST(request: Request) {
       body.action === "release_stale" &&
       typeof body.payableId === "string" &&
       /^[0-9a-f-]{36}$/.test(body.payableId)
-    )
-      return Response.json(
-        await releaseStaleHolds(
-          body.payableId,
-          body.days as number,
-          body.selected,
-          body.reason,
-          actor,
-        ),
-        { headers: PAYMENT_HEADERS },
+    ) {
+      const released = await releaseStaleHolds(
+        body.payableId,
+        body.days as number,
+        body.selected,
+        body.reason,
+        actor,
       );
-    if (body.action === "save_payable")
-      return Response.json(
-        { payable: await savePayable(body.payable, actor) },
-        { headers: PAYMENT_HEADERS },
-      );
+      revalidateAfterPaymentChange();
+      return Response.json(released, { headers: PAYMENT_HEADERS });
+    }
+    if (body.action === "save_payable") {
+      const payable = await savePayable(body.payable, actor);
+      revalidateAfterPaymentChange();
+      return Response.json({ payable }, { headers: PAYMENT_HEADERS });
+    }
     if (
       body.action === "cash" &&
       typeof body.payableId === "string" &&
       /^[0-9a-f-]{36}$/.test(body.payableId)
     ) {
       const submission = await submitPayment(body.payableId, body.details, "", actor);
+      revalidateAfterPaymentChange();
       scheduleVerifiedReceipt(submission);
       return Response.json({ submission }, { status: 201, headers: PAYMENT_HEADERS });
     }
@@ -106,6 +108,7 @@ export async function POST(request: Request) {
       /^[0-9a-f-]{36}$/.test(body.id)
     ) {
       const submission = await updateSubmission(body.id, body.change, actor);
+      revalidateAfterPaymentChange();
       if (
         body.change &&
         typeof body.change === "object" &&

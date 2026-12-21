@@ -127,18 +127,6 @@ export function PayTo({ method, dueCents }: { method: PaymentMethod; dueCents: n
         )}
       </dl>
       {method.qrUrl && <PaymentQr method={method} app={name} />}
-      <ol className="pay-steps">
-        <li>
-          {bank
-            ? "Use InstaPay or PESONet in your bank app, or pay over the counter."
-            : `Open ${name} and choose Send${method.qrUrl ? ", or scan the QR code" : ""}.`}
-        </li>
-        <li>
-          Check the account name and number. Send the amount shown above.
-          {bank && " Put your student ID in the transfer notes."}
-        </li>
-        <li>Save your transaction reference and receipt, then report your payment below.</li>
-      </ol>
       {method.instructions && <p>{method.instructions}</p>}
     </div>
   );

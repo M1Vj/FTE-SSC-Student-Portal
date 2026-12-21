@@ -15,6 +15,7 @@ import { PublicResponsiveDialog as ResponsiveDialog } from "./morph-dialog";
 import { PublicTitleDisclosure } from "./public-title-disclosure";
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
 import { formatPublicDateRange } from "@/lib/public-format";
+import { canOptimizePublicImage } from "@/lib/public-image";
 import { visibleProjectStorySections } from "./project-story-sections";
 import { PublishedDocumentRows } from "./published-document-uploads";
 import type { PublishedDocument } from "@/domain/document-uploads";
@@ -270,6 +271,7 @@ function PublishedProjectImage({
       src={src}
       alt={alt}
       fill
+      unoptimized={!canOptimizePublicImage(src)}
       sizes={sizes}
       priority={index === 0}
       fetchPriority={index === 0 ? "high" : undefined}
@@ -309,7 +311,7 @@ function RelatedProjectCover({
       src={src}
       alt={`${title} project photograph`}
       fill
-      unoptimized={!src.startsWith("/")}
+      unoptimized={!canOptimizePublicImage(src)}
       sizes="(max-width: 700px) 100vw, 45vw"
       onError={() => {
         if (step === 0 && primarySrc !== fallbackCoverSrc) {

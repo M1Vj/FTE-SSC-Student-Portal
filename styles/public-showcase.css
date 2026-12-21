@@ -619,14 +619,20 @@
 /* Scroll reveals                                                      */
 /* ------------------------------------------------------------------ */
 
-html:has(.reference-shell) {
+html[data-public-shell-root="true"] {
   /* Next's route scrolling must leave room for the fixed public header. */
   scroll-padding-top: calc(var(--header, 78px) + 4px);
 }
 
-html:has(.reference-shell .public-page-enter) {
-  /* The route's 16px enter transform disappears after Next positions it. */
-  scroll-padding-top: calc(var(--header, 78px) + 20px);
+html[data-public-shell-root="true"][data-page-entering="true"] {
+  /* The route's 6px enter transform disappears after Next positions it. */
+  scroll-padding-top: calc(var(--header, 78px) + 10px);
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  html[data-public-shell-root="true"][data-page-entering="true"] {
+    scroll-padding-top: calc(var(--header, 78px) + 4px);
+  }
 }
 
 [data-reveal] {
@@ -2183,7 +2189,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 }
 
-.reference-shell:has(.public-board-story) > [data-public-main] {
+.reference-shell[data-public-route="home"] > [data-public-main] {
   padding-top: 0;
 }
 
@@ -2257,19 +2263,53 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .reference-shell.reference-shell .public-site-header {
     background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .reference-shell.reference-shell .public-site-header .public-header-surface {
-    background: #fff;
+    background: rgb(255 255 255 / 96%);
     border-bottom-color: var(--ds-border-default);
     box-shadow: var(--ds-shadow-card);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    -webkit-backdrop-filter: blur(0px) saturate(1);
+    backdrop-filter: blur(0px) saturate(1);
+  }
+
+  .reference-shell.reference-shell
+    .public-site-header[data-scrolled="true"]
+    .public-header-surface {
+    background: rgb(255 255 255 / 76%);
+    border-color: rgb(15 23 42 / 10%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 72%),
+      0 12px 30px rgb(7 31 79 / 12%);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
+    backdrop-filter: blur(18px) saturate(1.45);
   }
 
   :root[data-theme="dark"] .reference-shell .public-site-header .public-header-surface {
     background: linear-gradient(180deg, rgb(8 20 38 / 97%), rgb(8 20 38 / 90%))
       var(--ds-surface-base);
+    -webkit-backdrop-filter: blur(0px) saturate(1);
+    backdrop-filter: blur(0px) saturate(1);
+  }
+
+  :root[data-theme="dark"]
+    .reference-shell
+    .public-site-header[data-scrolled="true"]
+    .public-header-surface {
+    background: linear-gradient(
+      180deg,
+      rgb(8 20 38 / 97%) 0%,
+      rgb(8 20 38 / 76%) 1px,
+      rgb(10 25 48 / 72%) 100%
+    );
+    border-color: rgb(156 194 255 / 16%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 10%),
+      0 14px 32px rgb(0 0 0 / 36%);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
+    backdrop-filter: blur(18px) saturate(1.45);
   }
 
   :root
@@ -2279,6 +2319,21 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
     background: #061847;
     border-color: rgb(255 255 255 / 16%);
     box-shadow: none;
+    -webkit-backdrop-filter: blur(0px) saturate(1);
+    backdrop-filter: blur(0px) saturate(1);
+  }
+
+  :root
+    .reference-shell.reference-shell
+    .public-site-header[data-over-hero="true"][data-scrolled="true"]
+    .public-header-surface {
+    background: rgb(6 24 71 / 72%);
+    border-color: rgb(255 255 255 / 16%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 14%),
+      0 12px 30px rgb(3 13 40 / 28%);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
+    backdrop-filter: blur(18px) saturate(1.45);
   }
 
   :root .reference-shell.reference-shell .public-site-header[data-over-hero="true"] .public-nav a {
@@ -3234,13 +3289,13 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
 }
 
 .reference-shell.reference-shell .public-page-enter {
-  animation: public-page-enter 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: public-page-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes public-page-enter {
   from {
-    opacity: 0.72;
-    transform: translateY(16px);
+    opacity: 0.92;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -3443,11 +3498,30 @@ body[data-footer-in-view="true"] .reference-shell .feedback-fab {
 
 @keyframes public-page-enter-back {
   from {
-    opacity: 0.72;
-    transform: translateY(-12px);
+    opacity: 0.92;
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes public-page-enter-mobile {
+  from {
+    opacity: 0.92;
+    transform: none;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .reference-shell.reference-shell .public-page-enter,
+  .reference-shell.reference-shell .public-page-enter.is-back {
+    animation: public-page-enter-mobile 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
     transform: none;
   }
 }
@@ -3456,15 +3530,10 @@ body[data-footer-in-view="true"] .reference-shell .feedback-fab {
   pointer-events: none;
 }
 
-.reference-shell .public-site-header {
-  view-transition-name: site-header;
-}
-
 .reference-shell > .public-footer {
   view-transition-name: site-footer;
 }
 
-::view-transition-group(site-header),
 ::view-transition-group(site-footer) {
   animation: none;
 }

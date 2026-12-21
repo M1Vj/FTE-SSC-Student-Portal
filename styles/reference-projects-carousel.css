@@ -2029,7 +2029,7 @@
 .project-showcase .project-showcase-rail {
   display: block;
   overflow: hidden;
-  padding-inline: 0;
+  padding-inline: var(--section-edge, 0);
   touch-action: pan-y;
 }
 .project-showcase-track {
@@ -2053,7 +2053,7 @@
 }
 .project-showcase .project-showcase-track .project-showcase-card {
   /* Width morphs stay inside independent shells; siblings use cached offsets. */
-  contain: layout paint;
+  contain: layout paint style;
   height: var(--project-card-height, 432px);
   transition: border-color 260ms ease;
 }

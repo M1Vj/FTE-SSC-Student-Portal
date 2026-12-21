@@ -276,7 +276,7 @@ test.describe("PAY acceptance", () => {
     await page.getByLabel("Quantity", { exact: true }).fill("2");
     await expect(page.locator("#pay-paid-display")).toHaveText("₱900.00");
     await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("900.00");
-    await expect(page.locator("#pay-paid-help")).toContainText("Full payment (₱900.00)");
+    await expect(page.locator("#pay-paid-help")).toHaveCount(0);
     await expect(page.locator(".pay-form .pay-instructions")).toBeVisible();
   });
 
@@ -305,7 +305,7 @@ test.describe("PAY acceptance", () => {
     await expect(page.getByRole("button", { name: "Submit payment" })).toBeEnabled();
     await expect(page.locator(".pay-form .pay-instructions")).toBeVisible();
     await expect(page.locator("#pay-paid-display")).toHaveText("₱300.00");
-    await expect(page.locator("#pay-paid-help")).toContainText("Full payment (₱300.00)");
+    await expect(page.locator("#pay-paid-help")).toHaveCount(0);
   });
 
   test("Scenario: R6 stale searches announce empty and populated completion in a persistent status", async ({

@@ -11,12 +11,14 @@ import {
   privacySummary,
   MAX_PROOF_BYTES,
   type Payable,
+  type PaymentMethod,
   type PaymentPlan,
   type publicSubmission,
 } from "@/domain/payments";
 import { MAX_COMPRESSED_IMAGE_BYTES, isCompressibleImageFile } from "@/lib/images/compress-image";
 import { MAX_RAW_UPLOAD_BYTES, compressUploadFile } from "@/lib/files/compress-upload";
 import {
+  STUDENT_DETAIL_PLACEHOLDER_EXAMPLES,
   validateStudentDetailAgainstPlaceholder,
   type StudentDetailPlaceholders,
 } from "@/domain/student-detail-placeholders";
@@ -24,18 +26,30 @@ import { PrivacyDisclosure } from "@/components/public/privacy-disclosure";
 import { PaymentErrorNotice } from "./payment-error";
 import { PayTo, paymentReferenceLabel } from "./pay-to";
 import {
+  MAX_CART_LINES,
   PAYMENT_CONNECTION_ERROR,
   PAYMENT_UPLOAD_TIMEOUT,
   UploadNetworkError,
+  addCartItem,
+  cartItemLabel,
+  cartSubtotalCents,
+  cartTotalQuantity,
   clearDraft,
   isPublicConfirmation,
   copyText,
   formFields,
   formatBytes,
+  maxAddableForVariant,
   postWithProgress,
   readDraft,
   rememberReference,
+  removeCartItem,
+  restoreCartFromDraft,
+  stepCartItemQuantity,
+  validateCart,
+  variantRemainingStock,
   writeDraft,
+  type PaymentCartItem,
   type PaymentDraft,
 } from "./form-helpers";
 
@@ -155,6 +169,14 @@ export function PaymentResult({
   );
 }
 
+function transactionReferencePlaceholder(kind: PaymentMethod["kind"] | undefined, cash: boolean) {
+  if (cash || kind === "cash") return "OR-2026-001";
+  if (kind === "gcash") return "1234 567 890123";
+  if (kind === "maya") return "Maya reference ID";
+  if (kind === "bank") return "Bank reference number";
+  return "Reference number";
+}
+
 function inlineFieldError(id: string) {
   return /^(?:identity|extra)-/.test(id) || id === "transactionReference" || id === "proof";
 }
@@ -195,6 +217,9 @@ export function PaymentForm({
   const quantity = showQuantity ? Number(quantityText) : 1;
   const [quantityEdited, setQuantityEdited] = useState(false);
   const [stockRejection, setStockRejection] = useState("");
+  const [cart, setCart] = useState<PaymentCartItem[]>([]);
+  const [cartFeedback, setCartFeedback] = useState("");
+  const cartTouched = useRef(false);
   const [contribution, setContribution] = useState((p.minimumCents / 100).toFixed(2));
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>("full");
   const [busy, setBusy] = useState(false),
@@ -222,6 +247,11 @@ export function PaymentForm({
     (v) => v.options.every((o, i) => o === options[i]) && v.options.length === options.length,
   );
   const method = methods.find((m) => m.id === methodId);
+  const cartEnabled =
+    !cash && p.pricing === "variants" && p.variants.length > 1 && p.maxQuantity > 1;
+  const cartActive = cartEnabled && cart.length > 0;
+  const cartTotalQty = cartActive ? cartTotalQuantity(cart) : 0;
+  const cartValidationError = cartActive ? stockRejection || validateCart(p, cart, stock) : "";
   const remaining =
     p.pricing === "variants" && selected ? (stock?.[selected.id] ?? selected.stock) : null;
   const selectionUnavailable = p.pricing === "variants" && (!selected || remaining === 0);
@@ -229,28 +259,67 @@ export function PaymentForm({
     p.maxQuantity,
     !cash && remaining !== null ? remaining : p.maxQuantity,
   );
-  const quantityError = cash
+  const pickerMaxAddable =
+    cartEnabled && selected ? maxAddableForVariant(p, cart, selected.id, stock) : 0;
+  const pickerQuantityValid = Number.isInteger(quantity) && quantity >= 1;
+  const canAddToOrder =
+    cartEnabled &&
+    !!selected &&
+    !selectionUnavailable &&
+    pickerQuantityValid &&
+    quantity <= pickerMaxAddable &&
+    (cart.some((item) => item.variantId === selected.id) || cart.length < MAX_CART_LINES);
+  const addToOrderHint = !cartEnabled
     ? ""
-    : stockRejection ||
-      (selectionUnavailable
-        ? "This combination is unavailable or sold out. Choose an available combination before paying."
-        : quantity > maxQuantity
-          ? remaining !== null && remaining < p.maxQuantity
-            ? `Only ${remaining} left. Choose a smaller quantity before paying.`
-            : `You can order up to ${maxQuantity} at a time.`
-          : !Number.isInteger(quantity) || quantity < 1
+    : cartTotalQty >= p.maxQuantity
+      ? `Max ${p.maxQuantity} items per order reached.`
+      : selectionUnavailable
+        ? cartActive
+          ? "This option is sold out."
+          : ""
+        : !pickerQuantityValid
+          ? cartActive
             ? "Enter a whole quantity of at least 1."
-            : "");
+            : ""
+          : selected &&
+              !cart.some((item) => item.variantId === selected.id) &&
+              cart.length >= MAX_CART_LINES
+            ? `You can include up to ${MAX_CART_LINES} different options per order.`
+            : pickerMaxAddable === 0 && remaining !== null
+              ? `All ${remaining} left for this option are in your order.`
+              : quantity > pickerMaxAddable && cartActive
+                ? remaining !== null &&
+                  remaining -
+                    (cart.find((item) => item.variantId === selected?.id)?.quantity ?? 0) <
+                    p.maxQuantity - cartTotalQty
+                  ? `Only ${pickerMaxAddable} more left for this option.`
+                  : `You can add up to ${pickerMaxAddable} more (max ${p.maxQuantity} items per order).`
+                : "";
+  const quantityError =
+    cash || cartActive
+      ? ""
+      : stockRejection ||
+        (selectionUnavailable
+          ? "This combination is unavailable or sold out. Choose an available combination before paying."
+          : quantity > maxQuantity
+            ? remaining !== null && remaining < p.maxQuantity
+              ? `Only ${remaining} left. Choose a smaller quantity before paying.`
+              : `You can order up to ${maxQuantity} at a time.`
+            : !pickerQuantityValid
+              ? "Enter a whole quantity of at least 1."
+              : "");
   const recoveringStock =
     restored &&
     !quantityEdited &&
     !stockRejection &&
     !!draft?.clientKey &&
-    !!selected &&
-    quantity >= 1 &&
-    quantity <= p.maxQuantity &&
-    Number.isInteger(quantity) &&
-    !!quantityError;
+    (cartActive
+      ? !!cartValidationError
+      : !!selected &&
+        quantity >= 1 &&
+        quantity <= p.maxQuantity &&
+        Number.isInteger(quantity) &&
+        !!quantityError);
   let unitCents = p.priceCents;
   let contributionValid = p.pricing !== "contribution";
   if (p.pricing === "variants") unitCents = selected?.priceCents ?? 0;
@@ -268,17 +337,24 @@ export function PaymentForm({
     }
   }
   const effectivePlan: PaymentPlan = p.allowHalfPayment === true ? paymentPlan : "full";
-  const fullDueCents = unitCents * quantity;
+  const fullDueCents = cartActive ? cartSubtotalCents(cart) : unitCents * quantity;
   const halfDueCents = halfPaymentCents(fullDueCents);
   const dueCents = effectivePlan === "half" ? halfDueCents : fullDueCents;
   const invalidContribution = !contributionValid;
   const paymentCorrection = invalidContribution
     ? `Minimum contribution is ${money(p.minimumCents)} per item. Enter a valid contribution before paying.`
-    : cash && selectionUnavailable
-      ? "This combination is unavailable or sold out. Choose an available combination before paying."
-      : quantityError;
+    : cartActive
+      ? cartValidationError
+      : cash && selectionUnavailable
+        ? "This combination is unavailable or sold out. Choose an available combination before paying."
+        : quantityError;
   const amountDue = (dueCents / 100).toFixed(2);
-  const legacyPaidKey = `${unitCents}-${quantity}-${effectivePlan}-${invalidContribution || (!selected && p.pricing === "variants")}`;
+  const cartSignature = cartActive
+    ? cart.map((item) => `${item.variantId}:${item.quantity}:${item.unitCents}`).join(",")
+    : "";
+  const legacyPaidKey = cartActive
+    ? `cart:${cartSignature}-${effectivePlan}-${!!cartValidationError}`
+    : `${unitCents}-${quantity}-${effectivePlan}-${invalidContribution || (!selected && p.pricing === "variants")}`;
   const paidKey = `reported:${legacyPaidKey}`;
   const draftPaid =
     draft?.paidKey === paidKey ||
@@ -300,6 +376,8 @@ export function PaymentForm({
         );
       if (saved.quantity && saved.quantity >= 1 && saved.quantity <= p.maxQuantity)
         setQuantity(String(saved.quantity));
+      const restoredCart = cartEnabled ? restoreCartFromDraft(p, saved.cart) : [];
+      if (restoredCart.length > 0) setCart(restoredCart);
       if (saved.contribution) setContribution(saved.contribution);
       if (
         p.allowHalfPayment === true &&
@@ -313,6 +391,7 @@ export function PaymentForm({
       setRestored(
         Object.values(saved.fields).some((value) => value.trim() !== "") ||
           (saved.quantity ?? 1) > 1 ||
+          restoredCart.length > 0 ||
           (p.allowHalfPayment === true && saved.paymentPlan === "half"),
       );
     }, 0);
@@ -335,6 +414,7 @@ export function PaymentForm({
           clientKey: old?.clientKey,
           options,
           quantity,
+          ...(cartEnabled && cart.length > 0 ? { cart } : {}),
           contribution,
           paymentPlan: effectivePlan,
           methodId,
@@ -348,10 +428,10 @@ export function PaymentForm({
     }, 400);
   }
   useEffect(() => {
-    if (saveTimer.current || draft || restored) saveDraftSoon();
+    if (saveTimer.current || draft || restored || cartTouched.current) saveDraftSoon();
     // Refresh pending saves after controlled choices update, including the first edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, quantity, contribution, paymentPlan, methodId]);
+  }, [options, quantity, contribution, paymentPlan, methodId, cart]);
   useEffect(
     () => () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -359,14 +439,61 @@ export function PaymentForm({
     [],
   );
 
+  function handleAddToCart() {
+    if (!cartEnabled || !selected) return;
+    const outcome = addCartItem(p, cart, selected.id, quantity, stock);
+    if (!outcome.ok) {
+      setCartFeedback(outcome.reason);
+      return;
+    }
+    cartTouched.current = true;
+    setCart(outcome.cart);
+    setQuantity("1");
+    setQuantityEdited(true);
+    setStockRejection("");
+    setError("");
+    setAmountErrors((old) => ({ ...old, paid: "" }));
+    setCartFeedback(
+      quantity > 1
+        ? `Added ${outcome.label} (×${quantity}) to order.`
+        : `Added ${outcome.label} to order.`,
+    );
+  }
+
+  function handleStepCart(variantId: string, delta: number) {
+    if (!cartEnabled) return;
+    cartTouched.current = true;
+    setCart((old) => stepCartItemQuantity(p, old, variantId, delta, stock));
+    setQuantityEdited(true);
+    setStockRejection("");
+    setError("");
+    setCartFeedback("");
+    setAmountErrors((old) => ({ ...old, paid: "" }));
+  }
+
+  function handleRemoveCart(variantId: string) {
+    if (!cartEnabled) return;
+    const target = cart.find((item) => item.variantId === variantId);
+    cartTouched.current = true;
+    setCart((old) => removeCartItem(old, variantId));
+    setQuantityEdited(true);
+    setStockRejection("");
+    setError("");
+    setAmountErrors((old) => ({ ...old, paid: "" }));
+    setCartFeedback(target ? `Removed ${cartItemLabel(target.options)} from order.` : "");
+  }
+
   function startOver() {
     clearDraft(p.slug);
+    cartTouched.current = false;
     setDraft(null);
     setRestored(false);
     setOptions(p.optionGroups.map((g) => g.values[0]));
     setQuantity("1");
     setQuantityEdited(false);
     setStockRejection("");
+    setCart([]);
+    setCartFeedback("");
     setConsent(false);
     setFieldError(null);
     setAmountErrors({ contribution: "", paid: "" });
@@ -398,7 +525,10 @@ export function PaymentForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || ((selectionUnavailable || quantityError) && !recoveringStock)) return;
+    const blockedBySelection = cartActive
+      ? !!cartValidationError
+      : selectionUnavailable || !!quantityError;
+    if (busy || (blockedBySelection && !recoveringStock)) return;
     const source = event.currentTarget;
     const data = new FormData(source);
     setError("");
@@ -520,6 +650,7 @@ export function PaymentForm({
           clientKey,
           options,
           quantity,
+          ...(cartEnabled && cart.length > 0 ? { cart } : {}),
           contribution,
           paymentPlan: effectivePlan,
           methodId,
@@ -531,12 +662,19 @@ export function PaymentForm({
         writeDraft(p.slug, next);
         setDraft(next);
       }
+      const lines = cartActive
+        ? cart.map(({ variantId, quantity: lineQty, unitCents: lineUnitCents }) => ({
+            variantId,
+            quantity: lineQty,
+            unitCents: lineUnitCents,
+          }))
+        : [{ variantId: selected?.id ?? "base", quantity, unitCents }];
       const details = {
         payableId: p.id,
         payableVersion: p.version,
         identity,
         extras,
-        lines: [{ variantId: selected?.id ?? "base", quantity, unitCents }],
+        lines,
         methodId,
         paymentPlan: effectivePlan,
         paidCents,
@@ -651,6 +789,9 @@ export function PaymentForm({
   const verificationWindow = verifyPromise(p.verifyWithinDays);
   const hasSelectionGrid = p.pricing === "variants" || p.pricing === "contribution" || showQuantity;
   const hasStockTracking = p.pricing === "variants" || p.goods;
+  const hasSelectionBlocked = cartActive
+    ? !!cartValidationError
+    : selectionUnavailable || !!quantityError;
   const orderTotal = (
     <>
       <p className="pay-total">
@@ -658,7 +799,7 @@ export function PaymentForm({
         <strong>
           {invalidContribution
             ? "Enter a valid contribution"
-            : selectionUnavailable || quantityError
+            : hasSelectionBlocked
               ? "Unavailable"
               : money(dueCents)}
         </strong>
@@ -691,6 +832,7 @@ export function PaymentForm({
                   onChange={(e) => {
                     setQuantityEdited(true);
                     setStockRejection("");
+                    setCartFeedback("");
                     setOptions(options.map((v, j) => (i === j ? e.target.value : v)));
                     setAmountErrors((old) => ({ ...old, paid: "" }));
                   }}
@@ -770,12 +912,13 @@ export function PaymentForm({
                     .join(" ") || undefined
                 }
                 min="1"
-                max={maxQuantity}
+                max={cartActive ? Math.max(1, pickerMaxAddable) : maxQuantity}
                 required
                 value={quantityText}
                 onChange={(e) => {
                   setQuantityEdited(true);
                   setStockRejection("");
+                  setCartFeedback("");
                   setQuantity(e.target.value);
                   setAmountErrors((old) => ({ ...old, paid: "" }));
                 }}
@@ -791,6 +934,24 @@ export function PaymentForm({
                 </PaymentErrorNotice>
               )}
             </label>
+          )}
+        </div>
+      )}
+      {cartEnabled && (
+        <div className="pay-cart-add-row">
+          <button
+            type="button"
+            className="pay-button pay-button--secondary pay-cart-add"
+            disabled={busy || !canAddToOrder}
+            onClick={handleAddToCart}
+          >
+            + Add to order
+          </button>
+          {addToOrderHint && <small className="pay-cart-hint">{addToOrderHint}</small>}
+          {cartFeedback && (
+            <small className="pay-cart-feedback" role="status" aria-live="polite">
+              {cartFeedback}
+            </small>
           )}
         </div>
       )}
@@ -844,27 +1005,119 @@ export function PaymentForm({
         orderTotal
       ) : (
         <div className="pay-order-slip">
-          <strong>Order summary</strong>
-          {!paymentCorrection && (
-            <dl>
-              {p.pricing === "variants" &&
-                p.optionGroups.map((group, index) => (
-                  <div key={group.name}>
-                    <dt>{group.name}</dt>
-                    <dd>{options[index]}</dd>
-                  </div>
-                ))}
-              {showQuantity && (
-                <div>
-                  <dt>Quantity</dt>
-                  <dd>{quantity}</dd>
-                </div>
+          <div className="pay-order-slip__head">
+            <strong>Order summary</strong>
+            {cartActive && (
+              <span className="pay-cart-count">
+                {cartTotalQty} of {p.maxQuantity} {p.maxQuantity === 1 ? "item" : "items"}
+              </span>
+            )}
+          </div>
+          {cartActive ? (
+            <>
+              <ul className="pay-cart-list" aria-label="Items in your order">
+                {cart.map((item) => {
+                  const label = cartItemLabel(item.options);
+                  const itemRemaining = variantRemainingStock(p, item.variantId, stock);
+                  const canIncrease =
+                    cartTotalQty < p.maxQuantity &&
+                    (itemRemaining === null || item.quantity < itemRemaining);
+                  const lineCents = item.unitCents * item.quantity;
+                  return (
+                    <li key={item.variantId} className="pay-cart-item">
+                      <div className="pay-cart-item__top">
+                        <div className="pay-cart-item__info">
+                          <span className="pay-cart-item__label">{label}</span>
+                          <small className="pay-cart-item__unit">
+                            {money(item.unitCents)} each
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="pay-cart-remove"
+                          aria-label={`Remove ${label}`}
+                          disabled={busy}
+                          onClick={() => handleRemoveCart(item.variantId)}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      </div>
+                      <div className="pay-cart-item__bottom">
+                        <div
+                          className="pay-cart-stepper"
+                          role="group"
+                          aria-label={`Quantity for ${label}`}
+                        >
+                          <button
+                            type="button"
+                            className="pay-cart-step"
+                            aria-label={`Decrease quantity for ${label}`}
+                            disabled={busy || item.quantity <= 1}
+                            onClick={() => handleStepCart(item.variantId, -1)}
+                          >
+                            <span aria-hidden="true">−</span>
+                          </button>
+                          <span className="pay-cart-qty">{item.quantity}</span>
+                          <button
+                            type="button"
+                            className="pay-cart-step"
+                            aria-label={`Increase quantity for ${label}`}
+                            disabled={busy || !canIncrease}
+                            onClick={() => handleStepCart(item.variantId, 1)}
+                          >
+                            <span aria-hidden="true">+</span>
+                          </button>
+                        </div>
+                        <strong className="pay-cart-item__subtotal">{money(lineCents)}</strong>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {cartValidationError && (
+                <PaymentErrorNotice
+                  id="pay-cart-error"
+                  key={cartValidationError}
+                  inline
+                  focus={false}
+                >
+                  {cartValidationError}
+                </PaymentErrorNotice>
               )}
-              <div>
-                <dt>Plan</dt>
-                <dd>{effectivePlan === "half" ? "Half payment" : "Full payment"}</dd>
-              </div>
-            </dl>
+              {!paymentCorrection && p.allowHalfPayment === true && (
+                <dl>
+                  <div>
+                    <dt>Plan</dt>
+                    <dd>{effectivePlan === "half" ? "Half payment" : "Full payment"}</dd>
+                  </div>
+                </dl>
+              )}
+            </>
+          ) : (
+            !paymentCorrection &&
+            (p.pricing === "variants" || showQuantity || p.allowHalfPayment === true) && (
+              <dl>
+                {p.pricing === "variants" &&
+                  p.optionGroups.map((group, index) => (
+                    <div key={group.name}>
+                      <dt>{group.name}</dt>
+                      <dd>{options[index]}</dd>
+                    </div>
+                  ))}
+                {showQuantity && (
+                  <div>
+                    <dt>Quantity</dt>
+                    <dd>{quantity}</dd>
+                  </div>
+                )}
+                {p.allowHalfPayment === true && (
+                  <div>
+                    <dt>Plan</dt>
+                    <dd>{effectivePlan === "half" ? "Half payment" : "Full payment"}</dd>
+                  </div>
+                )}
+              </dl>
+            )
           )}
           {orderTotal}
         </div>
@@ -883,7 +1136,9 @@ export function PaymentForm({
               <input
                 name={`identity-${f.key}`}
                 type={f.key === "email" ? "email" : f.key === "mobile" ? "tel" : "text"}
-                placeholder={studentPlaceholders?.[f.key]?.trim() || undefined}
+                placeholder={
+                  studentPlaceholders?.[f.key]?.trim() || STUDENT_DETAIL_PLACEHOLDER_EXAMPLES[f.key]
+                }
                 required={f.required}
                 maxLength={f.key === "studentId" ? 40 : 160}
                 autoComplete={f.key === "name" ? "name" : f.key === "email" ? "email" : "off"}
@@ -968,6 +1223,7 @@ export function PaymentForm({
                   <input
                     name={`extra-${f.id}`}
                     {...describedField(`extra-${f.id}`)}
+                    placeholder={`Enter ${f.label.toLowerCase()}`}
                     maxLength={500}
                     required={f.required}
                     defaultValue={fields[`extra-${f.id}`]}
@@ -1007,12 +1263,6 @@ export function PaymentForm({
             Start over
           </button>
         </div>
-      )}
-      {!cash && (
-        <p className="pay-draft-note">
-          This tab may keep unfinished details, even if you reload. On a shared device, check that
-          the details are yours before continuing.
-        </p>
       )}
       {cash ? (
         <>
@@ -1087,22 +1337,14 @@ export function PaymentForm({
             <input
               name="transactionReference"
               aria-label={referenceLabel}
+              placeholder={transactionReferencePlaceholder(method?.kind, cash)}
               required
               maxLength={100}
               autoComplete="off"
-              {...describedField("transactionReference", cash ? undefined : "pay-transaction-help")}
+              {...describedField("transactionReference")}
               defaultValue={fields.transactionReference}
             />
             {inlineError("transactionReference")}
-            {!cash && (
-              <small id="pay-transaction-help">
-                {method?.kind === "gcash"
-                  ? "Use the 13-digit Ref No. on your GCash receipt."
-                  : method?.kind === "maya"
-                    ? "Use the Reference ID on your Maya receipt."
-                    : "Use the transaction or reference number on your bank receipt."}
-              </small>
-            )}
           </label>
           {cash ? (
             <label>
@@ -1134,17 +1376,21 @@ export function PaymentForm({
                 id="pay-paid-display"
                 className="pay-static-value"
                 aria-labelledby="pay-paid-label"
-                aria-describedby="pay-paid-help"
+                aria-describedby={
+                  (paymentCorrection && !recoveringStock) || effectivePlan === "half"
+                    ? "pay-paid-help"
+                    : undefined
+                }
               >
                 {!paymentCorrection || recoveringStock ? money(dueCents) : "—"}
               </output>
-              <small id="pay-paid-help">
-                {paymentCorrection && !recoveringStock
-                  ? "Check your selection above."
-                  : effectivePlan === "half"
-                    ? `Half payment (50% of ${money(fullDueCents)}). Calculated automatically.`
-                    : `Full payment (${money(dueCents)}). Calculated automatically.`}
-              </small>
+              {((paymentCorrection && !recoveringStock) || effectivePlan === "half") && (
+                <small id="pay-paid-help">
+                  {paymentCorrection && !recoveringStock
+                    ? "Check your selection above."
+                    : `Half payment (50% of ${money(fullDueCents)})`}
+                </small>
+              )}
             </div>
           )}
         </div>
@@ -1157,11 +1403,10 @@ export function PaymentForm({
         )}
         {!cash && (
           <label>
-            Screenshot of your receipt (images auto-compressed under 1 MB WebP; PDFs up to 4 MB
-            after compression)
+            Screenshot of your receipt
             <input
               name="proof"
-              aria-label="Screenshot of your receipt (images auto-compressed under 1 MB WebP; PDFs up to 4 MB after compression)"
+              aria-label="Screenshot of your receipt"
               aria-invalid={!!proofError || fieldError?.id === "proof" || undefined}
               aria-describedby={`pay-proof-help ${
                 proofError ? "pay-proof-error" : fieldError?.id === "proof" ? "pay-field-error" : ""
@@ -1176,9 +1421,7 @@ export function PaymentForm({
               required
             />
             <small id="pay-proof-help">
-              Keep the amount, reference number, date and receiving account visible. Crop out
-              unrelated balances and transactions. Never upload passwords, PINs or one-time
-              passwords (OTPs).
+              Show the amount, reference number, date, and receiving account.
             </small>
             {inlineError("proof")}
             {proofError && (
@@ -1292,7 +1535,7 @@ export function PaymentForm({
         className="pay-button"
         type="submit"
         aria-describedby={!cash ? "pay-submit-note" : undefined}
-        disabled={busy || ((selectionUnavailable || !!quantityError) && !recoveringStock)}
+        disabled={busy || (hasSelectionBlocked && !recoveringStock)}
       >
         {busy ? "Submitting…" : cash ? "Record cash payment" : "Submit payment"}
       </button>

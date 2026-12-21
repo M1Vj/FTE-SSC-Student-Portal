@@ -115,8 +115,8 @@
   display: none;
 }
 
-.reference-shell .home-hero .event-hero-images:where(:has(.event-hero-previous))::before,
-.reference-shell .home-hero .event-hero-images:where(:has(.event-hero-next))::after {
+.reference-shell .home-hero .event-hero-images:where([data-has-nav="true"])::before,
+.reference-shell .home-hero .event-hero-images:where([data-has-nav="true"])::after {
   content: "";
   position: absolute;
   inset-block: 0;
@@ -334,9 +334,15 @@
   }
 }
 
+@media (max-width: 767px) {
+  .reference-shell.reference-shell .home-hero .event-hero-footer {
+    min-height: 176px;
+  }
+}
+
 @media (max-width: 540px) {
   .reference-shell.reference-shell .home-hero .event-stage-wrap {
-    min-height: clamp(350px, 46svh, 420px);
+    min-height: clamp(410px, 50svh, 460px);
   }
 
   .reference-shell.reference-shell .home-hero .event-title {

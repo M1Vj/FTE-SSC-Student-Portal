@@ -1,17 +1,25 @@
 "use client";
 
-import { parsePaymentReference } from "@/domain/payments";
+import { parsePaymentReference, type Payable } from "@/domain/payments";
 
 export const PAYMENT_CONNECTION_ERROR =
   "We couldn't reach the server. Check your connection and try again.";
 export const PAYMENT_UPLOAD_TIMEOUT =
   "Upload is taking too long. Check your connection and try again; your details are kept.";
 
+export type PaymentCartItem = {
+  variantId: string;
+  options: string[];
+  quantity: number;
+  unitCents: number;
+};
+
 export type PaymentDraft = {
   v: 1;
   clientKey?: string;
   options?: string[];
   quantity?: number;
+  cart?: PaymentCartItem[];
   contribution?: string;
   paymentPlan?: "full" | "half";
   methodId?: string;
@@ -19,6 +27,227 @@ export type PaymentDraft = {
   paid?: string;
   paidKey?: string;
 };
+
+export const MAX_CART_LINES = 20;
+
+export function cartItemLabel(options: string[]): string {
+  return options.join(" · ");
+}
+
+export function cartTotalQuantity(cart: PaymentCartItem[]): number {
+  return cart.reduce((sum, item) => sum + item.quantity, 0);
+}
+
+export function cartSubtotalCents(cart: PaymentCartItem[]): number {
+  return cart.reduce((sum, item) => sum + item.unitCents * item.quantity, 0);
+}
+
+export function variantRemainingStock(
+  payable: Payable,
+  variantId: string,
+  stock?: Record<string, number>,
+): number | null {
+  const variant = payable.variants.find((v) => v.id === variantId);
+  if (!variant) return 0;
+  return stock?.[variant.id] ?? variant.stock;
+}
+
+export function maxAddableForVariant(
+  payable: Payable,
+  cart: PaymentCartItem[],
+  variantId: string,
+  stock?: Record<string, number>,
+): number {
+  const variant = payable.variants.find((v) => v.id === variantId);
+  if (!variant) return 0;
+  const remaining = stock?.[variant.id] ?? variant.stock;
+  const currentInCart = cart.find((item) => item.variantId === variantId)?.quantity ?? 0;
+  const remainingOrderCapacity = Math.max(0, payable.maxQuantity - cartTotalQuantity(cart));
+  const remainingVariantCapacity =
+    remaining === null ? remainingOrderCapacity : Math.max(0, remaining - currentInCart);
+  return Math.min(remainingOrderCapacity, remainingVariantCapacity);
+}
+
+export function addCartItem(
+  payable: Payable,
+  cart: PaymentCartItem[],
+  variantId: string,
+  quantity: number,
+  stock?: Record<string, number>,
+):
+  | { ok: true; cart: PaymentCartItem[]; label: string; merged: boolean }
+  | { ok: false; cart: PaymentCartItem[]; reason: string } {
+  const variant = payable.variants.find((v) => v.id === variantId);
+  if (!variant) {
+    return { ok: false, cart, reason: "This option is unavailable." };
+  }
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    return { ok: false, cart, reason: "Enter a whole quantity of at least 1." };
+  }
+  const existingIndex = cart.findIndex((item) => item.variantId === variantId);
+  if (existingIndex === -1 && cart.length >= MAX_CART_LINES) {
+    return {
+      ok: false,
+      cart,
+      reason: `You can include up to ${MAX_CART_LINES} different options per order.`,
+    };
+  }
+  const maxAddable = maxAddableForVariant(payable, cart, variantId, stock);
+  if (quantity > maxAddable) {
+    const remaining = stock?.[variant.id] ?? variant.stock;
+    const currentInCart = existingIndex === -1 ? 0 : cart[existingIndex]!.quantity;
+    const totalCartQty = cartTotalQuantity(cart);
+    if (totalCartQty >= payable.maxQuantity) {
+      return {
+        ok: false,
+        cart,
+        reason: `Max ${payable.maxQuantity} items per order reached.`,
+      };
+    }
+    if (remaining !== null && remaining - currentInCart <= 0) {
+      return {
+        ok: false,
+        cart,
+        reason:
+          remaining === 0 ? "This option is sold out." : `Only ${remaining} left for this option.`,
+      };
+    }
+    return {
+      ok: false,
+      cart,
+      reason:
+        remaining !== null && remaining - currentInCart < payable.maxQuantity - totalCartQty
+          ? `Only ${maxAddable} more left for this option.`
+          : `You can add up to ${maxAddable} more (max ${payable.maxQuantity} items per order).`,
+    };
+  }
+  const label = cartItemLabel(variant.options);
+  if (existingIndex !== -1) {
+    const nextCart = cart.map((item, idx) =>
+      idx === existingIndex
+        ? {
+            variantId: variant.id,
+            options: [...variant.options],
+            quantity: item.quantity + quantity,
+            unitCents: variant.priceCents,
+          }
+        : item,
+    );
+    return { ok: true, cart: nextCart, label, merged: true };
+  }
+  const nextCart: PaymentCartItem[] = [
+    ...cart,
+    {
+      variantId: variant.id,
+      options: [...variant.options],
+      quantity,
+      unitCents: variant.priceCents,
+    },
+  ];
+  return { ok: true, cart: nextCart, label, merged: false };
+}
+
+export function stepCartItemQuantity(
+  payable: Payable,
+  cart: PaymentCartItem[],
+  variantId: string,
+  delta: number,
+  stock?: Record<string, number>,
+): PaymentCartItem[] {
+  const existing = cart.find((item) => item.variantId === variantId);
+  if (!existing || !Number.isInteger(delta) || delta === 0) return cart;
+  const nextQty = existing.quantity + delta;
+  if (nextQty <= 0) {
+    return cart.filter((item) => item.variantId !== variantId);
+  }
+  if (delta > 0) {
+    const maxAddable = maxAddableForVariant(payable, cart, variantId, stock);
+    if (delta > maxAddable) return cart;
+  }
+  const variant = payable.variants.find((v) => v.id === variantId);
+  return cart.map((item) =>
+    item.variantId === variantId
+      ? {
+          ...item,
+          options: variant ? [...variant.options] : item.options,
+          unitCents: variant ? variant.priceCents : item.unitCents,
+          quantity: nextQty,
+        }
+      : item,
+  );
+}
+
+export function removeCartItem(cart: PaymentCartItem[], variantId: string): PaymentCartItem[] {
+  return cart.filter((item) => item.variantId !== variantId);
+}
+
+export function validateCart(
+  payable: Payable,
+  cart: PaymentCartItem[],
+  stock?: Record<string, number>,
+): string {
+  if (cart.length === 0) return "";
+  if (cart.length > MAX_CART_LINES) {
+    return `You can include up to ${MAX_CART_LINES} different options per order.`;
+  }
+  const seen = new Set<string>();
+  let totalQty = 0;
+  for (const item of cart) {
+    if (seen.has(item.variantId)) {
+      return "Remove duplicate options from your order before paying.";
+    }
+    seen.add(item.variantId);
+    const variant = payable.variants.find((v) => v.id === item.variantId);
+    const label = cartItemLabel(variant ? variant.options : item.options);
+    if (!variant) {
+      return `${label} is no longer available. Remove it from your order before paying.`;
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+      return `Choose a valid quantity for ${label}.`;
+    }
+    const remaining = stock?.[variant.id] ?? variant.stock;
+    if (remaining === 0) {
+      return `${label} is sold out. Remove it from your order before paying.`;
+    }
+    if (remaining !== null && item.quantity > remaining) {
+      return `Only ${remaining} left for ${label}. Reduce its quantity before paying.`;
+    }
+    totalQty += item.quantity;
+  }
+  if (totalQty > payable.maxQuantity) {
+    return `You can order up to ${payable.maxQuantity} items at a time. Remove or reduce items before paying.`;
+  }
+  return "";
+}
+
+export function restoreCartFromDraft(payable: Payable, savedCart: unknown): PaymentCartItem[] {
+  if (!Array.isArray(savedCart)) return [];
+  const seen = new Set<string>();
+  const restored: PaymentCartItem[] = [];
+  for (const raw of savedCart) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Partial<PaymentCartItem>;
+    if (typeof item.variantId !== "string" || seen.has(item.variantId)) continue;
+    if (
+      typeof item.quantity !== "number" ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1
+    ) {
+      continue;
+    }
+    const variant = payable.variants.find((v) => v.id === item.variantId);
+    if (!variant) continue;
+    seen.add(item.variantId);
+    restored.push({
+      variantId: variant.id,
+      options: [...variant.options],
+      quantity: item.quantity,
+      unitCents: variant.priceCents,
+    });
+    if (restored.length >= MAX_CART_LINES) break;
+  }
+  return restored;
+}
 
 const DRAFT_FIELDS = /^(identity-|extra-|transactionReference$)/;
 export const LAST_REFERENCE_KEY = "fte-pay-last-ref";

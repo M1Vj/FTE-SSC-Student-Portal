@@ -32,7 +32,7 @@ import type {
 import { DocumentViewerDialog } from "@/components/public/document-viewer-dialog";
 import { usePublicPopoverMotion, usePublicPickerMotion } from "./morph-dialog";
 import { usePublicCopy } from "@/components/public/public-copy";
-import { fixedHostOffset } from "@/components/public/funds-overview";
+import { fixedHostOffset } from "@/components/public/fixed-host-offset";
 import {
   linkedFinanceCategoryAriaLabel,
   normalizeDocumentCategorySelection,
@@ -728,7 +728,18 @@ export function DocumentsLibrary({
     financeCategory !== null && linkedDocumentIds.has(item.id);
   const isSelectedDocument = (item: LibraryDocument) =>
     selection?.prefix === item.prefix && selection.id === item.id;
-  const filteredItems = documentItemsForView(activeItems, query, "all");
+  const filteredItems = useMemo(
+    () => documentItemsForView(activeItems, query, "all"),
+    [activeItems, query],
+  );
+  const filteredAnchorSet = useMemo(
+    () => new Set(filteredItems.map((visible) => itemAnchor(visible))),
+    [filteredItems],
+  );
+  const hiddenAnchorItems = useMemo(
+    () => activeItems.filter((item) => !filteredAnchorSet.has(itemAnchor(item))),
+    [activeItems, filteredAnchorSet],
+  );
   const emptyMessage =
     filteredItems.length > 0
       ? null
@@ -1414,21 +1425,16 @@ export function DocumentsLibrary({
                   />
                 );
               })}
-              {activeItems
-                .filter(
-                  (item) =>
-                    !filteredItems.some((visible) => itemAnchor(visible) === itemAnchor(item)),
-                )
-                .map((item) => (
-                  <span
-                    key={`${item.prefix}-${item.id}-anchor`}
-                    id={itemAnchor(item)}
-                    data-document-id={item.id}
-                    data-document-kind={item.kind}
-                    aria-hidden="true"
-                    hidden
-                  />
-                ))}
+              {hiddenAnchorItems.map((item) => (
+                <span
+                  key={`${item.prefix}-${item.id}-anchor`}
+                  id={itemAnchor(item)}
+                  data-document-id={item.id}
+                  data-document-kind={item.kind}
+                  aria-hidden="true"
+                  hidden
+                />
+              ))}
             </div>
           ) : (
             <p className="public-documents-empty" aria-hidden="true">

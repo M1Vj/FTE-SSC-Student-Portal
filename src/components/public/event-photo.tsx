@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import type { CouncilEvent } from "@/domain/events";
+import { canOptimizePublicImage } from "@/lib/public-image";
 
 export function EventPhoto({
   event,
@@ -22,7 +23,7 @@ export function EventPhoto({
     />
   ) : (
     <Image
-      unoptimized={!event.cover.startsWith("/")}
+      unoptimized={!canOptimizePublicImage(event.cover)}
       src={event.cover}
       alt={event.imageDescription}
       fill

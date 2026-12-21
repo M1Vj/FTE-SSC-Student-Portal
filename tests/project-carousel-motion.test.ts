@@ -4,12 +4,14 @@ import {
   projectDeckGeometry,
   projectSwipeStep,
   PROJECT_STEP_DURATION_MS,
+  PROJECT_MOBILE_STEP_DURATION_MS,
   PROJECT_STEP_EASE,
   PROJECT_REDUCED_DURATION_MS,
 } from "../src/components/public/project-carousel-motion";
 
 it("uses the August expo-out clock for fresh and retargeted steps and a short reduced clock", () => {
   expect(PROJECT_STEP_DURATION_MS).toBe(1000);
+  expect(PROJECT_MOBILE_STEP_DURATION_MS).toBe(480);
   expect(PROJECT_STEP_EASE).toBe("cubic-bezier(0.19, 1, 0.22, 1)");
   expect(PROJECT_REDUCED_DURATION_MS).toBe(180);
 });

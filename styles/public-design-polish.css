@@ -179,9 +179,9 @@
 
 :root .public-feedback-dialog .feedback-form {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(7rem, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .public-feedback-dialog .feedback-form > [role="status"] {
@@ -309,10 +309,6 @@
 }
 
 @media (max-width: 540px) {
-  :root .public-feedback-dialog .feedback-body {
-    max-height: 65dvh;
-  }
-
   .public-feedback-dialog .identity-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
@@ -322,6 +318,7 @@
 @media (max-height: 360px) {
   :root .public-feedback-dialog .feedback-form {
     grid-template-rows: auto auto auto auto;
+    overflow-y: auto;
   }
 
   :root .public-feedback-dialog .feedback-body {

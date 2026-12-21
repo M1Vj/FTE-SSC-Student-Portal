@@ -2008,6 +2008,8 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 .reference-shell.reference-shell #documents #docTable > .record-row {
   min-height: 64px;
   border-radius: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 .reference-shell.reference-shell #documents #docTable > .record-row:hover {
@@ -2101,6 +2103,7 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
     grid-template-areas: "title action" "type action" "date action";
     gap: 3px 12px;
     padding: 14px 10px;
+    contain-intrinsic-size: auto 58px;
   }
 
   .reference-shell.reference-shell #documents .record-copy {
@@ -2207,5 +2210,9 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
     max-height: none;
     overflow-y: visible;
+  }
+
+  .reference-shell.reference-shell #documents #docTable > .record-row {
+    content-visibility: visible;
   }
 }

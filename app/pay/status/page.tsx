@@ -1,4 +1,7 @@
 import { StatusLookup } from "@/components/payments/status-lookup";
+
+export const revalidate = 300;
+
 export default function PaymentStatusPage() {
   return (
     <>

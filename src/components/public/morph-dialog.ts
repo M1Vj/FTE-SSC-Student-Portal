@@ -77,7 +77,25 @@ function morphPublicSurface(
   };
   const sourceRect = opening ? visibleRect(trigger) : visibleRect(previous?.trigger ?? trigger);
   const triggerRadius = trigger ? getComputedStyle(trigger).borderTopLeftRadius : null;
-  previous?.animations.forEach((a) => a.cancel());
+  const reduced = reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const needsShowModal = opening && dialog instanceof HTMLDialogElement && !dialog.open;
+  let final: DOMRect;
+  let finalRadius: string;
+  if (needsShowModal) {
+    previous?.animations.forEach((a) => a.cancel());
+    dialog.dataset.morph = "true";
+    if (showModal) showModal();
+    else dialog.showModal();
+    // Batch all post-showModal layout/style reads before further dataset writes.
+    final = dialog.getBoundingClientRect();
+    finalRadius = getComputedStyle(dialog).borderTopLeftRadius;
+  } else {
+    // Cancel active morph animations only when interrupting so final geometry
+    // reflects the settled box; otherwise read before mutating dataset.
+    if (interrupted) previous?.animations.forEach((a) => a.cancel());
+    final = dialog.getBoundingClientRect();
+    finalRadius = getComputedStyle(dialog).borderTopLeftRadius;
+  }
   const motion: Motion = {
     animations: [],
     generation: (previous?.generation ?? 0) + 1,
@@ -87,15 +105,8 @@ function morphPublicSurface(
   motions.set(dialog, motion);
   dialog.dataset.morphPhase = opening ? "opening" : "closing";
   dialog.dataset.morph = "true";
-  if (opening && dialog instanceof HTMLDialogElement && !dialog.open) {
-    if (showModal) showModal();
-    else dialog.showModal();
-  }
-  const final = dialog.getBoundingClientRect();
-  const reduced = reducedMotion ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
   const duration = reduced ? PUBLIC_CROSSFADE_DURATION_MS : PUBLIC_MORPH_DURATION_MS;
   const origin = dialogOriginTransform(motion.from, final);
-  const finalRadius = getComputedStyle(dialog).borderTopLeftRadius;
   const sourceRadius = triggerRadius ?? finalRadius;
   const from: Keyframe = reduced
     ? { opacity: opening ? 0 : snapshot.opacity }
@@ -189,8 +200,10 @@ export function morphPublicPopover(
   opening: boolean,
   onFinish?: () => void,
 ) {
-  surface.hidden = false;
-  surface.style.visibility = "visible";
+  if (opening) {
+    surface.hidden = false;
+    surface.style.visibility = "visible";
+  }
   surface.style.transition = "none";
   surface.style.transformOrigin = "top left";
   morphPublicSurface(surface, trigger, opening, () => {

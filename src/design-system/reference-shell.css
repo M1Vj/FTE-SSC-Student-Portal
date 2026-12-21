@@ -73,9 +73,8 @@
   z-index: 0;
 }
 
-.reference-shell:not(:has(> :where([data-public-main]) > .public-board-story)) > #fluid-bg,
-.reference-shell:not(:has(> :where([data-public-main]) > .public-board-story))
-  > .abstract-background {
+.reference-shell:not([data-public-route="home"]) > #fluid-bg,
+.reference-shell:not([data-public-route="home"]) > .abstract-background {
   opacity: 0.06;
 }
 
@@ -1402,7 +1401,7 @@
 
 /* Standalone access keeps plain links below the brand until the menu is usable. */
 @media (max-width: 480px) {
-  .reference-shell:has(.public-access-page)
+  .reference-shell[data-public-route="access"]
     .site-header.public-site-header:not([data-public-shell-ready="true"]) {
     position: relative;
     inset: auto;
@@ -1412,7 +1411,7 @@
     transform: none;
   }
 
-  .reference-shell:has(.public-access-page)
+  .reference-shell[data-public-route="access"]
     .public-site-header:not([data-public-shell-ready="true"])
     .public-header-inner {
     display: flex;
@@ -1422,7 +1421,7 @@
   }
 
   :root
-    .reference-shell:has(.public-access-page)
+    .reference-shell[data-public-route="access"]
     .public-site-header:not([data-public-shell-ready="true"])
     .public-nav {
     display: flex;
@@ -1434,7 +1433,7 @@
     overflow: visible;
   }
 
-  .reference-shell:has(.public-access-page)
+  .reference-shell[data-public-route="access"]
     .public-site-header:not([data-public-shell-ready="true"])
     .public-nav
     a {
@@ -1443,8 +1442,9 @@
     white-space: nowrap;
   }
 
-  .reference-shell:has(> .public-site-header:not([data-public-shell-ready="true"]))
-    > [data-public-main]:has(.public-access-page) {
+  .reference-shell[data-public-route="access"]
+    > .public-site-header:not([data-public-shell-ready="true"])
+    ~ [data-public-main] {
     padding-top: 0;
   }
 }

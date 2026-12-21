@@ -1,5 +1,6 @@
 "use client";
 
+import { getImageProps } from "next/image";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   AcademicTerm,
@@ -15,6 +16,7 @@ import { ActionArrow } from "./action-arrow";
 import { useToast } from "@/components/ui/toast";
 import { storyTermLabel } from "@/domain/project-story-label";
 import { formatPublicDate } from "@/lib/public-format";
+import { isRemoteOfficerPortrait } from "@/lib/public-image";
 import { attendanceBreakdown, type AttendanceBreakdown } from "./officers/attendance-breakdown";
 
 type OfficerDirectoryProps = Readonly<{
@@ -164,28 +166,57 @@ function OfficerCard({
     .map((part) => part[0] ?? "")
     .filter(Boolean);
   const portrait = entry.person.portraitPath;
+  const deferPortrait = index > 1;
+  const portraitAttrs = useMemo(() => {
+    if (!portrait) return undefined;
+    if (!isRemoteOfficerPortrait(portrait)) {
+      return { src: portrait, srcSet: undefined, sizes: undefined };
+    }
+    try {
+      const { props } = getImageProps({
+        src: portrait,
+        alt: `Portrait of ${entry.person.name}`,
+        width: 750,
+        height: 1000,
+        sizes: "(max-width: 700px) 340px, 424px",
+        quality: 75,
+      });
+      return { src: props.src, srcSet: props.srcSet, sizes: props.sizes };
+    } catch {
+      return { src: portrait, srcSet: undefined, sizes: undefined };
+    }
+  }, [portrait, entry.person.name]);
   return (
     <article
-      className="officer-card"
+      className={index === 0 ? "officer-card is-active" : "officer-card"}
       data-officer-card
       data-officer-id={entry.person.id}
       data-index={index}
       aria-current={index === 0 ? "true" : "false"}
       aria-label={`${entry.person.name}, ${entry.appointment.position}`}
       aria-roledescription="officer"
-      tabIndex={0}
+      tabIndex={index === 0 ? 0 : -1}
     >
       <div className="portrait-wrap">
-        {portrait && failedPortrait !== portrait ? (
+        {portrait && portraitAttrs && failedPortrait !== portrait ? (
           // The morph measures and clones this exact rendered image node.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={portrait}
+            src={deferPortrait ? undefined : portraitAttrs.src}
+            srcSet={deferPortrait ? undefined : portraitAttrs.srcSet}
+            sizes={portraitAttrs.sizes}
+            data-deferred-src={deferPortrait ? portraitAttrs.src : undefined}
+            data-deferred-srcset={deferPortrait ? portraitAttrs.srcSet : undefined}
             alt={`Portrait of ${entry.person.name}`}
             draggable={false}
             loading="lazy"
             decoding="async"
             onError={(event) => {
+              if (
+                !event.currentTarget.getAttribute("src") &&
+                !event.currentTarget.getAttribute("srcset")
+              )
+                return;
               event.currentTarget
                 .closest<HTMLElement>("[data-officer-card]")
                 ?.setAttribute("data-portrait-failed", "true");
@@ -268,6 +299,7 @@ function OfficerProfileDialog({ term }: { term: AcademicTerm }) {
           <img
             id="dialogImage"
             alt=""
+            decoding="async"
             onError={(event) => {
               event.currentTarget.hidden = true;
               const fallback =
@@ -431,17 +463,56 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     if (!root || entries.length === 0) return;
     root.dataset.termLabel = termLabel;
     let disposed = false;
+    let loaded = false;
     let cleanup: (() => void) | undefined;
-    void import("./officers/officers.engine")
-      .then(({ initOfficersSection }) => {
-        if (disposed) return;
-        cleanup = initOfficersSection(root, people);
-      })
-      .catch(() => {
-        if (!disposed) showToast("Could not load officer controls. Reload to try again.");
-      });
+    let observer: IntersectionObserver | null = null;
+
+    const detachTriggers = () => {
+      observer?.disconnect();
+      observer = null;
+      root.removeEventListener("pointerdown", loadEngine, true);
+      root.removeEventListener("focusin", loadEngine, true);
+      root.removeEventListener("click", loadEngine, true);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+
+    const loadEngine = () => {
+      if (loaded || disposed) return;
+      loaded = true;
+      detachTriggers();
+      void import("./officers/officers.engine")
+        .then(({ initOfficersSection }) => {
+          if (disposed) return;
+          cleanup = initOfficersSection(root, people);
+        })
+        .catch(() => {
+          if (!disposed) showToast("Could not load officer controls. Reload to try again.");
+        });
+    };
+
+    const onHashChange = () => {
+      if (window.location.hash === "#officers") loadEngine();
+    };
+
+    if (window.location.hash === "#officers" || typeof IntersectionObserver === "undefined") {
+      loadEngine();
+    } else {
+      root.addEventListener("pointerdown", loadEngine, true);
+      root.addEventListener("focusin", loadEngine, true);
+      root.addEventListener("click", loadEngine, true);
+      window.addEventListener("hashchange", onHashChange);
+      observer = new IntersectionObserver(
+        (observedEntries) => {
+          if (observedEntries.some((entry) => entry.isIntersecting)) loadEngine();
+        },
+        { rootMargin: "600px 0px" },
+      );
+      observer.observe(root);
+    }
+
     return () => {
       disposed = true;
+      detachTriggers();
       cleanup?.();
     };
   }, [entries.length, people, termLabel, showToast]);

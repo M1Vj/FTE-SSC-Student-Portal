@@ -2,7 +2,7 @@
   min-height: 100dvh;
 }
 
-.reference-shell > [data-public-main]:has(.public-loader--inline) {
+.reference-shell > [data-public-main][data-route-loading="true"] {
   z-index: 1000;
   animation: none !important;
   transform: none !important;
@@ -39,7 +39,7 @@
   pointer-events: none;
 }
 
-body:has(.public-loader--portal:popover-open) .public-loader--inline {
+body[data-route-loader-open="true"] .public-loader--inline {
   visibility: hidden;
 }
 

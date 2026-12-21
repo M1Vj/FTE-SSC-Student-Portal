@@ -34,9 +34,15 @@ function LoaderArtwork() {
 export function RouteLoadingFallback() {
   useEffect(() => {
     fallbackCount += 1;
+    const main = document.querySelector<HTMLElement>("[data-public-main]");
+    if (main) main.dataset.routeLoading = "true";
     window.dispatchEvent(new Event(FALLBACK_EVENT));
     return () => {
       fallbackCount -= 1;
+      if (fallbackCount === 0) {
+        const activeMain = document.querySelector<HTMLElement>("[data-public-main]");
+        if (activeMain) delete activeMain.dataset.routeLoading;
+      }
       window.dispatchEvent(new Event(FALLBACK_EVENT));
     };
   }, []);
@@ -58,7 +64,9 @@ function PortalOverlay({ exiting }: { exiting: boolean }) {
     const element = ref.current;
     if (!element) return;
     element.showPopover();
+    document.body.dataset.routeLoaderOpen = "true";
     return () => {
+      delete document.body.dataset.routeLoaderOpen;
       if (element.matches(":popover-open")) element.hidePopover();
     };
   }, []);

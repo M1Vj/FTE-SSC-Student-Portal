@@ -17,6 +17,7 @@
   margin-bottom: 0;
   padding-top: var(--section-space);
   padding-bottom: 0;
+  contain: style;
 }
 
 .reference-shell .public-sections > .public-announcement {
@@ -81,6 +82,7 @@
   min-height: 0;
   margin-top: 48px;
   margin-bottom: var(--section-gutter);
+  contain: style;
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 767px) {

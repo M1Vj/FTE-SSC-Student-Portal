@@ -8,10 +8,15 @@ const scriptSources =
 const supabaseUrl =
   process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
 let supabaseConnect = "";
+let supabaseParsedUrl: URL | null = null;
 try {
-  supabaseConnect = supabaseUrl ? ` ${new URL(supabaseUrl).origin}` : "";
+  if (supabaseUrl) {
+    supabaseParsedUrl = new URL(supabaseUrl);
+    supabaseConnect = ` ${supabaseParsedUrl.origin}`;
+  }
 } catch {
   supabaseConnect = "";
+  supabaseParsedUrl = null;
 }
 
 const securityHeaders = [
@@ -35,7 +40,10 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: true,
   poweredByHeader: false,
-  expireTime: 300,
+  expireTime: 3600,
+  env: {
+    ...(supabaseConnect ? { NEXT_PUBLIC_SUPABASE_ORIGIN: supabaseConnect.trim() } : {}),
+  },
   typescript: { tsconfigPath: process.env.NEXT_TSCONFIG_PATH?.trim() || "tsconfig.json" },
   // Lets a second local dev server (for example a Supabase-free admin
   // sandbox) run beside the main one without sharing the build lock.
@@ -48,13 +56,20 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "www.vsu.edu.ph" },
-      ...(supabaseConnect
+      ...(supabaseParsedUrl
         ? [
             {
-              protocol: new URL(supabaseConnect.trim()).protocol.slice(0, -1) as "https" | "http",
-              hostname: new URL(supabaseConnect.trim()).hostname,
-              port: new URL(supabaseConnect.trim()).port,
+              protocol: supabaseParsedUrl.protocol.slice(0, -1) as "https" | "http",
+              hostname: supabaseParsedUrl.hostname,
+              port: supabaseParsedUrl.port,
               pathname: "/storage/v1/object/public/officer-portraits/**",
+              search: "",
+            },
+            {
+              protocol: supabaseParsedUrl.protocol.slice(0, -1) as "https" | "http",
+              hostname: supabaseParsedUrl.hostname,
+              port: supabaseParsedUrl.port,
+              pathname: "/storage/v1/object/public/admin-public-media/**",
               search: "",
             },
           ]

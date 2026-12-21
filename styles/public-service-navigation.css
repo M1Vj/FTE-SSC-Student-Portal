@@ -1,13 +1,13 @@
 /* Accommodate the two ordinary service pages in the existing public nav. */
 @media (min-width: 1121px) {
-  .reference-shell .public-nav:has(a[data-public-service]) {
+  .reference-shell .public-nav[data-has-services="true"] {
     gap: clamp(12px, 1.4vw, 24px);
     margin-left: 16px;
   }
 
   /* The compact header translates the brand and nav independently. Keep
      the brand's hit area on its content, not the stretched first grid track. */
-  .reference-shell .public-header-inner:has(> .public-nav a[data-public-service]) > .public-brand {
+  .reference-shell .public-header-inner[data-has-services="true"] > .public-brand {
     justify-self: start;
   }
 }

@@ -158,36 +158,64 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
     let frame = 0;
     let previousY = Math.max(0, window.scrollY);
     let upwardTravel = 0;
+    let cachedEndThreshold = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight - 2,
+    );
+    let hidden = trigger.dataset.scrollHidden === "true";
+    let bodyResizeObserver: ResizeObserver | undefined;
+    const setScrollHidden = (nextHidden: boolean) => {
+      if (hidden === nextHidden) return;
+      hidden = nextHidden;
+      if (nextHidden) trigger.dataset.scrollHidden = "true";
+      else delete trigger.dataset.scrollHidden;
+    };
+    const refreshEndThreshold = () => {
+      cachedEndThreshold = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight - 2,
+      );
+    };
     const update = () => {
       frame = 0;
       const y = Math.max(0, window.scrollY);
-      const atEnd = y + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const atEnd = y >= cachedEndThreshold;
       if (!mobile.matches || atEnd || y <= MOBILE_SCROLL_HIDE_THRESHOLD) {
         upwardTravel = 0;
-        delete trigger.dataset.scrollHidden;
+        setScrollHidden(false);
         previousY = y;
         return;
       }
       if (y > previousY) {
         upwardTravel = 0;
-      } else if (y < previousY) {
-        upwardTravel += previousY - y;
-      }
-      if (isHashSectionSettled() || y > previousY) {
-        upwardTravel = 0;
-        if (trigger.dataset.scrollHidden !== "true") trigger.dataset.scrollHidden = "true";
-      } else if (upwardTravel >= MOBILE_REVEAL_UPWARD_PX) {
-        upwardTravel = 0;
-        delete trigger.dataset.scrollHidden;
+        setScrollHidden(true);
+      } else {
+        if (y < previousY) upwardTravel += previousY - y;
+        if (window.location.hash && isHashSectionSettled()) {
+          upwardTravel = 0;
+          setScrollHidden(true);
+        } else if (upwardTravel >= MOBILE_REVEAL_UPWARD_PX) {
+          upwardTravel = 0;
+          setScrollHidden(false);
+        }
       }
       previousY = y;
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const handleResize = () => {
+      refreshEndThreshold();
+      schedule();
+    };
     const handleLanding = () => {
+      refreshEndThreshold();
       upwardTravel = 0;
       schedule();
+    };
+    const disconnectResizeObserver = () => {
+      bodyResizeObserver?.disconnect();
+      bodyResizeObserver = undefined;
     };
     const syncMedia = () => {
       if (frame) cancelAnimationFrame(frame);
@@ -195,31 +223,35 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
       previousY = Math.max(0, window.scrollY);
       upwardTravel = 0;
       if (mobile.matches) {
+        refreshEndThreshold();
+        if (typeof ResizeObserver !== "undefined" && document.body) {
+          disconnectResizeObserver();
+          bodyResizeObserver = new ResizeObserver(refreshEndThreshold);
+          bodyResizeObserver.observe(document.body);
+        }
         window.addEventListener("scroll", schedule, { passive: true });
-        window.addEventListener("resize", schedule, { passive: true });
+        window.addEventListener("resize", handleResize, { passive: true });
         window.addEventListener("hashchange", handleLanding);
         window.addEventListener("popstate", handleLanding);
         window.addEventListener("public-section-landed", handleLanding);
-        const atEnd = previousY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-        if (previousY > MOBILE_SCROLL_HIDE_THRESHOLD && !atEnd) {
-          trigger.dataset.scrollHidden = "true";
-        } else {
-          delete trigger.dataset.scrollHidden;
-        }
+        const atEnd = previousY >= cachedEndThreshold;
+        setScrollHidden(previousY > MOBILE_SCROLL_HIDE_THRESHOLD && !atEnd);
       } else {
+        disconnectResizeObserver();
         window.removeEventListener("scroll", schedule);
-        window.removeEventListener("resize", schedule);
+        window.removeEventListener("resize", handleResize);
         window.removeEventListener("hashchange", handleLanding);
         window.removeEventListener("popstate", handleLanding);
         window.removeEventListener("public-section-landed", handleLanding);
-        delete trigger.dataset.scrollHidden;
+        setScrollHidden(false);
       }
     };
     syncMedia();
     mobile.addEventListener("change", syncMedia);
     return () => {
+      disconnectResizeObserver();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", handleResize);
       window.removeEventListener("hashchange", handleLanding);
       window.removeEventListener("popstate", handleLanding);
       window.removeEventListener("public-section-landed", handleLanding);

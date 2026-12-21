@@ -1,4 +1,5 @@
 export const PROJECT_STEP_DURATION_MS = 1000;
+export const PROJECT_MOBILE_STEP_DURATION_MS = 480;
 export const PROJECT_STEP_EASE = "cubic-bezier(0.19, 1, 0.22, 1)";
 export const PROJECT_REDUCED_DURATION_MS = 180;
 
@@ -64,11 +65,15 @@ type Card = {
   detail: HTMLElement | null;
   link: HTMLAnchorElement | null;
   summary: HTMLElement | null;
+  lastTransform: string;
+  lastWidth: string;
+  lastFar: boolean;
 };
 type Geometry = ReturnType<typeof projectDeckGeometry>;
 type Segment = {
   animation: Animation;
   cards: Animation[];
+  cardIndices: Set<number>;
 };
 
 /** Mount/resize measures the resting deck; inputs snapshot drawn geometry before writes.
@@ -91,6 +96,9 @@ export function createProjectCarouselMotion(
       detail: node.querySelector(".card-details"),
       link: node.querySelector(".project-card-title-link"),
       summary: node.querySelector(".card-summary"),
+      lastTransform: "",
+      lastWidth: "",
+      lastFar: false,
     }));
   // An empty track has nothing to measure: `measure` would dereference the
   // first card. The engine stays idle until the caller renders cards again.
@@ -137,10 +145,31 @@ export function createProjectCarouselMotion(
   let offsets: number[] = [];
   let cardSlots = cards.map((_, i) => i);
   let dragSnapshot: { x: number; geometry: Geometry; offsets: number[] } | null = null;
+  let dragRAF = 0;
+  let pendingDragDelta = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const translateTrack = (x: number) => `translate3d(${x}px,0,0)`;
+  const isUniformCardWidth = () => collapsed === expanded || Math.abs(collapsed - expanded) < 0.5;
   const offsetAt = (slot: number) =>
     geometry.offsets[modulo(slot, count)] + Math.floor(slot / count) * geometry.period;
+  const setCardGeometry = (card: Card, offset: number, cardWidth: number) => {
+    const nextTransform = `translateX(${offset}px)`;
+    if (card.lastTransform !== nextTransform) {
+      card.lastTransform = nextTransform;
+      card.node.style.transform = nextTransform;
+    }
+    const nextWidth = `${cardWidth}px`;
+    if (card.lastWidth !== nextWidth) {
+      card.lastWidth = nextWidth;
+      card.node.style.width = nextWidth;
+    }
+  };
+  const setCardFar = (card: Card, far: boolean) => {
+    if (card.lastFar === far) return;
+    card.lastFar = far;
+    if (far) card.node.dataset.far = "true";
+    else delete card.node.dataset.far;
+  };
   const busy = (value: boolean) => {
     if (rail.dataset.moving === String(value)) return;
     rail.dataset.moving = String(value);
@@ -198,9 +227,19 @@ export function createProjectCarouselMotion(
   };
   const place = () => {
     offsets = cardSlots.map(offsetAt);
-    cards.forEach(({ node }, i) => {
-      node.style.transform = `translateX(${offsets[i]}px)`;
-      node.style.width = `${geometry.widths[i]}px`;
+    const trackX = -offsetAt(slot);
+    cards.forEach((card, i) => {
+      setCardGeometry(card, offsets[i], geometry.widths[i]);
+      const far =
+        Math.abs(cardSlots[i] - slot) > 2 &&
+        !projectCardCrossesViewport(
+          offsets[i] + trackX,
+          geometry.widths[i],
+          offsets[i] + trackX,
+          geometry.widths[i],
+          width,
+        );
+      setCardFar(card, far);
     });
   };
   const layerRole = (node: HTMLElement, expandedTarget: boolean, kind: "layer" | "detail") =>
@@ -227,19 +266,47 @@ export function createProjectCarouselMotion(
     busy(false);
   };
   const snapshot = () => {
+    if (segment === null) {
+      return {
+        x: -offsetAt(slot),
+        geometry: {
+          widths: geometry.widths.slice(),
+          offsets: geometry.offsets,
+          period: geometry.period,
+        },
+        offsets: offsets.slice(),
+      };
+    }
     const x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
-    const drawn = cards.map(({ node }) => {
-      const style = getComputedStyle(node);
-      return { width: parseFloat(style.width), offset: new DOMMatrixReadOnly(style.transform).m41 };
-    });
+    if (isUniformCardWidth()) {
+      return {
+        x,
+        geometry: {
+          widths: geometry.widths.slice(),
+          offsets: geometry.offsets,
+          period: geometry.period,
+        },
+        offsets: offsets.slice(),
+      };
+    }
+    const animatedIndices = segment.cardIndices;
+    const widths = geometry.widths.slice();
+    const drawnOffsets = offsets.slice();
+    for (const index of animatedIndices) {
+      const card = cards[index];
+      if (!card) continue;
+      const style = getComputedStyle(card.node);
+      widths[index] = parseFloat(style.width);
+      drawnOffsets[index] = new DOMMatrixReadOnly(style.transform).m41;
+    }
     return {
       x,
       geometry: {
-        widths: drawn.map((card) => card.width),
+        widths,
         offsets: geometry.offsets,
         period: geometry.period,
       },
-      offsets: drawn.map((card) => card.offset),
+      offsets: drawnOffsets,
     };
   };
   const retarget = () => {
@@ -285,7 +352,11 @@ export function createProjectCarouselMotion(
       finish();
       return;
     }
-    const duration = reduced.matches ? PROJECT_REDUCED_DURATION_MS : PROJECT_STEP_DURATION_MS;
+    const duration = reduced.matches
+      ? PROJECT_REDUCED_DURATION_MS
+      : isUniformCardWidth()
+        ? PROJECT_MOBILE_STEP_DURATION_MS
+        : PROJECT_STEP_DURATION_MS;
     const easing = reduced.matches ? "ease-out" : PROJECT_STEP_EASE;
     busy(true);
     const timelineTime = document.timeline.currentTime;
@@ -296,16 +367,24 @@ export function createProjectCarouselMotion(
     );
     animation.startTime = timelineStart;
     const transforms: Animation[] = [];
-    cards.forEach(({ node, layer, detail }, i) => {
+    const animatedIndices = new Set<number>();
+    cards.forEach((card, i) => {
+      const { node, layer, detail } = card;
       const start = fromOffsets[i] + fromX,
         end = toOffsets[i] + toX;
       const targetTransform = toOffsets[i];
-      node.style.transform = `translateX(${targetTransform}px)`;
-      node.style.width = `${geometry.widths[i]}px`;
+      setCardGeometry(card, targetTransform, geometry.widths[i]);
+      const crosses = projectCardCrossesViewport(
+        start,
+        from.widths[i],
+        end,
+        geometry.widths[i],
+        width,
+      );
+      setCardFar(card, Math.abs(cardSlots[i] - slot) > 2 && !crosses);
       // Cached swept bounds exclude copies that cannot enter the viewport.
       // They take their final resting geometry without allocating animations.
-      if (!projectCardCrossesViewport(start, from.widths[i], end, geometry.widths[i], width))
-        return;
+      if (!crosses) return;
       const dx = fromOffsets[i];
       const morphs = Math.abs(from.widths[i] - geometry.widths[i]) > 0.001;
       if (Math.abs(dx - targetTransform) < 0.001 && !morphs) return;
@@ -332,10 +411,12 @@ export function createProjectCarouselMotion(
       );
       a.startTime = timelineStart;
       transforms.push(a);
+      animatedIndices.add(i);
     });
     const current: Segment = {
       animation,
       cards: transforms,
+      cardIndices: animatedIndices,
     };
     segment = current;
     void animation.finished
@@ -353,6 +434,10 @@ export function createProjectCarouselMotion(
       return;
     }
     width = nextWidth;
+    if (dragRAF) {
+      cancelAnimationFrame(dragRAF);
+      dragRAF = 0;
+    }
     cancel();
     dragX = null;
     dragSnapshot = null;
@@ -362,28 +447,36 @@ export function createProjectCarouselMotion(
     select();
     track.removeAttribute("data-motion-ready");
     track.style.removeProperty("width");
-    cards.forEach(({ node }) => {
-      node.style.removeProperty("transform");
-      node.style.removeProperty("width");
+    cards.forEach((card) => {
+      card.node.style.removeProperty("transform");
+      card.node.style.removeProperty("width");
+      delete card.node.dataset.far;
+      card.lastTransform = "";
+      card.lastWidth = "";
+      card.lastFar = false;
     });
     rail.style.removeProperty("height");
     track.style.removeProperty("--project-card-height");
-    const firstCardWidth = cards[0]?.node.getBoundingClientRect().width ?? 0;
+    const uniqueCards = cards.slice(0, count);
+    const firstCardWidth = uniqueCards[0]?.node.getBoundingClientRect().width ?? 0;
     const collapsedWidth =
-      cards.find(({ node }) => node.dataset.expanded !== "true")?.node.getBoundingClientRect()
+      uniqueCards.find(({ node }) => node.dataset.expanded !== "true")?.node.getBoundingClientRect()
         .width ?? firstCardWidth;
     // An expanded card can be missing while the deck settles; fall back to the
     // widest measured card instead of dereferencing undefined.
     const expandedWidth =
-      cards.find(({ node }) => node.dataset.expanded === "true")?.node.getBoundingClientRect()
-        .width ?? Math.max(...cards.map(({ node }) => node.getBoundingClientRect().width), 0);
+      uniqueCards.find(({ node }) => node.dataset.expanded === "true")?.node.getBoundingClientRect()
+        .width ?? Math.max(...uniqueCards.map(({ node }) => node.getBoundingClientRect().width), 0);
     collapsed = collapsedWidth;
     expanded = expandedWidth;
     gap = parseFloat(getComputedStyle(track).columnGap) || 0;
     geometry = projectDeckGeometry(count, modulo(step, count), collapsed, expanded, gap);
-    // Capture the approved natural resting height once per size/font change.
+    // Capture the approved natural resting height once per size/font change
+    // across only the first `count` unique cards (3x fewer layout reads).
     // Every slot shares it; active content cannot resize the mobile grid.
-    const cardHeight = Math.max(...cards.map(({ node }) => node.getBoundingClientRect().height));
+    const cardHeight = Math.max(
+      ...uniqueCards.map(({ node }) => node.getBoundingClientRect().height),
+    );
     restingLayers = new Map();
     cards.forEach(({ node, layer, detail }) => {
       const expandedCard = node.dataset.expanded === "true";
@@ -415,6 +508,24 @@ export function createProjectCarouselMotion(
     if (reduced.matches && segment) finish();
   };
   reduced.addEventListener("change", motionPreference);
+  const flushDrag = () => {
+    dragRAF = 0;
+    if (dragX === null) return;
+    const x = dragX + pendingDragDelta;
+    track.style.transform = translateTrack(x);
+    cards.forEach((card, i) => {
+      const far =
+        Math.abs(cardSlots[i] - slot) > 2 &&
+        !projectCardCrossesViewport(
+          offsets[i] + x,
+          geometry.widths[i],
+          offsets[i] + x,
+          geometry.widths[i],
+          width,
+        );
+      setCardFar(card, far);
+    });
+  };
   return {
     move(delta: number) {
       if (count < 2 || !delta) return;
@@ -428,15 +539,19 @@ export function createProjectCarouselMotion(
         dragX = drawn.x;
         dragSnapshot = drawn;
         cancel();
-        cards.forEach(({ node }, i) => {
-          node.style.transform = `translateX(${drawn.offsets[i]}px)`;
-          node.style.width = `${drawn.geometry.widths[i]}px`;
+        cards.forEach((card, i) => {
+          setCardGeometry(card, drawn.offsets[i], drawn.geometry.widths[i]);
         });
         busy(true);
       }
-      track.style.transform = translateTrack(dragX + delta);
+      pendingDragDelta = delta;
+      if (!dragRAF) dragRAF = requestAnimationFrame(flushDrag);
     },
     release(delta: number, velocity: number, cancelled = false) {
+      if (dragRAF) {
+        cancelAnimationFrame(dragRAF);
+        dragRAF = 0;
+      }
       if (dragX === null) return;
       dragX += delta;
       const displacement = dragX + offsetAt(slot);
@@ -449,15 +564,23 @@ export function createProjectCarouselMotion(
       syncDisclosure();
     },
     dispose() {
+      if (dragRAF) {
+        cancelAnimationFrame(dragRAF);
+        dragRAF = 0;
+      }
       cancelAnimationFrame(announcementFrame);
       clearTimeout(announcementTimer);
       cancel();
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", fonts);
       reduced.removeEventListener("change", motionPreference);
-      cards.forEach(({ node }) => {
-        node.style.removeProperty("transform");
-        node.style.removeProperty("width");
+      cards.forEach((card) => {
+        card.node.style.removeProperty("transform");
+        card.node.style.removeProperty("width");
+        delete card.node.dataset.far;
+        card.lastTransform = "";
+        card.lastWidth = "";
+        card.lastFar = false;
       });
       rail.style.removeProperty("height");
       track.style.removeProperty("--project-card-height");

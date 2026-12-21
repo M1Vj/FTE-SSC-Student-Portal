@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "./intent-link";
+import Link, { prefetchDetailIntent } from "./intent-link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { eventDateLabel, type CouncilEvent } from "@/domain/events";
 import { EventPhoto } from "./event-photo";
@@ -35,6 +36,7 @@ export function EventHero({
   children?: ReactNode;
   footer?: ReactNode;
 }) {
+  const router = useRouter();
   const heroRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
@@ -57,6 +59,9 @@ export function EventHero({
   const settled = transition === null;
   const active = events.length ? slide.index % events.length : 0;
   const event = events[active];
+  const activeEventHref = event
+    ? `/events/${event.slug}?term=${encodeURIComponent(termSlug)}`
+    : null;
   const rotating = canRotateEventHero({
     count: events.length,
     paused,
@@ -81,6 +86,12 @@ export function EventHero({
       document.removeEventListener("visibilitychange", updateVisibility);
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeEventHref) return;
+    if (!window.matchMedia("(hover: none)").matches) return;
+    prefetchDetailIntent(activeEventHref, (target) => router.prefetch(target));
+  }, [activeEventHref, router]);
 
   useEffect(() => {
     if (!transition) return;
@@ -267,6 +278,7 @@ export function EventHero({
               className="event-hero-images"
               id="eventStage"
               data-edge={edge ?? undefined}
+              data-has-nav={events.length > 1 ? "true" : undefined}
               onPointerMove={moveStage}
               onPointerLeave={() => {
                 setEdge(null);
