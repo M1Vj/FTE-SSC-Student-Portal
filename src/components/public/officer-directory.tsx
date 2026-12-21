@@ -464,15 +464,26 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     root.dataset.termLabel = termLabel;
     let disposed = false;
     let loaded = false;
+    let ready = false;
+    let pendingActivation: HTMLElement | null = null;
     let cleanup: (() => void) | undefined;
     let observer: IntersectionObserver | null = null;
+
+    const recordPendingClick = (event: MouseEvent) => {
+      if (ready) return;
+      const target =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>(".officer-name-link, .officer-card, .officers-arrow")
+          : null;
+      if (target) pendingActivation = target;
+      loadEngine();
+    };
 
     const detachTriggers = () => {
       observer?.disconnect();
       observer = null;
       root.removeEventListener("pointerdown", loadEngine, true);
       root.removeEventListener("focusin", loadEngine, true);
-      root.removeEventListener("click", loadEngine, true);
       window.removeEventListener("hashchange", onHashChange);
     };
 
@@ -483,7 +494,12 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       void import("./officers/officers.engine")
         .then(({ initOfficersSection }) => {
           if (disposed) return;
+          ready = true;
+          root.removeEventListener("click", recordPendingClick, true);
           cleanup = initOfficersSection(root, people);
+          const replay = pendingActivation;
+          pendingActivation = null;
+          if (replay?.isConnected) replay.click();
         })
         .catch(() => {
           if (!disposed) showToast("Could not load officer controls. Reload to try again.");
@@ -494,12 +510,12 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       if (window.location.hash === "#officers") loadEngine();
     };
 
+    root.addEventListener("click", recordPendingClick, true);
     if (window.location.hash === "#officers" || typeof IntersectionObserver === "undefined") {
       loadEngine();
     } else {
       root.addEventListener("pointerdown", loadEngine, true);
       root.addEventListener("focusin", loadEngine, true);
-      root.addEventListener("click", loadEngine, true);
       window.addEventListener("hashchange", onHashChange);
       observer = new IntersectionObserver(
         (observedEntries) => {
@@ -512,6 +528,8 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
 
     return () => {
       disposed = true;
+      pendingActivation = null;
+      root.removeEventListener("click", recordPendingClick, true);
       detachTriggers();
       cleanup?.();
     };

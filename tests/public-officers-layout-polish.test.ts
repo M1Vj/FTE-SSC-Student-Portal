@@ -71,4 +71,21 @@ describe("officers card, attendance drawer, and footer spacing polish (Q2, Q8, Q
       /@media \(hover: none\), \(pointer: coarse\), \(max-width: 767px\)\s*\{[\s\S]*?\.reference-shell > \.public-footer\s*\{[^}]*margin-top:\s*0;/,
     );
   });
+
+  it("enlarges off-center officer position titles and restores normal scale when centered", () => {
+    const engine = readFileSync(
+      resolve(process.cwd(), "src/components/public/officers/officers.engine.ts"),
+      "utf8",
+    );
+    expect(officersCss).toMatch(
+      /\.public-officers-section #officersRail \.officer-card \.role\s*\{[^}]*transform-origin:\s*center bottom;[^}]*scale\(calc\(1 \+ \(1 - var\(--identity-engage, 0\)\) \* 0\.68\)\);/s,
+    );
+    expect(officersCss).toMatch(
+      /\.public-officers-section #officersRail \.officer-card\.is-active \.role\s*\{[^}]*scale\(calc\(1 \+ \(1 - var\(--identity-engage, 1\)\) \* 0\.68\)\);/s,
+    );
+    expect(engine).toContain('role: card.querySelector<HTMLElement>(".role")');
+    expect(engine).toContain(
+      "role.style.transform = `translateY(${((1 - engage) * -6).toFixed(2)}px) scale(${(1 + (1 - engage) * 0.68).toFixed(4)})`",
+    );
+  });
 });

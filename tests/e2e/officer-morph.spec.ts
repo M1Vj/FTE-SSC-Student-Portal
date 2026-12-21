@@ -51,6 +51,7 @@ test("officer morph keeps the dark card frame and starts closing immediately", a
 test("officer profile opens and closes without a morph under reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#officers");
+  await page.locator('[data-public-shell-ready="true"]').waitFor();
   const source = page.locator("#officersRail .officer-card.is-active");
   const trigger = source.locator(".officer-name-link");
   await trigger.focus();

@@ -357,6 +357,17 @@
     scale(calc(0.72 + var(--identity-engage, 1) * 0.28));
 }
 
+.public-officers-section #officersRail .officer-card .role {
+  transform-origin: center bottom;
+  transform: translateY(calc((1 - var(--identity-engage, 0)) * -6px))
+    scale(calc(1 + (1 - var(--identity-engage, 0)) * 0.68));
+}
+
+.public-officers-section #officersRail .officer-card.is-active .role {
+  transform: translateY(calc((1 - var(--identity-engage, 1)) * -6px))
+    scale(calc(1 + (1 - var(--identity-engage, 1)) * 0.68));
+}
+
 .public-officers-section #officersRail .officer-card.is-active .attendance-row {
   opacity: var(--attendance-opacity, 1);
   transform: translate3d(0, var(--attendance-y, 0px), 0);

@@ -148,6 +148,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     card,
     nameLink: card.querySelector<HTMLButtonElement>(".officer-name-link"),
     identity: card.querySelector<HTMLElement>(".identity"),
+    role: card.querySelector<HTMLElement>(".role"),
     attendance: card.querySelector<HTMLElement>(".attendance-row"),
     attendanceBar: card.querySelector<HTMLElement>(".attendance-stacked-bar"),
     portraitImg: card.querySelector<HTMLImageElement>(".portrait-wrap img"),
@@ -195,7 +196,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     const { baseWidth, spread, viewport, mobile, tablet } = deckMetrics;
 
     cardParts.forEach((part, index) => {
-      const { card, nameLink, identity, attendance, attendanceBar, portraitImg } = part;
+      const { card, nameLink, identity, role, attendance, attendanceBar, portraitImg } = part;
       const position = index - progress;
       const distance = Math.abs(position);
       const sign = Math.sign(position);
@@ -297,6 +298,9 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
         part.lastIdentityEngage = identityKey;
         const engage = Number(identityKey);
         identity.style.transform = `translateY(${((1 - engage) * 48).toFixed(2)}px) scale(${(0.72 + engage * 0.28).toFixed(4)})`;
+        if (role) {
+          role.style.transform = `translateY(${((1 - engage) * -6).toFixed(2)}px) scale(${(1 + (1 - engage) * 0.68).toFixed(4)})`;
+        }
       }
       const rawAttendance = clamp((0.32 - distance) / (0.32 - 0.1), 0, 1);
       const attendanceReveal = rawAttendance * rawAttendance * (3 - 2 * rawAttendance);
