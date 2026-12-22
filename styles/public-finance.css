@@ -403,7 +403,7 @@
   font: inherit;
   cursor: pointer;
   container-type: inline-size;
-  transition: opacity var(--ds-motion-duration-fast) ease;
+  transition: background-color var(--ds-motion-duration-fast) ease;
 }
 
 /* On touch screens the bar is a picture; the rows below are the controls. */
@@ -435,8 +435,10 @@
   }
 }
 
+/* The other shares step back by tint, not opacity, so their labels stay readable. */
 .spending-by-category .bar.has-active .seg:not(.active) {
-  opacity: 0.32;
+  background: color-mix(in srgb, var(--c) 20%, var(--ds-surface-base));
+  color: var(--ds-ink-strong);
 }
 
 .spending-by-category .seg:focus-visible {
@@ -461,10 +463,9 @@
   grid-template-columns: 14px minmax(0, 1fr) 64px minmax(132px, auto) 20px;
   align-items: center;
   gap: 14px;
-  width: calc(100% + 24px);
+  width: 100%;
   min-height: 56px;
-  margin: 0 -12px;
-  padding: 8px 12px;
+  padding: 8px 0;
   border: 0;
   border-radius: var(--ds-radius-control);
   background: none;
@@ -515,12 +516,16 @@
 
 .reference-shell .spending-list .funds-category-option:focus-visible {
   outline: 3px solid var(--ds-focus-color);
-  outline-offset: -3px;
+  outline-offset: 3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .reference-shell .spending-list .funds-category-option:hover {
     background: var(--ds-choice-surface);
+    /* The fill reaches into the panel padding without widening the list. */
+    box-shadow:
+      -12px 0 0 var(--ds-choice-surface),
+      12px 0 0 var(--ds-choice-surface);
   }
 }
 
@@ -530,7 +535,7 @@
 
 .reference-shell .spending-list-total .funds-category-option {
   grid-template-columns: minmax(0, 1fr) 64px minmax(132px, auto) 20px;
-  padding-left: 40px;
+  padding-left: 28px;
 }
 
 .spending-list-total :is(.funds-category-name, .funds-category-option-total) {
@@ -692,7 +697,7 @@
 
   .reference-shell .spending-list-total .funds-category-option {
     grid-template-columns: minmax(0, 1fr) auto auto;
-    padding-left: 34px;
+    padding-left: 22px;
   }
 
   .category-expenses {
