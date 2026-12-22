@@ -1,10 +1,11 @@
 "use client";
 
-import { useId, type CSSProperties } from "react";
+import { useId, useSyncExternalStore, type CSSProperties } from "react";
 import type { PublicAmount, PublicCategory, PublicExpense } from "@/domain/amount-masking";
 import { optionLabel } from "@/domain/site-settings";
 import { useToast } from "@/components/ui/toast";
 import { formatPublicDate } from "@/lib/public-format";
+import { MOBILE_RENDERING_QUERY } from "./mobile-rendering";
 import { usePublicCopy } from "./public-copy";
 import { PublicMoney } from "./public-money";
 import {
@@ -21,6 +22,12 @@ import {
 const INLINE_EXPENSES = 5;
 /** Colour pairs live in public-finance.css as [data-tone]. */
 const TONES = 8;
+
+function subscribeToTouch(notify: () => void) {
+  const media = window.matchMedia?.(MOBILE_RENDERING_QUERY);
+  media?.addEventListener("change", notify);
+  return () => media?.removeEventListener("change", notify);
+}
 
 type SpendingByCategoryProps = Readonly<{
   categories: readonly PublicCategory[];
@@ -108,6 +115,13 @@ export function SpendingByCategory({
 }: SpendingByCategoryProps) {
   const settings = usePublicCopy();
   const baseId = useId();
+  // Small shares are only a few pixels wide on a phone, too narrow to tap. There
+  // the bar is a picture and the 44px rows below it are the controls.
+  const barIsPicture = useSyncExternalStore(
+    subscribeToTouch,
+    () => window.matchMedia?.(MOBILE_RENDERING_QUERY).matches ?? false,
+    () => false,
+  );
   const barCategories = comparable ? positiveShareCategories(categories) : [];
   const isAllSelected = selection.scope === "all";
   const isSelected = (category: string) =>
@@ -117,35 +131,51 @@ export function SpendingByCategory({
   const labelFor = (category: string) =>
     formatOverviewCategoryCaption(optionLabel(settings, "financeCategories", category));
 
+  const spokenShare = (summary: PublicCategory) =>
+    formatCategoryShareLabel(summary, true) === "<0.1%"
+      ? "less than 0.1 percent"
+      : `${summary.share.toFixed(1)} percent`;
+
   return (
     <div className="spending-by-category">
       {barCategories.length ? (
         <div
           className={`bar${isAllSelected ? "" : " has-active"}`}
           id="bar"
-          role="group"
-          aria-label="Share of spending by category"
+          role={barIsPicture ? "img" : "group"}
+          aria-label={
+            barIsPicture
+              ? `Share of spending by category: ${barCategories
+                  .map((summary) => `${labelFor(summary.category)}, ${spokenShare(summary)}`)
+                  .join("; ")}`
+              : "Share of spending by category"
+          }
         >
           {barCategories.map((summary) => {
             const index = categories.indexOf(summary);
-            const share = formatCategoryShareLabel(summary, true);
-            const spokenShare =
-              share === "<0.1%" ? "less than 0.1 percent" : `${summary.share.toFixed(1)} percent`;
             const selected = isSelected(summary.category);
-            return (
+            const segment = {
+              className: selected ? "seg active" : "seg",
+              "data-category": summary.category,
+              "data-tone": index % TONES,
+              style: { "--w": summary.share } as CSSProperties,
+            };
+            const share = <span className="pct">{formatCategoryShareLabel(summary, true)}</span>;
+            return barIsPicture ? (
+              <span key={summary.category} {...segment}>
+                {share}
+              </span>
+            ) : (
               <button
                 key={summary.category}
                 type="button"
-                className={selected ? "seg active" : "seg"}
-                data-category={summary.category}
-                data-tone={index % TONES}
-                style={{ "--w": summary.share } as CSSProperties}
+                {...segment}
                 aria-pressed={selected}
-                aria-label={`${labelFor(summary.category)}, ${spokenShare}`}
+                aria-label={`${labelFor(summary.category)}, ${spokenShare(summary)}`}
                 aria-describedby={`${baseId}-total-${index}`}
                 onClick={() => toggle(summary.category)}
               >
-                <span className="pct">{share}</span>
+                {share}
               </button>
             );
           })}

@@ -406,6 +406,11 @@
   transition: opacity var(--ds-motion-duration-fast) ease;
 }
 
+/* On touch screens the bar is a picture; the rows below are the controls. */
+.spending-by-category span.seg {
+  cursor: default;
+}
+
 .spending-by-category .seg:first-child {
   border-radius: 12px 3px 3px 12px;
 }

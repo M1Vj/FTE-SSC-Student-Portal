@@ -1562,6 +1562,36 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   }
 
+  it("reads the spending bar as one picture on phones and leaves selecting to the rows", async () => {
+    mobileRenderingMatches = true;
+    await renderBoard();
+    const bar = container.querySelector<HTMLElement>(".bar")!;
+    const segments = [...bar.querySelectorAll<HTMLElement>(".seg")];
+    expect(segments.length).toBeGreaterThan(1);
+    expect(bar.getAttribute("role")).toBe("img");
+    expect(bar.querySelectorAll("button, a, [tabindex]")).toHaveLength(0);
+    for (const segment of segments)
+      expect(bar.getAttribute("aria-label")).toContain(segment.dataset.category);
+    expect(bar.getAttribute("aria-label")).toMatch(/\d percent/);
+
+    const category = segments[1]!.dataset.category!;
+    const row = container.querySelector<HTMLButtonElement>(
+      `.funds-category-option[data-funds-category="${category}"]`,
+    )!;
+    await act(async () => row.click());
+    expect(row.getAttribute("aria-pressed")).toBe("true");
+    expect(bar.querySelector<HTMLElement>(".seg.active")?.dataset.category).toBe(category);
+  });
+
+  it("keeps each spending bar segment a button for a mouse", async () => {
+    await renderBoard();
+    const bar = container.querySelector<HTMLElement>(".bar")!;
+    expect(bar.getAttribute("role")).toBe("group");
+    const segments = [...bar.querySelectorAll<HTMLButtonElement>("button.seg")];
+    expect(segments).toHaveLength(bar.children.length);
+    for (const segment of segments) expect(segment.getAttribute("aria-label")).toMatch(/percent$/);
+  });
+
   it("keeps mounted Available balance exact across animated transitions to zero, different fraction, same whole, masked, reduced motion, and interruption", async () => {
     reducedMotionMatches = false;
     const nowSpy = vi.spyOn(performance, "now").mockReturnValue(1000);
