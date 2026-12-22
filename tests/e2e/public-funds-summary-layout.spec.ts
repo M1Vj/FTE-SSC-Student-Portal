@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 for (const theme of ["light", "dark"] as const) {
-  test(`spanning Semestral Budget metric is centered while 3-column desktop stays left-aligned (${theme})`, async ({
+  test(`the three summary figures share a row, then become a left-aligned list on phones (${theme})`, async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"] as const) {
 
     await expect(semestralBudget).toBeVisible();
 
-    for (const width of [1440, 721]) {
+    for (const width of [1440, 721, 680]) {
       await page.mouse.move(0, 0);
       await page.setViewportSize({ width, height: 900 });
       await expect
@@ -41,48 +41,40 @@ for (const theme of ["light", "dark"] as const) {
       expect(wide.overflowX).toBeLessThanOrEqual(0);
     }
 
-    for (const width of [720, 680, 393, 320]) {
+    for (const width of [599, 393, 320]) {
       await page.mouse.move(0, 0);
       await page.setViewportSize({ width, height: 800 });
-      await expect
-        .poll(() => semestralBudget.evaluate((el) => getComputedStyle(el).textAlign))
-        .toBe("center");
-
-      const spanning = await summaryLine.evaluate((line) => {
+      const list = await summaryLine.evaluate((line) => {
         const lineBox = line.getBoundingClientRect();
-        const [first, second, third] = Array.from(
-          line.querySelectorAll<HTMLElement>(".summary-item"),
-        );
-        const firstBox = first!.getBoundingClientRect();
-        const secondBox = second!.getBoundingClientRect();
-        const thirdBox = third!.getBoundingClientRect();
-        const labelBox = third!.querySelector("span")!.getBoundingClientRect();
-        const valueBox = third!.querySelector("strong")!.getBoundingClientRect();
-        const thirdCenter = thirdBox.left + thirdBox.width / 2;
-        return {
-          firstAlign: getComputedStyle(first!).textAlign,
-          secondAlign: getComputedStyle(second!).textAlign,
-          thirdAlign: getComputedStyle(third!).textAlign,
-          thirdAlignItems: getComputedStyle(third!).alignItems,
-          topRowDelta: Math.abs(firstBox.top - secondBox.top),
-          thirdBelowTopRow: thirdBox.top >= firstBox.bottom - 1,
-          spansFullWidth: Math.abs(thirdBox.width - lineBox.width) <= 2,
-          labelCenterDelta: Math.abs(labelBox.left + labelBox.width / 2 - thirdCenter),
-          valueCenterDelta: Math.abs(valueBox.left + valueBox.width / 2 - thirdCenter),
-          overflowX: document.documentElement.scrollWidth - window.innerWidth,
-        };
+        const rows = Array.from(line.querySelectorAll<HTMLElement>(".summary-item"), (item) => {
+          const box = item.getBoundingClientRect();
+          const label = item.querySelector("span")!.getBoundingClientRect();
+          const value = item.querySelector("strong")!.getBoundingClientRect();
+          return {
+            top: box.top,
+            bottom: box.bottom,
+            height: box.height,
+            fullWidth: Math.abs(box.width - lineBox.width) <= 2,
+            labelInset: Math.abs(label.left - box.left),
+            valueInset: Math.abs(box.right - value.right),
+            sameLine: label.top < value.bottom && value.top < label.bottom,
+            labelClear: label.right <= value.left,
+          };
+        });
+        return { rows, overflowX: document.documentElement.scrollWidth - window.innerWidth };
       });
 
-      expect(spanning.firstAlign).toBe("left");
-      expect(spanning.secondAlign).toBe("left");
-      expect(spanning.thirdAlign).toBe("center");
-      expect(spanning.thirdAlignItems).toBe("center");
-      expect(spanning.topRowDelta).toBeLessThan(2);
-      expect(spanning.thirdBelowTopRow).toBe(true);
-      expect(spanning.spansFullWidth).toBe(true);
-      expect(spanning.labelCenterDelta).toBeLessThan(2);
-      expect(spanning.valueCenterDelta).toBeLessThan(2);
-      expect(spanning.overflowX).toBeLessThanOrEqual(0);
+      expect(list.rows).toHaveLength(3);
+      for (const [index, row] of list.rows.entries()) {
+        expect(row.fullWidth).toBe(true);
+        expect(row.height).toBeGreaterThanOrEqual(44);
+        expect(row.labelInset).toBeLessThan(2);
+        expect(row.valueInset).toBeLessThan(2);
+        expect(row.sameLine).toBe(true);
+        expect(row.labelClear).toBe(true);
+        if (index) expect(row.top).toBeGreaterThanOrEqual(list.rows[index - 1]!.bottom - 1);
+      }
+      expect(list.overflowX).toBeLessThanOrEqual(0);
 
       await semestralBudget.scrollIntoViewIfNeeded();
       await semestralBudget.click();
@@ -265,7 +257,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
     await expect(metricPopover).toHaveAttribute("data-morph-phase", "closed");
 
-    // 5. Sweep 1440 / 666 / 393 / 320 for 0px horizontal overflow on both popovers + centered Semestral Budget
+    // 5. Sweep 1440 / 666 / 393 / 320 for 0px horizontal overflow on both popovers
     for (const width of [1440, 666, 393, 320]) {
       await page.setViewportSize({ width, height: 840 });
 
@@ -291,7 +283,10 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeLessThanOrEqual(0);
       expect(metricBounds.fitsViewport, `metric bounds at ${width}px (${theme})`).toBe(true);
       if (width <= 720) {
-        expect(metricBounds.centerDelta, `Semestral Budget center at ${width}px`).toBeLessThan(2);
+        expect(
+          metricBounds.centerDelta,
+          `popover centred on Semestral Budget at ${width}px`,
+        ).toBeLessThan(2);
       }
       await page.keyboard.press("Escape");
       await expect(metricPopover).toHaveAttribute("data-morph-phase", "closed");

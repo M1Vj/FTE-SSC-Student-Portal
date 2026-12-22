@@ -33,8 +33,9 @@ for (const width of [1440, 390]) {
     const document = page.locator("#documents .public-document-action").first();
     await expect(document).toHaveText("View document →");
     await expect(document).toHaveAccessibleName(/^View document for /);
-    await expect(document).toHaveCSS("height", height);
-    await expect(document).toHaveCSS("border-radius", "10px");
+    // The whole row opens the document, so its label is plain text at full touch height.
+    await expect(document).toHaveCSS("height", "44px");
+    await expect(document).toHaveCSS("border-radius", "0px");
     await document.click();
     await expect(page.locator(".public-document-viewer-dialog")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveAccessibleName("Finance metadata");

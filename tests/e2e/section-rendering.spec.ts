@@ -40,7 +40,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Given documents offscreen at ${width}, arrivals respect visibility and the mobile memory policy`, async ({
+  test(`Given documents offscreen at ${width}, its rows never animate in`, async ({
     page,
     isMobile,
   }) => {
@@ -68,32 +68,18 @@ for (const width of [1440, 390]) {
     );
     await page.locator("#documents").scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.querySelectorAll("*").length)).toBeLessThan(2500);
-    if (width === 390) {
-      await page.waitForTimeout(700);
-      expect(await arrivals()).toEqual({});
-      expect(
-        await page
-          .locator("#docTable")
-          .evaluate((root) => root.getAnimations({ subtree: true }).length),
-      ).toBe(0);
-      return;
-    }
-    await expect.poll(async () => Object.keys(await arrivals()).length).toBeGreaterThan(0);
+    // Rows hold still at every width: only the section headings settle.
+    await page.waitForTimeout(700);
+    expect(await arrivals()).toEqual({});
     expect(
       await page
         .locator("#docTable")
-        .evaluate(
-          (root) =>
-            root
-              .getAnimations({ subtree: true })
-              .filter((animation) => animation.playState === "running").length,
-        ),
-    ).toBeLessThanOrEqual(4);
-    await page.waitForTimeout(1400);
+        .evaluate((root) => root.getAnimations({ subtree: true }).length),
+    ).toBe(0);
     await page.locator("#hero").scrollIntoViewIfNeeded();
     await page.locator("#documents").scrollIntoViewIfNeeded();
     await page.waitForTimeout(700);
-    expect(Object.values(await arrivals()).every((count) => count === 1)).toBe(true);
+    expect(await arrivals()).toEqual({});
   });
 }
 

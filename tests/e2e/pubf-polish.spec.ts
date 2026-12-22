@@ -270,14 +270,10 @@ test("PUBF P9: show document clears the category", async ({ page }) => {
   const target = page.locator(`#receipts-${encodeURIComponent(receipt ?? "")}`);
   await expect(target).toBeVisible();
   await expect.poll(() => target.evaluate((el) => el.className)).toContain("public-document-flash");
-  // Highlight geometry: a 4px ring outside the row (offsets on the 4/8 scale).
-  const ring = await target.evaluate((el) => {
-    const style = getComputedStyle(el);
-    return { width: style.outlineWidth, offset: style.outlineOffset, offsetY: style.verticalAlign };
-  });
-  expect(ring.width).toBe("4px");
-  expect(ring.offset).toBe("4px");
-  void ring.offsetY;
+  // The found row is filled with the highlight colour and marked on its edge.
+  await expect(target).toHaveCSS("background-color", "rgb(255, 228, 154)");
+  await expect(target).toHaveCSS("box-shadow", /inset/);
+  await expect(target).toHaveCSS("box-shadow", /3px 0px 0px 0px/);
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.id ?? ""))
     .toBe(`receipts-${encodeURIComponent(receipt ?? "")}`);

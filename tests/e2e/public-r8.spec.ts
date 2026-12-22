@@ -395,7 +395,7 @@ for (const theme of ["light", "dark"]) {
     ).toBe(
       await page.locator("#emptyState").evaluate((e) => {
         const probe = document.createElement("span");
-        probe.style.backgroundColor = "var(--ds-surface-muted)";
+        probe.style.backgroundColor = "var(--ds-surface-base)";
         e.append(probe);
         const color = getComputedStyle(probe).backgroundColor;
         probe.remove();
@@ -429,7 +429,7 @@ test("all five action sites render decorative SVG arrows (#111)", async ({ page 
   await check(
     page.locator('.project-showcase-card[data-active="true"] .project-card-title-link').first(),
   );
-  await check(page.locator("#officersRail .officer-card[data-index='0'] .officer-name-link"));
+  await check(page.locator('#services .service-tile[data-service="payments"]'));
   await page.goto("/projects");
   await check(page.locator(".all-projects-link").first());
   await page.goto("/projects/peer-tutoring-circles?term=ay-2025-2026-second-semester");

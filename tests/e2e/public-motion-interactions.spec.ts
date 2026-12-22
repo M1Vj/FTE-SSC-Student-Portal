@@ -455,7 +455,7 @@ test("P6 surface and photo morph separately without face distortion; equal rever
   await trigger.scrollIntoViewIfNeeded();
   await freezeMotion(page);
   const card = trigger.locator("xpath=ancestor::article");
-  const from = await card.boundingBox();
+  // The card has no box of its own, so the profile grows out of the portrait.
   const photoFrom = await card.locator(".portrait-wrap").boundingBox();
   await trigger.evaluate((b: HTMLButtonElement) => b.click());
   const dialog = page.locator("#profileDialog");
@@ -465,7 +465,7 @@ test("P6 surface and photo morph separately without face distortion; equal rever
   await expect(photo).toHaveCount(1);
   const start = await surface.boundingBox();
   for (const key of ["x", "y", "width", "height"] as const)
-    expect(Math.abs(start![key] - from![key])).toBeLessThanOrEqual(2);
+    expect(Math.abs(start![key] - photoFrom![key])).toBeLessThanOrEqual(2);
   const opening = await surface.evaluate((s) =>
     Number(s.getAnimations()[0].effect?.getTiming().duration),
   );

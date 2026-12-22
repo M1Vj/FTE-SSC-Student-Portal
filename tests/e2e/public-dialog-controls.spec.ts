@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 for (const width of [1440, 390]) {
   for (const theme of ["light", "dark"] as const) {
@@ -29,6 +30,8 @@ for (const width of [1440, 390]) {
             await page.locator(".public-mobile-admin-trigger").click();
           } else if (surface.dialog === ".funds-explorer-dialog") {
             await page.getByRole("button", { name: /^All spending \(/ }).click();
+          } else if (surface.trigger === "#feedback") {
+            await (await showFeedbackLauncher(page)).click();
           } else {
             await page.locator(surface.trigger).first().click();
           }
@@ -50,7 +53,7 @@ for (const width of [1440, 390]) {
             await expect(cancel).toHaveCSS("height", touch ? "44px" : "40px");
             await cancel.click();
             await expect(dialog).toBeHidden();
-            await page.locator(surface.trigger).click();
+            await (await showFeedbackLauncher(page)).click();
             await expect(dialog).toBeVisible();
           }
           if (surface.dialog === "#public-admin-login-dialog") {
@@ -66,6 +69,8 @@ for (const width of [1440, 390]) {
             await page.locator(".public-mobile-admin-trigger").click();
           } else if (surface.dialog === ".funds-explorer-dialog") {
             await page.getByRole("button", { name: /^All spending \(/ }).click();
+          } else if (surface.trigger === "#feedback") {
+            await (await showFeedbackLauncher(page)).click();
           } else {
             await page.locator(surface.trigger).first().click();
           }
@@ -92,7 +97,7 @@ test.describe("touch actions", () => {
 
   test("feedback actions and Close are 44px on touch", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#feedback").click();
+    await (await showFeedbackLauncher(page)).click();
     const dialog = page.locator("#public-feedback-dialog");
     await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toHaveCSS(
       "height",

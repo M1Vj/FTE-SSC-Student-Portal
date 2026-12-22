@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 const currentTerm = "ay-2026-2027-first-semester";
 const pastTerm = "ay-2025-2026-second-semester";
@@ -22,7 +23,7 @@ for (const width of [1440, 390, 320]) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto("/");
       await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
-      await page.locator("#feedback").click();
+      await (await showFeedbackLauncher(page)).click();
       const submit = page.getByRole("button", { name: "Send feedback", exact: true });
       await submit.scrollIntoViewIfNeeded();
       for (const state of ["normal", "hover", "focus"] as const) {

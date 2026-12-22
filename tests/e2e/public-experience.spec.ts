@@ -602,6 +602,8 @@ test.describe("funds and editorial project experience", () => {
         .getByText("Past term", { exact: true }),
     ).toBeVisible();
     await expect(funds.getByText("₱5*,***.**", { exact: true }).first()).toBeVisible();
+    // The opening and incoming amounts are part of how the balance works.
+    await funds.locator("#reconcileToggle").click();
     await expect(funds.getByText("₱8*,***.**", { exact: true }).first()).toBeVisible();
     await expect(funds.getByText("₱2*,***.**", { exact: true }).first()).toBeVisible();
     await expect(funds.getByText("₱4*,***.**", { exact: true }).first()).toBeVisible();
@@ -1275,11 +1277,13 @@ test("footer motto resets inherited pill styling and preserves authored casing",
     return {
       top: parseFloat(style.paddingTop),
       bottom: parseFloat(style.paddingBottom),
-      font: parseFloat(style.fontSize),
     };
   });
   expect(verticalPadding.top).toBe(0);
-  expect(verticalPadding.bottom).toBeCloseTo(verticalPadding.font * 0.25, 1);
+  // Nothing clips the lines, so they need no spare room for descenders.
+  expect(verticalPadding.bottom).toBe(0);
+  for (const line of [motto, ...(await motto.locator(":scope > span").all())])
+    await expect(line).toHaveCSS("overflow", "visible");
   await expect(motto).toHaveCSS("padding-right", "0px");
   await expect(motto).toHaveCSS("padding-left", "0px");
 });

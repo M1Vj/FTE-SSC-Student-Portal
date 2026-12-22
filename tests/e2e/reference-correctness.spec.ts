@@ -35,7 +35,10 @@ test("mobile document rows stack without desktop headings or overflow", async ({
   await page.goto("/");
   const documents = page.locator("#documents");
   await documents.scrollIntoViewIfNeeded();
-  await expect(documents.locator(".public-documents-column-headings")).toBeHidden();
+  // Only the count stays above the list; Type, Date and File are desktop columns.
+  const headings = documents.locator(".public-documents-column-headings > *");
+  await expect(headings.first()).toHaveText(/^\d+ documents?$/);
+  for (const column of (await headings.all()).slice(1)) await expect(column).toBeHidden();
   const row = documents.locator(".public-document-library-row").first();
   await expect(row).toBeVisible();
   const layout = await row.evaluate((element) => {
