@@ -9,16 +9,16 @@ import { ThemeToggle } from "@/components/public/theme-toggle";
 import { EventHero } from "@/components/public/event-hero";
 import { DocumentViewerDialog } from "@/components/public/document-viewer-dialog";
 import FeedbackPage from "../app/(public)/feedback/page";
-import { FeedbackDialogTrigger } from "../app/(public)/feedback/feedback-client";
+import { FeedbackPageForm } from "../app/(public)/feedback/feedback-client";
 import { CURRENT_EVENTS } from "@/domain/events-fixture";
 import { publicThemeNoFlashScript } from "@/components/public/theme-script";
-import { REVEAL_GROUPS } from "@/components/public/scroll-reveal";
+import { ARRIVAL_SELECTORS } from "@/components/public/scroll-reveal";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("public initial render matches SSR", () => {
-  it("leaves the footer's independent hydration boundary to its own reveal effect", () => {
-    expect(REVEAL_GROUPS.some(([selector]) => selector.includes(".public-footer"))).toBe(false);
+  it("leaves the footer's independent hydration boundary alone", () => {
+    expect(ARRIVAL_SELECTORS.some((selector) => selector.includes(".public-footer"))).toBe(false);
   });
   it("theme text, attributes and both CSS icons stay identical before effects", () => {
     const render = () =>
@@ -54,15 +54,13 @@ describe("public initial render matches SSR", () => {
       expect(server).toContain(`data-${name}="false"`);
   });
 
-  it("feedback portal links resolve on the server and trigger does not read window.location during render", async () => {
+  it("feedback portal links resolve on the server and the form does not read window.location during render", async () => {
     const serverTree = await FeedbackPage({
       searchParams: Promise.resolve({ term: "ay-2025-2026-second-semester" }),
     });
     const serverHtml = renderToString(serverTree);
     expect(serverHtml).toContain('href="/?term=ay-2025-2026-second-semester"');
-    const triggerServer = renderToString(
-      createElement(FeedbackDialogTrigger, { termQuery: "?term=ay-2025-2026-second-semester" }),
-    );
+    const formServer = renderToString(createElement(FeedbackPageForm));
     const read = vi.fn(() => {
       throw new Error("Browser location read during initial render");
     });
@@ -73,11 +71,7 @@ describe("public initial render matches SSR", () => {
         },
       },
     });
-    expect(
-      renderToString(
-        createElement(FeedbackDialogTrigger, { termQuery: "?term=ay-2025-2026-second-semester" }),
-      ),
-    ).toBe(triggerServer);
+    expect(renderToString(createElement(FeedbackPageForm))).toBe(formServer);
     expect(read).not.toHaveBeenCalled();
   });
 

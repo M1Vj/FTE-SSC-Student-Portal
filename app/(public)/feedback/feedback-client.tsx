@@ -1,45 +1,37 @@
 "use client";
 
-import { useState } from "react";
+import { useRef } from "react";
+import { FeedbackFields, useFeedbackDraft } from "@/components/public/feedback-form";
+import { usePublicPickerMotion } from "@/components/public/morph-dialog";
 
-export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
-  const [fabMissing, setFabMissing] = useState(false);
-
-  const openDialog = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const trigger = document.getElementById("feedback");
-    if (trigger) {
-      setFabMissing(false);
-      event.currentTarget.focus({ preventScroll: true });
-      trigger.click();
-      return;
-    }
-    // Guard, never silent: when the global FAB is absent the page must say so
-    // and offer the plain contact fallback below.
-    setFabMissing(true);
-  };
+/** The same form as the feedback dialog, set directly on the page. */
+export function FeedbackPageForm() {
+  const draft = useFeedbackDraft();
+  const typeRef = useRef<HTMLSelectElement>(null);
+  usePublicPickerMotion(typeRef);
 
   return (
-    <>
-      <button
-        type="button"
-        className="public-information-action"
-        data-testid="feedback-page-open-dialog"
-        aria-haspopup="dialog"
-        aria-controls="public-feedback-dialog"
-        onClick={openDialog}
-      >
-        Share feedback <span aria-hidden="true">↗</span>
-      </button>
-      {fabMissing ? (
-        <p
-          className="public-information-note"
-          data-testid="feedback-fab-missing-note"
-          role="status"
+    <form
+      className={`feedback-form feedback-page-form${draft.anonymous ? " is-anonymous" : ""}`}
+      id="feedbackForm"
+      aria-labelledby="feedbackTitle"
+      onSubmit={draft.handleSubmit}
+      onChangeCapture={draft.draftChanged}
+    >
+      <FeedbackFields draft={draft} typeRef={typeRef} />
+      <div className="feedback-actions">
+        <button
+          className="feedback-submit"
+          type="submit"
+          disabled={draft.isSubmitting}
+          aria-disabled={draft.isSubmitting}
         >
-          The feedback form isn’t loading right now. You can still reach the council through the{" "}
-          <a href={`/contact${termQuery}`}>contact page</a>.
+          {draft.isSubmitting ? "Sending…" : "Send feedback"}
+        </button>
+        <p className="feedback-page-status" role="status" aria-live="polite" aria-atomic="true">
+          {draft.status}
         </p>
-      ) : null}
-    </>
+      </div>
+    </form>
   );
 }

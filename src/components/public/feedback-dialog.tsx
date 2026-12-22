@@ -10,16 +10,13 @@ import {
   useEffect,
   useRef,
   useState,
-  type FormEvent,
   type KeyboardEvent,
   type MouseEvent,
   type SyntheticEvent,
 } from "react";
-import { createFeedbackSubmissionState } from "./feedback-submission";
+import { FeedbackFields, useFeedbackDraft } from "./feedback-form";
 import { useToast } from "@/components/ui/toast";
 
-const FEEDBACK_TYPES = ["Suggestion", "Concern", "Question", "Other"] as const;
-type FeedbackType = (typeof FEEDBACK_TYPES)[number];
 const MOBILE_SCROLL_HIDE_THRESHOLD = 80;
 const MOBILE_REVEAL_UPWARD_PX = 16;
 
@@ -41,12 +38,6 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const [type, setType] = useState<FeedbackType>("Suggestion");
-  const [anonymous, setAnonymous] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
-
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   // FOCUS-RESTORE: the dialog can be opened by programmatic invokers (footer
@@ -56,22 +47,21 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   const selectRef = useRef<HTMLSelectElement>(null);
   usePublicPickerMotion(selectRef);
   const closingRef = useRef(false);
-  // D-feedback-double guard: submits POST to /api/feedback. A rapid
-  // double-click must not queue two requests / two toasts.
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submissionStatus, setSubmissionStatus] = useState("");
-  const submission = useRef(createFeedbackSubmissionState());
-  const mountedRef = useRef(true);
-  // Honeypot: bots fill it, people never see it. Wired as a real input so a
-  // bot-filled value reaches the server branch that accepts without storing.
-  const [website, setWebsite] = useState("");
+  const draft = useFeedbackDraft({
+    // The request guard survives closing and reopening the dialog.
+    isBlocked: () => closingRef.current,
+    onSent: () => {
+      toast("Your feedback was sent to the council.");
+      closeFeedback();
+    },
+  });
 
   const openFeedback = () => {
     const invoker = document.activeElement;
     openerRef.current =
       invoker instanceof HTMLElement && invoker !== document.body ? invoker : null;
     closingRef.current = false;
-    submission.current.viewChanged();
+    draft.viewChanged();
     setIsClosing(false);
     setOpen(true);
     const dialog = dialogRef.current;
@@ -108,7 +98,7 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
     const dialog = dialogRef.current;
     if (!dialog || !dialog.open || closingRef.current) return;
     closingRef.current = true;
-    submission.current.viewChanged();
+    draft.viewChanged();
 
     const restore = options.restoreFocus ?? true;
     const finishClose = () => {
@@ -139,10 +129,8 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   };
 
   useEffect(() => {
-    mountedRef.current = true;
     const dialog = dialogRef.current;
     return () => {
-      mountedRef.current = false;
       if (dialog) disposePublicDialogMotion(dialog);
     };
   }, []);
@@ -261,14 +249,6 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
     };
   }, [hideTrigger]);
 
-  const handleAnonymousChange = (checked: boolean) => {
-    setAnonymous(checked);
-    if (checked) {
-      setName("");
-      setEmail("");
-    }
-  };
-
   const handleCancel = (e: SyntheticEvent<HTMLDialogElement, Event>) => {
     e.preventDefault();
     closeFeedback();
@@ -308,71 +288,6 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
       e.preventDefault();
       first.focus({ preventScroll: true });
     }
-  };
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    // The request guard survives closing and reopening the dialog.
-    if (closingRef.current) return;
-    const form = e.currentTarget;
-    if (!form.reportValidity()) return;
-    const request = submission.current.begin();
-    if (!request) return;
-    setIsSubmitting(true);
-    setSubmissionStatus("");
-
-    const finish = (outcome: "sent" | "rate-limited" | "unconfirmed") => {
-      const success = outcome === "sent";
-      const result = submission.current.settle(request, success);
-      if (!result || !mountedRef.current) return;
-      setIsSubmitting(false);
-      if (!success) {
-        setSubmissionStatus(
-          outcome === "rate-limited"
-            ? "Too many attempts. Wait a minute before trying again. Your draft is still here."
-            : "We couldn't confirm your message was sent. Your draft is still here.",
-        );
-        return;
-      }
-      if (result.resetDraft) {
-        setType("Suggestion");
-        setAnonymous(false);
-        setName("");
-        setEmail("");
-        setMessage("");
-      }
-      if (result.closeDialog) {
-        toast("Your feedback was sent to the council.");
-        closeFeedback();
-      } else {
-        setSubmissionStatus(
-          result.resetDraft
-            ? "Your feedback was sent to the council."
-            : "Your earlier feedback was sent to the council. This edited draft has not been sent.",
-        );
-      }
-    };
-
-    const payload = {
-      name: anonymous ? "" : name,
-      email: anonymous ? "" : email,
-      topic: type,
-      message,
-      website,
-    };
-
-    void (async () => {
-      try {
-        const response = await fetch("/api/feedback", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        finish(response.ok ? "sent" : response.status === 429 ? "rate-limited" : "unconfirmed");
-      } catch {
-        finish("unconfirmed");
-      }
-    })();
   };
 
   return (
@@ -432,13 +347,10 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
         onClick={handleBackdropClick}
       >
         <form
-          className={`feedback-form public-feedback-form${anonymous ? " is-anonymous" : ""}`}
+          className={`feedback-form public-feedback-form${draft.anonymous ? " is-anonymous" : ""}`}
           id="feedbackForm"
-          onSubmit={handleSubmit}
-          onChangeCapture={() => {
-            submission.current.draftChanged();
-            setSubmissionStatus("");
-          }}
+          onSubmit={draft.handleSubmit}
+          onChangeCapture={draft.draftChanged}
         >
           <header className="feedback-head" role="presentation">
             <div>
@@ -465,107 +377,7 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
             </button>
           </header>
 
-          <div className="feedback-body">
-            <fieldset className="feedback-type">
-              <legend>Feedback type</legend>
-              <div className="feedback-select-wrap">
-                <select
-                  ref={selectRef}
-                  className="feedback-select"
-                  id="feedbackType"
-                  aria-label="Feedback type"
-                  name="type"
-                  value={type}
-                  onChange={(e) => setType(e.target.value as FeedbackType)}
-                >
-                  {FEEDBACK_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </fieldset>
-
-            <label className="anonymous-row">
-              <span className="anonymous-copy">
-                <strong>Submit anonymously</strong>
-              </span>
-              <span className="anon-switch">
-                <input
-                  id="anonymousFeedback"
-                  type="checkbox"
-                  aria-label="Submit anonymously"
-                  checked={anonymous}
-                  onChange={(e) => handleAnonymousChange(e.target.checked)}
-                />
-                <span className="anon-switch-track" aria-hidden="true" />
-              </span>
-            </label>
-
-            <div className="identity-collapse" id="identityCollapse">
-              <div>
-                <div className="identity-grid">
-                  <label className="feedback-field">
-                    <span>
-                      Name <small>(optional)</small>
-                    </span>
-                    <input
-                      className="feedback-input"
-                      id="feedbackName"
-                      name="name"
-                      autoComplete="name"
-                      placeholder="Your name"
-                      value={name}
-                      disabled={anonymous}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </label>
-                  <label className="feedback-field">
-                    <span>
-                      Email <small>(optional)</small>
-                    </span>
-                    <input
-                      className="feedback-input"
-                      id="feedbackEmail"
-                      name="email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="name@example.com"
-                      value={email}
-                      disabled={anonymous}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <label className="feedback-field">
-              <span>Message</span>
-              <textarea
-                className="feedback-textarea"
-                id="feedbackMessage"
-                name="message"
-                required
-                placeholder="What should the council improve?"
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-              />
-            </label>
-          </div>
-
-          {/* Honeypot: invisible to people, catches bots. No layout effect. */}
-          <input
-            type="text"
-            name="website"
-            value={website}
-            onChange={(e) => setWebsite(e.target.value)}
-            tabIndex={-1}
-            autoComplete="off"
-            aria-hidden="true"
-            style={{ display: "none" }}
-          />
+          <FeedbackFields draft={draft} typeRef={selectRef} />
           <div className="feedback-actions">
             <button
               className="public-feedback-cancel"
@@ -577,14 +389,14 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
             <button
               className="feedback-submit public-feedback-submit"
               type="submit"
-              disabled={isSubmitting || isClosing}
-              aria-disabled={isSubmitting || isClosing}
+              disabled={draft.isSubmitting || isClosing}
+              aria-disabled={draft.isSubmitting || isClosing}
             >
-              {isSubmitting ? "Sending…" : "Send feedback"}
+              {draft.isSubmitting ? "Sending…" : "Send feedback"}
             </button>
           </div>
           <p role="status" aria-live="polite" aria-atomic="true">
-            {submissionStatus}
+            {draft.status}
           </p>
         </form>
       </dialog>

@@ -1,0 +1,209 @@
+/* The Feedback page: what it is for on the left, the form itself on the right.
+ * Field base styles come from reference-shell.css, shared with the dialog.
+ */
+
+.reference-shell.reference-shell .feedback-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 620px);
+  align-items: start;
+  column-gap: clamp(32px, 6vw, 96px);
+}
+
+.reference-shell .feedback-page > .event-back {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.reference-shell.reference-shell .feedback-page .public-information-hero {
+  padding: 0;
+  border: 0;
+}
+
+.feedback-page-form {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--ds-border-default);
+  border-radius: 20px;
+  background: var(--ds-surface-base);
+}
+
+.feedback-page-form .feedback-body {
+  gap: 20px;
+  padding: 28px 28px 24px;
+  overflow: visible;
+}
+
+.feedback-page-form :is(.feedback-type legend, .feedback-field > span, .anonymous-copy strong) {
+  color: var(--ds-ink-strong);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.feedback-page-form .feedback-type legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.feedback-page-form .feedback-field small {
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.feedback-page-form :is(.feedback-select, .feedback-input, .feedback-textarea) {
+  min-width: 0;
+  border-color: var(--ds-control-border);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-page);
+  color: var(--ds-ink-strong);
+  font-size: 16px;
+}
+
+.feedback-page-form :is(.feedback-select, .feedback-input) {
+  height: 48px;
+}
+
+.feedback-page-form .feedback-textarea {
+  min-height: 176px;
+}
+
+.feedback-page-form :is(.feedback-input, .feedback-textarea)::placeholder {
+  color: var(--ds-ink-muted);
+}
+
+.feedback-page-form :is(.feedback-select, .feedback-input, .feedback-textarea):focus {
+  border-color: var(--ds-action-primary-bg);
+  box-shadow: none;
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 2px;
+}
+
+/* Keep the ring inside the clipping edge of the part that folds away. */
+.feedback-page-form .identity-grid .feedback-input:focus {
+  outline-offset: -3px;
+}
+
+.feedback-page-form .feedback-select-wrap::after {
+  border-color: var(--ds-ink-muted);
+}
+
+@supports (appearance: base-select) {
+  .feedback-page-form .feedback-select {
+    align-items: center;
+  }
+}
+
+.feedback-page-form .anonymous-row {
+  min-height: 44px;
+  padding: 0;
+}
+
+.feedback-page-form .anon-switch-track {
+  border-color: var(--ds-control-border);
+  background: var(--ds-surface-subtle);
+}
+
+.feedback-page-form .anon-switch-track::after {
+  background: var(--ds-control-border);
+  box-shadow: none;
+}
+
+.feedback-page-form .anon-switch input:checked + .anon-switch-track {
+  border-color: var(--ds-action-primary-bg);
+  background: var(--ds-action-primary-bg);
+}
+
+.feedback-page-form .anon-switch input:checked + .anon-switch-track::after {
+  background: #fff;
+}
+
+.feedback-page-form .anon-switch input:focus-visible + .anon-switch-track {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* A folded-away grid row leaves no double gap behind. */
+.feedback-page-form.is-anonymous .identity-collapse {
+  margin-top: -20px;
+}
+
+.feedback-page-form .feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 0 28px 28px;
+  border: 0;
+}
+
+.reference-shell .feedback-page-form .feedback-submit {
+  width: auto;
+  min-width: 176px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-action-primary-bg);
+  color: var(--ds-action-primary-ink);
+  font-size: 16px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.reference-shell .feedback-page-form .feedback-submit:hover {
+  background: var(--ds-action-primary-bg-hover);
+  filter: none;
+}
+
+.reference-shell .feedback-page-form .feedback-submit:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 3px;
+}
+
+.reference-shell .feedback-page-form .feedback-submit:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.reference-shell.reference-shell .feedback-page .feedback-page-status {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--ds-ink-strong);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.feedback-page-status:empty {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .reference-shell.reference-shell .feedback-page {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+
+  .reference-shell.reference-shell .feedback-page > .event-back {
+    margin-bottom: -8px;
+  }
+}
+
+@media (max-width: 540px) {
+  .feedback-page-form .feedback-body {
+    padding: 20px 18px;
+  }
+
+  .feedback-page-form .identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .feedback-page-form .feedback-actions {
+    padding: 0 18px 20px;
+  }
+
+  .reference-shell .feedback-page-form .feedback-submit {
+    width: 100%;
+  }
+}

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createFeedbackSubmissionState } from "../src/components/public/feedback-submission";
 
 const dialog = readFileSync("src/components/public/feedback-dialog.tsx", "utf8");
+const form = readFileSync("src/components/public/feedback-form.tsx", "utf8");
+
 describe("feedback request and draft lifecycle", () => {
   it("keeps a pending request guarded across close and reopen", () => {
     const state = createFeedbackSubmissionState();
@@ -41,12 +43,16 @@ describe("feedback request and draft lifecycle", () => {
     expect(state.settle(second, true)).not.toBeNull();
   });
   it("wires real submission, draft edits and honest confirmation without deferred close listeners", () => {
-    expect(dialog).toContain('fetch("/api/feedback"');
-    expect(dialog).toContain("submission.current.begin()");
-    expect(dialog).toContain("submission.current.draftChanged()");
+    expect(form).toContain('fetch("/api/feedback"');
+    expect(form).toContain("submission.current.begin()");
+    expect(form).toContain("submission.current.draftChanged()");
+    expect(form).toContain("Your feedback was sent to the council.");
+    expect(dialog).toContain("useFeedbackDraft(");
     expect(dialog).toContain("Your feedback was sent to the council.");
-    expect(dialog).not.toContain("captured in this prototype");
-    expect(dialog).not.toContain('addEventListener("close", finishSubmit');
-    expect(dialog).toContain("disabled={isSubmitting || isClosing}");
+    for (const source of [dialog, form]) {
+      expect(source).not.toContain("captured in this prototype");
+      expect(source).not.toContain('addEventListener("close", finishSubmit');
+    }
+    expect(dialog).toContain("disabled={draft.isSubmitting || isClosing}");
   });
 });

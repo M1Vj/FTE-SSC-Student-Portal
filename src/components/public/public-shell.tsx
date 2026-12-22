@@ -1389,7 +1389,8 @@ export function PublicShell({
               showFeedback={taskPage}
             />
           </Suspense>
-          <FeedbackDialog hideTrigger={taskPage || pathname === "/feedback"} />
+          {/* The Feedback page has the form on the page itself. */}
+          {pathname === "/feedback" ? null : <FeedbackDialog hideTrigger={taskPage} />}
           <AdminLoginDialogHost />
           <Suspense fallback={null}>
             <LoginIntentOpener />

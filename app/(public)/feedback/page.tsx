@@ -1,16 +1,11 @@
-// Root decision (D5): KEEP /feedback as the consolidation point for suggestions
-// & feedback instead of deleting it or bouncing to home content. Feedback entry
-// is dialog-driven (the global #feedback FAB owns the form), so this route
-// renders that same entry inline: one honest heading, a short note, and an
-// open-dialog CTA that clicks the global trigger. When the FAB is absent the
-// CTA says so visibly and offers a plain <a> to /contact (term preserved)
-// instead of failing silently. Term query is resolved on the server so both
-// initial portal links preserve a valid selected semester even before
-// hydration or with JavaScript disabled.
+// Root decision (D5): /feedback stays its own page. Redesign, 22 December 2026:
+// it carries the form itself, so the floating button and its dialog are not
+// rendered here. The term query is resolved on the server so both portal links
+// keep a valid selected semester even before hydration or without JavaScript.
 import Link from "next/link";
 import { publicBoardRepository } from "@/domain/supabase-board-repository";
 import { getPublicDataMode } from "@/lib/supabase/env";
-import { FeedbackDialogTrigger } from "./feedback-client";
+import { FeedbackPageForm } from "./feedback-client";
 
 type FeedbackPageProps = {
   searchParams?: Promise<Readonly<Record<string, string | readonly string[] | undefined>>>;
@@ -44,18 +39,21 @@ export default async function FeedbackPage({ searchParams }: FeedbackPageProps =
   const termQuery = await resolveFeedbackTermQuery(query?.term);
 
   return (
-    <div className="public-information-page">
+    <div className="public-information-page feedback-page">
       <Link className="event-back" href={`/${termQuery}`}>
         ← Student Portal
       </Link>
       <header className="public-information-hero">
-        <h1>Suggestions &amp; feedback</h1>
-        <p>Send a suggestion, concern, or question privately to the student council.</p>
+        <h1 id="feedbackTitle">Suggestions &amp; feedback</h1>
+        <p>
+          Send a suggestion, concern, or question privately to the student council. You don’t have
+          to give your name.
+        </p>
+        <p className="public-information-note">
+          Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.
+        </p>
       </header>
-      <FeedbackDialogTrigger termQuery={termQuery} />
-      <p className="public-information-note">
-        Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.
-      </p>
+      <FeedbackPageForm />
     </div>
   );
 }

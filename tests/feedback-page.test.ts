@@ -14,7 +14,7 @@ vi.mock("@/domain/supabase-board-repository", () => ({
 }));
 
 const { default: FeedbackPage } = await import("../app/(public)/feedback/page");
-const { FeedbackDialogTrigger } = await import("../app/(public)/feedback/feedback-client");
+const { FeedbackPageForm } = await import("../app/(public)/feedback/feedback-client");
 
 describe("feedback page initial portal links (#450)", () => {
   it.each([
@@ -38,46 +38,68 @@ describe("feedback page initial portal links (#450)", () => {
 
 const jsdomModule = process.env.FTE_JSDOM_MODULE;
 
-describe.skipIf(!jsdomModule)("feedback dialog trigger unavailable notice (#377)", () => {
-  it("clears the stale unavailable notice once #feedback exists and opens it", async () => {
+describe("feedback page form", () => {
+  it("renders the whole form in the page before JavaScript runs", async () => {
+    const html = renderToStaticMarkup(await FeedbackPage({}));
+    expect(html).toContain('id="feedbackForm"');
+    for (const id of ["feedbackType", "feedbackName", "feedbackEmail", "feedbackMessage"]) {
+      expect(html.split(`id="${id}"`)).toHaveLength(2);
+    }
+    expect(html).not.toContain("<dialog");
+  });
+});
+
+describe.skipIf(!jsdomModule)("feedback page form submission", () => {
+  it("keeps the draft on failure, then sends it and says so on the page", async () => {
     const { JSDOM } = await import(/* @vite-ignore */ jsdomModule!);
-    const dom = new JSDOM('<div id="root"></div>');
+    const dom = new JSDOM('<div id="root"></div>', { url: "http://localhost/feedback" });
     const win = dom.window as Window & typeof globalThis;
     vi.stubGlobal("window", win);
     vi.stubGlobal("document", win.document);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("CSS", { supports: () => false });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetchMock);
     const { createRoot } = await import("react-dom/client");
     const container = win.document.getElementById("root")!;
     const root = createRoot(container);
 
     try {
+      await act(async () => root.render(createElement(FeedbackPageForm)));
+      const form = container.querySelector<HTMLFormElement>("#feedbackForm")!;
+      const message = container.querySelector<HTMLTextAreaElement>("#feedbackMessage")!;
+      const status = container.querySelector('[role="status"]')!;
+      const setValue = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(message) as object,
+        "value",
+      )!.set!;
+      const submit = () =>
+        act(async () => {
+          form.dispatchEvent(new win.Event("submit", { bubbles: true, cancelable: true }));
+        });
+
+      await submit();
+      expect(fetchMock).not.toHaveBeenCalled();
+
       await act(async () => {
-        root.render(
-          createElement(FeedbackDialogTrigger, {
-            termQuery: "?term=ay-2025-2026-second-semester",
-          }),
-        );
+        setValue.call(message, "More benches near the library, please.");
+        message.dispatchEvent(new win.Event("input", { bubbles: true }));
       });
-      const openButton = container.querySelector<HTMLButtonElement>(
-        '[data-testid="feedback-page-open-dialog"]',
-      )!;
+      await submit();
+      expect(status.textContent).toContain("Your draft is still here.");
+      expect(message.value).toBe("More benches near the library, please.");
 
-      // Initially absent: clicking shows the unavailable notice with term-preserving contact link.
-      await act(async () => openButton.click());
-      const note = container.querySelector('[data-testid="feedback-fab-missing-note"]');
-      expect(note).not.toBeNull();
-      expect(note?.innerHTML).toContain('href="/contact?term=ay-2025-2026-second-semester"');
-
-      // Once the global #feedback FAB mounts, clicking again clears the stale notice and triggers it.
-      const fab = win.document.createElement("button");
-      fab.id = "feedback";
-      const onFabClick = vi.fn();
-      fab.addEventListener("click", onFabClick);
-      win.document.body.appendChild(fab);
-
-      await act(async () => openButton.click());
-      expect(onFabClick).toHaveBeenCalledTimes(1);
-      expect(container.querySelector('[data-testid="feedback-fab-missing-note"]')).toBeNull();
+      await submit();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toMatchObject({
+        topic: "Suggestion",
+        message: "More benches near the library, please.",
+      });
+      expect(status.textContent).toBe("Your feedback was sent to the council.");
+      expect(message.value).toBe("");
     } finally {
       await act(async () => root.unmount());
       win.close();
