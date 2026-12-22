@@ -27,14 +27,14 @@ test("footer statement and legacy quote keep all glyphs visible with short and l
               const original = p.getAttribute("data-test-original") ?? p.innerHTML;
               p.setAttribute("data-test-original", original);
               p.innerHTML = original;
-              const lines = Array.from(p.querySelectorAll(".reveal-line"));
+              const lines = Array.from(p.querySelectorAll(":scope > span"));
               if (branch === "legacy") {
                 lines.slice(1).forEach((line) => line.remove());
                 lines[0].querySelector("em")?.remove();
               }
               if (length !== "served") {
-                for (const line of p.querySelectorAll(".reveal-line")) {
-                  const span = line.firstElementChild!;
+                for (const line of p.querySelectorAll(":scope > span")) {
+                  const span = line;
                   const accent = span.querySelector("em");
                   const text =
                     length === "short"
@@ -54,7 +54,7 @@ test("footer statement and legacy quote keep all glyphs visible with short and l
           );
           const metrics = await page.locator(".public-footer-statement").evaluate((p) => {
             const failures: string[] = [];
-            for (const el of [p, ...p.querySelectorAll(".reveal-line")]) {
+            for (const el of [p, ...p.querySelectorAll(":scope > span")]) {
               if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
                 failures.push(
                   `${el.className}: ${el.scrollHeight}/${el.clientHeight}, ${el.scrollWidth}/${el.clientWidth}`,
@@ -101,13 +101,13 @@ test("officer rail clips paint to its section without clipping attendance or the
   await page.goto("/");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
   await page.locator("#officers").scrollIntoViewIfNeeded();
-  await expect(page.locator(".officer-card.is-active .attendance-row")).toBeVisible();
+  await expect(page.locator(".officer-card[data-index='0'] .attendance-row")).toBeVisible();
   const metrics = await page.evaluate(() => {
     const section = document.querySelector("#officers")!.getBoundingClientRect();
     const rail = document.querySelector("#officersRail")!;
     const box = rail.getBoundingClientRect();
-    const card = rail.querySelector(".is-active")!.getBoundingClientRect();
-    const attendance = rail.querySelector(".is-active .attendance-row")!.getBoundingClientRect();
+    const card = rail.querySelector(".officer-card")!.getBoundingClientRect();
+    const attendance = rail.querySelector(".officer-card .attendance-row")!.getBoundingClientRect();
     const chip = document.querySelector(".public-feedback-trigger")!.getBoundingClientRect();
     return {
       clip: getComputedStyle(document.querySelector("#officers")!).overflowX,
@@ -125,7 +125,7 @@ test("officer rail clips paint to its section without clipping attendance or the
   expect(metrics.clip).toBe("clip");
   expect(metrics.attendanceContained).toBe(true);
   expect(metrics.chipContained).toBe(true);
-  await expect(page.locator(".officer-card.is-active .attendance-row")).toBeVisible();
+  await expect(page.locator(".officer-card[data-index='0'] .attendance-row")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Suggestions & feedback", exact: true }),
   ).toBeVisible();

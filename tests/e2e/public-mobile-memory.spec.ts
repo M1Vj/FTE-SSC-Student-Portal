@@ -130,7 +130,7 @@ test("Given mobile, the carousel wraps with constant height and the officer morp
     ).toEqual(heights);
   }
   expect(await rail.locator('[data-active="true"]').getAttribute("data-project-index")).toBe(first);
-  const card = page.locator("#officersRail .officer-card.is-active");
+  const card = page.locator("#officersRail .officer-card[data-index='0']");
   await card.scrollIntoViewIfNeeded();
   await card.locator(".officer-name-link").click();
   const profile = page.locator("#profileDialog");

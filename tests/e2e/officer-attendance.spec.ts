@@ -8,7 +8,7 @@ test("fixture profiles preserve dated attendance, disclosure and reopening", asy
   if (board.state !== "ready") throw new Error("Expected fixture board");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#officers");
-  const card = page.locator("#officersRail .officer-card.is-active");
+  const card = page.locator("#officersRail .officer-card[data-index='0']");
   const personId = await card.getAttribute("data-officer-id");
   const records = board.publication.attendance.filter((row) => row.personId === personId);
   const meetings = board.publication.meetings;
@@ -18,7 +18,9 @@ test("fixture profiles preserve dated attendance, disclosure and reopening", asy
   const labels = breakdown.categories
     .filter((category) => category.count > 0)
     .map((category) => `${category.label} ${category.count} · ${category.percentage}%`);
-  await expect(card.locator(".attendance-label")).toHaveText("Attendance");
+  await expect(card.locator(".attendance-label")).toHaveText(
+    `${breakdown.categories[0].percentage}% present`,
+  );
   await expect(card.locator(".attendance-legend > span")).toHaveText(labels);
   await card.locator(".officer-name-link").click();
   const dialog = page.locator("#profileDialog");

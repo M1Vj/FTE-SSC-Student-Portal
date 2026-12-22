@@ -71,7 +71,7 @@ test("settings text fields retain a visible keyboard focus indicator", async ({ 
 test("the officer email can only wrap before the @", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#officers");
-  await page.locator(".officer-card.is-active .officer-name-link").click();
+  await page.locator(".officer-card[data-index='0'] .officer-name-link").click();
   const email = page.locator("#profileDialog #dialogEmail");
   await expect(email).toBeVisible();
   const shape = await email.evaluate((node) => ({
@@ -91,7 +91,7 @@ for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion });
       await page.goto("/#officers");
-      const button = page.locator(".officer-card.is-active .officer-name-link");
+      const button = page.locator(".officer-card[data-index='0'] .officer-name-link");
       await expect(button).toBeVisible();
       await expect
         .poll(async () => (await button.boundingBox())?.height ?? 0)
@@ -121,10 +121,10 @@ for (const width of [1440, 390]) {
       const officers = page.locator("#officers");
       await officers.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
-      const portrait = officers.locator(".officer-card.is-active .portrait-wrap img");
+      const portrait = officers.locator(".officer-card[data-index='0'] .portrait-wrap img");
       await expect(portrait).toHaveCount(1);
       await expect(portrait).toHaveJSProperty("naturalWidth", 0);
-      await officers.locator(".officer-card.is-active .officer-name-link").click();
+      await officers.locator(".officer-card[data-index='0'] .officer-name-link").click();
       const dialog = page.locator("#profileDialog");
       await expect(dialog).toBeVisible();
       const dialogImage = dialog.locator("#dialogImage");

@@ -231,21 +231,22 @@ for (const width of [390, 320]) {
     await page.goto("/");
     const bars = page.locator("#funds .seg");
     expect(await bars.count()).toBeGreaterThan(0);
-    await bars.first().scrollIntoViewIfNeeded();
-    for (const bar of await bars.all()) {
-      await expectTouchSize(bar);
-      const category = await bar.getAttribute("data-category");
-      await bar.click();
-      await expect(bar).toHaveClass(/active/);
-      await expect(page.locator("#funds .folder.active")).toHaveAttribute(
-        "data-category",
-        category!,
-      );
-      await expect(page.locator("#funds")).not.toHaveAttribute(
-        "data-funds-category-journey",
-        "active",
-      );
+    // The bar is a picture at this size; the category rows are the controls.
+    await expect(page.locator("#funds .bar button")).toHaveCount(0);
+    const rows = page.locator("#funds .spending-list li:not(.spending-list-total) > button");
+    await expect(rows).toHaveCount(await bars.count());
+    await rows.first().scrollIntoViewIfNeeded();
+    const shares = await bars.evaluateAll((items) => items.map((item) => item.clientWidth));
+    for (const row of await rows.all()) {
+      await expectTouchSize(row);
+      const category = await row.getAttribute("data-funds-category");
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("#funds .seg.active")).toHaveAttribute("data-category", category!);
     }
+    expect(await bars.evaluateAll((items) => items.map((item) => item.clientWidth))).toEqual(
+      shares,
+    );
     await expectTouchSize(page.locator('#projects button[data-filter="all"]'));
     await expectTouchSize(page.locator(".public-footer-brand"));
     await expectTouchSize(page.locator('.public-footer-links a[href^="/terms"]'));

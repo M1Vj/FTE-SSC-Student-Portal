@@ -53,7 +53,7 @@ test("publication disposal retires a queued disclosure scroll on a reused panel 
     };
     return harness.OfficerDisposal.mount(board);
   }, board);
-  const opener = page.locator("#officersRail .officer-card.is-active .officer-name-link");
+  const opener = page.locator("#officersRail .officer-card[data-index='0'] .officer-name-link");
   await opener.click();
   const dialog = page.locator("#profileDialog");
   await expect(dialog).toBeVisible();

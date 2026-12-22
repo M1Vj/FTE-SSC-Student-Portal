@@ -212,43 +212,32 @@ for (const width of [1440, 390]) {
       await expect(page.locator(".public-loader--portal")).toHaveCount(0);
     });
 
-    test("footer plays a timed stagger once and keeps feedback parking", async ({ page }) => {
+    test("footer is visible and still from the start and keeps feedback parking", async ({
+      page,
+    }) => {
       const footer = page.locator(".public-footer");
-      await expect(footer).toHaveAttribute("data-footer-reveal", "armed");
-      const initial = await footer.evaluate((node) => ({
-        opacity: Number(getComputedStyle(node).opacity),
-        y: new DOMMatrix(getComputedStyle(node).transform).m42,
-      }));
-      expect(initial.opacity).toBeCloseTo(0.72, 2);
-      expect(initial.y).toBeCloseTo(48, 0);
+      const still = async () => {
+        await expect(footer).toHaveCSS("opacity", "1");
+        await expect(footer).toHaveCSS("transform", "none");
+        expect(
+          await footer.evaluate(
+            (node) =>
+              node
+                .getAnimations({ subtree: true })
+                .filter((animation) => animation.playState === "running").length,
+          ),
+        ).toBe(0);
+      };
+      await still();
+      await expect(page.locator("body")).not.toHaveAttribute("data-footer-in-view");
       await footer.evaluate((node) => node.scrollIntoView({ block: "end", behavior: "instant" }));
-      await expect(footer).toHaveAttribute("data-footer-reveal", "revealed");
-      const timings = await footer.evaluate((node) =>
-        [
-          node,
-          node.querySelector(".public-footer-kicker")!,
-          ...node.querySelectorAll(".reveal-line > span"),
-          node.querySelector(".public-footer-bottom")!,
-        ].map((el) => el.getAnimations().map((a) => a.effect!.getTiming())),
-      );
-      expect(timings.map((group) => group[0]?.delay)).toEqual([0, 120, 200, 300, 420]);
-      expect(timings.map((group) => group[0]?.duration)).toEqual([760, 420, 640, 640, 420]);
-      await expect(footer).toHaveCSS("opacity", "1");
-      await expect(footer).toHaveCSS("transform", "none");
       await expect(page.locator("body")).toHaveAttribute("data-footer-in-view", "true");
-      await page.waitForTimeout(1000);
+      await still();
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       await expect(page.locator("body")).not.toHaveAttribute("data-footer-in-view");
       await footer.evaluate((node) => node.scrollIntoView({ block: "end", behavior: "instant" }));
-      expect(
-        await footer.evaluate(
-          (node) =>
-            node
-              .getAnimations({ subtree: true })
-              .filter((animation) => animation.playState === "running").length,
-        ),
-      ).toBe(0);
-      await expect(footer).toHaveCSS("opacity", "1");
+      await expect(page.locator("body")).toHaveAttribute("data-footer-in-view", "true");
+      await still();
     });
 
     test("reduced motion leaves footer final and glow transitions disabled", async ({ page }) => {
@@ -272,7 +261,9 @@ for (const width of [1440, 390]) {
       ).toBe("0s");
     });
 
-    test("a footer already in view at hydration reveals immediately", async ({ page }) => {
+    test("a footer already in view at hydration is visible and parks feedback", async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 12000 });
       await page.goto("/contact");
       expect(
@@ -280,14 +271,8 @@ for (const width of [1440, 390]) {
           .locator(".public-footer")
           .evaluate((node) => node.getBoundingClientRect().bottom < innerHeight),
       ).toBe(true);
-      await expect(page.locator(".public-footer")).toHaveAttribute(
-        "data-footer-reveal",
-        /revealed|complete/,
-      );
-      await expect(page.locator(".public-footer")).toHaveAttribute(
-        "data-footer-reveal",
-        "complete",
-      );
+      await expect(page.locator("body")).toHaveAttribute("data-footer-in-view", "true");
+      await expect(page.locator(".public-footer")).toHaveAttribute("data-visible", "true");
       await expect(page.locator(".public-footer")).toHaveCSS("opacity", "1");
     });
 
@@ -300,11 +285,13 @@ for (const width of [1440, 390]) {
       try {
         await page.goto("http://localhost:3002/");
         const footer = page.locator(".public-footer");
-        await expect(footer).not.toHaveAttribute("data-footer-reveal");
         await expect(footer).toHaveCSS("opacity", "1");
         await expect(footer).toHaveCSS("transform", "none");
-        await expect(footer.locator(".public-footer-kicker")).toHaveCSS("opacity", "1");
-        await expect(footer.locator(".reveal-line > span").first()).toHaveCSS("transform", "none");
+        for (const part of [".public-footer-statement", ".public-footer-links"]) {
+          await expect(footer.locator(part)).toBeVisible();
+          await expect(footer.locator(part)).toHaveCSS("opacity", "1");
+          await expect(footer.locator(part)).toHaveCSS("transform", "none");
+        }
       } finally {
         await context.close();
       }

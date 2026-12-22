@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("officer morph keeps the dark card frame and starts closing immediately", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("fte-ssc-theme", "dark"));
   await page.goto("/#officers");
-  const source = page.locator("#officersRail .officer-card.is-active");
+  const source = page.locator("#officersRail .officer-card[data-index='0']");
   await source.evaluate((card) => card.scrollIntoView({ behavior: "instant", block: "center" }));
   await expect(source.locator(".portrait-wrap")).toBeVisible();
   const identity = source.locator(".portrait-wrap img, .portrait-wrap .officer-initials");
@@ -52,7 +52,7 @@ test("officer profile opens and closes without a morph under reduced motion", as
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#officers");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
-  const source = page.locator("#officersRail .officer-card.is-active");
+  const source = page.locator("#officersRail .officer-card[data-index='0']");
   const trigger = source.locator(".officer-name-link");
   await trigger.focus();
   await trigger.press("Enter");

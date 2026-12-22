@@ -181,21 +181,19 @@ test.describe("HYD public hydration and owner actions", () => {
       probe.revealWrites = [];
       probe.revealAnimationCount = 0;
       probe.revealScanCount = 0;
-      const querySelectorAll = Document.prototype.querySelectorAll;
-      Document.prototype.querySelectorAll = function (this: Document, selectors: string) {
-        const matches = querySelectorAll.call(this, selectors);
-        // ScrollReveal marks itself ready before its deferred first scan. Count the
-        // real scan after its synchronous work, even when no animation is eligible.
+      const querySelectorAll = Element.prototype.querySelectorAll;
+      Element.prototype.querySelectorAll = function (this: Element, selectors: string) {
+        // ScrollReveal makes one scan of the page content for blocks that settle.
+        // Count it after its synchronous work, even when nothing is below the fold.
         if (
-          this === document &&
-          selectors === ".public-sections > section" &&
-          document.documentElement.hasAttribute("data-scroll-reveal-ready")
+          this.id === "main-content" &&
+          selectors.startsWith(".public-sections > section > header")
         ) {
           queueMicrotask(() => {
             probe.revealScanCount += 1;
           });
         }
-        return matches;
+        return querySelectorAll.call(this, selectors);
       } as typeof querySelectorAll;
       const setAttribute = Element.prototype.setAttribute;
       Element.prototype.setAttribute = function (name, value) {
@@ -210,10 +208,7 @@ test.describe("HYD public hydration and owner actions", () => {
       };
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (frames, options) {
-        if (
-          Array.isArray(frames) &&
-          frames.some((frame) => frame.transform === "translate3d(0, 18px, 0)")
-        )
+        if (Array.isArray(frames) && frames.some((frame) => frame.transform === "translateY(12px)"))
           probe.revealAnimationCount += 1;
         return animate.call(this, frames, options);
       };
@@ -225,38 +220,36 @@ test.describe("HYD public hydration and owner actions", () => {
       const mobileRendering = await page.evaluate(
         () => matchMedia("(hover: none), (pointer: coarse), (max-width: 767px)").matches,
       );
-      if (mobileRendering) {
-        // The memory budget keeps touch pages visible without reveal layers.
-        await expect(page.locator("html")).not.toHaveAttribute("data-scroll-reveal-ready");
-        expect(
-          await page.evaluate(
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () => (window as typeof window & { revealScanCount: number }).revealScanCount,
+            ),
+          { timeout: 30_000, message: `${route}: initial scan completed` },
+        )
+        .toBeGreaterThan(0);
+      // Nothing is hidden or moved while it waits below the fold.
+      const waiting = await page.evaluate(
+        () => (window as typeof window & { revealAnimationCount: number }).revealAnimationCount,
+      );
+      if (route === "/") {
+        expect(waiting, "Home: blocks below the fold stay still until they arrive").toBe(0);
+        await page.locator("#funds > header").scrollIntoViewIfNeeded();
+        // Only home has a required positive motion witness, and only where the
+        // memory budget allows motion.
+        const count = () =>
+          page.evaluate(
             () => (window as typeof window & { revealAnimationCount: number }).revealAnimationCount,
-          ),
-        ).toBe(0);
-      } else {
-        // Only home has a required positive motion witness. Other routes can
-        // correctly scan every target without arming any offscreen animations.
-        const witnessRequired = route === "/";
-        await expect
-          .poll(
-            () =>
-              page.evaluate((needsAnimation) => {
-                const probe = window as typeof window & {
-                  revealAnimationCount: number;
-                  revealScanCount: number;
-                };
-                return (
-                  probe.revealScanCount > 0 && (!needsAnimation || probe.revealAnimationCount > 0)
-                );
-              }, witnessRequired),
-            {
-              timeout: 30_000,
-              message: witnessRequired
-                ? "Home: initial reveal scan and below-fold animation"
-                : `${route}: initial reveal scan completed`,
-            },
-          )
-          .toBe(true);
+          );
+        if (mobileRendering) {
+          await page.waitForTimeout(300);
+          expect(await count()).toBe(0);
+        } else {
+          await expect
+            .poll(count, { timeout: 30_000, message: "Home: a section settles as it arrives" })
+            .toBeGreaterThan(0);
+        }
       }
       await page.locator(".public-footer").scrollIntoViewIfNeeded();
       await expect(page.locator(".public-footer")).toHaveAttribute("data-visible", "true");
@@ -487,30 +480,33 @@ test.describe("HYD public hydration and owner actions", () => {
     await expect
       .poll(() =>
         page.evaluate(() => {
-          return [
-            [".home-hero .event-hero", ".home-hero-copy", "--circle-copy-center-hero"],
-            [".public-footer", ".public-footer-signature", "--circle-copy-center-footer"],
-          ].every(([selector, copySelector, variable]) => {
-            const surface = document.querySelector<HTMLElement>(selector);
-            const copy = surface?.querySelector<HTMLElement>(copySelector);
-            if (!surface || !copy) return false;
-            const s = surface.getBoundingClientRect(),
-              c = copy.getBoundingClientRect();
-            const center = c.left + c.width / 2 - s.left - surface.clientLeft;
-            const measured = parseFloat(document.documentElement.style.getPropertyValue(variable));
-            const offset = parseFloat(
-              document.documentElement.style.getPropertyValue(variable.replace("center", "offset")),
-            );
-            return (
-              Math.abs(measured - center) < 1 &&
-              Math.abs(offset - (center - surface.clientWidth / 2)) < 1 &&
-              Math.abs(
-                parseFloat(getComputedStyle(surface, "::after").left) - surface.clientWidth / 2,
-              ) < 1 &&
-              !surface.style.getPropertyValue("--circle-copy-center") &&
-              !surface.style.getPropertyValue(variable)
-            );
-          });
+          return [[".home-hero .event-hero", ".home-hero-copy", "--circle-copy-center-hero"]].every(
+            ([selector, copySelector, variable]) => {
+              const surface = document.querySelector<HTMLElement>(selector);
+              const copy = surface?.querySelector<HTMLElement>(copySelector);
+              if (!surface || !copy) return false;
+              const s = surface.getBoundingClientRect(),
+                c = copy.getBoundingClientRect();
+              const center = c.left + c.width / 2 - s.left - surface.clientLeft;
+              const measured = parseFloat(
+                document.documentElement.style.getPropertyValue(variable),
+              );
+              const offset = parseFloat(
+                document.documentElement.style.getPropertyValue(
+                  variable.replace("center", "offset"),
+                ),
+              );
+              return (
+                Math.abs(measured - center) < 1 &&
+                Math.abs(offset - (center - surface.clientWidth / 2)) < 1 &&
+                Math.abs(
+                  parseFloat(getComputedStyle(surface, "::after").left) - surface.clientWidth / 2,
+                ) < 1 &&
+                !surface.style.getPropertyValue("--circle-copy-center") &&
+                !surface.style.getPropertyValue(variable)
+              );
+            },
+          );
         }),
       )
       .toBe(true);

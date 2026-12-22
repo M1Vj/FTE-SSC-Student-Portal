@@ -352,7 +352,7 @@ test("PUBF P10: attendance numbers meet contrast in both themes", async ({ page 
   for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((value) => localStorage.setItem("fte-ssc-theme", value), theme);
     await page.goto("/#officers");
-    const card = page.locator("#officersRail .officer-card.is-active");
+    const card = page.locator("#officersRail .officer-card[data-index='0']");
     await card.scrollIntoViewIfNeeded();
     await card.locator(".officer-name-link").click();
     const dialog = page.locator("#profileDialog");

@@ -71,7 +71,8 @@ test.describe("current route regressions", () => {
       })),
     );
     const footerLinks = links.filter((link) => link.inFooter);
-    expect(footerLinks).toHaveLength(4);
+    // Brand, four sections and Events, four student services, three legal links.
+    expect(footerLinks).toHaveLength(13);
 
     const footer = page.locator("footer.public-footer");
     await footer.scrollIntoViewIfNeeded();
@@ -103,10 +104,9 @@ test.describe("current route regressions", () => {
       expect(destination.searchParams.get("term")).toBe(currentTerm);
     }
 
-    // A4 (round 3 lane A): the floating launcher is the single feedback
-    // entry point; the footer keeps brand/legal links only. Scroll the
-    // footer back out of view first — the launcher parks while the footer
-    // overlaps its corner.
+    // The floating launcher opens the feedback dialog; the footer links to the
+    // Feedback page. Scroll the footer back out of view first — the launcher
+    // parks while the footer overlaps its corner.
     await page.evaluate(() => window.scrollTo({ top: 0 }));
     const feedback = page.locator("#feedback");
     await expect(feedback).toBeVisible();

@@ -11,11 +11,10 @@ test("deep adversarial audit of spending and documents", async ({ page }) => {
     const funds = document.getElementById("funds");
     const bar = document.getElementById("bar");
     const segments = bar ? Array.from(bar.querySelectorAll<HTMLElement>(".seg")) : [];
-    const stack = document.getElementById("stack");
-    const folders = stack ? Array.from(stack.querySelectorAll<HTMLElement>(".folder")) : [];
-    const connectorSvg = document.getElementById("connectorSvg");
-    const connectorPath = document.getElementById("connectorPath");
-    const connectorDot = document.getElementById("connectorDot");
+    const list = document.querySelector("#funds .spending-list");
+    const rows = list
+      ? Array.from(list.querySelectorAll<HTMLElement>("li:not(.spending-list-total)"))
+      : [];
     const transactionsList = document.getElementById("funds-explorer-transactions-list");
     const transactions = transactionsList
       ? Array.from(transactionsList.querySelectorAll<HTMLElement>(".funds-transaction"))
@@ -35,10 +34,10 @@ test("deep adversarial audit of spending and documents", async ({ page }) => {
       computedHeight: s.getBoundingClientRect().height,
     }));
 
-    const folderData = folders.map((f) => {
-      const mark = f.querySelector(".folder-mark");
-      const name = f.querySelector<HTMLElement>(".folder-name")?.innerText.trim();
-      const amount = f.querySelector<HTMLElement>(".folder-amount")?.innerText.trim();
+    const rowData = rows.map((f) => {
+      const mark = f.querySelector(".category-mark");
+      const name = f.querySelector<HTMLElement>(".funds-category-name")?.innerText.trim();
+      const amount = f.querySelector<HTMLElement>(".funds-category-option-total")?.innerText.trim();
       const style = getComputedStyle(f);
       return {
         category: f.dataset.category,
@@ -53,15 +52,6 @@ test("deep adversarial audit of spending and documents", async ({ page }) => {
       };
     });
 
-    const connectorData = {
-      svgVisible: connectorSvg ? getComputedStyle(connectorSvg).display !== "none" : false,
-      svgRect: connectorSvg ? connectorSvg.getBoundingClientRect() : null,
-      pathD: connectorPath ? connectorPath.getAttribute("d") : null,
-      pathStroke: connectorPath ? getComputedStyle(connectorPath).stroke : null,
-      dotCx: connectorDot ? connectorDot.getAttribute("cx") : null,
-      dotCy: connectorDot ? connectorDot.getAttribute("cy") : null,
-    };
-
     const txData = transactions.map((t) => {
       const title = t.querySelector<HTMLElement>("strong")?.innerText.trim();
       const meta = t.querySelector<HTMLElement>(".funds-transaction-meta")?.innerText.trim();
@@ -75,10 +65,9 @@ test("deep adversarial audit of spending and documents", async ({ page }) => {
       barFound: !!bar,
       segmentCount: segments.length,
       segData,
-      stackFound: !!stack,
-      folderCount: folders.length,
-      folderData,
-      connectorData,
+      listFound: !!list,
+      rowCount: rows.length,
+      rowData,
       txCount: transactions.length,
       txData: txData.slice(0, 5),
       txListStyle: transactionsList
@@ -102,20 +91,16 @@ test("deep adversarial audit of spending and documents", async ({ page }) => {
 
     results.afterCategoryClick = await page.evaluate(() => {
       const activeSeg = document.querySelector("#bar .seg.active") as HTMLElement;
-      const activeFolder = document.querySelector("#stack .folder.active") as HTMLElement;
-      const pathD = document.getElementById("connectorPath")?.getAttribute("d");
-      const connectorColor = document
-        .getElementById("connectorSvg")
-        ?.style.getPropertyValue("--connector-color");
+      const activeRow = document.querySelector<HTMLElement>(
+        "#funds .spending-list .funds-category-option[aria-pressed='true']",
+      );
       const financeLink = document.getElementById("financeLink");
       const financeLinkName = document.getElementById("financeLinkName")?.textContent?.trim();
       const financeLinkCount = document.getElementById("financeLinkCount")?.textContent?.trim();
 
       return {
         activeSegCategory: activeSeg ? activeSeg.dataset.category : null,
-        activeFolderCategory: activeFolder ? activeFolder.dataset.category : null,
-        pathD,
-        connectorColor,
+        activeRowCategory: activeRow ? activeRow.dataset.fundsCategory : null,
         financeLinkName,
         financeLinkCount,
         financeLinkColor: financeLink ? financeLink.style.getPropertyValue("--link-color") : null,

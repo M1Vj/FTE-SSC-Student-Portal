@@ -244,34 +244,33 @@ test("P20 synchronous retarget and P21 stable mobile block", async ({ page }, in
     ).toBeLessThanOrEqual(0.01);
 });
 
-test("P22 existing hero/footer circles center on copy without resizing", async ({ page }) => {
+test("P22 existing hero circle centers on copy without resizing", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const evidence: unknown[] = [];
   for (const width of [320, 390, 834, 1024, 1100, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
     const geometry = await page.evaluate(() =>
-      [
-        [".home-hero .event-hero", ".home-hero-copy", Math.min(700, innerWidth * 0.7)],
-        [".public-footer", ".public-footer-signature", Math.min(760, innerWidth * 0.72)],
-      ].map(([surfaceSelector, copySelector, expectedWidth]) => {
-        const surface = document.querySelector<HTMLElement>(String(surfaceSelector))!;
-        const copy = surface
-          .querySelector<HTMLElement>(String(copySelector))!
-          .getBoundingClientRect();
-        const r = surface.getBoundingClientRect(),
-          style = getComputedStyle(surface, "::after");
-        const width = parseFloat(style.width),
-          left = parseFloat(style.left);
-        const translate = new DOMMatrixReadOnly(style.transform).m41;
-        const center = r.x + surface.clientLeft + left + translate + width / 2;
-        return {
-          surfaceSelector,
-          width,
-          expectedWidth: Number(expectedWidth),
-          delta: center - copy.x - copy.width / 2,
-        };
-      }),
+      [[".home-hero .event-hero", ".home-hero-copy", Math.min(700, innerWidth * 0.7)]].map(
+        ([surfaceSelector, copySelector, expectedWidth]) => {
+          const surface = document.querySelector<HTMLElement>(String(surfaceSelector))!;
+          const copy = surface
+            .querySelector<HTMLElement>(String(copySelector))!
+            .getBoundingClientRect();
+          const r = surface.getBoundingClientRect(),
+            style = getComputedStyle(surface, "::after");
+          const width = parseFloat(style.width),
+            left = parseFloat(style.left);
+          const translate = new DOMMatrixReadOnly(style.transform).m41;
+          const center = r.x + surface.clientLeft + left + translate + width / 2;
+          return {
+            surfaceSelector,
+            width,
+            expectedWidth: Number(expectedWidth),
+            delta: center - copy.x - copy.width / 2,
+          };
+        },
+      ),
     );
     for (const g of geometry) {
       // A device pixel is the smallest visible unit, and the copy centre lands on
@@ -288,7 +287,6 @@ test("P22 existing hero/footer circles center on copy without resizing", async (
     evidence.push({ width, geometry });
     mkdirSync(out, { recursive: true });
     await page.locator(".home-hero").screenshot({ path: `${out}/P22-${width}-hero.png` });
-    await page.locator(".public-footer").screenshot({ path: `${out}/P22-${width}-footer.png` });
   }
   writeFileSync(`${out}/P22-${test.info().project.name}.json`, JSON.stringify(evidence, null, 2));
 });

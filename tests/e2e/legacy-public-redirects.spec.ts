@@ -8,8 +8,8 @@ const legacyRoutes = [
   ["/records", "records"],
   ["/reports", "reports"],
   ["/board-team", "officers"],
-  // D5: /feedback is no longer a legacy redirect; it renders the inline
-  // suggestions & feedback entry (heading + open-dialog CTA).
+  // D5: /feedback is no longer a legacy redirect; it is a page
+  // with the suggestions & feedback form on it.
 ] as const;
 
 test("legacy public routes preserve the selected term and land on the current board section", async ({

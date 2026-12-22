@@ -166,7 +166,7 @@ test("Given scroll input, no ambient drawing resumes afterwards", async ({ page 
   expect(await draws(page)).toBe(before);
 });
 
-test("Given an entry reveal leaves the viewport, its transform and opacity animations stop", async ({
+test("Given a section heading leaves the viewport while it settles, its animation stops", async ({
   page,
   isMobile,
 }) => {
@@ -175,33 +175,35 @@ test("Given an entry reveal leaves the viewport, its transform and opacity anima
   await page.goto("/");
   await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
   await page.waitForTimeout(700);
-  await page.evaluate(() => {
-    const section = document.createElement("section");
-    section.style.cssText = "margin-top:2000px;height:2000px";
-    const heading = document.createElement("header");
-    heading.id = "ambient-reveal-test";
-    heading.style.cssText = "width:800px;height:100px";
-    heading.textContent = "Entry reveal fixture";
-    section.append(heading);
-    document.querySelector(".public-sections")!.append(section);
+  const heading = page.locator("#officers > header");
+  // Below the fold it is already visible, with nothing waiting to play.
+  await expect(heading).toHaveCSS("opacity", "1");
+  expect(await heading.evaluate((el) => el.getAnimations().length)).toBe(0);
+  const seen = await heading.evaluate(async (el) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    let running: Animation[] = [];
+    for (let attempt = 0; attempt < 60 && !running.length; attempt++) {
+      await frame();
+      running = el.getAnimations().filter((animation) => animation.playState === "running");
+    }
+    const properties = running.flatMap((animation) =>
+      (animation.effect as KeyframeEffect)
+        .getKeyframes()
+        .flatMap((keyframe) => Object.keys(keyframe)),
+    );
+    // Slow the animation down so that it cannot finish by itself below.
+    running.forEach((animation) => (animation.playbackRate = 0.01));
+    scrollTo({ top: 0, behavior: "instant" });
+    return { count: running.length, properties };
   });
-  const heading = page.locator("#ambient-reveal-test");
-  await expect
-    .poll(() =>
-      heading.evaluate((el) => el.getAnimations().filter((a) => a.playState === "paused").length),
-    )
-    .toBe(2);
-  await heading.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await expect
-    .poll(() =>
-      heading.evaluate((el) => el.getAnimations().filter((a) => a.playState === "running").length),
-    )
-    .toBe(2);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  expect(seen.count).toBe(1);
+  expect(seen.properties).toContain("transform");
+  expect(seen.properties).not.toContain("opacity");
   await expect.poll(() => heading.evaluate((el) => el.getAnimations().length)).toBe(0);
 });
 
-test("Given a reveal taller than the viewport, its visible content still reveals", async ({
+test("Given a heading taller than the viewport, its content is visible throughout", async ({
   page,
   isMobile,
 }) => {
@@ -210,24 +212,14 @@ test("Given a reveal taller than the viewport, its visible content still reveals
   await page.goto("/");
   await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
   await page.waitForTimeout(700);
-  await page.evaluate(() => {
-    const section = document.createElement("section");
-    section.style.marginTop = "2000px";
-    const heading = document.createElement("header");
-    heading.id = "oversized-reveal-test";
-    heading.style.cssText = "height:6000px;width:800px";
-    heading.textContent = "Oversized entry reveal";
-    section.append(heading);
-    document.querySelector(".public-sections")!.append(section);
-  });
-  const target = page.locator("#oversized-reveal-test");
-  await expect.poll(() => target.evaluate((el) => el.getAnimations().length)).toBe(2);
+  await page.addStyleTag({ content: "#officers > header { height: 6000px !important; }" });
+  const target = page.locator("#officers > header");
+  await expect(target).toHaveCSS("opacity", "1");
   await target.evaluate((el) =>
     scrollTo({ top: el.getBoundingClientRect().top + scrollY - 700, behavior: "instant" }),
   );
-  await expect
-    .poll(() => target.evaluate((el) => getComputedStyle(el).opacity), { timeout: 2000 })
-    .toBe("1");
+  await expect(target).toHaveCSS("opacity", "1");
+  await expect(target).toHaveCSS("transform", "none");
 });
 
 test("Given a header morph, only transform animates and hints clear at rest", async ({ page }) => {

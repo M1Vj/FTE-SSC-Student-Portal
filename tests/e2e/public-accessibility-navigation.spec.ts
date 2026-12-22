@@ -20,19 +20,18 @@ test.describe("public accessibility and navigation contracts", () => {
     await expect(page.locator("#documents-title")).toBeFocused();
   });
 
-  test("officer disclosures respect reduced motion inside the accessible officer rail", async ({
-    page,
-  }) => {
+  test("officer disclosures respect reduced motion inside the officer grid", async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 800 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?term=${currentTerm}#officers`);
     const officers = page.locator("#officers");
-    const rail = officers.getByRole("region", { name: "Officer directory cards" });
-    await expect(rail).toHaveAttribute("tabindex", "0");
-    await expect(rail).toHaveAttribute("data-side-scrollable", "true");
-    await officers.getByRole("button", { name: "Next officer" }).click();
+    const grid = officers.getByRole("list", { name: "Officers", exact: true });
+    await expect(grid.getByRole("listitem")).toHaveCount(
+      await officers.locator("[data-officer-card]").count(),
+    );
+    // Nothing scrolls sideways, so there is no region to focus and pan.
+    expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const card = officers.locator("[data-officer-card]").nth(1);
-    await expect(card).toHaveAttribute("aria-current", "true");
     await card.locator(".officer-name-link").click();
     const dialog = page.locator("#profileDialog");
     await expect(dialog).toBeVisible();
@@ -64,7 +63,7 @@ test.describe("public accessibility and navigation contracts", () => {
       "aria-label",
       "Transparency creates trust. Accountability builds leadership.",
     );
-    await expect(statement.locator(".reveal-line")).toHaveText([
+    await expect(statement.locator(":scope > span")).toHaveText([
       "Transparency creates trust.",
       "Accountability builds leadership.",
     ]);
@@ -91,8 +90,7 @@ test.describe("public accessibility and navigation contracts", () => {
       expect(destination.searchParams.get("term")).toBe(historicalTerm);
     }
 
-    // A4 (round 3 lane A): the floating launcher is the single feedback
-    // entry point on every width; compact-menu and footer entries are gone.
+    // The floating launcher opens the feedback dialog on every width.
     const feedback = page.locator("#feedback");
     await expect(feedback).toBeVisible();
     await expect(feedback).toBeEnabled();

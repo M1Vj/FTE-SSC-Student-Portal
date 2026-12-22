@@ -109,7 +109,7 @@ test("Student services: explicit links, combined actions, switches, closed state
     expect(event.publicEventId).toBe(publicEvent.id);
     await student.goto("/");
     await expect(section.getByRole("heading", { level: 2 })).toHaveText("Student services");
-    await expect(section.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+    await expect(section.getByRole("link", { name: "Payments", exact: true })).toHaveAttribute(
       "href",
       "/pay",
     );
@@ -117,7 +117,10 @@ test("Student services: explicit links, combined actions, switches, closed state
       "href",
       "/attendance",
     );
-    await expect(section.locator("section, svg, ul")).toHaveCount(0);
+    await expect(section.locator("section")).toHaveCount(0);
+    // Icons only decorate the named links.
+    for (const icon of await section.locator("svg").all())
+      await expect(icon).toHaveAttribute("aria-hidden", "true");
     await expect(
       section.getByRole("link", { name: "Check a payment", exact: true }),
     ).toHaveAttribute("href", "/pay/status");
@@ -134,25 +137,34 @@ test("Student services: explicit links, combined actions, switches, closed state
         }, theme);
         await section.scrollIntoViewIfNeeded();
         await student.evaluate(() => document.fonts.ready);
-        await expect(section.locator(".public-section-heading")).toHaveCSS("text-align", "left");
-        const payment = section.getByRole("link", { name: "Payment", exact: true });
+        const payment = section.getByRole("link", { name: "Payments", exact: true });
         const attendance = section.getByRole("link", { name: "Attendance", exact: true });
         const status = section.getByRole("link", { name: "Check a payment", exact: true });
         await expect(status).not.toHaveClass(/ds-button/);
         await expect(status).toHaveCSS("border-top-width", "0px");
-        const actionBox = (await section.locator(".student-services-actions").boundingBox())!;
+        const documents = section.getByRole("link", { name: "Documents", exact: true });
+        const feedback = section.getByRole("link", { name: "Feedback", exact: true });
+        const gridBox = (await section.locator(".service-tiles").boundingBox())!;
         const paymentBox = (await payment.boundingBox())!;
         const attendanceBox = (await attendance.boundingBox())!;
+        const documentsBox = (await documents.boundingBox())!;
+        const feedbackBox = (await feedback.boundingBox())!;
         const statusBox = (await status.boundingBox())!;
-        expect(statusBox.width).toBeLessThan(actionBox.width);
+        expect(statusBox.width).toBeLessThan(gridBox.width);
+        expect(statusBox.y).toBeGreaterThanOrEqual(gridBox.y + gridBox.height);
+        expect(attendanceBox.width).toBeCloseTo(paymentBox.width, 0);
+        expect(attendanceBox.x).toBeGreaterThanOrEqual(paymentBox.x + paymentBox.width);
+        expect(attendanceBox.y).toBeCloseTo(paymentBox.y, 0);
         if (width === 390) {
-          expect(paymentBox.width).toBeCloseTo(actionBox.width, 0);
-          expect(attendanceBox.width).toBeCloseTo(actionBox.width, 0);
-          expect(attendanceBox.y).toBeGreaterThanOrEqual(paymentBox.y + paymentBox.height);
-          expect(statusBox.y).toBeGreaterThanOrEqual(attendanceBox.y + attendanceBox.height);
-          expect(statusBox.x).toBeCloseTo(actionBox.x, 0);
+          expect(documentsBox.x).toBeCloseTo(paymentBox.x, 0);
+          expect(documentsBox.y).toBeGreaterThanOrEqual(paymentBox.y + paymentBox.height);
+          expect(feedbackBox.x).toBeCloseTo(attendanceBox.x, 0);
+          expect(feedbackBox.y).toBeCloseTo(documentsBox.y, 0);
         } else {
-          expect(statusBox.x).toBeGreaterThanOrEqual(attendanceBox.x + attendanceBox.width);
+          expect(documentsBox.y).toBeCloseTo(paymentBox.y, 0);
+          expect(feedbackBox.y).toBeCloseTo(paymentBox.y, 0);
+          expect(documentsBox.x).toBeGreaterThanOrEqual(attendanceBox.x + attendanceBox.width);
+          expect(feedbackBox.x).toBeGreaterThanOrEqual(documentsBox.x + documentsBox.width);
         }
         for (const link of await section.getByRole("link").all()) {
           const box = await link.boundingBox();
@@ -227,7 +239,7 @@ test("Student services: explicit links, combined actions, switches, closed state
     await saveConfig({ ...other, status: "closed" });
     await switches(false, true);
     await student.goto("/");
-    await expect(section.getByRole("link", { name: "Payment", exact: true })).toHaveCount(0);
+    await expect(section.getByRole("link", { name: "Payments", exact: true })).toHaveCount(0);
     await expect(section.getByRole("link", { name: "Check a payment", exact: true })).toHaveCount(
       0,
     );
@@ -278,9 +290,11 @@ test("Student services: explicit links, combined actions, switches, closed state
         document.documentElement.style.colorScheme = theme;
       }, theme);
       await expect(section.getByRole("heading", { level: 2 })).toHaveText("Student services");
-      await expect(section.locator(".student-services-lede")).toBeVisible();
-      await expect(section.getByRole("link")).toHaveCount(3);
-      await expect(section.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+      await expect(section.locator('[data-service="payments"] .service-tile-status')).toHaveText(
+        "None open",
+      );
+      await expect(section.getByRole("link")).toHaveCount(5);
+      await expect(section.getByRole("link", { name: "Payments", exact: true })).toHaveAttribute(
         "href",
         "/pay",
       );
@@ -291,7 +305,6 @@ test("Student services: explicit links, combined actions, switches, closed state
       const status = section.getByRole("link", { name: "Check a payment", exact: true });
       await expect(status).toBeVisible();
       await expect(status).not.toHaveClass(/ds-button/);
-      await expect(section.locator(".public-section-heading")).toHaveCSS("text-align", "left");
       await section.scrollIntoViewIfNeeded();
       await student.evaluate(() => document.fonts.ready);
       await student.screenshot({

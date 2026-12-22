@@ -34,7 +34,7 @@ test("desktop Spending Explorer keeps every published row searchable and scrolla
 
   const category = "Student support";
   await explorer.getByRole("button", { name: `Close` }).click();
-  await funds.locator(`.folder-toggle[data-funds-category="${category}"]`).click();
+  await funds.locator(`.funds-category-option[data-funds-category="${category}"]`).click();
   const filtered = CURRENT_PUBLICATION.expenses.filter((expense) => expense.category === category);
   const categoryExplorerTrigger = page.getByRole("button", {
     name: `All spending (${CURRENT_PUBLICATION.expenses.length})`,
@@ -69,7 +69,7 @@ test("desktop Spending Explorer keeps every published row searchable and scrolla
   }
 
   await filteredExplorer.getByRole("button", { name: "Close" }).click();
-  await funds.locator('.folder-toggle[data-funds-category="all"]').click();
+  await funds.locator('.funds-category-option[data-funds-category="all"]').click();
   await categoryExplorerTrigger.click();
   await expect(
     page

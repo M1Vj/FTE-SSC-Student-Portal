@@ -100,11 +100,12 @@ test("feedback double-click Send collapses to one submitted state, no pageerror"
   expect(pageerrors, `unexpected pageerrors: ${pageerrors.join(" | ")}`).toEqual([]);
 });
 
-test("/feedback renders the inline entry and its CTA opens the dialog", async ({ page }) => {
+test("/feedback carries the form itself, without a second copy in a dialog", async ({ page }) => {
   await page.goto("/feedback");
   await expect(page.getByRole("heading", { name: /suggestions.*feedback/iu })).toBeVisible();
-  const cta = page.getByTestId("feedback-page-open-dialog");
-  await expect(cta).toBeVisible();
-  await cta.click();
-  await expect(page.locator("#public-feedback-dialog")).toBeVisible();
+  const form = page.getByRole("form", { name: /suggestions.*feedback/iu });
+  await expect(form).toBeVisible();
+  await expect(form.getByRole("button", { name: "Send feedback", exact: true })).toBeVisible();
+  await expect(page.locator("#feedbackForm")).toHaveCount(1);
+  await expect(page.locator("#public-feedback-dialog")).toHaveCount(0);
 });

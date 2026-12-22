@@ -14,24 +14,15 @@ const expectedCategories = Array.from(
 
 const structuralSelectors = [
   ".funds-overview-panel",
-  ".funds-dashboard-split",
   ".funds-explorer",
-  ".spending-shell",
   ".spend-head",
   ".spend-actions",
-  ".funds-explorer-layout",
-  ".funds-explorer-allocation",
-  ".focus-layout",
-  ".bar-side",
-  ".bar-wrap",
+  ".spending-by-category",
   ".bar",
+  ".spending-list",
+  ".funds-category-option",
+  ".category-expenses",
   ".seg",
-  ".stack-side",
-  ".stack-labels",
-  ".funds-explorer-categories",
-  ".stack",
-  ".folder",
-  ".folder-toggle",
   ".funds-explorer-transactions",
   ".funds-explorer-transactions-header",
   ".funds-explorer-transactions-list",
@@ -47,17 +38,12 @@ async function horizontalOverflow(section: Locator) {
       .filter((element) => {
         const bounds = element.getBoundingClientRect();
         const style = getComputedStyle(element);
-        const allowedWidth =
-          element.matches(".bar, .bar-wrap") &&
-          matchMedia("(hover: none), (pointer: coarse), (max-width: 767px)").matches
-            ? Math.max(element.clientWidth, 44)
-            : element.clientWidth;
         return (
           bounds.width > 0 &&
           bounds.height > 0 &&
           style.display !== "none" &&
           style.visibility !== "hidden" &&
-          element.scrollWidth > allowedWidth + 1
+          element.scrollWidth > element.clientWidth + 1
         );
       })
       .map((element) => element.id || element.className.toString());
@@ -77,22 +63,17 @@ for (const viewport of viewportCases) {
     await page.goto("/?term=ay-2026-2027-first-semester#funds");
 
     const funds = page.locator("#funds");
-    const allocation = funds.locator(".funds-explorer-allocation.focus-layout");
-    const barSide = allocation.locator(".bar-side");
-    const bar = barSide.locator(".bar");
+    const spending = funds.locator(".spending-by-category");
+    const bar = spending.locator(".bar");
     const barSegments = bar.locator(".seg");
-    const stackSide = allocation.locator(".stack-side");
-    const stackLabels = stackSide.locator(".stack-labels");
-    const stack = stackSide.locator(".stack");
-    const categoryRows = stack.locator(".folder:not(.total-row)");
-    const categoryOptions = stack.locator(".folder-toggle[data-funds-category]");
-    const amounts = stack.locator(".folder-amount strong");
+    const list = spending.getByRole("list", { name: "Expense categories" });
+    const categoryRows = list.locator(":scope > li:not(.spending-list-total)");
+    const categoryOptions = list.locator(".funds-category-option[data-funds-category]");
+    const amounts = list.locator(".funds-category-option-total strong");
 
-    await expect(allocation).toBeVisible();
-    await expect(barSide).toHaveAttribute("aria-label", "Share of spending by category");
+    await expect(spending).toBeVisible();
+    await expect(bar).toHaveAttribute("aria-label", /^Share of spending by category/);
     await expect(barSegments).toHaveCount(expectedCategories.length);
-    await expect(stackLabels).toContainText("Category");
-    await expect(stackLabels).toContainText("Amount");
     await expect(categoryRows).toHaveCount(expectedCategories.length);
     await expect(categoryOptions).toHaveCount(expectedCategories.length + 1);
     await expect(amounts).toHaveCount(expectedCategories.length + 1);
@@ -103,79 +84,82 @@ for (const viewport of viewportCases) {
     const rowNames = await categoryRows.evaluateAll((rows) =>
       rows.map((row) => row.querySelector(".funds-category-name")?.textContent?.trim() ?? ""),
     );
-    expect(barNames.sort()).toEqual(expectedCategories);
-    expect(rowNames.sort()).toEqual(expectedCategories);
+    // The bar and the list show the same categories in the same order.
+    expect(barNames).toEqual(rowNames);
+    expect([...rowNames].sort()).toEqual(expectedCategories);
 
+    const phone = viewport.width < 768;
     for (let index = 0; index < expectedCategories.length; index += 1) {
       const segment = barSegments.nth(index);
-      const categoryOption = categoryRows.nth(index).locator(".folder-toggle");
-      const category = await categoryRows.nth(index).locator(".funds-category-name").innerText();
+      const categoryOption = categoryRows.nth(index).locator(".funds-category-option");
+      const category = rowNames[index]!;
 
       await expect(segment).toBeVisible();
-      await expect(segment).toHaveAttribute("aria-label", expect.stringContaining(category));
+      // A phone reads the bar as one picture; the rows are its controls.
+      await expect(phone ? bar : segment).toHaveAttribute(
+        "aria-label",
+        expect.stringContaining(category),
+      );
       await expect(categoryOption).toBeVisible();
       await expect(categoryOption).toHaveAttribute("aria-label", expect.stringContaining(category));
       await expect(categoryOption.locator(".funds-category-option-total strong")).toBeVisible();
     }
+    await expect(bar.getByRole("button")).toHaveCount(phone ? 0 : expectedCategories.length);
     for (const amount of await amounts.all()) await expect(amount).toBeVisible();
 
-    const geometry = await funds.evaluate((section) => {
-      const allocation = section.querySelector<HTMLElement>(
-        ".funds-explorer-allocation.focus-layout",
-      );
-      const barSide = allocation?.querySelector<HTMLElement>(".bar-side");
-      const barWrap = allocation?.querySelector<HTMLElement>(".bar-wrap");
-      const stackSide = allocation?.querySelector<HTMLElement>(".stack-side");
-      const labels = stackSide?.querySelector<HTMLElement>(".stack-labels");
-      const rows = Array.from(stackSide?.querySelectorAll<HTMLElement>(".folder") ?? []);
-      const segments = Array.from(allocation?.querySelectorAll<HTMLElement>(".bar .seg") ?? []);
-      const slots = segments.map((segment) => {
-        const parent = segment.parentElement;
-        return parent && getComputedStyle(parent).display !== "contents" ? parent : segment;
-      });
-
-      const withinX = (outer: Element | null | undefined, inner: Element | null | undefined) => {
-        if (!outer || !inner) return false;
-        const outerBounds = outer.getBoundingClientRect();
-        const innerBounds = inner.getBoundingClientRect();
-        return (
-          innerBounds.left >= outerBounds.left - 1 && innerBounds.right <= outerBounds.right + 1
-        );
-      };
-
+    const geometry = await spending.evaluate((root) => {
+      const section = root.closest("#funds");
+      const bar = root.querySelector(".bar");
+      const list = root.querySelector(".spending-list");
+      const segments = Array.from(root.querySelectorAll(".bar .seg"));
+      const rows = Array.from(root.querySelectorAll(".spending-list .funds-category-option"));
+      const box = (element: Element) => element.getBoundingClientRect();
+      const withinX = (outer: Element | null, inner: Element | null, slack = 1) =>
+        Boolean(outer && inner) &&
+        box(inner!).left >= box(outer!).left - slack &&
+        box(inner!).right <= box(outer!).right + slack;
       return {
-        structureFound: Boolean(
-          allocation && barSide && barWrap && stackSide && labels && rows.length,
+        structureFound: Boolean(section && bar && list && rows.length),
+        spendingInsideSection: withinX(section, root),
+        barInsideSpending: withinX(root, bar),
+        allSegmentsInsideBar: segments.every((segment) => withinX(bar, segment)),
+        segmentsNeverOverlap: segments.every(
+          (segment, index) =>
+            index === 0 || box(segment).left >= box(segments[index - 1]!).right - 0.5,
         ),
-        allocationInsideSection: withinX(section, allocation),
-        barInsideAllocation: withinX(allocation, barSide),
-        barWrapInsideBarSide: withinX(barSide, barWrap),
-        allPaintedSlotsInsideBar: Boolean(barWrap) && slots.every((slot) => withinX(barWrap, slot)),
-        allHitAreasInsideBarSide:
-          Boolean(barSide) && segments.every((segment) => withinX(barSide, segment)),
-        touchHitAreasReach44px:
+        // Rows reach into the panel padding so their hover fill has room.
+        allCategoryRowsInsidePanel: rows.every((row) =>
+          withinX(root.closest(".funds-overview-panel"), row),
+        ),
+        controlsReach44px: Array.from(root.querySelectorAll("button"))
+          .filter((button) => !button.matches(".seg"))
+          .every((button) => box(button).width >= 44 && box(button).height >= 44),
+        onlyFullSizeTapTargets:
           !matchMedia("(hover: none), (pointer: coarse), (max-width: 767px)").matches ||
-          segments.every((segment) => {
-            const bounds = segment.getBoundingClientRect();
-            return bounds.width >= 44 && bounds.height >= 44;
-          }),
-        stackInsideAllocation: withinX(allocation, stackSide),
-        labelsInsideStack: withinX(stackSide, labels),
-        allCategoryRowsInsideStack:
-          Boolean(stackSide) && rows.every((row) => withinX(stackSide, row)),
+          Array.from(root.querySelectorAll("button")).every(
+            (button) => box(button).width >= 44 && box(button).height >= 44,
+          ),
+        rowParts: rows.every((row) => {
+          const parts = Array.from(row.querySelectorAll("span:not([aria-hidden])")).filter(
+            (part) => part.parentElement === row,
+          );
+          const middle = (part: Element) => box(part).top + box(part).height / 2;
+          return parts.every((part) => Math.abs(middle(part) - middle(parts[0]!)) <= 2);
+        }),
       };
     });
 
-    expect(geometry.structureFound, `category layout at ${viewport.width}px`).toBe(true);
-    expect(geometry.allocationInsideSection).toBe(true);
-    expect(geometry.barInsideAllocation).toBe(true);
-    expect(geometry.barWrapInsideBarSide).toBe(true);
-    expect(geometry.allPaintedSlotsInsideBar).toBe(true);
-    expect(geometry.allHitAreasInsideBarSide).toBe(true);
-    expect(geometry.touchHitAreasReach44px).toBe(true);
-    expect(geometry.stackInsideAllocation).toBe(true);
-    expect(geometry.labelsInsideStack).toBe(true);
-    expect(geometry.allCategoryRowsInsideStack).toBe(true);
+    expect(geometry).toEqual({
+      structureFound: true,
+      spendingInsideSection: true,
+      barInsideSpending: true,
+      allSegmentsInsideBar: true,
+      segmentsNeverOverlap: true,
+      allCategoryRowsInsidePanel: true,
+      controlsReach44px: true,
+      onlyFullSizeTapTargets: true,
+      rowParts: true,
+    });
     // Category names and percentage labels may use deliberate truncation at narrow widths.
     expect(await horizontalOverflow(funds)).toEqual([]);
 
@@ -183,7 +167,7 @@ for (const viewport of viewportCases) {
       const category = expectedCategories.includes("Student support")
         ? "Student support"
         : expectedCategories[0];
-      const option = stack.locator(`.folder-toggle[data-funds-category="${category}"]`);
+      const option = list.locator(`.funds-category-option[data-funds-category="${category}"]`);
       const matchingSegment = bar.locator(`.seg[data-category="${category}"]`);
       const filteredExpenses = CURRENT_PUBLICATION.expenses.filter(
         (expense) => expense.category === category,
@@ -192,7 +176,10 @@ for (const viewport of viewportCases) {
       await option.click();
       await expect(option).toHaveAttribute("aria-pressed", "true");
       await expect(matchingSegment).toHaveClass(/\bactive\b/u);
-      await expect(funds).not.toHaveAttribute("data-funds-category-journey", "active");
+      const opened = list.getByRole("group", { name: `Expenses in ${category}` });
+      await expect(opened).toBeVisible();
+      await expect(opened.getByRole("listitem")).toHaveCount(Math.min(5, filteredExpenses.length));
+      expect(await horizontalOverflow(funds)).toEqual([]);
       const explorerTrigger = funds.getByRole("button", {
         name: `All spending (${CURRENT_PUBLICATION.expenses.length})`,
       });
@@ -310,8 +297,7 @@ test("a transaction opens its exact receipt with filters cleared and no lingerin
   await receiptRow.getByRole("link", { name: "View document" }).click();
 
   await expect(explorer).toBeHidden();
-  // P9: the documents view opens with every filter cleared (like choosing a
-  // category resets the other selection); the row flashes, takes focus, and
+  // P9: the documents view opens with every filter cleared ; the row flashes, takes focus, and
   // the URL keeps the scope hash with no selection param.
   await expect(page).toHaveURL(/#records$/u);
   const targetDocument = page.locator(`[id="receipts-${expense.receipt}"]`);
@@ -320,116 +306,89 @@ test("a transaction opens its exact receipt with filters cleared and no lingerin
   await expect(targetDocument).toBeFocused();
   await expect(page.locator(".public-documents-context")).toHaveCount(0);
   await expect(
-    page.locator(`#funds .folder-toggle[data-funds-category="${expense.category}"]`),
+    page.locator(`#funds .funds-category-option[data-funds-category="${expense.category}"]`),
   ).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator('#documents input[type="search"]')).toHaveValue("");
   await expect(page.locator("#documents select")).toHaveValue("all");
 });
 
 for (const input of ["wheel", "PageDown"] as const) {
-  test(`category preview yields to ${input} input`, async ({ page }) => {
+  test(`an open category leaves ${input} scrolling to the reader`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/?term=ay-2026-2027-first-semester#funds");
     const funds = page.locator("#funds");
-    const category = funds.locator(".folder-toggle[data-funds-category]").first();
+    const category = funds.locator(".funds-category-option[data-funds-category]").first();
     await category.scrollIntoViewIfNeeded();
     await category.click();
-    await expect(funds).toHaveAttribute("data-funds-category-journey", "active");
+    await expect(funds.locator(".category-expenses")).toBeVisible();
+    const start = await page.evaluate(() => window.scrollY);
     if (input === "wheel") await page.mouse.wheel(0, 200);
     else await page.keyboard.press("PageDown");
-    await expect(funds).not.toHaveAttribute("data-funds-category-journey", "active");
-    await expect(page.locator(".funds-travel-lock.active")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(start);
+    expect(await page.locator("[data-public-shell]").evaluate((el: HTMLElement) => el.inert)).toBe(
+      false,
+    );
     await expect(category).toHaveAttribute("aria-pressed", "true");
     await expect(category).toBeFocused();
   });
 }
 
-test("category selection previews Documents and returns to the saved scroll position", async ({
-  page,
-}, testInfo) => {
-  test.skip(testInfo.project.name !== "chromium", "Journey timing runs in Chromium.");
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`a category opens in place and never moves the page (${reducedMotion})`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "Scroll position is checked in Chromium.");
 
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await page.goto("/?term=ay-2026-2027-first-semester#funds");
-  const funds = page.locator("#funds");
-  const allocation = funds.locator(".funds-explorer-allocation");
-  await allocation.scrollIntoViewIfNeeded();
-  const startScrollY = await page.evaluate(() => window.scrollY);
-  const category = expectedCategories.includes("Student support")
-    ? "Student support"
-    : expectedCategories[0];
-  const option = funds.locator(`.folder-toggle[data-funds-category="${category}"]`);
-
-  await option.click();
-  await expect(funds).toHaveAttribute("data-funds-category-journey", "active");
-  await expect(page.locator(".funds-travel-lock.active .funds-travel-status")).toContainText(
-    "Showing category documents",
-  );
-  await expect
-    .poll(async () =>
-      page
-        .locator("#documents .record-row.linked")
-        .first()
-        .evaluate((row) => {
-          const bounds = row.getBoundingClientRect();
-          const header =
-            document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 74;
-          return bounds.top >= header && bounds.bottom < innerHeight * 0.7;
-        }),
-    )
-    .toBe(true);
-  await expect(funds).not.toHaveAttribute("data-funds-category-journey", "active", {
-    timeout: 4000,
-  });
-
-  expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(startScrollY, 0);
-  await expect(option).toBeFocused();
-});
-
-test("reduced-motion category selection skips the Documents travel", async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "chromium",
-    "Reduced-motion preference is checked in Chromium.",
-  );
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?term=ay-2026-2027-first-semester#funds");
-  const funds = page.locator("#funds");
-  const category = expectedCategories.includes("Student support")
-    ? "Student support"
-    : expectedCategories[0];
-  const option = funds.locator(`.folder-toggle[data-funds-category="${category}"]`);
-
-  await option.click();
-  await expect(option).toHaveAttribute("aria-pressed", "true");
-  await expect(funds).not.toHaveAttribute("data-funds-category-journey", "active");
-  await expect(page.locator(".funds-travel-lock.active")).toHaveCount(0);
-});
-
-test("Escape cancels the category preview and returns to spending", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await page.goto("/?term=ay-2026-2027-first-semester#funds");
-  const funds = page.locator("#funds");
-  const option = funds.locator('.folder-toggle[data-funds-category="Student support"]');
-  await option.scrollIntoViewIfNeeded();
-  await option.evaluate((element) => {
-    element.addEventListener(
-      "click",
-      () => {
-        element.dataset.journeyOrigin = String(window.scrollY);
-      },
-      { capture: true, once: true },
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/?term=ay-2026-2027-first-semester#funds");
+    const funds = page.locator("#funds");
+    const category = expectedCategories.includes("Student support")
+      ? "Student support"
+      : expectedCategories[0];
+    const option = funds.locator(`.funds-category-option[data-funds-category="${category}"]`);
+    await option.evaluate((element) =>
+      element.scrollIntoView({ block: "center", behavior: "instant" }),
     );
+    const startScrollY = await page.evaluate(() => window.scrollY);
+    const top = (await option.boundingBox())!.y;
+
+    await option.click();
+    await expect(option).toHaveAttribute("aria-pressed", "true");
+    const expenses = funds.getByRole("group", { name: `Expenses in ${category}` });
+    await expect(expenses).toBeVisible();
+    // The documents of this category are marked where they are, without a trip there.
+    await expect(page.locator("#documents .record-row.linked")).not.toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(startScrollY, 0);
+    expect((await option.boundingBox())!.y).toBeCloseTo(top, 0);
+    await expect(option).toBeFocused();
   });
+}
 
-  await option.click();
-  const startScrollY = Number(await option.getAttribute("data-journey-origin"));
-  await expect(funds).toHaveAttribute("data-funds-category-journey", "active");
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(startScrollY + 32);
-  await page.keyboard.press("Escape");
+test("pressing the open category again closes it and keeps the place and focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/?term=ay-2026-2027-first-semester#funds");
+  const funds = page.locator("#funds");
+  const option = funds.locator('.funds-category-option[data-funds-category="Student support"]');
+  await option.evaluate((element) =>
+    element.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  const startScrollY = await page.evaluate(() => window.scrollY);
 
-  await expect(funds).not.toHaveAttribute("data-funds-category-journey", "active");
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(startScrollY);
+  await option.press("Enter");
+  await expect(funds.locator(".category-expenses")).toBeVisible();
+  await option.press("Enter");
+
+  await expect(funds.locator(".category-expenses")).toHaveCount(0);
+  await expect(option).toHaveAttribute("aria-pressed", "false");
+  await expect(funds.locator('[data-funds-category="all"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(startScrollY, 0);
   await expect(option).toBeFocused();
 });
 

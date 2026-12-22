@@ -46,10 +46,19 @@ test.describe("public footer activity", () => {
     await line.scrollIntoViewIfNeeded();
     await expect(line).toBeVisible();
     await expectFormattedStamp(line);
-    // The line belongs to the footer bottom row, centred like the legal links.
-    expect(await line.evaluate((element) => getComputedStyle(element).justifyContent)).toBe(
-      "center",
-    );
+    // The line belongs to the footer bottom row, on one line with the legal
+    // links and closing the row on the content's right edge.
+    const row = await line.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const bottom = element.closest(".public-footer-bottom")!.getBoundingClientRect();
+      const links = document.querySelector(".public-footer-links")!.getBoundingClientRect();
+      return {
+        edge: Math.abs(box.right - bottom.right),
+        level: Math.abs(box.top + box.height / 2 - (links.top + links.height / 2)),
+      };
+    });
+    expect(row.edge).toBeLessThanOrEqual(1);
+    expect(row.level).toBeLessThanOrEqual(1);
     // No duplicate stamp line leaked elsewhere on the page.
     expect(await page.locator(".public-footer-activity").count()).toBe(1);
     await page.locator(".public-footer-bottom").screenshot({
@@ -77,13 +86,13 @@ test.describe("public footer activity", () => {
         width: window.innerWidth,
         lines: element.getClientRects().length,
         overflow: element.scrollWidth - element.clientWidth,
-        justify: getComputedStyle(element).justifyContent,
+        contentLeft: element.closest(".public-footer-inner")!.getBoundingClientRect().left,
       };
     });
     expect(metrics.left).toBeGreaterThanOrEqual(0);
     expect(metrics.right).toBeLessThanOrEqual(metrics.width + 1);
     expect(metrics.overflow).toBeLessThanOrEqual(1);
-    expect(metrics.justify).toBe("center");
+    expect(Math.abs(metrics.left - metrics.contentLeft)).toBeLessThanOrEqual(1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);

@@ -17,7 +17,8 @@ const projectTargetSelector = [
   'section[aria-labelledby="project-evidence-title"] :is(a, button)',
   'section[aria-labelledby="related-projects-title"] :is(a, button)',
 ].join(", ");
-const financeTargetSelector = "#funds .folder-amount, #funds .folder-toggle, #funds .stack-labels";
+const financeTargetSelector =
+  "#funds .bar, #funds .funds-category-option, #funds .funds-category-option-total";
 
 type FeedbackGeometry = Readonly<{
   visible: boolean;
@@ -345,7 +346,7 @@ for (const width of [1440, 1280, 1024]) {
       await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
       await expect(page).toHaveURL(/#funds$/);
       await expect(header).toHaveClass(/is-scrolled/);
-      await expect(page.locator("#funds .folder-amount").first()).toBeVisible();
+      await expect(page.locator("#funds .funds-category-option-total").first()).toBeVisible();
       await expect
         .poll(async () => {
           const report = await measureFeedbackGeometry(page, financeTargetSelector);
@@ -392,7 +393,7 @@ test("mobile 390px finance and project details keep labels clear and reveal inte
     await expect
       .poll(() => page.evaluate(() => document.documentElement.dataset.initialSectionHash ?? ""))
       .toBe("");
-    await expect(page.locator("#funds .stack-labels")).toBeVisible();
+    await expect(page.locator("#funds .spending-list")).toBeVisible();
     await expect(fab).toBeHidden();
     const landedFinance = await measureFeedbackGeometry(page, financeTargetSelector);
     expect(landedFinance.checkedTargets).toBeGreaterThan(0);

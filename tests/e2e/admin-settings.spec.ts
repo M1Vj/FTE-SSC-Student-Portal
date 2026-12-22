@@ -186,16 +186,18 @@ async function expectPublicStatement(page: Page, lines: StatementLines) {
     "aria-label",
     `${lines.line1} ${lines.line2} ${lines.line3} ${lines.line4}`,
   );
-  await expect(statement.locator(".reveal-line")).toHaveText([
+  const sentences = statement.locator(":scope > span");
+  await expect(sentences).toHaveText([
     `${lines.line1} ${lines.line2}`,
     `${lines.line3} ${lines.line4}`,
   ]);
   await expect(statement.locator("em")).toHaveText([lines.line2, lines.line4]);
-  await expect(statement).toHaveCSS("text-align", "center");
-  const emDisplays = await statement
-    .locator("em")
-    .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).display));
-  expect(emDisplays).toEqual(["block", "block"]);
+  await expect(statement).toHaveCSS("text-align", "start");
+  // Each pair of lines is one sentence on its own row.
+  const displays = await sentences.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).display),
+  );
+  expect(displays).toEqual(["block", "block"]);
   const fragments = await statement.evaluate((element) => {
     const rows: { text: string; y: number }[] = [];
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -215,15 +217,16 @@ async function expectPublicStatement(page: Page, lines: StatementLines) {
   });
   const visualLines: { text: string; y: number }[] = [];
   for (const row of fragments) {
-    const sameLine = visualLines.some(
-      (line) => line.text === row.text || Math.abs(line.y - row.y) <= 3,
-    );
-    if (!sameLine) visualLines.push(row);
+    if (!visualLines.some((line) => line.text === row.text)) visualLines.push(row);
   }
   expect(
     visualLines.map((line) => line.text),
-    "statement renders four visual lines",
+    "statement shows its four parts in reading order",
   ).toEqual([lines.line1, lines.line2, lines.line3, lines.line4]);
+  const [first, second, third, fourth] = visualLines.map((line) => line.y);
+  expect(second!, "the second sentence starts below the first").toBeLessThan(third!);
+  expect(first!).toBeLessThanOrEqual(second!);
+  expect(third!).toBeLessThanOrEqual(fourth!);
 }
 
 test("settings announcement control, history, spacing and save flows", async ({ page }) => {

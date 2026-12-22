@@ -42,10 +42,9 @@ for (const width of [320, 393, 768, 1280, 1440]) {
       "true",
     );
     await expect(page.locator('.bar .seg[data-category="Student support"]')).toBeVisible();
-    await expect(page.locator("#funds")).not.toHaveAttribute(
-      "data-funds-category-journey",
-      "active",
-    );
+    await expect(
+      page.locator("#funds").getByRole("group", { name: "Expenses in Student support" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: /All spending \(\d+\)/u }).click();
     const explorer = page.getByRole("dialog", { name: "Spending explorer" });
     const categoryFilter = explorer.getByRole("combobox", { name: "Filter spending by category" });
@@ -63,17 +62,20 @@ for (const width of [320, 393, 768, 1280, 1440]) {
     await expect(explorer.locator("[data-funds-transaction]")).toHaveCount(studentSupportCount);
     await explorer.getByRole("button", { name: "Close" }).click();
     await expect(explorer).toBeHidden();
-    const trainingArc = page.getByRole("button", { name: /Show Training receipts/ });
-    await trainingArc.focus();
-    await trainingArc.press("Enter");
+    // The bar is a control only where its segments are wide enough for a pointer.
+    const training =
+      width < 768
+        ? page.locator('.funds-category-option[data-funds-category="Training"]')
+        : page.locator("#funds .bar").getByRole("button", { name: /^Training, / });
+    await training.focus();
+    await training.press("Enter");
     await expect(page.locator('[data-funds-category="Training"]')).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(page.locator("#funds")).not.toHaveAttribute(
-      "data-funds-category-journey",
-      "active",
-    );
+    await expect(
+      page.locator("#funds").getByRole("group", { name: "Expenses in Training" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: /All spending \(\d+\)/u }).click();
     await expect(categoryFilter).toHaveValue("all");
     await expect(explorer.locator("[data-funds-transaction]")).toHaveCount(
@@ -90,13 +92,8 @@ for (const width of [320, 393, 768, 1280, 1440]) {
     await explorer.getByRole("button", { name: "Close" }).click();
     await expect(explorer).toBeHidden();
     await page.locator('[data-funds-category="Student support"]').click();
-    await expect(page.locator("#funds")).toHaveAttribute("data-funds-category-journey", "active");
     await expect(page.locator("#documents .record-row.linked")).not.toHaveCount(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator("#funds")).not.toHaveAttribute(
-      "data-funds-category-journey",
-      "active",
-    );
     await page.getByRole("button", { name: /All spending \(\d+\)/u }).click();
     await expect(page.getByRole("dialog", { name: "Spending explorer" })).toBeVisible();
     await page.locator('[data-funds-transaction="OR-2026-040"] a').click();

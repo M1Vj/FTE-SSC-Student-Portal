@@ -4,16 +4,19 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Payable } from "../../src/domain/payments";
 import { paymentFixtures } from "../../src/domain/payments-fixture";
 import { adminLogin, sandboxOrigin } from "./helpers/admin-login.mjs";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 import { afterPaymentRateLimit } from "./helpers/payments-rate-limit";
 
-test("Escape cancels the finance showcase and restores interaction", async ({ page }) => {
+test("Escape beside an open category leaves the page interactive and focus in place", async ({
+  page,
+}) => {
   await page.goto("/#funds");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
-  const trigger = page.locator('.folder-toggle[data-funds-category="Student support"]');
+  const trigger = page.locator('.funds-category-option[data-funds-category="Student support"]');
   await trigger.click();
-  await expect(page.locator("#funds")).toHaveAttribute("data-funds-category-journey", "active");
+  await expect(page.locator("#funds .category-expenses")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("#funds")).not.toHaveAttribute("data-funds-category-journey", "active");
+  await expect(trigger).toHaveAttribute("aria-pressed", "true");
   expect(
     await page.locator("[data-public-shell]").evaluate((el) => (el as HTMLElement).inert),
   ).toBe(false);
@@ -69,32 +72,34 @@ test("public showcase fits phones, tablets and desktops with reachable officer c
         ),
     ).toBeGreaterThanOrEqual(-1);
     await page.locator("#officers").scrollIntoViewIfNeeded();
-    const next = page.getByRole("button", { name: "Next officer", exact: true });
-    await next.scrollIntoViewIfNeeded();
-    await expect(next).toBeVisible();
-    expect(
-      await next.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return hit === el || el.contains(hit);
-      }),
-    ).toBe(true);
+    // Every officer is in the grid, so each name is reachable without a carousel.
+    const names = page.locator("#officers [data-officer-card] .officer-name-link");
+    expect(await names.count()).toBeGreaterThan(1);
+    for (const name of await names.all()) {
+      await name.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await expect(name).toBeVisible();
+      expect(
+        await name.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return r.height >= 44 && (hit === el || el.contains(hit));
+        }),
+      ).toBe(true);
+    }
   }
 });
 
-test("officer navigation and profile closure preserve the page position and focus", async ({
+test("officer profile opening and closure preserve the page position and focus", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
-  await page.getByRole("button", { name: "Next officer", exact: true }).scrollIntoViewIfNeeded();
-  const scroll = await page.evaluate(() => scrollY);
-  await page.getByRole("button", { name: "Next officer", exact: true }).click();
-  await expect(page.locator("[data-officers-status]")).toContainText("Nico Solis");
-  expect(await page.evaluate(() => scrollY)).toBe(scroll);
-  const opener = page.locator("#officers [data-officer-card].is-active .officer-name-link");
+  const opener = page
+    .locator("#officers [data-officer-card]")
+    .filter({ hasText: "Nico Solis" })
+    .locator(".officer-name-link");
   await expect(opener).toContainText("Nico Solis");
   await opener.scrollIntoViewIfNeeded();
   const openScroll = await page.evaluate(() => scrollY);
@@ -112,12 +117,10 @@ test("officer navigation and profile closure preserve the page position and focu
   ).toBe(false);
 });
 
-test("footer reveal stays readable and feedback returns focus to its page action", async ({
-  page,
-}) => {
+test("footer lines stay readable and feedback returns focus to its launcher", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto("/feedback");
-  const opener = page.getByTestId("feedback-page-open-dialog");
+  await page.goto("/");
+  const opener = await showFeedbackLauncher(page);
   await opener.click();
   const dialog = page.locator("#public-feedback-dialog");
   await expect(dialog).toBeVisible();
@@ -126,7 +129,7 @@ test("footer reveal stays readable and feedback returns focus to its page action
   await expect(opener).toBeFocused();
   await page.locator("footer").scrollIntoViewIfNeeded();
   await expect(page.locator("footer")).toHaveAttribute("data-visible", "true");
-  for (const line of await page.locator("footer .reveal-line").all()) {
+  for (const line of await page.locator(".public-footer-statement > span").all()) {
     expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
 });
@@ -140,7 +143,7 @@ async function checkVisibleLabels(page: Page) {
 }
 
 for (const width of [320, 1440]) {
-  test(`Given a selected term at ${width}px, feedback has one opener and restores focus and the home launcher`, async ({
+  test(`Given a selected term at ${width}px, the feedback page has one form and the home launcher restores focus`, async ({
     page,
   }) => {
     const term = "ay-2025-2026-second-semester";
@@ -148,19 +151,34 @@ for (const width of [320, 1440]) {
     await page.goto(`/feedback?term=${term}`);
     await page.locator('[data-public-shell-ready="true"]').waitFor();
     const launcher = page.locator("#feedback");
-    await expect(launcher).toHaveCount(1);
-    await expect(launcher).toBeHidden();
-    const opener = page.getByRole("button", { name: "Share feedback", exact: true });
-    await expect(opener).toHaveCount(1);
-    await expect(opener).toBeVisible();
+    const dialog = page.locator("#public-feedback-dialog");
+    // The page has the form itself, so it offers no second way to open it.
+    await expect(launcher).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    const form = page.locator("#feedbackForm");
+    await expect(form).toHaveCount(1);
+    await expect(form).toBeVisible();
     await expect(
       page.locator("footer").getByRole("button", { name: /feedback/i, includeHidden: true }),
     ).toHaveCount(0);
     await checkVisibleLabels(page);
-    const dialog = page.locator("#public-feedback-dialog");
+    await form.locator("#feedbackType").focus();
+    for (const id of ["anonymousFeedback", "feedbackName", "feedbackEmail", "feedbackMessage"]) {
+      await page.keyboard.press("Tab");
+      await expect(form.locator(`#${id}`)).toBeFocused();
+    }
+    await page.keyboard.press("Tab");
+    await expect(form.getByRole("button", { name: "Send feedback", exact: true })).toBeFocused();
+    const home = page.getByRole("link", { name: "Return to the Student Portal" });
+    await expect(home).toHaveAttribute("href", `/?term=${term}`);
+    await home.click();
+    await expect(page.locator("#hero")).toHaveAttribute("data-term", term);
+    await showFeedbackLauncher(page);
+    await expect(launcher).toHaveCount(1);
+    await expect(launcher).toHaveAccessibleName("Suggestions & feedback");
     for (const input of ["pointer", "keyboard"]) {
-      if (input === "pointer") await opener.click();
-      else await opener.press("Enter");
+      if (input === "pointer") await launcher.click();
+      else await launcher.press("Enter");
       await expect(dialog).toHaveCount(1);
       await expect(dialog).toBeVisible();
       await expect(page.locator("dialog[open]")).toHaveCount(1);
@@ -168,14 +186,8 @@ for (const width of [320, 1440]) {
       if (input === "pointer") await checkVisibleLabels(page);
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
-      await expect(opener).toBeFocused();
+      await expect(launcher).toBeFocused();
     }
-    const home = page.getByRole("link", { name: "Return to the Student Portal" });
-    await expect(home).toHaveAttribute("href", `/?term=${term}`);
-    await home.click();
-    await expect(page.locator("#hero")).toHaveAttribute("data-term", term);
-    await expect(launcher).toBeVisible();
-    await expect(launcher).toHaveAccessibleName("Suggestions & feedback");
   });
 }
 

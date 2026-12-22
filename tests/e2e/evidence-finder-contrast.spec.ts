@@ -42,12 +42,11 @@ test.describe("public gallery and spending contrast", () => {
     await page.goto(`/?term=${currentTerm}#funds`);
     await page.locator("#funds").scrollIntoViewIfNeeded();
     const categories = page.locator(
-      '#funds .folder-toggle[data-funds-category]:not([data-funds-category="all"])',
+      '#funds .funds-category-option[data-funds-category]:not([data-funds-category="all"])',
     );
-    await expect(page.locator('#funds .folder-toggle[data-funds-category="all"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(
+      page.locator('#funds .funds-category-option[data-funds-category="all"]'),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(categories.first()).toHaveAttribute("aria-pressed", "false");
     expect(await categories.count()).toBeGreaterThan(2);
 

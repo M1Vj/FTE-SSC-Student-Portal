@@ -90,7 +90,7 @@ test.describe("first-visit public redesign", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?term=${currentTerm}#funds`);
     const funds = page.locator("#funds");
-    const category = funds.locator('.folder-toggle[data-funds-category="Student support"]');
+    const category = funds.locator('.funds-category-option[data-funds-category="Student support"]');
     await category.click();
     await expect(category).toHaveAttribute("aria-pressed", "true");
 

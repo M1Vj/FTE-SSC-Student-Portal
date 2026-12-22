@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { adminLogin } from "./helpers/admin-login.mjs";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 const historicalTerm = "ay-2025-2026-second-semester";
 const currentTerm = "ay-2026-2027-first-semester";
@@ -18,8 +19,6 @@ async function openOfficer(page: Page, index: number) {
   );
   const card = page.locator("#officers [data-officer-card]").nth(index);
   await expect(card).toBeVisible();
-  await card.evaluate((element) => (element as HTMLElement).click());
-  await expect(card).toHaveAttribute("aria-current", "true");
   const trigger = card.locator(".officer-name-link");
   await expect(trigger).toBeEnabled();
   await trigger.click();
@@ -282,12 +281,17 @@ test.describe("audit dataset and global presentation contracts", () => {
         expect(destination.pathname).toBe(pathname);
         expect(destination.searchParams.get("term")).toBe(currentTerm);
       }
-      // A4 (round 3 lane A): the floating launcher is the single feedback
-      // entry point on every width; menu and footer entries are gone.
-      // Scroll the footer back out of view first — the launcher parks
-      // while the footer overlaps its corner.
-      await page.evaluate(() => window.scrollTo({ top: 0 }));
+      await expect(footer.getByRole("link", { name: "Feedback", exact: true })).toHaveAttribute(
+        "href",
+        `/feedback?term=${currentTerm}`,
+      );
+      // The floating launcher parks while the footer overlaps its corner, and
+      // on phones while the service tiles (one of them is Feedback) are on
+      // screen. It is back once the tiles have scrolled past.
       const feedback = page.locator("#feedback");
+      await page.evaluate(() => window.scrollTo({ top: 0 }));
+      if (width < 768) await expect(feedback).toBeHidden();
+      await showFeedbackLauncher(page);
       await expect(feedback).toBeVisible();
       await expect(feedback).toBeEnabled();
       await expect(feedback).toHaveAttribute("aria-haspopup", "dialog");
@@ -336,8 +340,6 @@ test.describe("officer accountability", () => {
       const cards = page.locator("#officers [data-officer-card]");
       await expect(cards).toHaveCount(4);
       for (const card of await cards.all()) {
-        await card.evaluate((element) => (element as HTMLElement).click());
-        await expect(card).toHaveAttribute("aria-current", "true");
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator("h3")).toBeVisible();
         const dimensions = await card.evaluate((element) => ({
@@ -543,7 +545,7 @@ test.describe("funds and editorial project experience", () => {
     await expect(
       demo.getByRole("heading", { name: "Spending by category", exact: true }),
     ).toBeVisible();
-    await expect(demo.locator(".funds-explorer-layout")).toBeVisible();
+    await expect(demo.locator(".spending-by-category")).toBeVisible();
     await expect(demo.locator('[data-funds-category="all"]')).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -1039,8 +1041,7 @@ test("one-page navigation exposes stable anchors and council access", async ({ p
   await expect(
     page.getByRole("heading", { name: "What your council is working on", exact: true }),
   ).toBeVisible();
-  // A10d (round 3 lane A): footer signature carries the motto in two
-  // reveal lines; assert each line's current text instead of the old copy.
+  // The footer statement carries the motto in two lines; assert each one.
   await expect(page.getByText("Transparency creates trust.", { exact: true })).toBeVisible();
   await expect(page.getByText("Accountability builds leadership.", { exact: true })).toBeVisible();
   expect(
@@ -1247,7 +1248,7 @@ test("SSR navigation fallback is branded, stable, and keeps canonical root secti
 
 test("motto is visibly rendered as part of the footer hierarchy", async ({ page }) => {
   await page.goto("/");
-  const motto = page.locator(".public-footer-signature p");
+  const motto = page.locator(".public-footer-statement");
   await expect(motto).toBeVisible();
   const box = await motto.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThan(120);
@@ -1259,8 +1260,8 @@ test("footer motto resets inherited pill styling and preserves authored casing",
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(`/?term=${currentTerm}`);
-  const motto = page.locator(".public-footer-signature p");
-  // The signature splits across two reveal lines, so assert each line.
+  const motto = page.locator(".public-footer-statement");
+  // The statement has one sentence per line, so assert each line.
   await expect(motto).toContainText("Transparency creates trust.");
   await expect(motto).toContainText("Accountability builds leadership.");
   await expect(motto).toHaveCSS("text-transform", "none");

@@ -8,6 +8,7 @@ import { fixturePublicBoardRepository } from "../../src/domain/public-board-fixt
 import type { PublicBoardReady } from "../../src/domain/public-board";
 import { testTempPath } from "../fixtures/temporary-directory";
 import type { PinnedDialogProps } from "./helpers/r8-pinned-dialogs";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 const phase = process.env.R8_SHOTS === "before" ? "before" : "after";
 const directory = testTempPath("fte-orc/r8");
@@ -118,7 +119,7 @@ async function officer(page: Page, source = home) {
   const shortWindow = viewport !== null && viewport.height < 500;
   if (shortWindow) await page.setViewportSize({ ...viewport, height: 758 });
   await page.goto(`${source}#officers`);
-  const trigger = page.locator("#officersRail .officer-card.is-active .officer-name-link");
+  const trigger = page.locator("#officersRail .officer-card[data-index='0'] .officer-name-link");
   await trigger.click();
   const dialog = page.locator("#profileDialog");
   await expect(dialog).toBeVisible();
@@ -215,7 +216,7 @@ for (const width of [500, 1180]) {
         .scrollIntoViewIfNeeded();
       await shot(111, "carousel-arrow");
       await page.goto(`${pinned ? pinnedHome : home}#officers`);
-      await page.locator("#officersRail .officer-card.is-active").scrollIntoViewIfNeeded();
+      await page.locator("#officersRail .officer-card[data-index='0']").scrollIntoViewIfNeeded();
       await shot(111, "officer-arrow");
       await page.goto("/contact");
       await shot(111, "contact-arrow");
@@ -312,8 +313,8 @@ for (const [width, height] of [
 
 test("Feedback retains bounded contained body scrolling (#110)", async ({ page }) => {
   await page.setViewportSize({ width: 500, height: 758 });
-  await page.goto("/feedback");
-  await page.getByTestId("feedback-page-open-dialog").click();
+  await page.goto("/");
+  await (await showFeedbackLauncher(page)).click();
   const body = page.locator("#public-feedback-dialog .feedback-body");
   await expect(body).toHaveCSS("overscroll-behavior-y", "contain");
   await wheelOver(page, body, 10000);
@@ -428,7 +429,7 @@ test("all five action sites render decorative SVG arrows (#111)", async ({ page 
   await check(
     page.locator('.project-showcase-card[data-active="true"] .project-card-title-link').first(),
   );
-  await check(page.locator("#officersRail .officer-card.is-active .officer-name-link"));
+  await check(page.locator("#officersRail .officer-card[data-index='0'] .officer-name-link"));
   await page.goto("/projects");
   await check(page.locator(".all-projects-link").first());
   await page.goto("/projects/peer-tutoring-circles?term=ay-2025-2026-second-semester");

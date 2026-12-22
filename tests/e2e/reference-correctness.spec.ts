@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { HISTORICAL_TERM_SLUG, PUBLIC_TERMS } from "../../src/domain/public-board-fixture";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -7,24 +8,27 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("mobile officer arrows move the deck without moving the page", async ({ page }) => {
+test("mobile officers are all on the page, two across, without a carousel", async ({ page }) => {
   await page.goto("/");
   const officers = page.locator("#officers");
-  const next = officers.getByRole("button", { name: "Next officer", exact: true });
-  const previous = officers.getByRole("button", { name: "Previous officer", exact: true });
-  await next.scrollIntoViewIfNeeded();
-  const active = officers.locator("[data-officer-card].is-active h3");
-  const firstName = await active.innerText();
-  await expect(previous).toBeDisabled();
-  const scroll = await page.evaluate(() => scrollY);
-
-  await next.click();
-  await expect(active).not.toHaveText(firstName);
-  await expect(officers.locator("[data-officers-status]")).toContainText("Officer 2 of");
-  expect(await page.evaluate(() => scrollY)).toBe(scroll);
-
-  await previous.click();
-  await expect(active).toHaveText(firstName);
+  await officers.scrollIntoViewIfNeeded();
+  const cards = officers.locator("[data-officer-card]");
+  expect(await cards.count()).toBeGreaterThan(1);
+  await expect(officers.getByRole("button", { name: /^(Next|Previous) officer$/ })).toHaveCount(0);
+  for (const card of await cards.all()) {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator("h3")).toBeVisible();
+    await expect(card.locator(".role")).toBeVisible();
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  const [first, second] = [
+    (await cards.nth(0).boundingBox())!,
+    (await cards.nth(1).boundingBox())!,
+  ];
+  expect(second.y).toBeCloseTo(first.y, 0);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
 });
 
 test("mobile document rows stack without desktop headings or overflow", async ({ page }) => {
@@ -74,8 +78,7 @@ for (const label of ["Privacy", "Terms"] as const) {
 
 test("feedback has a visible text trigger and opens a dismissible dialog", async ({ page }) => {
   await page.goto("/");
-  const trigger = page.locator("#feedback");
-  await expect(trigger).toBeVisible();
+  const trigger = await showFeedbackLauncher(page);
   await expect(trigger).toContainText(/suggestions.*feedback/iu);
   await trigger.click();
   const dialog = page.locator("#public-feedback-dialog");
@@ -91,7 +94,7 @@ test("historical officer profile shows the selected publication term", async ({ 
   await page.goto(`/?term=${encodeURIComponent(term.slug)}`);
   const officers = page.locator("#officers");
   await expect(officers).toHaveAttribute("data-term", term.slug);
-  const trigger = officers.locator(".officer-card.is-active button.officer-name-link");
+  const trigger = officers.locator(".officer-card[data-index='0'] button.officer-name-link");
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();
   const dialog = page.locator("#profileDialog");

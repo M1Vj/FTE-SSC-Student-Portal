@@ -91,7 +91,7 @@ test("pointer save changes the admin and public list and a stale session must re
     await publicPage.reload();
     const expectedPublic = proposed.filter((id) => activeIds.includes(id));
     await expect.poll(() => publicIds(publicPage)).toEqual(expectedPublic);
-    await expect(publicPage.locator("#officersRail .officer-card.is-active")).toHaveAttribute(
+    await expect(publicPage.locator("#officersRail .officer-card[data-index='0']")).toHaveAttribute(
       "data-officer-id",
       original[2]!,
     );

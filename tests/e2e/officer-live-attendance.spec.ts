@@ -218,7 +218,7 @@ for (const width of [1440, 390]) {
               },
               liveBoard(board, mode),
             );
-            const card = page.locator(".officer-card.is-active");
+            const card = page.locator(".officer-card[data-index='0']");
             if (
               process.env.OFFATT_SHOTS_TAG &&
               ["split", "unrecorded", "aggregate5", "empty"].includes(mode)
@@ -251,23 +251,17 @@ for (const width of [1440, 390]) {
           }
           await openProfile(bundle);
           const dialog = page.locator("#profileDialog");
-          const card = page.locator(".officer-card.is-active");
+          const card = page.locator(".officer-card[data-index='0']");
           if (mode === "mixed") {
             const emptyCard = page.locator(".officer-card").filter({ hasText: "President X" });
             const recordedCard = page.locator(".officer-card").filter({ hasText: "Officer Y" });
-            await expect(emptyCard).toHaveAttribute("aria-current", "true");
             await expect(emptyCard.locator(".attendance-row")).toHaveCount(0);
             await expect(dialog.locator("#dialogAttendanceCount")).toHaveText("0 held meetings");
             await dialog.locator("#dialogClose").click();
             await expect(emptyCard.locator(".officer-name-link")).toBeFocused();
 
-            await page.getByRole("button", { name: "Next officer" }).click();
-            await expect(recordedCard).toHaveAttribute("aria-current", "true");
-            await expect(emptyCard.locator(".attendance-row")).toHaveCount(0);
-            await expect(recordedCard.locator(".attendance-row")).toHaveAttribute(
-              "aria-hidden",
-              "false",
-            );
+            // Both officers are on the page; only the one with records shows a rate.
+            await expect(recordedCard.locator(".attendance-row")).toBeVisible();
             await expect(recordedCard.locator(".attendance-row")).not.toHaveCSS("opacity", "0");
             await expect(recordedCard.locator(".attendance-legend > span")).toHaveText(
               "Unexcused 1 · 100%",
@@ -278,14 +272,8 @@ for (const width of [1440, 390]) {
             await dialog.locator("#dialogClose").click();
             await expect(recordedCard.locator(".officer-name-link")).toBeFocused();
 
-            await page.getByRole("button", { name: "Previous officer" }).click();
-            await expect(emptyCard).toHaveAttribute("aria-current", "true");
             await expect(emptyCard.locator(".attendance-row")).toHaveCount(0);
-            await expect(recordedCard.locator(".attendance-row")).toHaveAttribute(
-              "aria-hidden",
-              "true",
-            );
-            await expect(recordedCard.locator(".attendance-row")).toHaveCSS("opacity", "0");
+            await expect(recordedCard.locator(".attendance-row")).toBeVisible();
             expect(errors).toEqual([]);
             return;
           }
@@ -308,7 +296,7 @@ for (const width of [1440, 390]) {
                   : ["Present 5 · 83%", "Not recorded 1 · 17%"];
             await expect(dialog.locator(".attendance-legend > span")).toHaveText(labels);
             await expect(
-              page.locator(".officer-card.is-active .attendance-legend > span"),
+              page.locator(".officer-card[data-index='0'] .attendance-legend > span"),
             ).toHaveText(labels);
             const widths =
               mode === "split"
@@ -329,7 +317,9 @@ for (const width of [1440, 390]) {
               await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
             ).toBe(true);
             await dialog.locator("#dialogClose").click();
-            await expect(page.locator(".officer-card.is-active .officer-name-link")).toBeFocused();
+            await expect(
+              page.locator(".officer-card[data-index='0'] .officer-name-link"),
+            ).toBeFocused();
             expect(errors).toEqual([]);
             return;
           }

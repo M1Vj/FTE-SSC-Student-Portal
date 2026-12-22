@@ -123,7 +123,7 @@ for (const theme of ["light", "dark"]) {
     // Exercise the component's real missing-image fallback without changing fixture data.
     await page.route("**/mock/officers/**", (route) => route.abort());
     await page.goto("/#officers");
-    const source = page.locator("#officersRail .officer-card.is-active");
+    const source = page.locator("#officersRail .officer-card[data-index='0']");
     await source.evaluate((card) => card.scrollIntoView({ behavior: "instant", block: "center" }));
     await expect(source.locator(".officer-initials")).toBeVisible();
     const samples = await page.evaluate(async () => {
@@ -156,7 +156,7 @@ for (const theme of ["light", "dark"]) {
       };
       document
         .querySelector<HTMLButtonElement>(
-          "#officersRail .officer-card.is-active .officer-name-link",
+          "#officersRail .officer-card[data-index='0'] .officer-name-link",
         )!
         .click();
       await new Promise<void>((resolve) => {

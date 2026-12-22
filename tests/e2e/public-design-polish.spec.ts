@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 for (const width of [1440, 390]) {
   for (const theme of ["light", "dark"] as const) {
@@ -115,7 +116,7 @@ for (const width of [1440, 390]) {
         page,
       }) => {
         await page.goto("/");
-        await page.locator("#feedback").click();
+        await (await showFeedbackLauncher(page)).click();
         const dialog = page.locator("#public-feedback-dialog");
         await expect(dialog).toHaveAttribute("data-morph-phase", "open");
         const gaps = await dialog.evaluate((el) => {
@@ -225,7 +226,8 @@ for (const width of [320, 390, 1440]) {
           "#hero-title, #services-title, #projects-heading, #funds-title, #documents-title, #officers-title",
         );
         await expect(headings).toHaveCount(6);
-        if (width < 768) await expect(page.locator("#feedback")).toBeVisible();
+        // On phones the button waits until the service tiles have scrolled past.
+        if (width < 768) await expect(page.locator("#feedback")).toBeHidden();
 
         const pageColor = await page.evaluate(() => {
           const probe = document.createElement("span");
@@ -301,37 +303,51 @@ for (const width of [320, 390, 1440]) {
             copy,
           ).toBeLessThanOrEqual(1);
           if (width < 768) {
-            const intersections = await page.locator("#feedback").evaluate((fab) => {
-              const box = fab.getBoundingClientRect();
-              const overlaps: string[] = [];
-              for (const element of document.querySelectorAll(
-                "#hero-title, .home-hero-lede, .event-topline, .event-title, .event-hero-summary, #services-title, .student-services-lede, .student-services-actions",
-              )) {
-                const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-                const range = document.createRange();
-                while (walker.nextNode()) {
-                  const node = walker.currentNode;
-                  if (
-                    !node.textContent?.trim() ||
-                    node.parentElement?.closest(".sr-only, [aria-hidden=true]")
-                  )
-                    continue;
-                  range.selectNodeContents(node);
-                  if (
-                    [...range.getClientRects()].some(
-                      (rect) =>
-                        rect.left < box.right &&
-                        rect.right > box.left &&
-                        rect.top < box.bottom &&
-                        rect.bottom > box.top,
+            const visibleOverlaps = () =>
+              page.locator("#feedback").evaluate((fab) => {
+                if (!fab.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+                  return [];
+                const box = fab.getBoundingClientRect();
+                const overlaps: string[] = [];
+                for (const element of document.querySelectorAll(
+                  "#hero-title, .home-hero-lede, .event-topline, .event-title, .event-hero-summary, #services-title, .service-tiles, .service-followup",
+                )) {
+                  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                  const range = document.createRange();
+                  while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (
+                      !node.textContent?.trim() ||
+                      node.parentElement?.closest(".sr-only, [aria-hidden=true]")
                     )
-                  )
-                    overlaps.push(element.id || element.className);
+                      continue;
+                    range.selectNodeContents(node);
+                    if (
+                      [...range.getClientRects()].some(
+                        (rect) =>
+                          rect.left < box.right &&
+                          rect.right > box.left &&
+                          rect.top < box.bottom &&
+                          rect.bottom > box.top,
+                      )
+                    )
+                      overlaps.push(element.id || element.className);
+                  }
                 }
-              }
-              return overlaps;
-            });
-            expect(intersections, copy).toEqual([]);
+                return overlaps;
+              });
+            // Scrolling up is what brings the button back, so walk up from below
+            // the tiles: wherever it shows, it must not sit on the text there.
+            await showFeedbackLauncher(page);
+            for (let top = await page.evaluate(() => scrollY); top > 0; top -= 120) {
+              await page.evaluate(
+                (y) => scrollTo({ top: Math.max(0, y), behavior: "instant" }),
+                top,
+              );
+              await expect.poll(visibleOverlaps, { message: `${copy} at ${top}` }).toEqual([]);
+            }
+            await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+            await expect(page.locator("#feedback")).toBeHidden();
           }
           if (copy === "normal") {
             const scan = await new AxeBuilder({ page })

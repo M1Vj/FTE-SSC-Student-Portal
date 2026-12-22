@@ -12,13 +12,13 @@ async function landOnOfficers(page: Page) {
 }
 
 for (const width of [1440, 390]) {
-  test(`Student services label has enough contrast at ${width}px`, async ({ page }) => {
+  test(`Student services tile text has enough contrast at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto("/#services");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    const label = "#services .public-section-eyebrow";
-    await expect(page.locator(label)).toBeVisible();
+    const label = "#services .service-tile-line";
+    await expect(page.locator(label).first()).toBeVisible();
     const result = await new AxeBuilder({ page })
       .include(label)
       .withRules(["color-contrast"])
@@ -37,14 +37,13 @@ for (const width of [1440, 390]) {
   });
 
   for (const activation of ["pointer", "Enter", "Space"] as const) {
-    test(`Given a non-active officer at ${width}px, ${activation} activates and opens its profile`, async ({
+    test(`Given an officer in the grid at ${width}px, ${activation} activates and opens its profile`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await landOnOfficers(page);
       const card = page.locator("#officersRail [data-officer-card]").nth(1);
       const trigger = card.locator(".officer-name-link");
-      await expect(card).not.toHaveClass(/is-active/);
       await expect(trigger).toBeEnabled();
       const name = ((await trigger.textContent()) ?? "").trim();
       expect(name).toBeTruthy();
@@ -60,13 +59,9 @@ for (const width of [1440, 390]) {
           }
           return null;
         });
-        if (width === 1440) {
-          expect(position).not.toBeNull();
-          await page.mouse.click(position!.x, position!.y);
-        } else {
-          // The phone deck covers adjacent names; exercise their native click activation.
-          await trigger.evaluate((button: HTMLButtonElement) => button.click());
-        }
+        // No card covers another one, so the name takes a real click at every width.
+        expect(position).not.toBeNull();
+        await page.mouse.click(position!.x, position!.y);
       } else {
         await page.locator("#officersRail .officer-name-link").first().focus();
         await page.keyboard.press("Tab");
@@ -75,7 +70,6 @@ for (const width of [1440, 390]) {
       }
       const dialog = page.locator("#profileDialog");
       await expect(dialog).toHaveAttribute("data-morph-phase", "open");
-      await expect(card).toHaveClass(/is-active/);
       await expect(dialog.locator("#dialogName")).toHaveText(name);
       await expect(dialog.locator("#dialogClose")).toBeFocused();
       await page.keyboard.press("Escape");
@@ -108,7 +102,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test("Given reduced motion, a non-active officer opens without morph layers", async ({ page }) => {
+test("Given reduced motion, an officer opens without morph layers", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await landOnOfficers(page);
   const card = page.locator("#officersRail [data-officer-card]").nth(1);
@@ -117,26 +111,25 @@ test("Given reduced motion, a non-active officer opens without morph layers", as
   await trigger.press("Enter");
   const dialog = page.locator("#profileDialog");
   await expect(dialog).toHaveAttribute("data-morph-phase", "open");
-  await expect(card).toHaveClass(/is-active/);
   await expect(dialog.locator(".officer-morph-surface, .officer-morph-photo")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).not.toHaveAttribute("open", "");
   await expect(trigger).toBeFocused();
 });
 
-test("Given an officer slide, Escape cancels the queued profile opening", async ({ page }) => {
+test("Given an opening officer profile, Escape closes it and it stays closed", async ({ page }) => {
   await landOnOfficers(page);
   const trigger = page.locator("#officersRail .officer-name-link").nth(1);
   await expect(trigger).toBeEnabled();
   await trigger.focus();
   await trigger.press("Enter");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#officersRail [data-officer-card]").nth(1)).toHaveClass(/is-active/);
   await page.waitForTimeout(1000);
   await expect(page.locator("#profileDialog")).not.toHaveAttribute("open", "");
+  await expect(trigger).toBeFocused();
 });
 
-test("Given a phone deck, Tab brings the focused officer forward without opening a profile", async ({
+test("Given a phone, Tab reaches the next officer uncovered without opening a profile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
@@ -146,7 +139,6 @@ test("Given a phone deck, Tab brings the focused officer forward without opening
   await page.locator("#officersRail .officer-name-link").first().focus();
   await page.keyboard.press("Tab");
   await expect(trigger).toBeFocused();
-  await expect(card).toHaveClass(/is-active/);
   await expect
     .poll(() =>
       trigger.evaluate((button) => {

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("collapsing the meeting log retires its queued scroll (#105)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#officers");
-  await page.locator("#officersRail .officer-card.is-active .officer-name-link").click();
+  await page.locator("#officersRail .officer-card[data-index='0'] .officer-name-link").click();
   const dialog = page.locator("#profileDialog");
   await expect(dialog).toBeVisible();
   const result = await page.evaluate(() => {
