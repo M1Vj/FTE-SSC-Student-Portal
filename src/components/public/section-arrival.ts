@@ -1,20 +1,6 @@
-"use client";
-
-import { useEffect, type RefObject } from "react";
 import { MOBILE_RENDERING_QUERY } from "./mobile-rendering";
 
-export function useSectionArrival(
-  root: RefObject<HTMLElement | null>,
-  selector: string,
-  revision: unknown,
-) {
-  useEffect(() => {
-    const section = root.current;
-    if (!section) return;
-    return observeSectionArrivals(section, selector);
-  }, [root, selector, revision]);
-}
-
+/** Rows already on screen when this starts stay still; the rest settle once. */
 export function observeSectionArrivals(section: HTMLElement, selector: string) {
   if (typeof IntersectionObserver === "undefined") return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -30,11 +16,8 @@ export function observeSectionArrivals(section: HTMLElement, selector: string) {
       pending.delete(element);
       played.add(element);
       const animation = element.animate(
-        [
-          { opacity: 0.55, transform: "translateY(9px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 600, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        [{ transform: "translateY(12px)" }, { transform: "none" }],
+        { duration: 360, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
       );
       active.set(element, animation);
       void animation.finished
@@ -45,7 +28,13 @@ export function observeSectionArrivals(section: HTMLElement, selector: string) {
         });
     }
   };
+  let started = false;
   const observer = new IntersectionObserver((entries) => {
+    if (!started) {
+      started = true;
+      for (const entry of entries)
+        if (entry.isIntersecting) played.add(entry.target as HTMLElement);
+    }
     for (const entry of entries) {
       const element = entry.target as HTMLElement;
       if (entry.isIntersecting) {

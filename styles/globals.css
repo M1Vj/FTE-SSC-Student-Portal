@@ -259,8 +259,6 @@ img {
   background: var(--forest);
   color: var(--ds-ink-inverse);
 }
-@media (min-width: 768px) {
-}
 .menu {
   position: relative;
 }
@@ -533,8 +531,7 @@ h3 {
 .money {
   font-variant-numeric: tabular-nums;
 }
-.evidence-row,
-.record-row {
+.evidence-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -542,8 +539,7 @@ h3 {
   padding: 1rem 0;
   border-bottom: 1px solid var(--rule);
 }
-.evidence-row:last-child,
-.record-row:last-child {
+.evidence-row:last-child {
   border-bottom: 0;
 }
 .evidence-main {
@@ -1012,13 +1008,6 @@ h3 {
   font-size: 0.8rem;
   text-align: center;
 }
-.stack {
-  display: grid;
-  gap: 1rem;
-}
-.stack > * {
-  min-width: 0;
-}
 .officer-toggle {
   width: 100%;
   min-height: 64px;
@@ -1149,16 +1138,6 @@ h3 {
   border-bottom: 1px solid var(--rule);
   color: var(--muted);
   font-size: 0.82rem;
-}
-.officer-card-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-.officer-card-heading h2 {
-  margin-bottom: 0;
-  font-size: 1.1rem;
 }
 .project-row {
   display: flex;
@@ -1852,8 +1831,7 @@ dialog.responsive-dialog.is-closing::backdrop {
     max-width: 15ch;
     font-size: var(--ds-type-display-size);
   }
-  .evidence-row,
-  .record-row {
+  .evidence-row {
     display: block;
   }
   .data-table-wrap {

@@ -29,7 +29,10 @@ describe("public officer aggregate attendance cards", () => {
     );
     if (heldCount > 0) {
       expect(markup).toContain('class="attendance-row"');
-      expect(markup).toContain('class="attendance-label">Attendance</span>');
+      const present = Math.round((attendedCount / heldCount) * 100);
+      expect(markup).toContain(
+        `<span class="attendance-label" aria-hidden="true">${present}% present</span>`,
+      );
     } else {
       expect(markup).not.toContain('class="attendance-row"');
       expect(markup).toContain('class="officer-name-link"');
@@ -45,8 +48,9 @@ describe("public officer aggregate attendance cards", () => {
     const board = await fixturePublicBoardRepository.getPublicBoard();
     if (board.state !== "ready") throw new Error("Expected fixture board");
     const markup = renderToStaticMarkup(createElement(OfficerDirectory, board));
-    expect(markup).toContain('<span class="attendance-label">Attendance</span>');
+    expect(markup).toContain(
+      '<span class="attendance-label" aria-hidden="true">100% present</span>',
+    );
     expect(markup).not.toContain("Attendance ·");
-    expect(markup).toContain("100%");
   });
 });

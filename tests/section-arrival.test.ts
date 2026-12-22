@@ -3,7 +3,7 @@ import { observeSectionArrivals } from "../src/components/public/section-arrival
 
 afterEach(() => vi.unstubAllGlobals());
 
-function fixture() {
+function fixture({ startsVisible = false } = {}) {
   let notify: IntersectionObserverCallback = () => undefined;
   let change = () => undefined;
   const preference = {
@@ -59,6 +59,8 @@ function fixture() {
       })) as unknown as IntersectionObserverEntry[],
       {} as IntersectionObserver,
     );
+  // The browser always reports the starting state first.
+  intersect(startsVisible);
   return {
     rows,
     completions,
@@ -72,15 +74,15 @@ function fixture() {
   };
 }
 
-it("starts no offscreen work and bounds arrivals to four transform/opacity animations", async () => {
+it("starts no offscreen work and bounds arrivals to four transform-only animations", async () => {
   const f = fixture();
   expect(f.animations).toHaveLength(0);
   f.intersect(true);
   expect(f.animations).toHaveLength(4);
   for (const row of f.rows.slice(0, 4))
     expect(row.animate.mock.calls[0][0]).toEqual([
-      { opacity: 0.55, transform: "translateY(9px)" },
-      { opacity: 1, transform: "none" },
+      { transform: "translateY(12px)" },
+      { transform: "none" },
     ]);
   f.completions[0]();
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -121,5 +123,12 @@ it("honors reduced motion on entry and cancels running work when the preference 
   f.preference.matches = true;
   f.change();
   expect(f.animations.every((animation) => animation.cancel.mock.calls.length === 1)).toBe(true);
+  f.dispose?.();
+});
+
+it("leaves rows that are on screen from the start still", () => {
+  const f = fixture({ startsVisible: true });
+  f.intersect(true);
+  expect(f.animations).toHaveLength(0);
   f.dispose?.();
 });

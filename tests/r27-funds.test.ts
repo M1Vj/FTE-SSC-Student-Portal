@@ -946,7 +946,7 @@ describe("R27 public funds SSR & accessibility contracts", () => {
     const explorerControlsMatches = markup.match(/aria-controls="funds-explorer-dialog"/g) ?? [];
     expect(explorerControlsMatches).toHaveLength(1);
     expect(markup).not.toMatch(
-      /class="folder-toggle[^"]*"[^>]*aria-controls="funds-explorer-dialog"/,
+      /class="funds-category-option[^"]*"[^>]*aria-controls="funds-explorer-dialog"/,
     );
 
     // Category buttons keep exact accessible name AND expose category total via aria-describedby.
@@ -960,7 +960,7 @@ describe("R27 public funds SSR & accessibility contracts", () => {
     const describedById = studentSupportMatch?.match(/aria-describedby="([^"]+)"/)?.[1];
     expect(describedById).toBeTruthy();
     expect(markup).toContain(
-      `<div id="${describedById}" class="folder-amount funds-category-option-total"><strong><span style="font-size:inherit;font-weight:inherit;color:inherit">₱32,884.50</span></strong></div>`,
+      `<span class="funds-category-option-total" id="${describedById}"><span style="font-size:inherit;font-weight:inherit;color:inherit">₱32,884.50</span></span>`,
     );
 
     // Masked mode exposes accessible hidden description via aria-describedby without duplicating in aria-label.
@@ -976,7 +976,7 @@ describe("R27 public funds SSR & accessibility contracts", () => {
     const maskedDescId = maskedBtn?.match(/aria-describedby="([^"]+)"/)?.[1];
     expect(maskedDescId).toBeTruthy();
     expect(maskedMarkup).toContain(
-      `<div id="${maskedDescId}" class="folder-amount funds-category-option-total"><strong><span style="font-size:inherit;font-weight:inherit;color:inherit" aria-hidden="true">₱3*,***.**</span><span class="sr-only">Amount hidden, five-figure amount starting with 3</span></strong></div>`,
+      `<span class="funds-category-option-total" id="${maskedDescId}"><span style="font-size:inherit;font-weight:inherit;color:inherit" aria-hidden="true">₱3*,***.**</span><span class="sr-only">Amount hidden, five-figure amount starting with 3</span></span>`,
     );
   });
 
@@ -1003,7 +1003,7 @@ describe("R27 public funds SSR & accessibility contracts", () => {
     expect(markup).not.toMatch(/class="seg(?:\s+active)?"\s+data-category="Zero Cat"/);
     expect(markup).toContain('data-funds-category="Zero Cat"');
     expect(markup).toMatch(
-      /class="seg"\s+data-category="Learning facilities"\s+aria-pressed="false"/,
+      /class="seg"\s+data-category="Learning facilities"[^>]*aria-pressed="false"/,
     );
   });
 
@@ -1716,7 +1716,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
 
     // Select a category that does not exist in the historical term and open reconciliation.
     const trainingFolder = container.querySelector<HTMLButtonElement>(
-      '.folder-toggle[data-funds-category="Training"]',
+      '.funds-category-option[data-funds-category="Training"]',
     )!;
     const trainingSeg = container.querySelector<HTMLButtonElement>(
       '.seg[data-category="Training"]',
@@ -1749,7 +1749,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     ).toBe("false");
     expect(
       container
-        .querySelector<HTMLButtonElement>('.folder-toggle[data-funds-category="all"]')!
+        .querySelector<HTMLButtonElement>('.funds-category-option[data-funds-category="all"]')!
         .getAttribute("aria-pressed"),
     ).toBe("true");
 
@@ -1790,7 +1790,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
 
     // Select renamed category ("Operations" -> "Campus Logistics") on main view and export CSV.
     const opsFolder = container.querySelector<HTMLButtonElement>(
-      '.folder-toggle[data-funds-category="Operations"]',
+      '.funds-category-option[data-funds-category="Operations"]',
     )!;
     await act(async () => opsFolder.click());
     const mainCsv = container.querySelector<HTMLButtonElement>(
@@ -1928,7 +1928,9 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     // Main caller: category display label "all".
     await act(async () =>
       container
-        .querySelector<HTMLButtonElement>('.folder-toggle[data-funds-category="Operations"]')!
+        .querySelector<HTMLButtonElement>(
+          '.funds-category-option[data-funds-category="Operations"]',
+        )!
         .click(),
     );
     await act(async () => mainCsv.click());
@@ -1938,7 +1940,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     // Main caller: category display label "Filtered".
     await act(async () =>
       container
-        .querySelector<HTMLButtonElement>('.folder-toggle[data-funds-category="Training"]')!
+        .querySelector<HTMLButtonElement>('.funds-category-option[data-funds-category="Training"]')!
         .click(),
     );
     await act(async () => mainCsv.click());
@@ -1947,7 +1949,9 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     // Main caller: ordinary category display label "Campus Logistics".
     await act(async () =>
       container
-        .querySelector<HTMLButtonElement>('.folder-toggle[data-funds-category="Student support"]')!
+        .querySelector<HTMLButtonElement>(
+          '.funds-category-option[data-funds-category="Student support"]',
+        )!
         .click(),
     );
     await act(async () => mainCsv.click());
@@ -1957,7 +1961,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     await act(async () =>
       container
         .querySelector<HTMLButtonElement>(
-          '.folder-toggle[data-funds-category="Learning facilities"]',
+          '.funds-category-option[data-funds-category="Learning facilities"]',
         )!
         .click(),
     );
@@ -2210,23 +2214,23 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
 
       const bar = container.querySelector<HTMLElement>("#bar")!;
       const totalBtn = container.querySelector<HTMLButtonElement>(
-        ".folder.total-row .folder-toggle",
+        ".spending-list-total .funds-category-option",
       )!;
       const literalAllBtn = container.querySelector<HTMLButtonElement>(
-        '.folder:not(.total-row) .folder-toggle[data-funds-category="all"]',
+        'li:not(.spending-list-total) > .funds-category-option[data-funds-category="all"]',
       )!;
       const literalAllSeg = container.querySelector<HTMLButtonElement>(
         '.seg[data-category="all"]',
       )!;
       const prefixedBtn = container.querySelector<HTMLButtonElement>(
-        '.folder:not(.total-row) .folder-toggle[data-funds-category="category:all"]',
+        'li:not(.spending-list-total) > .funds-category-option[data-funds-category="category:all"]',
       )!;
       const mainCsv = container.querySelector<HTMLButtonElement>(
         ".spend-actions .funds-csv-trigger",
       )!;
 
       // 1. Initial aggregate state must not collide with the literal stored "all" category row or bar segment.
-      expect(bar.className).toContain("total-selected");
+      expect(bar.className).not.toContain("has-active");
       expect(totalBtn.getAttribute("aria-pressed")).toBe("true");
       expect(literalAllBtn.getAttribute("aria-pressed")).toBe("false");
       expect(literalAllSeg.getAttribute("aria-pressed")).toBe("false");
@@ -2247,7 +2251,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       expect(dispatchedCategories.at(-1)).toEqual({
         scope: "category",
         category: "all",
-        previewDocuments: true,
+        previewDocuments: false,
       });
       expect(mainCsv.getAttribute("aria-label")).toBe('Download expenses in category "all" as CSV');
 
@@ -2283,7 +2287,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       expect(dispatchedCategories.at(-1)).toEqual({
         scope: "all",
         category: "Total",
-        previewDocuments: true,
+        previewDocuments: false,
       });
       await act(async () => mainCsv.click());
       expect(capturedDownloads.at(-1)).toBe(mainAggFilename);
@@ -2419,7 +2423,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       await renderBoard(HISTORICAL_PUBLICATION, historicalTerm, "leading", renamedLabelSettings);
       expect(
         container
-          .querySelector<HTMLButtonElement>(".folder.total-row .folder-toggle")!
+          .querySelector<HTMLButtonElement>(".spending-list-total .funds-category-option")!
           .getAttribute("aria-pressed"),
       ).toBe("true");
     } finally {
@@ -2525,10 +2529,10 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
           .map((row) => row.getAttribute("data-document-id"))
           .sort();
       const totalRowBtn = container.querySelector<HTMLButtonElement>(
-        ".folder.total-row .folder-toggle",
+        ".spending-list-total .funds-category-option",
       )!;
       const literalTotalBtn = container.querySelector<HTMLButtonElement>(
-        '.folder:not(.total-row) .folder-toggle[data-funds-category="Total"]',
+        'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Total"]',
       )!;
       const mainCsv = container.querySelector<HTMLButtonElement>(
         ".spend-actions .funds-csv-trigger",
@@ -2539,7 +2543,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       expect(dispatched.at(-1)).toEqual({
         scope: "category",
         category: "Total",
-        previewDocuments: true,
+        previewDocuments: false,
       });
       expect(mainCsv.getAttribute("aria-label")).toBe(
         'Download expenses in category "Reserve Total" as CSV',
@@ -2558,7 +2562,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       expect(dispatched.at(-1)).toEqual({
         scope: "all",
         category: "Total",
-        previewDocuments: true,
+        previewDocuments: false,
       });
       expect(mainCsv.getAttribute("aria-label")).toBe("Download all published expenses as CSV");
       expect(linkedRowIds()).toEqual(["OtherDoc", "R1", "R2", "R3", "TotalDoc"]);
@@ -2732,14 +2736,14 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     const pub = buildPairPub("Beta");
     await mountPair(pub, currentTerm, exactCollidingSettings);
 
-    const totalRow = container.querySelector<HTMLElement>(".folder.total-row")!;
-    const totalRowBtn = totalRow.querySelector<HTMLButtonElement>(".folder-toggle")!;
+    const totalRow = container.querySelector<HTMLElement>(".spending-list-total")!;
+    const totalRowBtn = totalRow.querySelector<HTMLButtonElement>(".funds-category-option")!;
     const litBetaBtn = container.querySelector<HTMLButtonElement>(
-      '.folder:not(.total-row) .folder-toggle[data-funds-category="Beta"]',
+      'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Beta"]',
     )!;
     const litBetaSeg = container.querySelector<HTMLButtonElement>('.seg[data-category="Beta"]')!;
     const ordGammaBtn = container.querySelector<HTMLButtonElement>(
-      '.folder:not(.total-row) .folder-toggle[data-funds-category="Gamma"]',
+      'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Gamma"]',
     )!;
     const ordGammaSeg = container.querySelector<HTMLButtonElement>('.seg[data-category="Gamma"]')!;
     const mainCsv = container.querySelector<HTMLButtonElement>(
@@ -2885,11 +2889,11 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     await mountPair(pub, currentTerm, variantCollidingSettings);
 
     const varBetaBtn = container.querySelector<HTMLButtonElement>(
-      '.folder:not(.total-row) .folder-toggle[data-funds-category="Beta"]',
+      'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Beta"]',
     )!;
     const varBetaSeg = container.querySelector<HTMLButtonElement>('.seg[data-category="Beta"]')!;
     const varGammaBtn = container.querySelector<HTMLButtonElement>(
-      '.folder:not(.total-row) .folder-toggle[data-funds-category="Gamma"]',
+      'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Gamma"]',
     )!;
     expect(varBetaBtn.querySelector(".funds-category-name")?.textContent).toBe('Category "TOTAL"');
     expect(varBetaBtn.getAttribute("aria-label")).toBe(
@@ -2931,7 +2935,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     const unrenamedPub = buildPairPub("Total");
     await mountPair(unrenamedPub, currentTerm, unrenamedTotalSettings);
     const unrenamedLitBtn = container.querySelector<HTMLButtonElement>(
-      '.folder:not(.total-row) .folder-toggle[data-funds-category="Total"]',
+      'li:not(.spending-list-total) > .funds-category-option[data-funds-category="Total"]',
     )!;
     expect(unrenamedLitBtn.querySelector(".funds-category-name")?.textContent).toBe(
       'Category "Total"',
@@ -2951,7 +2955,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     expect(linkedRowIds()).toEqual([]);
     expect(
       container
-        .querySelector<HTMLButtonElement>(".folder.total-row .folder-toggle")!
+        .querySelector<HTMLButtonElement>(".spending-list-total .funds-category-option")!
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });

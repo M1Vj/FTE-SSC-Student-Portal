@@ -74,29 +74,24 @@ describe("round-18 hero reduced-motion pin", () => {
   });
 });
 
-// Static source/CSS pin for the vertical officer deck. Scroll timing and
-// transform values still need a browser runtime check.
-describe("reference officer deck reduced-motion pin", () => {
+// The grid itself never moves; the profile dialog is the only officer motion.
+describe("reference officer reduced-motion pin", () => {
   const officersCss = readFileSync(resolve(process.cwd(), "styles/reference-officers.css"), "utf8");
   const officerEngineSource = readFileSync(
     resolve(process.cwd(), "src/components/public/officers/officers.engine.ts"),
     "utf8",
   );
 
-  it("uses immediate deck progress and disables officer motion under reduced motion", () => {
+  it("disables officer motion under reduced motion", () => {
     expect(officersCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(officersCss).toContain(".public-officers-section *");
     expect(officersCss).toContain("scroll-behavior: auto !important");
     expect(officersCss).toContain("animation-duration: 0.01ms !important");
     expect(officersCss).toContain("transition-duration: 0.01ms !important");
-    expect(officersCss).toContain(".public-officers-section .attendance-row");
-    expect(officersCss).toContain(".public-officers-section .attendance-stacked-bar");
     expect(officerEngineSource).toContain(
       'const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");',
     );
-    expect(officerEngineSource).toMatch(
-      /if \(reduced \|\| drag\) \{\s*visualProgress = targetProgress;/,
-    );
+    expect(officerEngineSource).not.toMatch(/visualProgress|targetProgress/);
     expect(officerEngineSource).not.toContain("window.scrollTo(0, targetY)");
   });
 });
@@ -128,10 +123,14 @@ describe("round-18 documents reduced-motion pin", () => {
     resolve(process.cwd(), "src/design-system/reference-documents.css"),
     "utf8",
   );
+  const listCss = readFileSync(resolve(process.cwd(), "styles/public-documents.css"), "utf8");
 
   it("removes row motion and forces instant tabpanel scrolling", () => {
+    expect(listCss).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.record-row\.public-document-flash \{[\s\S]*?animation: none/,
+    );
     expect(documentsCss).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.public-document-library-row \{[\s\S]*?transition: none/,
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?transition-duration: 0\.001ms !important/,
     );
     expect(documentsCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\)[\s\S]*?scroll-behavior: auto/,

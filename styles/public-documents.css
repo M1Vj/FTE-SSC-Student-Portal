@@ -1,0 +1,372 @@
+/* Public document list. Search, filter, sort and the viewer dialog are in
+ * reference-documents.css.
+ */
+
+.reference-shell #documents .public-documents-panel {
+  overflow: hidden;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-surface-base);
+  box-shadow: 0 1px 2px rgb(6 27 56 / 5%);
+}
+
+.reference-shell.reference-shell #documents .docs-tools.public-documents-filters {
+  padding: 16px;
+  border-bottom: 1px solid var(--ds-border-default);
+  background: none;
+}
+
+@media (min-width: 700px) {
+  .reference-shell.reference-shell #documents .docs-tools.public-documents-filters {
+    display: flex;
+  }
+
+  .reference-shell #documents .public-documents-search-field {
+    flex: 1 1 0;
+  }
+
+  .reference-shell #documents .public-documents-type-field {
+    flex: 0 0 190px;
+  }
+
+  .reference-shell #documents .public-documents-sort {
+    flex: 0 0 138px;
+  }
+}
+
+.reference-shell #documents .public-documents-list-region {
+  --document-columns: 32px minmax(0, 1fr) 190px 116px 140px;
+
+  position: relative;
+  max-height: min(640px, 76svh);
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-border-strong) transparent;
+}
+
+.reference-shell #documents .public-documents-list-region:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: -3px;
+}
+
+.public-documents-column-headings,
+.reference-shell #documents .record-row {
+  display: grid;
+  grid-template-columns: var(--document-columns);
+  align-items: center;
+  column-gap: 16px;
+  padding: 0 24px;
+}
+
+.public-documents-column-headings {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 40px;
+  border-bottom: 1px solid var(--ds-border-default);
+  background: var(--ds-surface-base);
+  color: var(--ds-ink-muted);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.public-documents-column-title {
+  grid-column: 1 / 3;
+}
+
+.public-documents-column-action {
+  text-align: right;
+}
+
+.reference-shell #documents .record-row {
+  position: relative;
+  min-height: 60px;
+  padding-block: 8px;
+  scroll-margin-block: 48px 12px;
+}
+
+.reference-shell #documents .record-row + .record-row {
+  border-top: 1px solid var(--ds-border-default);
+}
+
+.reference-shell #documents .record-row:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: -3px;
+}
+
+.document-mark {
+  display: block;
+  color: var(--ds-ink-muted);
+}
+
+.document-mark-page {
+  fill: var(--ds-surface-base);
+  stroke: var(--ds-control-border);
+  stroke-width: 1.5;
+}
+
+.document-mark-fold,
+.document-mark-lines {
+  stroke: var(--ds-control-border);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.document-mark[data-format] .document-mark-page {
+  fill: var(--ds-choice-surface);
+  stroke: var(--ds-action-link-ink);
+}
+
+.document-mark[data-format] .document-mark-fold {
+  stroke: var(--ds-action-link-ink);
+}
+
+.document-mark-format {
+  fill: var(--ds-action-link-ink);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.record-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reference-shell #documents .record-title strong {
+  min-width: 0;
+  color: var(--ds-ink-strong);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.record-title mark {
+  border-radius: 3px;
+  background: #ffe49a;
+  color: #241a00;
+}
+
+.linked-mark {
+  display: inline-grid;
+  flex: none;
+  color: var(--ds-action-link-ink);
+}
+
+.linked-mark svg {
+  width: 18px;
+  height: 18px;
+}
+
+.record-type,
+.record-date {
+  color: var(--ds-ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.record-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-shell.reference-shell #documents .record-open {
+  position: static;
+  justify-self: end;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ds-action-link-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+/* The row opens the document too, not only the button at its end. */
+.record-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.reference-shell #documents .linked-mark {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reference-shell #documents .record-row:hover {
+    background: var(--ds-choice-surface);
+  }
+
+  .reference-shell.reference-shell #documents .record-row:hover .record-open {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+
+.reference-shell #documents .record-row:is(.linked, .is-selected) {
+  background: color-mix(in srgb, var(--ds-choice-surface) 60%, var(--ds-surface-base));
+  box-shadow: inset 3px 0 0 var(--ds-action-link-ink);
+}
+
+.reference-shell #documents .record-row.public-document-flash {
+  animation: document-found 1.6s var(--ds-motion-ease-standard);
+}
+
+@keyframes document-found {
+  0%,
+  60% {
+    background: #ffe49a;
+  }
+}
+
+[data-theme="dark"] .reference-shell #documents .record-row.public-document-flash {
+  animation-name: document-found-dark;
+}
+
+@keyframes document-found-dark {
+  0%,
+  60% {
+    background: #4a3d12;
+  }
+}
+
+.public-documents-empty {
+  max-width: 44ch;
+  margin: 0;
+  padding: 36px 24px 28px;
+  color: var(--ds-ink-muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.public-documents-empty:has(+ .public-documents-reset) {
+  padding-bottom: 16px;
+}
+
+.reference-shell #documents .public-documents-reset {
+  margin: 0 24px 32px;
+}
+
+@media (max-width: 899px) {
+  .reference-shell #documents .public-documents-list-region {
+    --document-columns: 32px minmax(0, 1fr) 150px 108px 24px;
+  }
+
+  .reference-shell.reference-shell #documents .record-open {
+    overflow: hidden;
+    justify-content: flex-end;
+    font-size: 0;
+  }
+
+  .reference-shell.reference-shell #documents .record-open .public-document-action-arrow {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 699px) {
+  .reference-shell.reference-shell #documents .docs-tools.public-documents-filters {
+    padding: 12px;
+  }
+
+  .public-documents-column-headings {
+    display: flex;
+    padding: 0 14px;
+  }
+
+  .public-documents-column-headings > :not(.public-documents-column-title) {
+    display: none;
+  }
+
+  /* Two lines: the title, then type and date. */
+  .reference-shell #documents .record-row {
+    grid-template-columns: 30px auto minmax(0, 1fr) 20px;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 12px 14px;
+  }
+
+  .document-mark {
+    width: 30px;
+    grid-row: 1 / 3;
+  }
+
+  .record-copy {
+    grid-column: 2 / 4;
+  }
+
+  .reference-shell #documents .record-title strong {
+    font-size: 15px;
+  }
+
+  .record-type {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .record-date {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .record-type,
+  .record-date {
+    font-size: 14px;
+  }
+
+  .record-date::before {
+    margin-inline: -4px 8px;
+    content: "\00b7";
+  }
+
+  .reference-shell.reference-shell #documents .record-open {
+    grid-column: 4;
+    grid-row: 1 / 3;
+    overflow: hidden;
+    width: 20px;
+    justify-content: flex-end;
+    font-size: 0;
+  }
+
+  .reference-shell.reference-shell #documents .record-open .public-document-action-arrow {
+    font-size: 17px;
+  }
+
+  .public-documents-empty {
+    padding-inline: 14px;
+  }
+
+  .reference-shell #documents .public-documents-reset {
+    margin-inline: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell #documents .record-row.public-document-flash {
+    animation: none;
+    background: #ffe49a;
+  }
+
+  [data-theme="dark"] .reference-shell #documents .record-row.public-document-flash {
+    animation: none;
+    background: #4a3d12;
+  }
+}
+
+/* On paper the list runs its full length. */
+@media print {
+  .reference-shell #documents .public-documents-list-region {
+    max-height: none;
+    overflow-y: visible;
+  }
+}

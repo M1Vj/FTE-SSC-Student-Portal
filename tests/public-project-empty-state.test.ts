@@ -77,9 +77,14 @@ describe("public project guidance", () => {
       expect(html).toContain("Library day");
       expect(html).toContain("Story published after completion");
       expect(html).not.toContain("Project story not available");
-      expect(html).toContain('type="search"');
       expect(html).not.toContain("No projects are listed for this semester yet.");
     }
+    // The full list always has search; one card on the home page needs no filters.
+    expect(outputs[0]).toContain('type="search"');
+    expect(outputs[1]).not.toContain('type="search"');
+    expect(
+      renderCarousel([1, 2, 3].map((n) => ({ ...project, id: `${project.id}-${n}` }))),
+    ).toContain('type="search"');
   });
 
   it("says Project story not available for completed projects with public page off without linking (#436)", () => {

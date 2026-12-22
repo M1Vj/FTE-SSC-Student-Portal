@@ -55,7 +55,6 @@ import {
 } from "./documents-library-helpers";
 import { useToast } from "@/components/ui/toast";
 import "@/design-system/reference-documents.css";
-import { useSectionArrival } from "./section-arrival";
 
 type TermPublication = Pick<
   PublicPublication,
@@ -462,8 +461,49 @@ export function getLinkedDocumentsForCategory(
   return linkedIds;
 }
 
+/** Marks the first match of the search inside a title. */
+export function titleMatch(title: string, query: string): readonly [string, string, string] | null {
+  const needle = query.trim().toLocaleLowerCase();
+  if (needle.length < 2) return null;
+  const at = title.toLocaleLowerCase().indexOf(needle);
+  if (at < 0) return null;
+  const end = at + needle.length;
+  return [title.slice(0, at), title.slice(at, end), title.slice(end)];
+}
+
+/** A page with a folded corner that names the published file format, when it is one word. */
+function DocumentMark({ format }: { format: string }) {
+  const label = format.trim().toUpperCase();
+  const short = /^[A-Z0-9]{2,4}$/u.test(label) ? label : null;
+  return (
+    <svg
+      className="document-mark"
+      data-format={short ?? undefined}
+      viewBox="0 0 32 38"
+      width="32"
+      height="38"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        className="document-mark-page"
+        d="M4 1.500h16.500L28 9v24.500a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3v-29a3 3 0 0 1 3-3Z"
+      />
+      <path className="document-mark-fold" d="M20.5 1.500V6a3 3 0 0 0 3 3H28" />
+      {short ? (
+        <text className="document-mark-format" x="14.5" y="26.5" textAnchor="middle">
+          {short}
+        </text>
+      ) : (
+        <path className="document-mark-lines" d="M7.5 17h14M7.5 22.500h14M7.5 28h8" />
+      )}
+    </svg>
+  );
+}
+
 function DocumentRow({
   item,
+  query,
   selected,
   isLinked,
   linkColor,
@@ -474,6 +514,7 @@ function DocumentRow({
   rowRef,
 }: {
   item: LibraryDocument;
+  query: string;
   selected: boolean;
   isLinked: boolean;
   linkColor?: string;
@@ -484,6 +525,7 @@ function DocumentRow({
   rowRef: (element: HTMLElement | null) => void;
 }) {
   const safeFilePath = availableFilePath(item.filePath, currentOrigin);
+  const match = titleMatch(item.title, query);
   const linkedLabel = financeLinkLabel || "Linked to finance";
   return (
     <article
@@ -507,9 +549,20 @@ function DocumentRow({
       tabIndex={-1}
       ref={rowRef}
     >
+      <DocumentMark format={item.format ?? ""} />
       <div className="record-copy public-document-library-row-copy">
         <div className="record-title">
-          <strong title={item.title}>{item.title}</strong>
+          <strong title={item.title}>
+            {match ? (
+              <>
+                {match[0]}
+                <mark>{match[1]}</mark>
+                {match[2]}
+              </>
+            ) : (
+              item.title
+            )}
+          </strong>
           {isLinked ? (
             <span className="linked-mark" role="img" title={linkedLabel} aria-label={linkedLabel}>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -693,7 +746,6 @@ export function DocumentsLibrary({
     () => resolveEffectiveDocumentScope(scope, selectableScopes, "all"),
     [scope, selectableScopes],
   );
-  useSectionArrival(listRef, ".record-row", `${publication.id}:${effectiveScope}:${query}:${sort}`);
   const scopedItems = useMemo(
     () => documentItemsForView(items, "", effectiveScope),
     [items, effectiveScope],
@@ -1006,8 +1058,11 @@ export function DocumentsLibrary({
         pulseTimer = setTimeout(() => setLinkPulse(false), 520);
       }
     };
+    const handleCategoryClear = () => setFinanceCategory(null);
     window.addEventListener("fte-ssc:category-select", handleCategorySelect);
+    window.addEventListener("fte-ssc:category-clear", handleCategoryClear);
     return () => {
+      window.removeEventListener("fte-ssc:category-clear", handleCategoryClear);
       window.removeEventListener("fte-ssc:category-select", handleCategorySelect);
       clearTimeout(pulseTimer);
     };
@@ -1402,7 +1457,11 @@ export function DocumentsLibrary({
           {filteredItems.length ? (
             <div className="record-list public-document-library-list" id="docTable">
               <div className="public-documents-column-headings" aria-hidden="true">
-                <span>Title</span>
+                <span className="public-documents-column-title">
+                  {filteredItems.length === activeItems.length
+                    ? `${activeItems.length} ${activeItems.length === 1 ? "document" : "documents"}`
+                    : `${filteredItems.length} of ${activeItems.length}`}
+                </span>
                 <span>Type</span>
                 <span>Date</span>
                 <span className="public-documents-column-action">File</span>
@@ -1412,6 +1471,7 @@ export function DocumentsLibrary({
                   <DocumentRow
                     key={`${item.prefix}-${item.id}`}
                     item={item}
+                    query={query}
                     selected={isSelectedDocument(item)}
                     isLinked={isLinkedDocument(item)}
                     linkColor={activeCategoryColor}
@@ -1437,9 +1497,24 @@ export function DocumentsLibrary({
               ))}
             </div>
           ) : (
-            <p className="public-documents-empty" aria-hidden="true">
-              {emptyMessage}
-            </p>
+            <>
+              <p className="public-documents-empty" aria-hidden="true">
+                {emptyMessage}
+              </p>
+              {items.length > 0 ? (
+                <button
+                  type="button"
+                  className="ds-button ds-button--secondary public-documents-reset"
+                  onClick={() => {
+                    setQuery("");
+                    activateScope("all");
+                    searchRef.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  {query.trim() ? "Clear search" : "Show all documents"}
+                </button>
+              ) : null}
+            </>
           )}
         </div>
       </div>

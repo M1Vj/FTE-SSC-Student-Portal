@@ -27,7 +27,7 @@ describe("FundsOverview sparse publication handling", () => {
     expect(markup).toContain(`All spending (${CURRENT_PUBLICATION.expenses.length})`);
     expect(markup).toContain('data-funds-category="Student support"');
     expect(markup).toContain('data-category="Total"');
-    expect(markup).toContain("funds-explorer-categories");
+    expect(markup).toContain('class="spending-list"');
     expect(markup).toContain("funds-explorer-transactions");
   });
 
@@ -228,7 +228,7 @@ describe("published expense explorer helpers", () => {
 
     expect(markup).toContain('data-funds-expense-explorer="true"');
     expect(markup).toContain('data-funds-category="Student support"');
-    expect(markup).toContain('class="funds-explorer-categories"');
+    expect(markup).toContain('class="spending-list"');
     expect(markup).not.toContain("funds-category-track");
     expect(markup).toContain("data-funds-transactions-count");
     expect(markup).toContain("Download CSV");

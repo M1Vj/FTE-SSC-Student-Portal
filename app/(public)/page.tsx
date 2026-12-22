@@ -91,6 +91,15 @@ export default async function HomePage(props: PublicRouteProps) {
     ? "That link names more than one semester. You’re seeing the one shown at the top of the page."
     : "We couldn’t find that semester. You’re seeing the one shown at the top of the page.";
 
+  const order = homeSectionOrder(settings.sections);
+  const heroIndex = order.indexOf("hero");
+  // The tiles sit on the hero's lower edge only when nothing renders between the two.
+  const servicesFollowHero =
+    order
+      .slice(heroIndex + 1)
+      .find((section) => section !== "announcements" || hasCustomAnnouncement(settings)) ===
+    "services";
+
   function renderSection(section: SiteSectionKey) {
     if (board.state !== "ready") return null;
     switch (section) {
@@ -123,6 +132,16 @@ export default async function HomePage(props: PublicRouteProps) {
             key="services"
             state={services}
             attendanceHref={publicCanonical("/attendance", board.term)}
+            feedbackHref={publicCanonical("/feedback", board.term)}
+            documentCount={
+              settings.sections.includes("documents")
+                ? publication.records.length +
+                  publication.reports.length +
+                  publication.financeDocuments.length +
+                  publication.expenses.length
+                : undefined
+            }
+            overlapsHero={servicesFollowHero}
           />
         ) : null;
       case "projects":
@@ -190,11 +209,11 @@ export default async function HomePage(props: PublicRouteProps) {
     }
   }
 
-  const order = homeSectionOrder(settings.sections);
-  const heroIndex = order.indexOf("hero");
-
   return (
-    <div className="public-board-story">
+    <div
+      className="public-board-story"
+      data-services-overlap={(services && servicesFollowHero) || undefined}
+    >
       {invalidTerm ? (
         <p className="public-term-status" role="status">
           {fallbackMessage}

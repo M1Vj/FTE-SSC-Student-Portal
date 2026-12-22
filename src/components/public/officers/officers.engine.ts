@@ -5,11 +5,10 @@ import {
   PUBLIC_MORPH_CLOSE_EASE,
   PUBLIC_MORPH_CONTENT_GATE,
 } from "../morph-dialog";
-import { deckProgressFromDrag, officerIndexForKey, snapDeckIndex } from "./officers.geometry";
-import { MOBILE_RENDERING_QUERY } from "../mobile-rendering";
+import { officerIndexForKey } from "./officers.geometry";
 import { attendanceBreakdown, type AttendanceBreakdown } from "./attendance-breakdown";
 
-export type OfficerDeckMeeting = Readonly<{
+export type OfficerMeeting = Readonly<{
   id: string;
   date: string;
   type?: string;
@@ -17,7 +16,7 @@ export type OfficerDeckMeeting = Readonly<{
   status: "Present" | "Late" | "Excused" | "Unexcused" | undefined;
 }>;
 
-export type OfficerDeckPerson = Readonly<{
+export type OfficerProfile = Readonly<{
   name: string;
   role: string;
   committee?: string;
@@ -28,13 +27,10 @@ export type OfficerDeckPerson = Readonly<{
   attendanceBreakdown?: AttendanceBreakdown;
   attended: number;
   aggregateAttendance?: Readonly<{ heldCount: number; attendedCount: number }>;
-  meetings: readonly OfficerDeckMeeting[];
+  meetings: readonly OfficerMeeting[];
 }>;
 
 type Rect = Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height">;
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const easeOut = (value: number) => 1 - Math.pow(1 - value, 3);
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
   const element = root.querySelector<T>(selector);
@@ -55,12 +51,9 @@ export function clipInsetFor(card: Rect, dialog: Rect, radius: string): string {
   return `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round ${radius})`;
 }
 
-export function initOfficersSection(root: HTMLElement, people: readonly OfficerDeckPerson[]) {
+export function initOfficersSection(root: HTMLElement, people: readonly OfficerProfile[]) {
   const rail = required<HTMLElement>(root, "#officersRail");
   const cards = Array.from(rail.querySelectorAll<HTMLElement>("[data-officer-card]"));
-  const previousButton = root.querySelector<HTMLButtonElement>("[data-officers-previous]");
-  const nextButton = root.querySelector<HTMLButtonElement>("[data-officers-next]");
-  const status = root.querySelector<HTMLElement>("[data-officers-status]");
   const dialog = required<HTMLDialogElement>(root, "#profileDialog");
   const dialogClose = required<HTMLButtonElement>(dialog, "#dialogClose");
   const dialogImage = required<HTMLImageElement>(dialog, "#dialogImage");
@@ -82,33 +75,11 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   const dialogPanel = required<HTMLElement>(dialog, ".dialog-panel");
   const dialogGrid = required<HTMLElement>(dialog, ".dialog-grid");
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const mobileRendering = window.matchMedia(MOBILE_RENDERING_QUERY);
   let reduced = motionQuery.matches;
-  let isMobileRender = mobileRendering.matches;
   const cleanups: Array<() => void> = [];
 
   let attendanceExpandable = false;
-  let active = 0;
-  let visualProgress = 0;
-  let targetProgress = 0;
-  let pendingProfileIndex: number | null = null;
-  let renderRAF = 0;
-  let resizeRAF = 0;
-  let lastFrame = 0;
-  let stepPx = 280;
-  let drag: {
-    pointerId: number;
-    x: number;
-    y: number;
-    startProgress: number;
-    lastX: number;
-    lastT: number;
-    velocity: number;
-    moved: boolean;
-  } | null = null;
-  let suppressClick = false;
-  let wheelAccumulator = 0;
-  let wheelTimer = 0;
+  let shown = 0;
   let disclosureTimer = 0;
   let disclosureRAF = 0;
   let disposed = false;
@@ -133,269 +104,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     cleanups.push(() => target.removeEventListener(type, listener as EventListener, options));
   };
 
-  /** Deck geometry snapshot: measured on init/resize, never inside the rAF loop. */
-  function deckSpread(baseWidth: number, viewport: number, mobile: boolean, tablet: boolean) {
-    return mobile
-      ? Math.min(baseWidth * 0.63, viewport * 0.47)
-      : tablet
-        ? Math.min(baseWidth * 0.76, viewport * 0.34)
-        : Math.min(baseWidth * 0.88, viewport * 0.3);
-  }
-
-  // Layout reads (offsetWidth/clientWidth/innerWidth/querySelector) happen once
-  // per measure, never per animation frame: the rAF loop only consumes caches.
-  const cardParts = cards.map((card) => ({
-    card,
-    nameLink: card.querySelector<HTMLButtonElement>(".officer-name-link"),
-    identity: card.querySelector<HTMLElement>(".identity"),
-    role: card.querySelector<HTMLElement>(".role"),
-    attendance: card.querySelector<HTMLElement>(".attendance-row"),
-    attendanceBar: card.querySelector<HTMLElement>(".attendance-stacked-bar"),
-    portraitImg: card.querySelector<HTMLImageElement>(".portrait-wrap img"),
-    farApplied: false,
-    lastTransform: "",
-    lastOpacity: "",
-    lastZIndex: "",
-    lastActive: null as boolean | null,
-    lastLeft: null as boolean | null,
-    lastRight: null as boolean | null,
-    lastIdentityEngage: "",
-    lastAttendanceReveal: "",
-  }));
-  const deckMetrics = { baseWidth: 360, spread: 280, viewport: 1200, mobile: false, tablet: false };
-  let lastWindowWidth = 0;
-  let lastRailWidth = 0;
-  function hydratePortrait(portraitImg: HTMLImageElement | null) {
-    if (!portraitImg || portraitImg.getAttribute("src")) return;
-    const deferredSrcset = portraitImg.dataset.deferredSrcset;
-    if (deferredSrcset) portraitImg.srcset = deferredSrcset;
-    const deferredSrc = portraitImg.dataset.deferredSrc;
-    if (deferredSrc) portraitImg.src = deferredSrc;
-  }
-  function measureDeck() {
-    const baseWidth = cards[active]?.offsetWidth || cards[0]?.offsetWidth || 360;
-    const viewport = rail.clientWidth || window.innerWidth;
-    const mobile = window.innerWidth <= 560;
-    const tablet = window.innerWidth <= 900;
-    lastWindowWidth = window.innerWidth;
-    lastRailWidth = rail.clientWidth;
-    deckMetrics.baseWidth = baseWidth;
-    deckMetrics.viewport = viewport;
-    deckMetrics.mobile = mobile;
-    deckMetrics.tablet = tablet;
-    deckMetrics.spread = deckSpread(baseWidth, viewport, mobile, tablet);
-    stepPx = Math.max(120, deckMetrics.spread);
-    for (const part of cardParts) part.farApplied = false;
-    renderDeck(visualProgress);
-  }
-
-  function renderDeck(progress: number) {
-    if (!cards.length) return;
-    const nearest = clamp(Math.round(progress), 0, cards.length - 1);
-    active = nearest;
-    const { baseWidth, spread, viewport, mobile, tablet } = deckMetrics;
-
-    cardParts.forEach((part, index) => {
-      const { card, nameLink, identity, role, attendance, attendanceBar, portraitImg } = part;
-      const position = index - progress;
-      const distance = Math.abs(position);
-      const sign = Math.sign(position);
-      const near = clamp(distance, 0, 1);
-      const beyond = Math.max(distance - 1, 0);
-      const visible = mobile ? distance < 1.6 : distance < 2.58;
-      const isActive = index === nearest;
-      const isLeft = position < -0.035;
-      const isRight = position > 0.035;
-
-      if (!visible) {
-        if (part.farApplied) return;
-        part.farApplied = true;
-        card.classList.add("is-far");
-        if (part.lastActive !== false) {
-          part.lastActive = false;
-          card.classList.remove("is-active");
-        }
-        if (part.lastLeft !== isLeft) {
-          part.lastLeft = isLeft;
-          card.classList.toggle("is-left", isLeft);
-        }
-        if (part.lastRight !== isRight) {
-          part.lastRight = isRight;
-          card.classList.toggle("is-right", isRight);
-        }
-        if (part.lastOpacity !== "0") {
-          part.lastOpacity = "0";
-          card.style.opacity = "0";
-        }
-        if (card.getAttribute("aria-current") !== "false") {
-          card.setAttribute("aria-current", "false");
-        }
-        if (card.getAttribute("aria-hidden") !== "true") {
-          card.setAttribute("aria-hidden", "true");
-        }
-        if (card.tabIndex !== -1) card.tabIndex = -1;
-        if (nameLink && !nameLink.disabled) nameLink.disabled = true;
-        if (attendance && attendance.getAttribute("aria-hidden") !== "true") {
-          attendance.setAttribute("aria-hidden", "true");
-        }
-        return;
-      }
-
-      part.farApplied = false;
-      if (card.classList.contains("is-far")) card.classList.remove("is-far");
-      hydratePortrait(portraitImg);
-
-      const x = sign * (easeOut(near) * spread + beyond * spread * 0.42);
-      let y: number;
-      let scale: number;
-      let rotateZ: number;
-      let rotateY: number;
-      if (mobile) {
-        y = near * 34 + beyond * 20;
-        scale = clamp(1 - near * 0.14 - beyond * 0.05, 0.76, 1);
-        rotateZ = sign * near * 1.05;
-        rotateY = sign * near * -1.25;
-      } else if (tablet) {
-        y = near * 48 + beyond * 28;
-        scale = clamp(1.02 - near * 0.15 - beyond * 0.05, 0.77, 1.02);
-        rotateZ = sign * near * 1.3;
-        rotateY = sign * near * -1.9;
-      } else {
-        y = near * 52 + beyond * 30;
-        scale = clamp(1.03 - near * 0.13 - beyond * 0.045, 0.78, 1.03);
-        rotateZ = sign * near * 1.4;
-        rotateY = sign * near * -2.3;
-      }
-
-      const maxShift = Math.max(0, viewport / 2 - (baseWidth / 2) * scale + (mobile ? 40 : 0));
-      const clampedX = Math.max(Math.min(x, maxShift), -maxShift);
-      const depth = Math.round((1 - Math.min(distance, 2.3) / 2.3) * 54);
-      const opacity = clamp(
-        1 - Math.max(distance - (mobile ? 0.35 : 1), 0) * (mobile ? 0.7 : 0.24),
-        0.4,
-        1,
-      );
-      const nextTransform = isMobileRender
-        ? `translate(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px)) scale(${scale.toFixed(4)}) rotate(${rotateZ.toFixed(2)}deg)`
-        : `translate3d(calc(-50% + ${clampedX.toFixed(2)}px),calc(-50% + ${y.toFixed(2)}px),${depth}px) scale(${scale.toFixed(4)}) rotateY(${rotateY.toFixed(2)}deg) rotateZ(${rotateZ.toFixed(2)}deg)`;
-      if (part.lastTransform !== nextTransform) {
-        part.lastTransform = nextTransform;
-        card.style.transform = nextTransform;
-      }
-      const nextOpacity = opacity.toFixed(3);
-      if (part.lastOpacity !== nextOpacity) {
-        part.lastOpacity = nextOpacity;
-        card.style.opacity = nextOpacity;
-      }
-      const nextZIndex = String(1000 - Math.round(distance * 100));
-      if (part.lastZIndex !== nextZIndex) {
-        part.lastZIndex = nextZIndex;
-        card.style.zIndex = nextZIndex;
-      }
-      const identityEngage = clamp(1 - distance / 0.96, 0, 1);
-      const identityKey = identityEngage.toFixed(3);
-      if (identity && part.lastIdentityEngage !== identityKey) {
-        part.lastIdentityEngage = identityKey;
-        const engage = Number(identityKey);
-        identity.style.transform = `translateY(${((1 - engage) * 48).toFixed(2)}px) scale(${(0.72 + engage * 0.28).toFixed(4)})`;
-        if (role) {
-          role.style.transform = `translateY(${((1 - engage) * -6).toFixed(2)}px) scale(${(1 + (1 - engage) * 0.68).toFixed(4)})`;
-        }
-      }
-      const rawAttendance = clamp((0.32 - distance) / (0.32 - 0.1), 0, 1);
-      const attendanceReveal = rawAttendance * rawAttendance * (3 - 2 * rawAttendance);
-      const attendanceKey = attendanceReveal.toFixed(3);
-      if (part.lastAttendanceReveal !== attendanceKey) {
-        part.lastAttendanceReveal = attendanceKey;
-        const reveal = Number(attendanceKey);
-        if (attendance) {
-          attendance.style.opacity = attendanceKey;
-          attendance.style.transform = `translateY(${((1 - reveal) * 8).toFixed(2)}px)`;
-        }
-        if (attendanceBar) {
-          attendanceBar.style.transform = `scaleX(${attendanceKey})`;
-        }
-      }
-      if (part.lastActive !== isActive) {
-        part.lastActive = isActive;
-        card.classList.toggle("is-active", isActive);
-      }
-      if (part.lastLeft !== isLeft) {
-        part.lastLeft = isLeft;
-        card.classList.toggle("is-left", isLeft);
-      }
-      if (part.lastRight !== isRight) {
-        part.lastRight = isRight;
-        card.classList.toggle("is-right", isRight);
-      }
-      const activeState = String(isActive);
-      const nextTabIndex = isActive ? 0 : -1;
-      if (card.getAttribute("aria-current") !== activeState) {
-        card.setAttribute("aria-current", activeState);
-      }
-      if (card.getAttribute("aria-hidden") !== "false") {
-        card.setAttribute("aria-hidden", "false");
-      }
-      if (card.tabIndex !== nextTabIndex) card.tabIndex = nextTabIndex;
-      if (nameLink && nameLink.disabled) nameLink.disabled = false;
-      const attendanceHiddenState = String(!isActive);
-      if (attendance && attendance.getAttribute("aria-hidden") !== attendanceHiddenState) {
-        attendance.setAttribute("aria-hidden", attendanceHiddenState);
-      }
-    });
-
-    if (previousButton) previousButton.disabled = nearest <= 0;
-    if (nextButton) nextButton.disabled = nearest >= cards.length - 1;
-  }
-
-  function animateRender(now: number) {
-    renderRAF = 0;
-    if (!lastFrame) lastFrame = now;
-    const delta = Math.min(48, Math.max(8, now - lastFrame));
-    lastFrame = now;
-    if (reduced || drag) {
-      visualProgress = targetProgress;
-    } else {
-      const alpha = 1 - Math.exp(-delta / 70);
-      visualProgress += (targetProgress - visualProgress) * alpha;
-      if (Math.abs(targetProgress - visualProgress) < 0.002) visualProgress = targetProgress;
-    }
-    renderDeck(visualProgress);
-    if (Math.abs(targetProgress - visualProgress) > 0.002) {
-      renderRAF = requestAnimationFrame(animateRender);
-    } else {
-      lastFrame = 0;
-      if (pendingProfileIndex !== null) {
-        const index = pendingProfileIndex;
-        pendingProfileIndex = null;
-        void openProfile(index);
-      }
-    }
-  }
-
-  function startRenderLoop() {
-    if (!renderRAF) renderRAF = requestAnimationFrame(animateRender);
-  }
-
-  function announce(index: number) {
-    const person = people[index];
-    if (status && person) {
-      status.textContent = `${person.name}, ${person.role}. Officer ${index + 1} of ${cards.length}.`;
-    }
-  }
-
-  function goTo(index: number, focus = false) {
-    if (!cards.length) return;
-    pendingProfileIndex = null;
-    const next = clamp(index, 0, cards.length - 1);
-    const changed = next !== Math.round(targetProgress);
-    targetProgress = next;
-    startRenderLoop();
-    if (changed) announce(next);
-    if (focus) rail.focus({ preventScroll: true });
-  }
-
-  function statusLabel(meetingStatus: OfficerDeckMeeting["status"]) {
+  function statusLabel(meetingStatus: OfficerMeeting["status"]) {
     return meetingStatus ?? "Not recorded";
   }
 
@@ -406,7 +115,7 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     disclosureRAF = 0;
     if (attendanceExpandable) metricToggle.setAttribute("aria-expanded", String(open));
     metricCtaText.textContent = !attendanceExpandable
-      ? people[active].aggregateAttendance
+      ? people[shown].aggregateAttendance
         ? "Published totals only"
         : "No meetings"
       : open
@@ -528,16 +237,14 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   }
 
   function populateProfile(index: number) {
+    shown = index;
     const person = people[index];
     const sourceCard = cards[index];
     const image = sourceCard?.querySelector<HTMLImageElement>(".portrait-wrap img");
     const imageSource =
       sourceCard?.dataset.portraitFailed === "true"
         ? undefined
-        : image?.currentSrc ||
-          image?.getAttribute("src") ||
-          image?.dataset.deferredSrc ||
-          person.portraitPath;
+        : image?.currentSrc || image?.getAttribute("src") || person.portraitPath;
     if (imageSource) dialogImage.src = imageSource;
     else dialogImage.removeAttribute("src");
     dialogImage.hidden = !imageSource;
@@ -590,8 +297,8 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     document.documentElement.classList.remove("profile-scroll-locked");
   }
 
-  function cardRadius(card: HTMLElement) {
-    return getComputedStyle(card).borderTopLeftRadius || "28px";
+  function cardRadius(element: HTMLElement) {
+    return getComputedStyle(element).borderTopLeftRadius || "28px";
   }
 
   let profileAnimations: Animation[] = [];
@@ -609,14 +316,16 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   } | null = null;
 
   function buildMorph(sourceCard: HTMLElement) {
-    const from = rectOf(sourceCard),
-      to = rectOf(dialog);
+    // The name and role sit under the portrait, so the panel grows out of the
+    // portrait itself rather than the whole card.
     const sourcePhoto = required<HTMLElement>(sourceCard, ".portrait-wrap");
+    const from = rectOf(sourcePhoto),
+      to = rectOf(dialog);
     const photoFrom = rectOf(sourcePhoto),
       photoTo = rectOf(required<HTMLElement>(dialog, ".dialog-photo"));
     const surfaceStyle = getComputedStyle(dialog);
     const finalRadius = surfaceStyle.borderTopLeftRadius || "28px";
-    const sourceRadius = cardRadius(sourceCard);
+    const sourceRadius = cardRadius(sourcePhoto);
     const sourcePhotoBg = getComputedStyle(sourcePhoto).backgroundColor;
     const surface = document.createElement("div");
     surface.className = "officer-morph-surface";
@@ -831,7 +540,6 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     if (dialog.open || !cards[index]) return;
 
     const sourceCard = cards[index];
-    hydratePortrait(cardParts[index]?.portraitImg ?? null);
     returnFocus = sourceCard.querySelector<HTMLElement>(".officer-name-link") ?? sourceCard;
     populateProfile(index);
     dialog.dataset.morphPhase = "opening";
@@ -860,106 +568,6 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     await animateProfile(false);
   }
 
-  function endDrag(event: PointerEvent) {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const { moved, velocity } = drag;
-    drag = null;
-    rail.classList.remove("is-dragging");
-    if (moved) {
-      visualProgress = targetProgress;
-      suppressClick = true;
-      window.setTimeout(() => {
-        suppressClick = false;
-      }, 0);
-    }
-    goTo(snapDeckIndex(visualProgress, velocity, cards.length));
-  }
-
-  onElement(rail, "pointerdown", (event) => {
-    if (event.button !== 0 || dialog.open) return;
-    if ((event.target as Element | null)?.closest("button,a,summary")) return;
-    pendingProfileIndex = null;
-    drag = {
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      startProgress: visualProgress,
-      lastX: event.clientX,
-      lastT: event.timeStamp,
-      velocity: 0,
-      moved: false,
-    };
-  });
-  onElement(rail, "pointermove", (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved) {
-      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
-        drag = null;
-        return;
-      }
-      drag.moved = true;
-      rail.classList.add("is-dragging");
-      rail.setPointerCapture(event.pointerId);
-    }
-    const dt = Math.max(1, event.timeStamp - drag.lastT);
-    drag.velocity = (event.clientX - drag.lastX) / dt;
-    drag.lastX = event.clientX;
-    drag.lastT = event.timeStamp;
-    targetProgress = deckProgressFromDrag(drag.startProgress, dx, stepPx, cards.length);
-    startRenderLoop();
-  });
-  onElement(rail, "pointerup", endDrag);
-  onElement(rail, "pointercancel", endDrag);
-  onElement(
-    rail,
-    "wheel",
-    (event) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || dialog.open) return;
-      event.preventDefault();
-      wheelAccumulator += event.deltaX;
-      clearTimeout(wheelTimer);
-      if (Math.abs(wheelAccumulator) > 60) {
-        goTo(active + Math.sign(wheelAccumulator));
-        wheelAccumulator = 0;
-      }
-      wheelTimer = window.setTimeout(() => {
-        wheelAccumulator = 0;
-      }, 180);
-    },
-    { passive: false },
-  );
-  onElement(rail, "keydown", (event) => {
-    if (event.key === "Escape" && pendingProfileIndex !== null) {
-      pendingProfileIndex = null;
-      event.preventDefault();
-      return;
-    }
-    const next = officerIndexForKey(event.key, active, cards.length);
-    if (next === null) return;
-    event.preventDefault();
-    goTo(next, true);
-  });
-  if (previousButton) onElement(previousButton, "click", () => goTo(active - 1));
-  if (nextButton) onElement(nextButton, "click", () => goTo(active + 1));
-
-  // URL-bar resize bursts must not queue one full-deck render per event, and
-  // height-only mobile browser-chrome resizes skip redundant deck recomputes.
-  on(
-    window,
-    "resize",
-    () => {
-      if (resizeRAF) return;
-      resizeRAF = requestAnimationFrame(() => {
-        resizeRAF = 0;
-        if (window.innerWidth === lastWindowWidth && rail.clientWidth === lastRailWidth) return;
-        measureDeck();
-      });
-    },
-    { passive: true },
-  );
   // A rotation mid-morph would leave FLIP geometry stale: settle instantly in
   // the current direction instead of animating from dead rects.
   on(window, "resize", () => {
@@ -975,53 +583,15 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
   motionQuery.addEventListener("change", onMotionChange);
   cleanups.push(() => motionQuery.removeEventListener("change", onMotionChange));
 
-  const onMobileRenderingChange = () => {
-    isMobileRender = mobileRendering.matches;
-    renderDeck(visualProgress);
-  };
-  mobileRendering.addEventListener("change", onMobileRenderingChange);
-  cleanups.push(() => mobileRendering.removeEventListener("change", onMobileRenderingChange));
-
   cards.forEach((card, index) => {
-    onElement(card, "click", (event) => {
-      if (suppressClick) {
-        event.preventDefault();
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("button,a,input,textarea,select") || index === active) return;
-      goTo(index);
-    });
-    onElement(card, "pointermove", (event) => {
-      if (reduced || event.pointerType === "touch" || !card.classList.contains("is-active")) return;
-      const bounds = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
-      card.style.setProperty("--my", `${((event.clientY - bounds.top) / bounds.height) * 100}%`);
-    });
-  });
-
-  root.querySelectorAll<HTMLButtonElement>(".officer-name-link").forEach((button) => {
-    onElement(button, "focus", () => {
-      const index = Number(button.dataset.person);
-      if (
-        Number.isInteger(index) &&
-        cards[index] &&
-        !dialog.open &&
-        index !== Math.round(targetProgress)
-      ) {
-        goTo(index);
-      }
-    });
-    onElement(button, "click", (event) => {
-      event.stopPropagation();
-      const index = Number(button.dataset.person);
-      if (!Number.isInteger(index) || !cards[index] || suppressClick || dialog.open) return;
-      if (index === active && visualProgress === targetProgress) {
-        void openProfile(index);
-      } else {
-        goTo(index);
-        pendingProfileIndex = index;
-      }
+    const button = card.querySelector<HTMLButtonElement>(".officer-name-link");
+    if (!button) return;
+    onElement(button, "click", () => void openProfile(index));
+    onElement(button, "keydown", (event) => {
+      const next = officerIndexForKey(event.key, index, cards.length);
+      if (next === null) return;
+      event.preventDefault();
+      cards[next]?.querySelector<HTMLButtonElement>(".officer-name-link")?.focus();
     });
   });
   onElement(attendanceDisclosure, "click", (event) => {
@@ -1062,17 +632,11 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     if (event.target === dialog) void closeProfile();
   });
 
-  measureDeck();
-  startRenderLoop();
-
   return () => {
     disposed = true;
     cleanups.forEach((cleanup) => cleanup());
     cleanups.length = 0;
     clearTimeout(disclosureTimer);
-    clearTimeout(wheelTimer);
-    if (renderRAF) cancelAnimationFrame(renderRAF);
-    if (resizeRAF) cancelAnimationFrame(resizeRAF);
     if (disclosureRAF) cancelAnimationFrame(disclosureRAF);
     if (metricToggle !== originalMetricToggle) {
       originalMetricToggle.append(...metricToggle.childNodes);

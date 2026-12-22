@@ -64,28 +64,21 @@ describe("document library collection and scrolling contract", () => {
     return result;
   }
 
-  it("keeps the ten-row list bound and internal scroll on screen while unclamping overflow for print (#442)", () => {
-    const css = readFileSync(
-      resolve(process.cwd(), "src/design-system/reference-documents.css"),
-      "utf8",
-    );
+  it("keeps the list bound with internal scroll on screen while unclamping overflow for print (#442)", () => {
+    const css = readFileSync(resolve(process.cwd(), "styles/public-documents.css"), "utf8");
     const screenCss = stripMediaPrintBlocks(css);
 
     expect(screenCss).toMatch(
-      /\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*calc\(var\(--doc-row-height\)\s*\*\s*10[^}]*overflow-y:\s*auto;/,
-    );
-    expect(screenCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*?\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*calc\(var\(--doc-row-height\)\s*\*\s*10\);/,
+      /#documents \.public-documents-list-region\s*\{[^}]*max-height:\s*min\(640px, 76svh\);[^}]*overflow-y:\s*auto;/,
     );
     expect(screenCss).not.toMatch(
-      /\.public-documents-list-region\[data-documents-scroll="true"\][^{]*\{[^}]*overflow-y:\s*visible;/,
+      /\.public-documents-list-region[^{]*\{[^}]*overflow-y:\s*visible;/,
     );
     expect(css).toMatch(
-      /@media print\s*\{[\s\S]*?\.public-documents-section\s+\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*none;[^}]*overflow-y:\s*visible;[^}]*\}/,
+      /@media print\s*\{[\s\S]*?#documents \.public-documents-list-region\s*\{[^}]*max-height:\s*none;[^}]*overflow-y:\s*visible;[^}]*\}/,
     );
-    expect(css.lastIndexOf("@media print")).toBeGreaterThan(
-      css.indexOf("@media (max-width: 720px)"),
-    );
+    // Print comes last so no screen rule can clamp the list again.
+    expect(css.lastIndexOf("@media print")).toBeGreaterThan(css.lastIndexOf("@media (max-width"));
   });
 
   it("mounts every row for a long 11-document list so print can include the last row (#442)", () => {

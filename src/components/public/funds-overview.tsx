@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,7 +10,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   type PublicPublication,
   type PublicExpense,
@@ -27,7 +25,7 @@ import {
   usePublicPopoverMotion,
 } from "./morph-dialog";
 import "../../design-system/reference-spending.css";
-import { useSectionArrival } from "./section-arrival";
+import { SpendingByCategory } from "./spending-by-category";
 import { useToast } from "@/components/ui/toast";
 import { MOBILE_RENDERING_QUERY } from "./mobile-rendering";
 export { fixedHostOffset } from "./fixed-host-offset";
@@ -39,16 +37,11 @@ import {
   buildMetricDetails,
   explorerCsvAriaLabel,
   filterExplorerExpenses,
-  formatCategoryShareLabel,
-  formatOverviewCategoryCaption,
   formatSplitPhpCurrency,
   isSameFundsCategorySelection,
   itemizedSpendNoteText,
   normalizeFundsCategorySelection,
-  overviewCategoryAriaLabel,
-  positiveShareCategories,
   resolveSelectedCategory,
-  selectFundsCategory,
   type FundsCategorySelection,
   type FundsMetricKey,
 } from "./funds-helpers";
@@ -415,85 +408,9 @@ export function downloadExpensesCsv(
   }
 }
 
-function animateWindowScrollTo(
-  targetY: number,
-  duration: number,
-  signal: AbortSignal,
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve(false);
-      return;
-    }
-
-    const startY = window.scrollY;
-    const startTime = performance.now();
-    let frame = 0;
-    const finish = (completed: boolean) => {
-      cancelAnimationFrame(frame);
-      signal.removeEventListener("abort", abort);
-      resolve(completed);
-    };
-    const abort = () => finish(false);
-    signal.addEventListener("abort", abort, { once: true });
-
-    const tick = (now: number) => {
-      if (signal.aborted) {
-        finish(false);
-        return;
-      }
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      window.scrollTo(0, startY + (targetY - startY) * eased);
-      if (progress < 1) {
-        frame = requestAnimationFrame(tick);
-      } else {
-        window.scrollTo(0, targetY);
-        finish(true);
-      }
-    };
-
-    frame = requestAnimationFrame(tick);
-  });
-}
-
-function waitForJourneyStage(duration: number, signal: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve(false);
-      return;
-    }
-    const timeout = window.setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve(true);
-    }, duration);
-    const abort = () => {
-      window.clearTimeout(timeout);
-      resolve(false);
-    };
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-const CATEGORY_COLORS = [
-  "#0c5df4",
-  "#0d38c8",
-  "#287fee",
-  "#45a7ed",
-  "#19477f",
-  "#1457be",
-  "#78a5f7",
-  "#647188",
-] as const;
-
-function getCategoryColor(index: number): string {
-  return CATEGORY_COLORS[Math.max(0, index) % CATEGORY_COLORS.length];
-}
-
 export function FundsOverview({ publication, term, children }: FundsOverviewProps) {
   const settings = usePublicCopy();
   const showToast = useToast();
-  const fundsId = useId();
   const [ExplorerContent, setExplorerContent] = useState<
     typeof import("./funds-explorer-content").default | null
   >(null);
@@ -504,8 +421,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [explorerMountedKey, setExplorerMountedKey] = useState<string | null>(null);
   const [transactionSearch, setTransactionSearch] = useState("");
-  const [categoryJourneyActive, setCategoryJourneyActive] = useState(false);
-  const [clientReady, setClientReady] = useState(false);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState<FundsMetricKey | null>(null);
   const [metricPopoverStyle, setMetricPopoverStyle] = useState<CSSProperties>({});
@@ -526,26 +441,10 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   usePublicPopoverMotion(commitPopoverRef, commitTriggerRef, commitPopoverOpen);
   const bodyOverflowBeforeExplorerRef = useRef<string | null>(null);
   const pendingDocumentHashRef = useRef<string | null>(null);
-  const journeyActiveRef = useRef(false);
-  const journeyFocusRef = useRef<HTMLElement | null>(null);
-  const journeyReturnTopRef = useRef<number | null>(null);
-  const journeyAbortRef = useRef<AbortController | null>(null);
-  const journeyUserInitiatedRef = useRef(false);
   const componentMountedRef = useRef(false);
-  const journeyStatusRef = useRef<HTMLDivElement>(null);
   const transactionsListRef = useRef<HTMLDivElement>(null);
-  const focusLayoutRef = useRef<HTMLDivElement>(null);
   const reconcileToggleRef = useRef<HTMLButtonElement>(null);
   const reconcileBodyRef = useRef<HTMLDivElement>(null);
-  const connectorSvgRef = useRef<SVGSVGElement>(null);
-  const connectorPathRef = useRef<SVGPathElement>(null);
-  const connectorDotRef = useRef<SVGCircleElement>(null);
-  const connectorRafRef = useRef<number>(0);
-  const lastConnectorDRef = useRef<string>("");
-  const lastConnectorCxRef = useRef<string>("");
-  const lastConnectorCyRef = useRef<string>("");
-  const lastConnectorColorRef = useRef<string>("");
-  useSectionArrival(focusLayoutRef, ".stack > .folder, .bar", publication.id);
   const commitInfoBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -563,20 +462,17 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     setReconcileOpen(false);
     setActiveMetricKey(null);
     setCommitPopoverOpen(false);
-    journeyAbortRef.current?.abort();
   }, [publicationKey]);
 
   const { funds, expenses } = publication;
   const categorySummaries = publication.finance.categories;
   const hasCategories = categorySummaries.length > 0;
   const explorerMounted = explorerMountedKey === publicationKey && hasCategories;
-  const categoryTotalId = (index: number) => `${fundsId}-category-total-${index}`;
   const effectiveSelectedCategory = resolveSelectedCategory(
     selectedExpenseCategory,
     categorySummaries,
   );
   const effectiveExplorerCategory = resolveSelectedCategory(explorerCategory, categorySummaries);
-  const isAllSelected = effectiveSelectedCategory.scope === "all";
   const visibleExpenses = useMemo(
     () => filterExpensesByCategory(expenses, effectiveSelectedCategory),
     [expenses, effectiveSelectedCategory],
@@ -600,12 +496,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     return () => window.removeEventListener("fte-ssc:selection-clear", clearCategory);
   }, []);
   const publishedExpensesCents = publication.finance.total;
-  const hasComparableAmounts = publication.finance.comparable;
-  const barCategories = useMemo(
-    () => positiveShareCategories(categorySummaries),
-    [categorySummaries],
-  );
-  const showShareBar = hasComparableAmounts && barCategories.length > 0;
   const sourcePoolCents = publication.finance.sourcePool;
   const hasCompleteReconciliation = publication.finance.complete;
   const amountsHidden = [
@@ -620,104 +510,39 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const sourcePoolPct = publication.finance.sourcePct;
   const itemizedSpendNote = itemizedSpendNoteText(funds, publishedExpensesCents);
 
-  const runCategoryJourney = (): void => {
-    const userInitiated = journeyUserInitiatedRef.current;
-    journeyUserInitiatedRef.current = false;
-    if (!userInitiated) {
-      return;
-    }
-    if (
-      journeyActiveRef.current ||
-      !clientReady ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    const documents = document.getElementById("documents");
-    if (!documents) return;
-
-    const header = document.querySelector<HTMLElement>(".site-header");
-    const headerBounds = header?.getBoundingClientRect();
-    const headerOffset = Math.max(headerBounds?.bottom ?? 0, headerBounds?.height ?? 0, 74);
-    const returnTop = window.scrollY;
-    journeyReturnTopRef.current = returnTop;
-    journeyFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    journeyActiveRef.current = true;
-    const controller = new AbortController();
-    journeyAbortRef.current = controller;
-    setCategoryJourneyActive(true);
-
-    void (async () => {
-      try {
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        );
-        const list = documents.querySelector<HTMLElement>(".public-documents-list-region");
-        const linked = list?.querySelector<HTMLElement>(".record-row.linked");
-        if (list && linked) {
-          list.scrollTop +=
-            linked.getBoundingClientRect().top - list.getBoundingClientRect().top - 48;
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        }
-        const anchor = linked ?? list ?? documents;
-        const usable = window.innerHeight - headerOffset;
-        const documentsTop = Math.max(
-          0,
-          anchor.getBoundingClientRect().top +
-            window.scrollY -
-            headerOffset -
-            (linked ? usable * 0.34 : 24),
-        );
-        if (!(await animateWindowScrollTo(documentsTop, 420, controller.signal))) return;
-        if (linked?.isConnected && typeof linked.animate === "function") {
-          linked.animate(
-            [
-              { boxShadow: "0 0 0 0 rgb(9 75 201 / 0)", backgroundColor: "rgb(9 75 201 / 4%)" },
-              {
-                boxShadow: "0 0 0 6px rgb(9 75 201 / 18%)",
-                backgroundColor: "rgb(9 75 201 / 14%)",
-                offset: 0.35,
-              },
-              { boxShadow: "0 0 0 0 rgb(9 75 201 / 0)", backgroundColor: "rgb(9 75 201 / 9%)" },
-            ],
-            { duration: 650, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-          );
-        }
-        if (!(await waitForJourneyStage(900, controller.signal))) return;
-        if (!(await animateWindowScrollTo(returnTop, 420, controller.signal))) return;
-        window.scrollTo(0, returnTop);
-      } finally {
-        if (journeyAbortRef.current === controller) journeyAbortRef.current = null;
-        journeyReturnTopRef.current = null;
-        journeyActiveRef.current = false;
-        if (componentMountedRef.current) setCategoryJourneyActive(false);
-      }
-    })();
-  };
-
-  const selectExpenseCategory = (
-    selection: FundsCategorySelection,
-    previewDocuments = false,
-  ): void => {
-    if (journeyActiveRef.current) return;
+  const selectExpenseCategory = (selection: FundsCategorySelection): void => {
     setSelectedExpenseCategory((current) =>
       isSameFundsCategorySelection(current, selection) ? current : selection,
     );
-    if (transactionsListRef.current) {
-      transactionsListRef.current.scrollTop = 0;
-    }
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("fte-ssc:category-select", {
-          detail: buildFundsCategorySelectEventDetail(selection, previewDocuments),
-        }),
-      );
-    }
-    if (previewDocuments) {
-      journeyUserInitiatedRef.current = true;
-      runCategoryJourney();
-    }
+    // The document library marks the receipts behind the open category.
+    window.dispatchEvent(
+      new CustomEvent("fte-ssc:category-select", {
+        detail: buildFundsCategorySelectEventDetail(selection),
+      }),
+    );
+  };
+
+  const closeExpenseCategory = (): void => {
+    setSelectedExpenseCategory(ALL_FUNDS_CATEGORIES);
+    window.dispatchEvent(new CustomEvent("fte-ssc:category-clear"));
+  };
+
+  const openExplorer = (selection: FundsCategorySelection, trigger: HTMLButtonElement): void => {
+    const openingKey = publicationKey;
+    explorerTriggerRef.current = trigger;
+    setActiveMetricKey(null);
+    setCommitPopoverOpen(false);
+    void import("./funds-explorer-content")
+      .then(({ default: Content }) => {
+        if (!componentMountedRef.current) return;
+        if (publicationKeyRef.current !== openingKey) return;
+        setExplorerContent(() => Content);
+        setTransactionSearch("");
+        setExplorerCategory(selection);
+        setExplorerMountedKey(openingKey);
+        setExplorerOpen(true);
+      })
+      .catch(() => showToast("Could not open spending records. Please try again."));
   };
 
   useLayoutEffect(() => {
@@ -791,228 +616,12 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     [],
   );
 
-  useLayoutEffect(() => {
-    if (!categoryJourneyActive) return;
-
-    const previousScrollBehavior = document.documentElement.style.scrollBehavior;
-    const cancelJourney = (event: Event) => {
-      const returnTop = journeyReturnTopRef.current;
-      journeyAbortRef.current?.abort();
-      if (event instanceof KeyboardEvent && event.key === "Escape" && returnTop !== null) {
-        window.scrollTo(0, returnTop);
-      }
-    };
-
-    document.documentElement.style.scrollBehavior = "auto";
-    window.addEventListener("wheel", cancelJourney, { capture: true, passive: true });
-    window.addEventListener("touchstart", cancelJourney, { capture: true, passive: true });
-    window.addEventListener("keydown", cancelJourney, true);
-    window.addEventListener("pointerdown", cancelJourney, { capture: true });
-    window.addEventListener("hashchange", cancelJourney);
-    window.addEventListener("popstate", cancelJourney);
-    journeyStatusRef.current?.focus({ preventScroll: true });
-
-    return () => {
-      document.documentElement.style.scrollBehavior = previousScrollBehavior;
-      window.removeEventListener("wheel", cancelJourney, true);
-      window.removeEventListener("touchstart", cancelJourney, true);
-      window.removeEventListener("keydown", cancelJourney, true);
-      window.removeEventListener("pointerdown", cancelJourney, true);
-      window.removeEventListener("hashchange", cancelJourney);
-      window.removeEventListener("popstate", cancelJourney);
-      const focusTarget = journeyFocusRef.current;
-      journeyFocusRef.current = null;
-      if (componentMountedRef.current && focusTarget?.isConnected) {
-        focusTarget.focus({ preventScroll: true });
-      }
-    };
-  }, [categoryJourneyActive]);
-
   useEffect(() => {
     componentMountedRef.current = true;
-    const frame = window.requestAnimationFrame(() => setClientReady(true));
     return () => {
       componentMountedRef.current = false;
-      window.cancelAnimationFrame(frame);
-      journeyAbortRef.current?.abort();
-      journeyAbortRef.current = null;
     };
   }, []);
-
-  // SVG Bezier connector curve
-  const drawConnector = useCallback(() => {
-    const layout = focusLayoutRef.current;
-    if (!layout) return;
-
-    const clearConnector = () => {
-      if (connectorPathRef.current && lastConnectorDRef.current !== "") {
-        lastConnectorDRef.current = "";
-        connectorPathRef.current.setAttribute("d", "");
-      }
-      if (connectorDotRef.current) {
-        connectorDotRef.current.style.opacity = "0";
-      }
-    };
-
-    const isTotal = effectiveSelectedCategory.scope === "all";
-    const targetFolder =
-      (isTotal
-        ? layout.querySelector<HTMLElement>(".folder.total-row")
-        : Array.from(layout.querySelectorAll<HTMLElement>(".folder:not(.total-row)")).find(
-            (folder) => folder.getAttribute("data-category") === effectiveSelectedCategory.category,
-          )
-      )?.querySelector<HTMLElement>(".folder-toggle") ?? null;
-    const barWrap = layout.querySelector(".bar-wrap");
-    if (!targetFolder || !barWrap) {
-      clearConnector();
-      return;
-    }
-
-    const seg = isTotal
-      ? null
-      : (Array.from(layout.querySelectorAll<HTMLElement>(".seg")).find(
-          (element) => element.getAttribute("data-category") === effectiveSelectedCategory.category,
-        ) ?? null);
-
-    if (!isTotal && !seg) {
-      clearConnector();
-      return;
-    }
-
-    if (connectorDotRef.current) {
-      connectorDotRef.current.style.opacity = "";
-    }
-
-    // Batch all bounding rect reads together before any DOM writes to prevent forced synchronous reflow
-    const r = layout.getBoundingClientRect();
-    const b = targetFolder.getBoundingClientRect();
-    const a = seg ? seg.getBoundingClientRect() : null;
-    const wrapRect = barWrap.getBoundingClientRect();
-
-    const color = isTotal
-      ? "#0b4bc8"
-      : getCategoryColor(
-          categorySummaries.findIndex((c) => c.category === effectiveSelectedCategory.category),
-        );
-
-    const x1 = wrapRect.right - r.left + 1;
-    const y1 = isTotal
-      ? wrapRect.top - r.top + wrapRect.height / 2
-      : a
-        ? a.top - r.top + a.height / 2
-        : wrapRect.top - r.top + wrapRect.height / 2;
-    const x2 = b.left - r.left + 1;
-    const y2 = b.top - r.top + b.height / 2;
-    const dx = Math.max(18, (x2 - x1) * 0.28);
-
-    const dStr = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-    const cxStr = x1.toFixed(1);
-    const cyStr = y1.toFixed(1);
-
-    // Perform DOM writes only after all layout reads, avoiding redundant updates
-    if (connectorSvgRef.current && lastConnectorColorRef.current !== color) {
-      lastConnectorColorRef.current = color;
-      connectorSvgRef.current.style.setProperty("--connector-color", color);
-    }
-
-    if (connectorPathRef.current && lastConnectorDRef.current !== dStr) {
-      lastConnectorDRef.current = dStr;
-      connectorPathRef.current.setAttribute("d", dStr);
-    }
-    if (
-      connectorDotRef.current &&
-      (lastConnectorCxRef.current !== cxStr || lastConnectorCyRef.current !== cyStr)
-    ) {
-      lastConnectorCxRef.current = cxStr;
-      lastConnectorCyRef.current = cyStr;
-      connectorDotRef.current.setAttribute("cx", cxStr);
-      connectorDotRef.current.setAttribute("cy", cyStr);
-    }
-  }, [categorySummaries, effectiveSelectedCategory]);
-
-  const fundsVisibleRef = useRef(true);
-
-  const animateConnector = useCallback(
-    (duration = 300) => {
-      if (typeof window === "undefined") return;
-      if (connectorRafRef.current) {
-        cancelAnimationFrame(connectorRafRef.current);
-        connectorRafRef.current = 0;
-      }
-      if (!fundsVisibleRef.current) return;
-      const path = connectorPathRef.current;
-      if (path) {
-        path.classList.remove("trace");
-        requestAnimationFrame(() => {
-          if (connectorPathRef.current) {
-            connectorPathRef.current.classList.add("trace");
-          }
-        });
-      }
-      drawConnector();
-      const start = performance.now();
-      const frame = (now: number) => {
-        if (!fundsVisibleRef.current) {
-          connectorRafRef.current = 0;
-          return;
-        }
-        drawConnector();
-        if (now - start < duration) {
-          connectorRafRef.current = requestAnimationFrame(frame);
-        } else {
-          connectorRafRef.current = 0;
-        }
-      };
-      connectorRafRef.current = requestAnimationFrame(frame);
-    },
-    [drawConnector],
-  );
-
-  useLayoutEffect(() => {
-    if (!showShareBar) return;
-    drawConnector();
-  }, [showShareBar, drawConnector]);
-
-  useEffect(() => {
-    if (!showShareBar) return;
-    const section = fundsSectionRef.current;
-    let observer: IntersectionObserver | undefined;
-    if (section && typeof IntersectionObserver !== "undefined") {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const isVisible = entries.some((entry) => entry.isIntersecting);
-          const wasVisible = fundsVisibleRef.current;
-          fundsVisibleRef.current = isVisible;
-          if (!isVisible && connectorRafRef.current) {
-            cancelAnimationFrame(connectorRafRef.current);
-            connectorRafRef.current = 0;
-          } else if (isVisible && !wasVisible) {
-            drawConnector();
-          }
-        },
-        { rootMargin: "120px 0px" },
-      );
-      observer.observe(section);
-    }
-    animateConnector(260);
-    let lastWidth = window.innerWidth;
-    const handleResize = () => {
-      const nextWidth = window.innerWidth;
-      if (nextWidth === lastWidth) return;
-      lastWidth = nextWidth;
-      if (!fundsVisibleRef.current) return;
-      animateConnector(160);
-    };
-    window.addEventListener("resize", handleResize, { passive: true });
-    return () => {
-      observer?.disconnect();
-      if (connectorRafRef.current) {
-        cancelAnimationFrame(connectorRafRef.current);
-        connectorRafRef.current = 0;
-      }
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [showShareBar, animateConnector, drawConnector]);
 
   // Click outside and escape listeners for popovers
   useEffect(() => {
@@ -1150,7 +759,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       className="public-section public-funds-section"
       data-term={term.slug}
       data-chapter-theme="light"
-      data-funds-category-journey={categoryJourneyActive ? "active" : undefined}
       aria-labelledby="funds-title"
     >
       <div className="public-section-heading funds-section-heading">
@@ -1487,219 +1095,27 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                     Download CSV
                   </button>
                   <button
-                    ref={explorerTriggerRef}
                     type="button"
                     className="funds-view-all ds-button ds-button--secondary"
                     aria-haspopup="dialog"
                     aria-controls="funds-explorer-dialog"
-                    onClick={() => {
-                      const openingKey = publicationKey;
-                      setActiveMetricKey(null);
-                      setCommitPopoverOpen(false);
-                      void import("./funds-explorer-content")
-                        .then(({ default: Content }) => {
-                          if (!componentMountedRef.current) return;
-                          if (publicationKeyRef.current !== openingKey) return;
-                          setExplorerContent(() => Content);
-                          setTransactionSearch("");
-                          setExplorerCategory(ALL_FUNDS_CATEGORIES);
-                          setExplorerMountedKey(openingKey);
-                          setExplorerOpen(true);
-                        })
-                        .catch(() =>
-                          showToast("Could not open spending records. Please try again."),
-                        );
-                    }}
+                    onClick={(event) => openExplorer(ALL_FUNDS_CATEGORIES, event.currentTarget)}
                   >
                     All spending ({expenses.length})
                   </button>
                 </div>
               </div>
 
-              <div className="funds-explorer-layout">
-                <div
-                  className="funds-explorer-allocation focus-layout"
-                  id="focusLayout"
-                  ref={focusLayoutRef}
-                >
-                  {showShareBar ? (
-                    <svg
-                      className="connector-layer"
-                      id="connectorSvg"
-                      ref={connectorSvgRef}
-                      aria-hidden="true"
-                    >
-                      <path className="connector-path" id="connectorPath" ref={connectorPathRef} />
-                      <circle
-                        className="connector-dot"
-                        id="connectorDot"
-                        ref={connectorDotRef}
-                        r={4}
-                      />
-                    </svg>
-                  ) : null}
-
-                  {showShareBar ? (
-                    <div
-                      className="bar-side"
-                      role="group"
-                      aria-label="Share of spending by category"
-                    >
-                      <div className="bar-kicker">Share</div>
-                      <div className="bar-wrap">
-                        <div
-                          className={`bar ${isAllSelected ? "total-selected" : "has-active"}`}
-                          id="bar"
-                        >
-                          {barCategories.map((summary, index) => {
-                            const pct = summary.share;
-                            const isSelected =
-                              effectiveSelectedCategory.scope === "category" &&
-                              effectiveSelectedCategory.category === summary.category;
-                            const summaryIndex = categorySummaries.findIndex(
-                              (c) => c.category === summary.category,
-                            );
-                            const color = getCategoryColor(summaryIndex);
-                            const segShare =
-                              formatCategoryShareLabel(summary, true) ?? `${pct.toFixed(1)}%`;
-                            const segAriaShare =
-                              segShare === "<0.1%"
-                                ? "less than 0.1 percent"
-                                : `${pct.toFixed(1)} percent`;
-                            return (
-                              <div
-                                key={summary.category}
-                                className="bar-segment"
-                                style={
-                                  {
-                                    "--c": color,
-                                    "--w": pct,
-                                    "--i": index,
-                                  } as CSSProperties
-                                }
-                              >
-                                <button
-                                  type="button"
-                                  className={isSelected ? "seg active" : "seg"}
-                                  data-category={summary.category}
-                                  aria-pressed={isSelected}
-                                  aria-label={`${formatOverviewCategoryCaption(optionLabel(settings, "financeCategories", summary.category))}, ${segAriaShare}`}
-                                  aria-describedby={
-                                    summaryIndex >= 0 ? categoryTotalId(summaryIndex) : undefined
-                                  }
-                                  onClick={() =>
-                                    selectExpenseCategory(
-                                      selectFundsCategory(summary.category),
-                                      true,
-                                    )
-                                  }
-                                >
-                                  <span className="pct">{segShare}</span>
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="bar-base">
-                        <span>Total</span>
-                        <strong>100%</strong>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="stack-side">
-                    <div className="stack-labels">
-                      <span>Category</span>
-                      <span>Amount</span>
-                    </div>
-                    <div
-                      className="funds-explorer-categories"
-                      data-funds-category-filter="true"
-                      role="group"
-                      aria-label="Expense categories"
-                    >
-                      <div className="stack" id="stack">
-                        {categorySummaries.map((summary, index) => {
-                          const share = formatCategoryShareLabel(summary, hasComparableAmounts);
-                          const categoryLabel = optionLabel(
-                            settings,
-                            "financeCategories",
-                            summary.category,
-                          );
-                          const isSelected =
-                            effectiveSelectedCategory.scope === "category" &&
-                            effectiveSelectedCategory.category === summary.category;
-                          const color = getCategoryColor(index);
-                          const totalId = categoryTotalId(index);
-                          return (
-                            <article
-                              key={summary.category}
-                              className={`folder ${isSelected ? "active" : ""}`}
-                              style={{ "--c": color } as CSSProperties}
-                              data-category={summary.category}
-                            >
-                              <button
-                                type="button"
-                                className={`folder-toggle funds-category-option ${isSelected ? "active is-active" : ""}`}
-                                aria-pressed={isSelected}
-                                data-funds-category={summary.category}
-                                data-category={summary.category}
-                                data-motion="selection"
-                                aria-label={overviewCategoryAriaLabel(categoryLabel, share)}
-                                aria-describedby={totalId}
-                                onClick={() =>
-                                  selectExpenseCategory(selectFundsCategory(summary.category), true)
-                                }
-                              >
-                                <div className="folder-main">
-                                  <span className="folder-mark" />
-                                  <div className="folder-name">
-                                    <span className="funds-category-name">
-                                      {formatOverviewCategoryCaption(categoryLabel)}
-                                    </span>
-                                  </div>
-                                </div>
-                                <div
-                                  id={totalId}
-                                  className="folder-amount funds-category-option-total"
-                                >
-                                  <strong>{formatMoney(summary.amountCents)}</strong>
-                                </div>
-                              </button>
-                            </article>
-                          );
-                        })}
-
-                        <article
-                          className={`folder total-row ${isAllSelected ? "active" : ""}`}
-                          data-category="Total"
-                        >
-                          <button
-                            type="button"
-                            className={`folder-toggle funds-category-option ${isAllSelected ? "active is-active" : ""}`}
-                            aria-pressed={isAllSelected}
-                            data-funds-category="all"
-                            data-category="Total"
-                            data-motion="selection"
-                            onClick={() => selectExpenseCategory(ALL_FUNDS_CATEGORIES, true)}
-                          >
-                            <div className="folder-main">
-                              <span className="folder-mark" />
-                              <div className="folder-name">
-                                <span className="funds-category-name">Total</span>
-                              </div>
-                            </div>
-                            <div className="folder-amount funds-category-option-total">
-                              <strong>{formatMoney(publishedExpensesCents)}</strong>
-                            </div>
-                          </button>
-                        </article>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <SpendingByCategory
+                categories={categorySummaries}
+                total={publishedExpensesCents}
+                comparable={publication.finance.comparable}
+                selection={effectiveSelectedCategory}
+                expenses={visibleExpenses}
+                onSelect={selectExpenseCategory}
+                onClose={closeExpenseCategory}
+                onShowAll={openExplorer}
+              />
             </div>
           </section>
         )}
@@ -1805,23 +1221,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
           ) : null}
         </dialog>
       )}
-
-      {clientReady && categoryJourneyActive
-        ? createPortal(
-            <div className="funds-travel-lock active">
-              <div
-                ref={journeyStatusRef}
-                className="funds-travel-status"
-                role="status"
-                aria-live="polite"
-                tabIndex={-1}
-              >
-                Showing category documents, then returning to spending.
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
 
       {/* Document-anchored Metric Popover */}
       <div

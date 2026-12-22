@@ -10,10 +10,7 @@ export function DecorativeCircleAlignment() {
     // The offsets live on <html>, not on the React-owned surfaces, so the server-rendered
     // markup never differs from the client (an inline style there caused a hydration mismatch).
     const root = document.documentElement;
-    const selectors = [
-      [".home-hero .event-hero", ".home-hero-copy", "hero"],
-      [".public-footer", ".public-footer-signature", "footer"],
-    ] as const;
+    const selectors = [[".home-hero .event-hero", ".home-hero-copy", "hero"]] as const;
     const clear = (name: string) => {
       root.style.removeProperty(`--circle-copy-center-${name}`);
       root.style.removeProperty(`--circle-copy-offset-${name}`);

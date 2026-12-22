@@ -27,10 +27,8 @@ describe("mobile performance optimization contracts", () => {
     );
     expect(mobileMemoryCss).toContain(".home-hero .event-hero");
     expect(mobileMemoryCss).toContain(".home-hero .home-hero-copy");
-    expect(mobileMemoryCss).toContain(".public-footer");
     expect(mobileMemoryCss).toContain(".project-showcase-rail > .project-showcase-card");
     expect(mobileMemoryCss).toContain(".all-projects-card");
-    expect(mobileMemoryCss).toContain("#funds .stack > .folder");
     expect(mobileMemoryCss).toContain("animation: none !important;");
     expect(mobileMemoryCss).toContain("animation-timeline: auto !important;");
     expect(mobileMemoryCss).toContain("clip-path: none !important;");
@@ -39,7 +37,12 @@ describe("mobile performance optimization contracts", () => {
 
   it("caps decorative and surface mobile box-shadows and removes dark-mode 100vmax spreads", () => {
     expect(mobileMemoryCss).toMatch(
-      /\.home-hero \.event-hero::after,[\s\S]*?\.public-footer::after\s*\{\s*box-shadow:\s*none !important;/,
+      /\.home-hero \.event-hero::after\s*\{\s*box-shadow:\s*none !important;/,
+    );
+    // The footer is a flat band and the header shadow belongs to the pill, not its box.
+    expect(read("styles/public-footer.css")).not.toMatch(/box-shadow|background-image|::after/);
+    expect(mobileMemoryCss).not.toMatch(
+      /\.public-site-header,\s*\.reference-shell[^{]*\{\s*box-shadow/,
     );
     expect(mobileMemoryCss).toContain('[data-theme="dark"] .reference-shell .event-index');
     expect(mobileMemoryCss).toContain("box-shadow: none;");
@@ -48,7 +51,7 @@ describe("mobile performance optimization contracts", () => {
     );
   });
 
-  it("defers far officer portrait src attributes during SSR while preserving active and immediate neighbor portraits", () => {
+  it("renders every officer portrait in the server markup and leaves loading order to the browser", () => {
     const people = Array.from({ length: 6 }, (_, index) => ({
       ...CURRENT_PUBLICATION.people[0],
       id: `person-${index}`,
@@ -71,16 +74,17 @@ describe("mobile performance optimization contracts", () => {
         }),
       ),
     );
-    const eagerSrcs = markup.match(/ src="\/images\/officers\/officer-\d+\.webp"/g) ?? [];
-    const deferredSrcs =
-      markup.match(/ data-deferred-src="\/images\/officers\/officer-\d+\.webp"/g) ?? [];
-    expect(eagerSrcs).toHaveLength(2);
-    expect(deferredSrcs).toHaveLength(4);
-    expect(mobileMemoryCss).toMatch(
-      /\.reference-shell #officersRail \.officer-card\.is-far\s*\{[^}]*display:\s*none;/s,
-    );
-    expect(officersEngine).toContain("hydratePortrait");
-    expect(officersEngine).toContain("if (part.farApplied) return;");
+    const srcs = markup.match(/ src="\/images\/officers\/officer-\d+\.webp"/g) ?? [];
+    const cardImages = markup.match(/<img[^>]*alt="Portrait of [^>]*>/g) ?? [];
+    expect(srcs).toHaveLength(6);
+    expect(cardImages).toHaveLength(6);
+    for (const image of cardImages) {
+      expect(image).toContain('loading="lazy"');
+      expect(image).toContain('decoding="async"');
+    }
+    expect(markup).not.toContain("data-deferred-src");
+    // Nothing runs per frame for the grid itself.
+    expect(officersEngine).not.toMatch(/addEventListener\("(?:scroll|pointermove)"/);
   });
 
   it("guards mobile scroll/resize listeners and replaces quadratic document anchor filtering", () => {
@@ -88,8 +92,8 @@ describe("mobile performance optimization contracts", () => {
     expect(publicShell).toContain("if (viewport && nextWidth === viewport) return;");
     expect(feedbackDialog).toContain("cachedEndThreshold");
     expect(feedbackDialog).toContain("new ResizeObserver(refreshEndThreshold)");
-    expect(fundsOverview).toContain("fundsVisibleRef");
-    expect(fundsOverview).toContain("if (nextWidth === lastWidth) return;");
+    // The spending panel has no scripted layout, so it needs no scroll listener.
+    expect(fundsOverview).not.toMatch(/addEventListener\("scroll"/);
     expect(documentsLibrary).toContain("filteredAnchorSet");
     expect(documentsLibrary).not.toContain("!filteredItems.some(");
   });

@@ -484,108 +484,111 @@ export function ReferenceProjectsCarousel({
       }}
     >
       {heading}
-      <div className="carousel-bar project-showcase-toolbar">
-        <div className="carousel-filters project-showcase-filters">
-          <div className="filters" role="group" aria-label="Filter projects by status">
-            {filters.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`filter-btn ${filter === value ? "active" : ""}`}
-                data-filter={value.toLowerCase()}
-                aria-pressed={filter === value}
-                onClick={() => selectFilter(value)}
+      {/* One or two projects are already all on screen. */}
+      {publication.projects.length > 2 ? (
+        <div className="carousel-bar project-showcase-toolbar">
+          <div className="carousel-filters project-showcase-filters">
+            <div className="filters" role="group" aria-label="Filter projects by status">
+              {filters.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`filter-btn ${filter === value ? "active" : ""}`}
+                  data-filter={value.toLowerCase()}
+                  aria-pressed={filter === value}
+                  onClick={() => selectFilter(value)}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </div>
+          <span className="control-divider" aria-hidden="true" />
+          <div className="carousel-search project-showcase-search">
+            <label className="search-box">
+              <span className="sr-only">Search projects</span>
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
               >
-                {value}
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="m16 16 4 4" strokeLinecap="round" />
+              </svg>
+              <input
+                id="searchInput"
+                ref={searchRef}
+                type="search"
+                placeholder="Search projects"
+                value={query}
+                onChange={(event) => changeQuery(event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            {query ? (
+              <button
+                id="searchClear"
+                className="search-clear visible project-showcase-clear"
+                type="button"
+                aria-label="Clear project search"
+                onClick={() => {
+                  changeQuery("");
+                  searchRef.current?.focus();
+                }}
+              >
+                ×
               </button>
-            ))}
+            ) : null}
+          </div>
+          <span className="control-divider" aria-hidden="true" />
+          <div
+            className="carousel-controls project-showcase-controls"
+            role="group"
+            aria-label="Project carousel controls"
+          >
+            <button
+              id="prevBtn"
+              className="carousel-control"
+              type="button"
+              aria-label="Previous project"
+              disabled={visible.length < 2}
+              onClick={() => move(-1)}
+            >
+              <svg viewBox="0 0 20 20" width="18" fill="none" aria-hidden="true">
+                <path
+                  d="m12.5 4.5-5.5 5.5 5.5 5.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              id="nextBtn"
+              className="carousel-control"
+              type="button"
+              aria-label="Next project"
+              disabled={visible.length < 2}
+              onClick={() => move(1)}
+            >
+              <svg viewBox="0 0 20 20" width="18" fill="none" aria-hidden="true">
+                <path
+                  d="m7.5 4.5 5.5 5.5-5.5 5.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
           </div>
         </div>
-        <span className="control-divider" aria-hidden="true" />
-        <div className="carousel-search project-showcase-search">
-          <label className="search-box">
-            <span className="sr-only">Search projects</span>
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="m16 16 4 4" strokeLinecap="round" />
-            </svg>
-            <input
-              id="searchInput"
-              ref={searchRef}
-              type="search"
-              placeholder="Search projects"
-              value={query}
-              onChange={(event) => changeQuery(event.target.value)}
-              autoComplete="off"
-            />
-          </label>
-          {query ? (
-            <button
-              id="searchClear"
-              className="search-clear visible project-showcase-clear"
-              type="button"
-              aria-label="Clear project search"
-              onClick={() => {
-                changeQuery("");
-                searchRef.current?.focus();
-              }}
-            >
-              ×
-            </button>
-          ) : null}
-        </div>
-        <span className="control-divider" aria-hidden="true" />
-        <div
-          className="carousel-controls project-showcase-controls"
-          role="group"
-          aria-label="Project carousel controls"
-        >
-          <button
-            id="prevBtn"
-            className="carousel-control"
-            type="button"
-            aria-label="Previous project"
-            disabled={visible.length < 2}
-            onClick={() => move(-1)}
-          >
-            <svg viewBox="0 0 20 20" width="18" fill="none" aria-hidden="true">
-              <path
-                d="m12.5 4.5-5.5 5.5 5.5 5.5"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            id="nextBtn"
-            className="carousel-control"
-            type="button"
-            aria-label="Next project"
-            disabled={visible.length < 2}
-            onClick={() => move(1)}
-          >
-            <svg viewBox="0 0 20 20" width="18" fill="none" aria-hidden="true">
-              <path
-                d="m7.5 4.5 5.5 5.5-5.5 5.5"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
+      ) : null}
       {visible.length ? (
         <div
           className="project-showcase-rail project-rail"
@@ -595,6 +598,7 @@ export function ReferenceProjectsCarousel({
           aria-roledescription="carousel"
           aria-label="Projects carousel"
           data-step={step}
+          data-count={Math.min(visible.length, 3)}
           onPointerDown={(event) => {
             if (event.button === 0)
               drag.current = {

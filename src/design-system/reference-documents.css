@@ -19,11 +19,6 @@
   box-shadow: 0 16px 48px rgba(8, 41, 111, 0.05);
 }
 
-.public-documents-section.link-pulse .documents,
-.public-documents-section.link-pulse .public-documents-panel {
-  animation: docPulse 0.48s var(--doc-ease);
-}
-
 @keyframes docPulse {
   0% {
     box-shadow: 0 16px 48px rgba(8, 41, 111, 0.07);
@@ -184,18 +179,6 @@
 /* ==========================================================================
    Documents Panel Container (.documents, .public-documents-panel)
    ========================================================================== */
-
-.documents,
-.public-documents-panel {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(212, 224, 242, 0.92);
-  border-radius: 26px;
-  box-shadow: 0 16px 48px rgba(8, 41, 111, 0.06);
-  backdrop-filter: blur(12px);
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
 
 /* Tabs bar */
 .public-documents-tabs-bar {
@@ -647,8 +630,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.public-documents-status,
-.public-documents-empty {
+.public-documents-status {
   padding: 24px 26px;
   color: #6a7c93;
   font-size: 13px;
@@ -665,128 +647,16 @@
    Documents Table / List (.record-list, .record-row, .record-open)
    ========================================================================== */
 
-.public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
-  --doc-row-height: 64px;
-  max-height: calc(var(--doc-row-height) * 10 + 34px);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: #bfd0e9 transparent;
-  scroll-padding-block: 1rem;
-}
-
 .public-documents-hash-anchor {
   display: block;
   height: 0;
 }
 
-.record-list,
-.public-document-library-list {
-  --doc-row-height: 64px;
-  margin: 0 26px 18px;
-  border-top: 1px solid #e2ebf5;
-  scroll-behavior: smooth;
-}
-
-.public-documents-list-region[data-documents-scroll="true"],
-.record-list {
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: #bfd0e9 transparent;
-}
-
-.public-documents-list-region[data-documents-scroll="true"]::-webkit-scrollbar,
-.record-list::-webkit-scrollbar {
-  width: 8px;
-}
-
-.public-documents-list-region[data-documents-scroll="true"]::-webkit-scrollbar-track,
-.record-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.public-documents-list-region[data-documents-scroll="true"]::-webkit-scrollbar-thumb,
-.record-list::-webkit-scrollbar-thumb {
-  background: #c6d6ec;
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-.public-documents-list-region[data-documents-scroll="true"]::-webkit-scrollbar-thumb:hover,
-.record-list::-webkit-scrollbar-thumb:hover {
-  background: #aebfda;
-  background-clip: padding-box;
-}
-
 /* Column headings */
-.public-documents-column-headings {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px 90px 88px;
-  gap: 14px;
-  align-items: center;
-  padding: 10px 10px;
-  background: rgba(244, 248, 254, 0.94);
-  color: #637792;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  border-bottom: 1px solid #e2ebf5;
-}
 
 /* Record row */
-.record-row,
-.public-documents-section .public-document-library-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px 90px 88px;
-  gap: 14px;
-  align-items: center;
-  min-height: var(--doc-row-height, 64px);
-  padding: 12px 10px;
-  border-bottom: 1px solid #edf2f8;
-  background: transparent;
-  transition:
-    background 0.22s var(--doc-ease),
-    transform 0.22s var(--doc-ease),
-    box-shadow 0.22s var(--doc-ease);
-}
-
-.record-row:hover,
-.public-documents-section .public-document-library-row:hover {
-  background: rgba(248, 251, 255, 0.85);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(20, 60, 120, 0.04);
-}
 
 /* Linked Row (Connected directly to the selected finance category) */
-.record-row.linked {
-  background: linear-gradient(90deg, rgba(232, 241, 255, 0.94), rgba(255, 255, 255, 0.46));
-  box-shadow: inset 3px 0 0 var(--link-color, #0b5cf2);
-  animation: linkedRecordIn 0.44s var(--doc-ease) both;
-}
-
-.record-row:focus-visible,
-.public-documents-section .public-document-library-row:focus-visible {
-  outline: 2px solid #094bc9;
-  outline-offset: -2px;
-}
-
-[data-theme="dark"] .record-row:focus-visible,
-[data-theme="dark"] .public-documents-section .public-document-library-row:focus-visible {
-  outline-color: #8dbfff;
-}
-
-.record-row.linked:nth-child(2) {
-  animation-delay: 0.04s;
-}
-.record-row.linked:nth-child(3) {
-  animation-delay: 0.08s;
-}
 
 @keyframes linkedRecordIn {
   from {
@@ -797,21 +667,6 @@
     opacity: 1;
     transform: none;
   }
-}
-
-.record-row.linked:hover {
-  background: linear-gradient(90deg, rgba(225, 237, 255, 0.98), rgba(255, 255, 255, 0.64));
-}
-
-.documents-section.peek-arrived .record-row.linked {
-  animation: recordPeek 0.56s var(--doc-ease) both;
-}
-
-.documents-section.peek-arrived .record-row.linked:nth-child(2) {
-  animation-delay: 0.035s;
-}
-.documents-section.peek-arrived .record-row.linked:nth-child(3) {
-  animation-delay: 0.07s;
 }
 
 @keyframes recordPeek {
@@ -827,20 +682,6 @@
 }
 
 /* Spotlighted Row */
-.record-row.spotlight,
-.record-row.is-selected {
-  z-index: 2;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--link-color, #0b5cf2) 14%, white),
-    rgba(255, 255, 255, 0.86)
-  );
-  box-shadow:
-    inset 4px 0 0 var(--link-color, #0b5cf2),
-    0 0 0 1px color-mix(in srgb, var(--link-color, #0b5cf2) 28%, transparent),
-    0 10px 28px rgba(10, 65, 160, 0.09);
-  animation: recordSpotlight 1.05s var(--doc-ease) both;
-}
 
 @keyframes recordSpotlight {
   0% {
@@ -858,27 +699,6 @@
 }
 
 /* Row Content Structure */
-.record-copy,
-.public-document-library-row-copy {
-  min-width: 0;
-}
-
-.record-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.record-title strong {
-  font-size: 12.5px;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: #152643;
-  font-weight: 760;
-}
 
 .public-document-file-icon {
   width: 18px;
@@ -887,92 +707,12 @@
   color: #2872c8;
 }
 
-.linked-mark {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: #e1edff;
-  color: #0b54d2;
-  flex: none;
-}
-
-.linked-mark svg {
-  width: 10px;
-  height: 10px;
-}
-
-.record-type,
-.public-document-library-row-type {
-  font-size: 10.5px;
-  color: #62748f;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 650;
-}
-
-.record-date,
-.public-document-library-row-date {
-  font-size: 10.5px;
-  color: #71829a;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.public-document-library-status-dot-published {
-  background: #21814b;
-}
-
 /* Action button (.record-open) */
-.record-open,
-.public-documents-section .public-document-library-row-action {
-  border: 0;
-  background: transparent;
-  color: #0b4dc8;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 0;
-  text-align: right;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: flex-end;
-  outline: none;
-  transition:
-    color 0.18s var(--doc-ease),
-    transform 0.18s var(--doc-ease);
-}
-
-.record-open:hover,
-.public-documents-section .public-document-library-row-action:hover {
-  color: #06348c;
-  transform: translateX(1px);
-}
-
-.public-documents-section .public-document-library-row-action:focus-visible {
-  outline: 2px solid #005ad4;
-  outline-offset: 2px;
-  border-radius: 6px;
-}
 
 /* Dark lane: .public-documents-panel is a dark surface in dark mode (see dark
    lane at the end of this sheet), so row actions keep the global dark
    quiet-button ink. Specificity 0-4-0 beats
    `.public-experience .ds-button.ds-button--quiet` (0-3-0). */
-[data-theme="dark"] .public-experience .public-documents-panel .record-open,
-[data-theme="dark"] .public-experience .public-documents-panel .public-document-library-row-action {
-  color: #9cc2ff;
-}
-[data-theme="dark"] .public-experience .public-documents-panel .record-open:hover,
-[data-theme="dark"]
-  .public-experience
-  .public-documents-panel
-  .public-document-library-row-action:hover {
-  color: #c4d9ff;
-}
 
 /* ==========================================================================
    Document Modal & PDF Simulation Stage
@@ -1157,17 +897,6 @@
   .public-documents-filters {
     grid-template-columns: minmax(0, 1fr) 190px 142px;
   }
-  .record-row,
-  .public-documents-section .public-document-library-row {
-    grid-template-columns: minmax(0, 1fr) 76px 78px;
-  }
-  .public-documents-column-headings {
-    grid-template-columns: minmax(0, 1fr) 76px 78px;
-  }
-  .record-type,
-  .public-document-library-row-type {
-    display: none;
-  }
 }
 
 @media (max-width: 768px) {
@@ -1193,10 +922,6 @@
     justify-self: start;
     max-width: 100%;
   }
-  .documents,
-  .public-documents-panel {
-    border-radius: 24px;
-  }
   .docs-tools,
   .public-documents-filters {
     padding: 14px 18px;
@@ -1206,38 +931,9 @@
   .public-documents-search-field {
     grid-column: 1 / -1;
   }
-  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
-    --doc-row-height: 58px;
-    max-height: calc(var(--doc-row-height) * 10);
-  }
   .sort-trigger,
   .public-documents-sort-trigger {
     font-size: 10.5px;
-  }
-  .record-list,
-  .public-document-library-list {
-    --doc-row-height: 58px;
-    margin: 0 18px 18px;
-  }
-  .record-row,
-  .public-documents-section .public-document-library-row {
-    grid-template-columns: minmax(0, 1fr) 58px;
-    gap: 10px;
-    padding: 10px 8px;
-  }
-  .public-documents-column-headings {
-    display: none;
-  }
-  .record-date,
-  .public-document-library-row-date {
-    display: none;
-  }
-  .record-title strong {
-    font-size: 11.5px;
-  }
-  .record-open,
-  .public-documents-section .public-document-library-row-action {
-    font-size: 10px;
   }
 }
 
@@ -1315,11 +1011,6 @@
   .public-experience #documents .public-documents-clear-selection.is-leaving {
     transition: none;
   }
-}
-
-.public-experience #documents .public-documents-list-region[data-documents-scroll="true"] {
-  overscroll-behavior-y: auto;
-  touch-action: pan-y;
 }
 
 @media (max-width: 720px) {
@@ -1795,16 +1486,6 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-  .public-document-library-row {
-    transition: none;
-  }
-  .public-document-library-row:hover {
-    transform: none;
-    box-shadow: none;
-  }
-  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
-    scroll-behavior: auto;
-  }
 }
 
 /* ==========================================================================
@@ -1817,25 +1498,9 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   border-color: rgba(130, 160, 210, 0.2);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.4);
 }
-[data-theme="dark"] .documents,
-[data-theme="dark"] .public-documents-panel {
-  background: rgba(13, 30, 60, 0.9);
-  border-color: rgba(130, 160, 210, 0.2);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.4);
-}
 [data-theme="dark"] .public-documents-tabs-bar {
   background: rgba(10, 22, 44, 0.6);
   border-bottom-color: rgba(130, 160, 210, 0.16);
-}
-[data-theme="dark"] .record-row:hover,
-[data-theme="dark"] .public-document-library-row:hover {
-  background: rgba(30, 56, 102, 0.5);
-}
-[data-theme="dark"] .record-row.linked {
-  background: linear-gradient(90deg, rgba(28, 64, 128, 0.55), rgba(20, 44, 88, 0.35));
-}
-[data-theme="dark"] .record-row.linked:hover {
-  background: linear-gradient(90deg, rgba(34, 74, 142, 0.6), rgba(24, 52, 100, 0.4));
 }
 [data-theme="dark"] .docs-section-head h2,
 [data-theme="dark"] .public-documents-heading h2 {
@@ -1939,37 +1604,17 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 [data-theme="dark"] .sort-option.active .option-check {
   border-color: var(--ds-border-accent);
 }
-[data-theme="dark"] .public-experience .record-row,
-[data-theme="dark"] .public-experience .public-document-library-row {
-  color: #d7e3f7;
-  border-color: rgba(130, 160, 210, 0.2);
-}
 
 /* Artist dark-contrast sweep: the Lane-P light ink (#4e6178 / #152643 /
    #62748f / #71829a) outranks these dark rules by specificity or order, so
    row text fails 4.5:1 on the dark panel. Scoped .public-experience
    overrides win without touching light mode. */
-[data-theme="dark"] .public-experience .record-title strong,
-[data-theme="dark"] .public-experience .public-document-library-row-copy .record-title strong {
-  color: #e8f0fc;
-}
-[data-theme="dark"] .public-experience .record-type,
-[data-theme="dark"] .public-experience .public-document-library-row-type,
-[data-theme="dark"] .public-experience .record-date,
-[data-theme="dark"] .public-experience .public-document-library-row-date,
-[data-theme="dark"] .public-experience .record-row > time,
 [data-theme="dark"] .public-experience .public-documents-results-count,
-[data-theme="dark"] .public-experience .public-documents-status,
-[data-theme="dark"] .public-experience .public-documents-empty {
+[data-theme="dark"] .public-experience .public-documents-status {
   color: #9db0cc;
 }
 /* Sticky column bar keeps its near-white light surface in dark mode, so it
    needs a dark surface to match the dark ink (not just dark ink). */
-[data-theme="dark"] .public-experience .public-documents-column-headings {
-  background: rgba(13, 29, 59, 0.94);
-  border-bottom-color: rgba(130, 160, 210, 0.22);
-  color: #9db0cc;
-}
 [data-theme="dark"] .public-experience .finance-link #financeLinkCount {
   color: #9db0cc;
 }
@@ -1977,10 +1622,6 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 .public-experience #documents .public-documents-heading h2 {
   font-size: var(--section-title-size);
   letter-spacing: var(--section-title-tracking);
-}
-
-.reference-shell.reference-shell #documents .public-documents-panel {
-  display: block;
 }
 
 .reference-shell.reference-shell #documents .docs-tools {
@@ -1992,40 +1633,6 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 .reference-shell.reference-shell #documents .public-documents-results-count {
   padding: 13px 20px 9px;
   line-height: 1.4;
-}
-
-.reference-shell.reference-shell #documents .public-documents-list-region {
-  padding: 0 12px 12px;
-}
-
-.reference-shell.reference-shell #documents #docTable > .public-documents-column-headings,
-.reference-shell.reference-shell #documents #docTable > .record-row {
-  grid-template-columns: minmax(0, 1fr) minmax(130px, 160px) 120px 120px;
-  column-gap: 12px;
-  padding-inline: 12px;
-}
-
-.reference-shell.reference-shell #documents #docTable > .record-row {
-  min-height: 64px;
-  border-radius: 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-}
-
-.reference-shell.reference-shell #documents #docTable > .record-row:hover {
-  transform: none;
-}
-
-.reference-shell.reference-shell #documents .record-open {
-  min-height: 44px;
-  border-radius: var(--control-radius, 12px);
-}
-
-.reference-shell.reference-shell #documents .public-documents-empty {
-  margin: 0;
-  padding: 42px 20px;
-  color: #4e617d;
-  font-size: 14px;
 }
 
 .reference-shell.reference-shell #documents .public-documents-context {
@@ -2067,19 +1674,6 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   outline-offset: 2px;
 }
 
-@media (max-width: 900px) {
-  .reference-shell.reference-shell #documents #docTable > .public-documents-column-headings,
-  .reference-shell.reference-shell #documents #docTable > .record-row {
-    grid-template-columns: minmax(0, 1fr) minmax(110px, 140px) 105px 112px;
-    column-gap: 8px;
-  }
-
-  .reference-shell.reference-shell #documents .record-type,
-  .reference-shell.reference-shell #documents .record-date {
-    display: block;
-  }
-}
-
 @media (max-width: 767px) {
   .reference-shell.reference-shell #documents .docs-tools {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2088,40 +1682,6 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 
   .reference-shell.reference-shell #documents .public-documents-search-field {
     grid-column: 1 / -1;
-  }
-
-  .reference-shell.reference-shell #documents .public-documents-list-region {
-    padding: 0 8px 8px;
-  }
-
-  .reference-shell.reference-shell #documents #docTable > .public-documents-column-headings {
-    display: none;
-  }
-
-  .reference-shell.reference-shell #documents #docTable > .record-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "title action" "type action" "date action";
-    gap: 3px 12px;
-    padding: 14px 10px;
-    contain-intrinsic-size: auto 58px;
-  }
-
-  .reference-shell.reference-shell #documents .record-copy {
-    grid-area: title;
-  }
-
-  .reference-shell.reference-shell #documents .record-type {
-    grid-area: type;
-  }
-
-  .reference-shell.reference-shell #documents .record-date {
-    grid-area: date;
-    font-size: 12px;
-  }
-
-  .reference-shell.reference-shell #documents .record-open {
-    grid-area: action;
-    align-self: center;
   }
 
   .reference-shell.reference-shell #documents .public-documents-context {
@@ -2157,34 +1717,15 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   color: #e6f0ff;
 }
 
-[data-theme="dark"] .reference-shell.reference-shell #documents .public-documents-empty {
-  color: #b5c8e4;
-}
-
 [data-theme="dark"]
   .reference-shell.reference-shell
   #documents
-  :is(
-    .public-documents-results-count,
-    .public-documents-column-headings,
-    .record-type,
-    .record-date
-  ) {
+  :is(.public-documents-results-count) {
   color: #b9c9e4;
 }
 
 [data-theme="dark"] .reference-shell.reference-shell #documents .docs-tools input::placeholder {
   color: #aebfda;
-}
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reference-shell.reference-shell #documents #docTable > .record-row {
-      animation: documentRowArrive 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
-      animation-timeline: view();
-      animation-range: entry 0% cover 22%;
-    }
-  }
 }
 
 @keyframes documentRowArrive {
@@ -2195,24 +1736,5 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   to {
     opacity: 1;
     translate: 0 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reference-shell.reference-shell #documents #docTable > .record-row {
-    animation: none;
-    transform: none;
-    translate: none;
-  }
-}
-
-@media print {
-  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
-    max-height: none;
-    overflow-y: visible;
-  }
-
-  .reference-shell.reference-shell #documents #docTable > .record-row {
-    content-visibility: visible;
   }
 }

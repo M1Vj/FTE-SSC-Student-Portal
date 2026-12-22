@@ -1,34 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
-  deckProgressFromDrag,
+  officerColumns,
   officerIndexForKey,
-  snapDeckIndex,
 } from "../src/components/public/officers/officers.geometry";
 import { clipInsetFor } from "../src/components/public/officers/officers.engine";
 
-describe("officer deck geometry (static section, cards move)", () => {
-  it("maps horizontal drag distance to fractional deck progress", () => {
-    expect(deckProgressFromDrag(1, -150, 300, 4)).toBe(1.5);
-    expect(deckProgressFromDrag(1, 300, 300, 4)).toBe(0);
-    expect(deckProgressFromDrag(0, 0, 300, 1)).toBe(0);
-    expect(deckProgressFromDrag(0, 0, 0, 4)).toBe(0);
+describe("officer grid geometry", () => {
+  it("uses up to six columns and keeps at least four, so a small council is not stretched", () => {
+    expect(officerColumns(1)).toBe(4);
+    expect(officerColumns(4)).toBe(4);
+    expect(officerColumns(5)).toBe(5);
+    expect(officerColumns(6)).toBe(6);
+    expect(officerColumns(12)).toBe(6);
+    expect(officerColumns(18)).toBe(6);
   });
 
-  it("resists dragging past either end", () => {
-    expect(deckProgressFromDrag(0, 300, 300, 4)).toBeCloseTo(-0.22);
-    expect(deckProgressFromDrag(3, -300, 300, 4)).toBeCloseTo(3.22);
+  it("avoids leaving one or two people alone on the last row", () => {
+    for (let count = 7; count <= 24; count += 1) {
+      const columns = officerColumns(count);
+      expect([4, 5, 6]).toContain(columns);
+      expect((count % columns || columns) / columns, `${count} officers`).toBeGreaterThanOrEqual(
+        0.5,
+      );
+    }
   });
 
-  it("snaps to the nearest card and honours a fast flick", () => {
-    expect(snapDeckIndex(1.3, 0, 4)).toBe(1);
-    expect(snapDeckIndex(1.3, -0.9, 4)).toBe(2);
-    expect(snapDeckIndex(1.7, 0.9, 4)).toBe(1);
-    expect(snapDeckIndex(-0.4, 0, 4)).toBe(0);
-    expect(snapDeckIndex(9, 0, 4)).toBe(3);
-    expect(snapDeckIndex(2, 0, 1)).toBe(0);
-  });
-
-  it("leaves vertical keys to the page; only horizontal keys move the deck", () => {
+  it("leaves vertical keys to the page; only horizontal keys move the focus", () => {
     expect(officerIndexForKey("ArrowRight", 1, 4)).toBe(2);
     expect(officerIndexForKey("ArrowLeft", 1, 4)).toBe(0);
     expect(officerIndexForKey("Home", 2, 4)).toBe(0);

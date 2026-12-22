@@ -25,6 +25,9 @@ import "../styles/public-polish.css";
 import "../styles/public-footer.css";
 import "../styles/public-mobile-memory.css";
 import "../styles/public-design-polish.css";
+import "../styles/public-home.css";
+import "../styles/public-finance.css";
+import "../styles/public-documents.css";
 
 // Inter and Plus_Jakarta_Sans use the unchanged Fontsource Latin font files.
 const fontVariables = {

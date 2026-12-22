@@ -7,7 +7,8 @@ import { cachedPublicAttendanceLinks } from "@/server/event-attendance/public-me
 
 export function studentServices(settings: SiteSettings, publicEventIds: readonly string[]) {
   return loadStudentServices(settings, publicEventIds, {
-    payments: async () => (await cachedPublicPayables()).some((payable) => isOpen(payable)),
+    payments: async () =>
+      (await cachedPublicPayables()).filter((payable) => isOpen(payable)).length,
     attendance: cachedPublicAttendanceLinks,
   });
 }

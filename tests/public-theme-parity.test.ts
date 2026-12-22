@@ -142,7 +142,7 @@ describe("public parity: footer, truth copy, dropdowns, imagery", () => {
 
   it("prefetches finite route links while preserving native section anchors", () => {
     const routeLinks = shell.match(/<Link\b[\s\S]*?>/g) ?? [];
-    expect(routeLinks).toHaveLength(5);
+    expect(routeLinks).toHaveLength(10);
     for (const link of routeLinks) expect(link).toContain("prefetch={true}");
     expect(shell).toMatch(/<a[\s\S]*?href=\{sectionHref\(link.id\)\}/);
     expect(shell).not.toMatch(/<Link[^>]*href="\/access"/);

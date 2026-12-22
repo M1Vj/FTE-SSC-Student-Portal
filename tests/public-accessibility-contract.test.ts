@@ -297,15 +297,12 @@ describe("public accessibility contracts", () => {
     expect(docsCss).toMatch(/\.sort-option:focus-visible\s*\{[^}]*outline:\s*2px solid/);
     expect(docsCss).not.toMatch(/\.sort-option:focus-visible\s*\{[^}]*outline:\s*none/);
 
-    const spendingCss = readFileSync(
-      resolve(process.cwd(), "src/design-system/reference-spending.css"),
-      "utf8",
-    );
+    const spendingCss = readFileSync(resolve(process.cwd(), "styles/public-finance.css"), "utf8");
     expect(spendingCss).toMatch(
-      /\.public-experience #funds \.seg:focus-visible\s*\{[^}]*outline:\s*2px solid/,
+      /\.spending-by-category \.seg:focus-visible\s*\{[^}]*outline:\s*3px solid/,
     );
     expect(spendingCss).not.toMatch(
-      /\.public-experience #funds \.seg:focus-visible\s*\{[^}]*outline:\s*none/,
+      /\.spending-by-category \.seg:focus-visible\s*\{[^}]*outline:\s*none/,
     );
   });
 

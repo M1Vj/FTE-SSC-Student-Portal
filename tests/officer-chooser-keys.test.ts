@@ -27,7 +27,7 @@ describe("officer directory keys", () => {
     expect(source).not.toContain("${term.slug}-${entry.person.id}");
   });
 
-  it("renders a doubled appointment as two cards with arrow controls, no number chooser", () => {
+  it("renders a doubled appointment as two cards with no arrows and no number chooser", () => {
     const markup = renderToStaticMarkup(
       createElement(OfficerDirectory, {
         publication: doubledPublication,
@@ -39,7 +39,9 @@ describe("officer directory keys", () => {
     expect(markup).not.toContain("Choose officer");
     expect(markup).not.toContain("Scroll to browse officers");
     expect(markup).not.toContain("Details for");
-    expect(markup).toContain('aria-label="Previous officer"');
-    expect(markup).toContain('aria-label="Next officer"');
+    // Everyone is on the page, so there is nothing to page through.
+    expect(markup).not.toContain('aria-label="Previous officer"');
+    expect(markup).not.toContain('aria-label="Next officer"');
+    expect(markup.match(/class="officer-name-link"/g)).toHaveLength(cards.length);
   });
 });

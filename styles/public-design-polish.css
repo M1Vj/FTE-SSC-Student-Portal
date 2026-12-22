@@ -2,7 +2,6 @@
   display: none;
 }
 
-.reference-shell.reference-shell #documents .public-document-action.public-document-action,
 :root .public-document-action.public-document-action {
   --control-radius: 10px;
   box-sizing: border-box;
@@ -25,18 +24,11 @@
   white-space: nowrap;
 }
 
-.reference-shell.reference-shell
-  #documents
-  .public-document-action.public-document-action:focus-visible,
 :root .public-document-action.public-document-action:focus-visible {
   outline: 2px solid var(--public-electric);
   outline-offset: 3px;
 }
 
-[data-theme="dark"]
-  .reference-shell.reference-shell
-  #documents
-  .public-document-action.public-document-action,
 :root[data-theme="dark"] .public-document-action.public-document-action {
   border-color: rgb(141 183 237 / 24%);
   background: #10243b;
@@ -44,7 +36,6 @@
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 767px) {
-  .reference-shell.reference-shell #documents .public-document-action.public-document-action,
   :root .public-document-action.public-document-action {
     height: 44px;
     min-height: 44px;
@@ -64,7 +55,7 @@
   width: 100%;
   max-width: none;
   margin-inline: 0;
-  padding: 24px var(--section-edge) 48px;
+  padding: 24px var(--section-edge) 16px;
   overflow-wrap: anywhere;
 }
 
@@ -97,7 +88,7 @@
 }
 
 .reference-shell .public-information-page p {
-  max-width: 68ch;
+  max-width: 720px;
   font-size: 1rem;
   line-height: 1.625;
 }
@@ -340,14 +331,13 @@
   pointer-events: none;
 }
 
-.reference-shell #projects .project-showcase-heading {
-  margin-bottom: 40px;
-}
-
 @media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  .reference-shell > [data-public-main],
-  .reference-shell > .public-footer {
-    width: min(var(--reference-shell-width, 1160px), calc(100% - 120px));
+  .reference-shell {
+    --page-inline: calc(100% - 120px);
+  }
+
+  .reference-shell > [data-public-main] {
+    width: min(var(--reference-shell-width, 1160px), var(--page-inline));
   }
 
   .reference-shell .public-site-header.is-scrolled ~ #feedback {
@@ -383,18 +373,34 @@
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 767px) {
+  /* Without backdrop blur the bar has to be solid, or page text reads through it. */
   .reference-shell.reference-shell .public-site-header .public-header-surface {
-    background: rgb(255 255 255 / 94%);
+    background: #fff;
   }
 
   [data-theme="dark"] .reference-shell.reference-shell .public-site-header .public-header-surface {
-    background: rgb(11 20 36 / 94%);
+    background: #0c1b31;
   }
 
   .reference-shell.reference-shell
     .public-site-header[data-over-hero="true"]
     .public-header-surface {
-    background: rgb(5 22 63 / 94%);
+    background: #05163f;
+  }
+
+  /* Once the bar turns into a pill, this covers the strip above and beside it. */
+  .reference-shell.reference-shell .public-site-header:not(.public-navigation-fallback)::before {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    inset: calc(var(--header-p, 0) * -14px - 1px) -16px 40%;
+    background: linear-gradient(var(--header-strip, var(--ds-surface-page)) 60%, transparent);
+    opacity: var(--header-p, 0);
+    pointer-events: none;
+  }
+
+  .reference-shell.reference-shell .public-site-header[data-over-hero="true"] {
+    --header-strip: #05163f;
   }
 
   .reference-shell .feedback-fab-plus {
@@ -433,10 +439,6 @@
     font-size: 15px;
   }
 
-  .reference-shell #projects .project-showcase-heading {
-    margin-bottom: 24px;
-  }
-
   .reference-shell .event-article .event-article-prose section {
     padding-block: 40px;
   }
@@ -453,14 +455,6 @@
 }
 
 /* Hidden-amount note, shown only while the council masks figures. */
-.reference-shell #funds .funds-hidden-amount-note {
-  margin: 0;
-  padding: 12px 24px;
-  border-top: 1px solid var(--ds-border-default);
-  color: var(--ds-ink-muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
 
 /* Keep each objective number on one line when its text wraps. */
 .public-project-objective-num {
@@ -507,10 +501,6 @@
 }
 
 @media (max-width: 767px) {
-  .reference-shell #funds .funds-hidden-amount-note {
-    padding-inline: 16px;
-  }
-
   /* Label and value share a row. The value starts mid-card, which keeps it
    * clear of the floating feedback button in the right gutter. */
   .public-project-story[data-project-story-page]
@@ -519,17 +509,5 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: baseline;
-  }
-
-  .reference-shell.reference-shell
-    #documents
-    .public-documents-panel
-    .docs-tools.public-documents-filters {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline: 0;
-  }
-
-  .reference-shell.reference-shell #officers .officers-controls {
-    justify-content: center;
   }
 }

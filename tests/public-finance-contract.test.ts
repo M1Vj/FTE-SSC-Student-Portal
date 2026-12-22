@@ -22,11 +22,12 @@ describe("Public Finance reference contract", () => {
 
   it("keeps the separated Total allocation row after every category row", () => {
     const markup = renderFinance();
-    const totalRow = markup.indexOf('class="folder total-row');
-    const lastFolder = markup.lastIndexOf('class="folder ');
+    const list = markup.slice(markup.indexOf('class="spending-list"'));
+    const totalRow = list.indexOf('<li class="spending-list-total"');
+    const lastRow = list.slice(0, list.indexOf("</ul>")).lastIndexOf("<li");
 
     expect(totalRow).toBeGreaterThanOrEqual(0);
-    expect(totalRow).toBe(lastFolder);
+    expect(totalRow).toBe(lastRow);
   });
 
   it("does not treat a missing source amount as zero", () => {

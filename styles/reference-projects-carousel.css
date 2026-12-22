@@ -801,24 +801,29 @@
 }
 .empty-state,
 .project-showcase-empty {
-  display: block;
-  padding: 56px 20px;
-  border: 1px dashed var(--ds-border-default);
-  border-radius: 18px;
-  background: var(--ds-surface-muted);
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--ds-border-default);
+  border-radius: 16px;
+  background: var(--ds-surface-base);
   color: var(--ds-ink-muted);
+}
+.empty-state p,
+.project-showcase-empty p {
+  margin: 0;
 }
 .empty-state strong,
 .project-showcase-empty strong {
-  display: block;
-  margin-bottom: 7px;
   color: var(--ds-ink-strong);
-  font-size: 19px;
+  font-size: 17px;
+  font-weight: 650;
 }
 .empty-state button,
 .project-showcase-empty button {
-  margin-top: 12px;
   min-height: 44px;
 }
 
@@ -1581,7 +1586,7 @@
   grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
   gap: clamp(14px, 2vw, 28px);
   min-width: 0;
-  padding: 20px 8px;
+  padding: 20px 0;
   border: 0;
   border-bottom: 1px solid rgb(9 75 201 / 15%);
   border-radius: 0;
@@ -2177,4 +2182,52 @@
   .project-showcase .project-showcase-track .project-showcase-sizer {
     display: grid;
   }
+}
+
+/* The open card and the ones beside it always fill the row exactly:
+   one project takes it all, two share it 2:1, three or more end flush. */
+@media (min-width: 621px) {
+  .project-showcase .project-showcase-rail {
+    --shown: 3;
+
+    container-type: inline-size;
+  }
+  .project-showcase .project-showcase-rail[data-count="1"] {
+    --shown: 2;
+  }
+  .project-showcase .project-showcase-rail .project-showcase-card {
+    --card-w: calc((100cqi - (var(--shown) - 1) * var(--gap)) / var(--shown));
+  }
+}
+@media (min-width: 1024px) {
+  .project-showcase .project-showcase-rail[data-count="3"] {
+    --shown: 4;
+  }
+}
+@media (max-width: 620px) {
+  .project-showcase .project-showcase-rail[data-count="1"] .project-showcase-card {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .project-showcase .project-showcase-rail[data-count="1"] .project-showcase-track {
+    width: 100%;
+  }
+}
+.reference-shell .project-showcase .project-showcase-rail {
+  padding-block: 0;
+}
+.project-showcase .project-showcase-rail .project-showcase-card,
+.project-showcase .project-showcase-rail .project-showcase-card[data-active="true"] {
+  /* The rail clips its cards, so a shadow would end in a hard edge. */
+  box-shadow: none;
+}
+
+/* The heading sits where every other section heading sits, and the tools
+   belong to the cards below them, so they sit closer to the cards. */
+.reference-shell #projects .project-showcase-heading.hero {
+  margin-block: 0 var(--section-title-gap);
+}
+
+.reference-shell #projects .project-showcase-toolbar {
+  margin-bottom: 20px;
 }

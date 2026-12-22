@@ -163,33 +163,23 @@ describe("adaptive public design", () => {
     if (count === 0) expect(markup).toContain("No project evidence is published for this term.");
   });
 
-  // smoke-only static-pin (r18 fixme, r53 tag note): single-visible-officer
-  // mobile CSS contract only; swipe/dot/arrow sync needs a touch runtime
-  // (see fixme below). No behavior assertions — CSS contract only.
-  // Round 18 additive pin: single-visible-officer mobile contract — one
-  // officer per viewport driven by full-width pitch + snap, never by hiding
-  // siblings (scroll position and activeIndex stay in sync).
-  it("shows one officer per viewport on mobile without hiding siblings", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/design-system/patterns.css"), "utf8");
-
-    // Full-width pitch + centered snap stop per card.
+  // Redesign, 22 December 2026: every officer is on the page at once, so the
+  // phone shows two columns and nobody is hidden or reached by swiping.
+  it("shows every officer at once in a two-column grid on phones", () => {
+    const css = readFileSync(resolve(process.cwd(), "styles/public-home.css"), "utf8");
     expect(css).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.council-roster--scrollable \{[\s\S]*?--officer-pitch: calc\(100% \+ 16px\)/,
+      /\.officers-grid \{[^}]*display:\s*grid;[^}]*repeat\(var\(--officer-columns, 6\), minmax\(0, 1fr\)\)/,
     );
     expect(css).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.council-roster--scrollable \.council-person \{[\s\S]*?flex: 0 0 100%;[\s\S]*?scroll-snap-align: center;[\s\S]*?scroll-snap-stop: always;/,
+      /@media \(max-width: 1023px\) \{\s*\.officers-grid\[data-officer-directory\] \{\s*--officer-columns: 3;/,
     );
-    // No absolute hiding: siblings stay visible so scroll + activeIndex sync.
     expect(css).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.council-roster--scrollable \.council-person:not\(\.is-mobile-active\) \{[\s\S]*?visibility: visible;/,
+      /@media \(max-width: 639px\) \{\s*\.officers-grid\[data-officer-directory\] \{\s*--officer-columns: 2;/,
     );
-    // r44: block-scoped (no sibling hiding inside the :not rule itself).
-    // [^}]* keeps the check inside the rule block so unrelated later
-    // `display: none` rules (desktop dots, details marker) can't false-match.
-    expect(css).not.toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.council-person:not\(\.is-mobile-active\) \{[^}]*display:\s*none/,
+    // Only the portrait being morphed into the open dialog may leave the grid.
+    const withoutMorph = css.replace(/\.officer-card\.is-morph-source[^{]*\{[^}]*\}/, "");
+    expect(withoutMorph).not.toMatch(
+      /\.officer-card[^{]*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/,
     );
-    // fixme(r18): one-card-per-swipe behavior + dot/arrow sync need a touch
-    // runtime; static pins cover the CSS contract only.
   });
 });

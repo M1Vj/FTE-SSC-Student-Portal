@@ -10,13 +10,13 @@ import type {
   TermMeeting,
   TermPublication,
 } from "@/domain/public-board";
-import type { OfficerDeckPerson } from "@/components/public/officers/officers.engine";
+import type { OfficerProfile } from "@/components/public/officers/officers.engine";
 import { usePublicCopy } from "@/components/public/public-copy";
-import { ActionArrow } from "./action-arrow";
 import { useToast } from "@/components/ui/toast";
 import { storyTermLabel } from "@/domain/project-story-label";
 import { formatPublicDate } from "@/lib/public-format";
 import { isRemoteOfficerPortrait } from "@/lib/public-image";
+import { officerColumns } from "./officers/officers.geometry";
 import { attendanceBreakdown, type AttendanceBreakdown } from "./officers/attendance-breakdown";
 
 type OfficerDirectoryProps = Readonly<{
@@ -166,7 +166,7 @@ function OfficerCard({
     .map((part) => part[0] ?? "")
     .filter(Boolean);
   const portrait = entry.person.portraitPath;
-  const deferPortrait = index > 1;
+  const present = summary.breakdown.categories[0];
   const portraitAttrs = useMemo(() => {
     if (!portrait) return undefined;
     if (!isRemoteOfficerPortrait(portrait)) {
@@ -178,7 +178,7 @@ function OfficerCard({
         alt: `Portrait of ${entry.person.name}`,
         width: 750,
         height: 1000,
-        sizes: "(max-width: 700px) 340px, 424px",
+        sizes: "(max-width: 767px) 46vw, (max-width: 1023px) 30vw, 280px",
         quality: 75,
       });
       return { src: props.src, srcSet: props.srcSet, sizes: props.sizes };
@@ -188,35 +188,25 @@ function OfficerCard({
   }, [portrait, entry.person.name]);
   return (
     <article
-      className={index === 0 ? "officer-card is-active" : "officer-card"}
+      className="officer-card"
       data-officer-card
       data-officer-id={entry.person.id}
       data-index={index}
-      aria-current={index === 0 ? "true" : "false"}
       aria-label={`${entry.person.name}, ${entry.appointment.position}`}
-      aria-roledescription="officer"
-      tabIndex={index === 0 ? 0 : -1}
     >
       <div className="portrait-wrap">
         {portrait && portraitAttrs && failedPortrait !== portrait ? (
           // The morph measures and clones this exact rendered image node.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={deferPortrait ? undefined : portraitAttrs.src}
-            srcSet={deferPortrait ? undefined : portraitAttrs.srcSet}
+            src={portraitAttrs.src}
+            srcSet={portraitAttrs.srcSet}
             sizes={portraitAttrs.sizes}
-            data-deferred-src={deferPortrait ? portraitAttrs.src : undefined}
-            data-deferred-srcset={deferPortrait ? portraitAttrs.srcSet : undefined}
             alt={`Portrait of ${entry.person.name}`}
             draggable={false}
             loading="lazy"
             decoding="async"
             onError={(event) => {
-              if (
-                !event.currentTarget.getAttribute("src") &&
-                !event.currentTarget.getAttribute("srcset")
-              )
-                return;
               event.currentTarget
                 .closest<HTMLElement>("[data-officer-card]")
                 ?.setAttribute("data-portrait-failed", "true");
@@ -230,32 +220,27 @@ function OfficerCard({
               : (initials[0] ?? "?")}
           </span>
         )}
-        <span className="card-glow" aria-hidden="true" />
       </div>
-      <div className="card-copy">
-        <div className="identity">
-          <p className="role">{entry.appointment.position}</p>
-          <h3>
-            <button
-              className="officer-name-link"
-              type="button"
-              data-person={index}
-              aria-haspopup="dialog"
-              aria-controls="profileDialog"
-              disabled={index !== 0}
-            >
-              <span>{entry.person.name}</span>
-              <ActionArrow className="officer-name-arrow" />
-            </button>
-          </h3>
+      <h3>
+        <button
+          className="officer-name-link"
+          type="button"
+          data-person={index}
+          aria-haspopup="dialog"
+          aria-controls="profileDialog"
+        >
+          {entry.person.name}
+        </button>
+      </h3>
+      <p className="role">{entry.appointment.position}</p>
+      {summary.breakdown.total > 0 ? (
+        <div className="attendance-row">
+          <AttendanceBreakdownView breakdown={summary.breakdown} />
+          <span className="attendance-label" aria-hidden="true">
+            {present.percentage}% present
+          </span>
         </div>
-        {summary.breakdown.total > 0 ? (
-          <div className="attendance-row" aria-hidden={index !== 0}>
-            <span className="attendance-label">Attendance</span>
-            <AttendanceBreakdownView breakdown={summary.breakdown} />
-          </div>
-        ) : null}
-      </div>
+      ) : null}
     </article>
   );
 }
@@ -427,7 +412,7 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     () => entries.map((entry) => attendanceFor(publication, entry.person.id)),
     [entries, publication],
   );
-  const people = useMemo<readonly OfficerDeckPerson[]>(
+  const people = useMemo<readonly OfficerProfile[]>(
     () =>
       entries.map((entry, index) => {
         const summary = summaries[index];
@@ -473,7 +458,7 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       if (ready) return;
       const target =
         event.target instanceof Element
-          ? event.target.closest<HTMLElement>(".officer-name-link, .officer-card, .officers-arrow")
+          ? event.target.closest<HTMLElement>(".officer-name-link")
           : null;
       if (target) pendingActivation = target;
       loadEngine();
@@ -549,65 +534,23 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       </header>
       {entries.length ? (
         <>
-          <div className="carousel-wrap">
-            <div
-              className="officers-rail"
-              id="officersRail"
-              data-officer-directory
-              role="region"
-              aria-roledescription="carousel"
-              aria-label="Officer directory cards"
-              tabIndex={0}
-              data-side-scrollable="true"
-            >
-              {entries.map((entry, index) => (
+          <ul
+            className="officers-grid"
+            id="officersRail"
+            data-officer-directory
+            data-columns={officerColumns(entries.length)}
+            aria-label="Officers"
+          >
+            {entries.map((entry, index) => (
+              <li key={`${term.slug}-${index}-${entry.sourceIndex}`}>
                 <OfficerCard
-                  key={`${term.slug}-${index}-${entry.sourceIndex}`}
                   entry={entry}
                   summary={summaries[index] ?? attendanceFor(publication, entry.person.id)}
                   index={index}
                 />
-              ))}
-            </div>
-            {entries.length > 1 ? (
-              <div className="officers-controls">
-                <button
-                  type="button"
-                  className="officers-arrow"
-                  data-officers-previous
-                  aria-label="Previous officer"
-                  disabled
-                >
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path
-                      d="m12.5 5-5 5 5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="officers-arrow"
-                  data-officers-next
-                  aria-label="Next officer"
-                >
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path
-                      d="m7.5 5 5 5-5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-            ) : null}
-            <p className="sr-only" aria-live="polite" data-officers-status />
-          </div>
+              </li>
+            ))}
+          </ul>
           <noscript>
             <section aria-label="Officer contact details" style={{ overflowWrap: "anywhere" }}>
               <ul>

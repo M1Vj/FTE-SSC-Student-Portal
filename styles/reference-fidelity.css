@@ -27,10 +27,6 @@
   outline-offset: var(--ds-focus-offset);
 }
 
-.reference-shell .public-footer :focus-visible {
-  outline-color: var(--ds-focus-color-on-dark);
-}
-
 .public-experience .public-document-viewer-dialog .document-viewer-skeleton {
   background: var(--ds-surface-subtle);
 }
@@ -623,192 +619,6 @@ html[data-initial-section-hash]
   outline-offset: var(--ds-focus-offset);
 }
 
-.reference-shell .public-footer {
-  --footer-x: 72%;
-  --footer-y: 28%;
-  position: relative;
-  overflow: hidden;
-  min-height: 0;
-  margin-top: 18px;
-  border: 1px solid rgb(255 255 255 / 13%);
-  border-radius: 38px;
-  background:
-    radial-gradient(
-      760px 520px at var(--footer-x) var(--footer-y),
-      rgb(74 132 255 / 14%),
-      transparent 62%
-    ),
-    linear-gradient(145deg, #05163f 0%, #082d76 50%, #0a3a85 112%);
-  box-shadow:
-    0 34px 90px rgb(4 25 70 / 22%),
-    inset 0 1px 0 rgb(255 255 255 / 13%);
-  color: white;
-  opacity: 0.02;
-  transform: translateY(72px) scale(0.982);
-  clip-path: inset(16% 2.6% 0 2.6% round 68px 68px 34px 34px);
-  transition:
-    opacity 0.65s ease,
-    transform 1.05s cubic-bezier(0.2, 0.86, 0.18, 1),
-    clip-path 1.05s cubic-bezier(0.2, 0.86, 0.18, 1);
-}
-.reference-shell .public-footer[data-visible="true"] {
-  opacity: 1;
-  transform: none;
-  clip-path: inset(0 0 0 0 round 38px);
-}
-.reference-shell .public-footer::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgb(255 255 255 / 4.5%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 4.5%) 1px, transparent 1px);
-  background-size: 62px 62px;
-  mask-image: linear-gradient(105deg, #000, transparent 94%);
-  opacity: 0.34;
-}
-.reference-shell .public-footer::after {
-  content: "";
-  position: absolute;
-  top: -46%;
-  right: -24%;
-  z-index: -1;
-  width: min(760px, 72vw);
-  aspect-ratio: 1;
-  border: 1px solid rgb(168 202 255 / 16%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 92px rgb(157 194 255 / 4.5%),
-    0 0 0 184px rgb(157 194 255 / 3%),
-    0 0 0 276px rgb(157 194 255 / 1.8%);
-  pointer-events: none;
-}
-.reference-shell .public-footer-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-  padding: clamp(26px, 4vw, 48px) clamp(22px, 4vw, 56px) 28px;
-}
-.reference-shell .public-footer-kicker {
-  display: flex;
-  align-items: center;
-  padding-bottom: 24px;
-  border-bottom: 1px solid rgb(255 255 255 / 14%);
-  opacity: 0;
-  transform: translateY(14px);
-  transition:
-    opacity 0.65s 0.22s ease,
-    transform 0.8s 0.22s ease;
-}
-.reference-shell .public-footer[data-visible="true"] .public-footer-kicker {
-  opacity: 1;
-  transform: none;
-}
-.reference-shell .public-footer-brand {
-  width: fit-content;
-  color: white;
-  text-decoration: none;
-}
-.reference-shell .public-footer-mark {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border-radius: 12px;
-  background: #155dff;
-}
-.reference-shell .public-footer-brand svg {
-  color: white;
-}
-.reference-shell .public-footer-brand-copy :is(strong, small) {
-  color: white;
-}
-.reference-shell .public-footer-brand-copy small {
-  color: #c3d4f2;
-  text-transform: none;
-}
-.reference-shell .public-footer-signature {
-  display: grid;
-  gap: 0.06em;
-  margin: auto 0;
-  padding: clamp(32px, 4vw, 56px) 0;
-  color: white;
-  font-size: clamp(48px, 6.2vw, 96px);
-  font-weight: 800;
-  line-height: 0.91;
-  letter-spacing: -0.065em;
-}
-.reference-shell .public-footer-signature > span {
-  display: block;
-  overflow: hidden;
-}
-.reference-shell .public-footer-signature > span > span {
-  display: block;
-  opacity: 0.08;
-  transform: translateY(115%);
-  transition:
-    transform 1s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.72s ease;
-}
-.reference-shell .public-footer-signature > span:nth-child(1) > span {
-  transition-delay: 0.26s;
-}
-.reference-shell .public-footer-signature > span:nth-child(2) > span {
-  transition-delay: 0.34s;
-}
-.reference-shell .public-footer[data-visible="true"] .public-footer-signature > span > span {
-  opacity: 1;
-  transform: none;
-}
-.reference-shell .public-footer-signature em {
-  color: #8cbaff;
-  font-style: normal;
-}
-.reference-shell .public-footer-bottom {
-  display: grid;
-  gap: 16px;
-  padding-top: 24px;
-  border-top: 1px solid rgb(255 255 255 / 14%);
-  opacity: 0;
-  transform: translateY(16px);
-  transition:
-    opacity 0.65s 0.42s ease,
-    transform 0.82s 0.42s ease;
-}
-.reference-shell .public-footer[data-visible="true"] .public-footer-bottom {
-  opacity: 1;
-  transform: none;
-}
-.reference-shell .public-footer-meta {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 32px;
-  color: #cad9f0;
-  font-size: 12px;
-}
-.reference-shell .public-footer-meta strong {
-  color: white;
-  font-weight: 600;
-}
-.reference-shell .public-footer-meta span {
-  text-align: right;
-}
-.reference-shell .public-footer-links {
-  justify-content: center;
-  gap: 22px;
-}
-.reference-shell .public-footer-links a {
-  color: #e1ebfb;
-  font-weight: 600;
-}
-.reference-shell .public-footer-links a:hover {
-  color: white;
-  text-decoration: underline;
-}
-
 .all-projects-page,
 .public-information-page {
   width: min(100% - 48px, 1112px);
@@ -1002,19 +812,6 @@ html[data-initial-section-hash]
    reads as a giant blank rounded container (contact looks footer-less) until
    the user scrolls. Snap the footer to its revealed end-state on these pages
    only; long pages keep the reveal animation. Box metrics unchanged. */
-.reference-shell:is([data-public-route="short"], [data-public-route="access"]) .public-footer {
-  opacity: 1;
-  transform: none;
-  clip-path: inset(0 0 0 0 round 38px);
-  transition: none;
-}
-.reference-shell:is([data-public-route="short"], [data-public-route="access"])
-  .public-footer
-  :is(.public-footer-kicker, .public-footer-bottom, .public-footer-signature > span > span) {
-  opacity: 1;
-  transform: none;
-  transition: none;
-}
 
 @media (max-width: 767px) {
   .reference-shell .event-hero {
@@ -1063,30 +860,6 @@ html[data-initial-section-hash]
   .reference-shell .event-hero-caption h2 {
     font-size: 27px;
   }
-  .reference-shell .public-footer-bottom {
-    flex-direction: column;
-    align-items: start;
-  }
-  .reference-shell .public-footer-signature {
-    font-size: clamp(42px, 13.2vw, 64px);
-  }
-  .reference-shell .public-footer-meta {
-    grid-template-columns: 1fr;
-    gap: 5px;
-    text-align: center;
-  }
-  .reference-shell .public-footer-meta span {
-    text-align: center;
-  }
-  .reference-shell .public-footer-links {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-  }
-  .reference-shell .public-footer-links {
-    flex-wrap: wrap;
-    gap: 14px;
-  }
   .all-projects-page,
   .public-information-page {
     width: calc(100% - 32px);
@@ -1117,15 +890,6 @@ html[data-initial-section-hash]
     transition: none;
     transform: none;
   }
-  .reference-shell .public-footer,
-  .reference-shell
-    .public-footer
-    :is(.public-footer-kicker, .public-footer-bottom, .public-footer-signature > span > span) {
-    opacity: 1;
-    transform: none;
-    clip-path: none;
-    transition: none;
-  }
 }
 
 /* Lane P (public fidelity): axe contrast. Muted slate raised to #4e6178 so
@@ -1135,10 +899,7 @@ html[data-initial-section-hash]
 .public-experience .public-documents-count,
 .public-experience .finance-link #financeLinkCount,
 .public-experience .public-documents-results-count,
-.public-experience .public-documents-column-headings,
-.public-experience .public-documents-status,
-.public-experience .public-documents-empty,
-.public-experience .record-row > time {
+.public-experience .public-documents-status {
   color: #4e6178;
 }
 
@@ -1158,20 +919,6 @@ html[data-initial-section-hash]
   background: linear-gradient(180deg, #0a1729 0%, #102540 100%);
 }
 
-[data-theme="dark"] .reference-shell .public-footer {
-  background:
-    radial-gradient(
-      760px 520px at var(--footer-x) var(--footer-y),
-      rgb(74 132 255 / 8%),
-      transparent 62%
-    ),
-    linear-gradient(145deg, #040f28 0%, #061c46 50%, #072a5e 112%);
-  border-color: var(--ds-border-subtle);
-  box-shadow:
-    0 34px 90px rgb(0 0 0 / 45%),
-    inset 0 1px 0 rgb(255 255 255 / 8%);
-}
-
 [data-theme="dark"] :where(.all-projects-card, .information-card) {
   background: #0f2038;
   border-color: var(--ds-border-subtle);
@@ -1180,11 +927,6 @@ html[data-initial-section-hash]
 
 [data-theme="dark"] .all-projects-image {
   background: linear-gradient(180deg, #0f2038 0%, #0a1729 100%);
-}
-
-[data-theme="dark"] .reference-shell .public-footer-mark {
-  background: #0f2038;
-  border-color: var(--ds-border-subtle);
 }
 
 [data-theme="dark"] .reference-shell .event-hero-info-action {

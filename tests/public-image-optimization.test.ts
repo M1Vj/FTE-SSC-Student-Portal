@@ -124,27 +124,27 @@ describe("carousels, remote media, and expireTime contracts", () => {
   it("optimizes remote officer portraits with getImageProps and defers engine import until near viewport", () => {
     expect(officerDirectory).toContain("getImageProps");
     expect(officerDirectory).toContain("isRemoteOfficerPortrait");
-    expect(officerDirectory).toContain('sizes: "(max-width: 700px) 340px, 424px"');
-    expect(officerDirectory).toContain("data-deferred-srcset");
+    expect(officerDirectory).toContain(
+      'sizes: "(max-width: 767px) 46vw, (max-width: 1023px) 30vw, 280px"',
+    );
+    expect(officerDirectory).toContain('loading="lazy"');
     expect(officerDirectory).toContain('rootMargin: "600px 0px"');
     expect(officerDirectory).toContain('window.location.hash === "#officers"');
     expect(officerDirectory).toContain('id="dialogImage"');
     expect(officerDirectory).toContain('decoding="async"');
   });
 
-  it("eliminates officer recalc storms and forced dialog reflows while keeping 2D mobile transforms", () => {
+  it("eliminates officer recalc storms and forced dialog reflows in the profile morph", () => {
     expect(officersEngine).not.toContain('card.style.setProperty("--identity-engage"');
     expect(officersEngine).not.toContain('card.style.setProperty("--attendance-opacity"');
     expect(officersEngine).not.toContain('card.style.setProperty("--attendance-fill"');
     expect(officersEngine).not.toContain('card.style.setProperty("--attendance-y"');
     expect(officersEngine).not.toContain('card.style.setProperty("--deck-transform"');
-    expect(officersEngine).toContain("portraitImg.srcset = deferredSrcset");
     expect(officersEngine).toContain("createDocumentFragment");
     expect(officersEngine).toContain("surfaceStyle.borderTopLeftRadius");
     expect(officersEngine).toContain("interrupted && layers ? snapshot(");
-    expect(officersEngine).toContain("isMobileRender");
-    expect(officersEngine).toContain("1 - Math.exp(-delta / 70)");
-    expect(officersEngine).toContain("< 0.002");
+    // The grid is static: no scroll, drag or frame loop moves the cards.
+    expect(officersEngine).not.toMatch(/addEventListener\("(?:scroll|pointermove)"/);
 
     // openProfile sets data-morph-phase before showModal and locks page after buildMorph.
     const openProfileBody = officersEngine.slice(
@@ -158,9 +158,7 @@ describe("carousels, remote media, and expireTime contracts", () => {
       openProfileBody.indexOf("lockPage()"),
     );
 
-    expect(officersCss).toContain("contain: layout style size;");
-    expect(officersCss).toContain("contain: layout style;");
-    expect(officersCss).toContain("contain: strict;");
+    expect(officersCss).toContain("contain: layout paint style;");
   });
 
   it("routes EventPhoto, EventGallery, and ProjectDetails through canOptimizePublicImage", () => {
@@ -181,8 +179,6 @@ describe("carousels, remote media, and expireTime contracts", () => {
     );
     expect(projectImage).toContain("quality={75}");
     expect(projectsCss).toContain("contain: layout paint style;");
-    expect(mobileMemoryCss).toContain("transition: border-color 0.2s ease;");
-    expect(mobileMemoryCss).toContain("#officersRail .portrait-wrap img");
     expect(mobileMemoryCss).toContain("box-shadow: 0 8px 18px rgb(13 49 108 / 10%);");
     expect(mobileMemoryCss).toContain("box-shadow: 0 10px 20px rgb(9 49 121 / 14%);");
   });

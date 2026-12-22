@@ -1076,9 +1076,13 @@ function PublicNavigation({
 function PublicFooter({
   terms,
   currentTerm,
+  links,
   activity,
   showFeedback,
-}: Pick<PublicShellProps, "terms" | "currentTerm" | "activity"> & { showFeedback: boolean }) {
+}: Pick<PublicShellProps, "terms" | "currentTerm" | "activity"> & {
+  links: readonly PublicLink[];
+  showFeedback: boolean;
+}) {
   const settings = usePublicCopy();
   const footerRef = useRef<HTMLElement>(null);
   const searchParams = useSearchParams();
@@ -1094,53 +1098,10 @@ function PublicFooter({
 
   useEffect(() => {
     const footer = footerRef.current;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!footer || motion.matches || typeof IntersectionObserver === "undefined") return;
-    footer.dataset.footerReveal = "armed";
-    const reveal = () => {
-      if (footer.dataset.footerReveal !== "armed") return;
-      footer.dataset.footerReveal = "revealed";
-      observer.disconnect();
-      footer.removeEventListener("focusin", reveal);
-    };
-    const complete = (event: AnimationEvent) => {
-      if (
-        event.animationName === "public-footer-line-reveal" &&
-        event.target === footer.querySelector(".reveal-line:last-child > span")
-      )
-        footer.dataset.footerReveal = "complete";
-    };
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.12))
-          reveal();
-      },
-      { threshold: 0.12 },
-    );
-    const finish = () => {
-      if (!motion.matches) return;
-      observer.disconnect();
-      delete footer.dataset.footerReveal;
-    };
-    observer.observe(footer);
-    footer.addEventListener("focusin", reveal, { once: true });
-    footer.addEventListener("animationend", complete);
-    motion.addEventListener("change", finish);
-    return () => {
-      observer.disconnect();
-      footer.removeEventListener("focusin", reveal);
-      footer.removeEventListener("animationend", complete);
-      motion.removeEventListener("change", finish);
-      delete footer.dataset.footerReveal;
-    };
-  }, []);
-
-  useEffect(() => {
-    const footer = footerRef.current;
     if (!footer || typeof IntersectionObserver === "undefined") return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // The floating feedback button parks itself while the footer (which has
-    // its own Suggestions & feedback entry) is in view. Instant when the
+    // its own feedback entry) is in view. Instant when the
     // user prefers reduced motion.
     const syncFabVisibility = (visible: boolean) => {
       if (visible) {
@@ -1190,88 +1151,99 @@ function PublicFooter({
     };
   }, []);
   return (
-    <footer
-      ref={footerRef}
-      className="public-footer"
-      data-visible="true"
-      onPointerMove={(event) => {
-        if (event.pointerType === "touch") return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty(
-          "--footer-x",
-          `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`,
-        );
-        event.currentTarget.style.setProperty(
-          "--footer-y",
-          `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`,
-        );
-      }}
-      onPointerLeave={(event) => {
-        event.currentTarget.style.setProperty("--footer-x", "72%");
-        event.currentTarget.style.setProperty("--footer-y", "28%");
-      }}
-    >
+    <footer ref={footerRef} className="public-footer" data-visible="true">
       <div className="public-footer-inner">
-        <div className="public-footer-kicker">
+        <div className="public-footer-council">
           <Link
             className="public-footer-brand"
             href={`/${termQuery}`}
             prefetch={true}
             aria-label={`${settings.boardTitle} home`}
           >
-            <span className="public-footer-mark">
-              <FteSscMark decorative />
-            </span>
+            <FteSscMark decorative />
             <span className="public-footer-brand-copy">
               <strong>FTE-SSC</strong>
               <small>{settings.tagline}</small>
             </span>
           </Link>
-        </div>
-        <div className="public-footer-signature">
+          <p className="public-footer-meta">
+            <strong>{settings.footerOrganization}</strong>
+            <span>{settings.footerAddress}</span>
+          </p>
           {usesLegacyFooterQuote(settings) ? (
-            <p
-              className="public-footer-statement"
-              aria-label={settings.footerQuote}
-              style={{ paddingBottom: "0.25em", marginBottom: "-0.25em" }}
-            >
-              <span
-                className="reveal-line"
-                style={{ overflow: "visible", paddingBottom: "0.25em", marginBottom: "-0.25em" }}
-              >
-                <span>{settings.footerQuote}</span>
-              </span>
-            </p>
+            <p className="public-footer-statement">{settings.footerQuote}</p>
           ) : (
-            <p
-              className="public-footer-statement"
-              aria-label={footerStatementSentence(settings)}
-              style={{ paddingBottom: "0.25em", marginBottom: "-0.25em" }}
-            >
-              <span
-                className="reveal-line"
-                style={{ overflow: "visible", paddingBottom: "0.25em", marginBottom: "-0.25em" }}
-              >
-                <span>
-                  {settings.footerStatementLine1} <em>{settings.footerStatementLine2}</em>
-                </span>
-              </span>
-              <span
-                className="reveal-line"
-                style={{ overflow: "visible", paddingBottom: "0.25em", marginBottom: "-0.25em" }}
-              >
-                <span>
-                  {settings.footerStatementLine3} <em>{settings.footerStatementLine4}</em>
-                </span>
+            <p className="public-footer-statement" aria-label={footerStatementSentence(settings)}>
+              <span>
+                {settings.footerStatementLine1} <em>{settings.footerStatementLine2}</em>
+              </span>{" "}
+              <span>
+                {settings.footerStatementLine3} <em>{settings.footerStatementLine4}</em>
               </span>
             </p>
           )}
         </div>
+        <nav className="public-footer-group" aria-label="Sections">
+          <p aria-hidden="true">On this site</p>
+          <ul>
+            {links.map((link) => (
+              <li key={link.id}>
+                <a href={homeHref(resolvedTerm, link.id)}>{link.label}</a>
+              </li>
+            ))}
+            <li>
+              <Link href={`/events${termQuery}`} prefetch={true}>
+                Events
+              </Link>
+            </li>
+          </ul>
+        </nav>
+        <nav className="public-footer-group" aria-label="Student services">
+          <p aria-hidden="true">Student services</p>
+          <ul>
+            {settings.showPayments ? (
+              <>
+                <li>
+                  <Link href="/pay" prefetch={true}>
+                    Payments
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/pay/status" prefetch={true}>
+                    Check a payment
+                  </Link>
+                </li>
+              </>
+            ) : null}
+            {settings.showAttendance ? (
+              <li>
+                <Link href={`/attendance${termQuery}`} prefetch={true}>
+                  Attendance
+                </Link>
+              </li>
+            ) : null}
+            <li>
+              {showFeedback ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-controls="public-feedback-dialog"
+                  onClick={(event) => {
+                    event.currentTarget.focus();
+                    document.getElementById("feedback")?.click();
+                  }}
+                >
+                  Feedback
+                </button>
+              ) : (
+                <Link href={`/feedback${termQuery}`} prefetch={true}>
+                  Feedback
+                </Link>
+              )}
+            </li>
+          </ul>
+        </nav>
         <div className="public-footer-bottom">
-          <div className="public-footer-meta">
-            <strong>{settings.footerOrganization}</strong>
-            <span>{settings.footerAddress}</span>
-          </div>
           <nav className="public-footer-links" aria-label="Legal and contact links">
             <Link href={`/privacy${termQuery}`} prefetch={true}>
               Privacy
@@ -1282,25 +1254,10 @@ function PublicFooter({
             <Link href={`/contact${termQuery}`} prefetch={true}>
               Contact
             </Link>
-            {showFeedback && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-controls="public-feedback-dialog"
-                onClick={(event) => {
-                  event.currentTarget.focus();
-                  document.getElementById("feedback")?.click();
-                }}
-              >
-                Suggestions &amp; feedback
-              </button>
-            )}
           </nav>
           {activity ? (
             <p className="public-footer-activity">
-              <span className="public-footer-activity-part">
-                Last edit: <time dateTime={activity.iso}>{activity.label}</time>
-              </span>
+              Last edit: <time dateTime={activity.iso}>{activity.label}</time>
             </p>
           ) : null}
         </div>
@@ -1427,6 +1384,7 @@ export function PublicShell({
             <PublicFooter
               terms={terms}
               currentTerm={currentTerm}
+              links={links}
               activity={activity}
               showFeedback={taskPage}
             />

@@ -12,8 +12,7 @@
   color: var(--ds-ink-inverse-muted);
 }
 [data-theme="dark"] .public-brand-mark,
-[data-theme="dark"] .public-brand-mark svg,
-[data-theme="dark"] .public-footer-brand svg {
+[data-theme="dark"] .public-brand-mark svg {
   color: #8dbfff;
 }
 [data-theme="dark"] .public-nav a {
@@ -952,8 +951,7 @@ body {
   white-space: nowrap;
 }
 
-.public-brand-mark,
-.public-footer-brand svg {
+.public-brand-mark {
   width: 38px;
   height: 38px;
   border-radius: 0;
@@ -965,8 +963,7 @@ body {
   flex-shrink: 0;
 }
 
-.public-brand-mark svg,
-.public-footer-brand svg {
+.public-brand-mark svg {
   width: 28px;
   height: 28px;
   color: #0a52ff;
@@ -1968,15 +1965,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.public-documents-panel {
-  display: grid;
-  gap: 1rem;
-  padding: 1.25rem clamp(1rem, 2vw, 1.5rem) 1.5rem;
-  border-top: 2px solid var(--public-blue);
-  border-bottom: 1px solid var(--public-rule);
-  background: #ffffff;
-}
-
 .public-documents-tabs {
   display: flex;
   gap: 0.25rem;
@@ -2066,37 +2054,6 @@ body {
     animation: none;
   }
 }
-
-.public-document-library-list {
-  border-top: 1px solid var(--public-rule);
-}
-
-.public-document-library-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 1rem;
-  min-height: 68px;
-  padding: 0.75rem 0.25rem;
-  border-bottom: 1px solid var(--public-rule-subtle);
-  scroll-margin-top: 6rem;
-}
-
-.public-document-library-row:hover {
-  background: #fbfdff;
-}
-
-.public-document-library-row[data-selected="true"] {
-  background: #e6ebf3;
-  box-shadow: inset 3px 0 var(--public-electric);
-  padding-left: 12px;
-}
-
-.public-document-library-row {
-  transition:
-    background-color 200ms,
-    box-shadow 200ms;
-}
 .public-documents-context {
   display: flex;
   flex-wrap: wrap;
@@ -2113,91 +2070,6 @@ body {
   display: inline-flex;
   align-items: center;
   color: var(--public-blue);
-}
-
-.public-document-library-row-kind {
-  color: var(--public-electric);
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.public-document-library-row-copy {
-  min-width: 0;
-}
-
-.public-document-library-row-copy h3 {
-  margin: 0;
-  color: var(--public-ink);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.public-document-library-row-copy p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.35rem;
-  margin: 0.25rem 0 0;
-  color: var(--public-muted);
-  font-size: 0.75rem;
-  line-height: 1.3;
-  /* Round 56: dates render in tabular figures. */
-  font-variant-numeric: tabular-nums;
-}
-
-.public-document-library-row-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--public-muted);
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-
-.public-document-library-status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--public-muted);
-}
-
-.public-document-library-status-dot-published {
-  background: #0e8138;
-}
-
-.public-document-library-status-dot-archived {
-  background: #94a3b8;
-}
-
-.public-document-library-row-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding: 0.4rem 0;
-  border: 0;
-  background: transparent;
-  color: var(--public-blue);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.public-document-library-row-action:hover {
-  color: var(--public-electric);
-}
-
-.public-document-library-row-action:focus-visible {
-  outline: 2px solid var(--public-electric);
-  outline-offset: 3px;
-}
-
-.public-documents-empty {
-  margin: 0;
-  padding: 1.5rem 0.25rem;
-  color: var(--public-muted);
-  font-size: 0.8125rem;
 }
 
 .public-documents-more {
@@ -2628,17 +2500,6 @@ body {
    4. Financial Dashboard Section (#funds)
    ========================================================================== */
 
-.funds-overview-panel {
-  background: #ffffff;
-  border: 1px solid var(--public-rule);
-  border-radius: var(--public-radius-lg);
-  box-shadow: var(--stripe-shadow-card);
-  overflow: hidden;
-}
-.public-funds-section .funds-overview-panel {
-  padding-inline: 0;
-}
-
 .funds-explorer {
   padding: 32px;
   border-top: 1px solid var(--public-rule);
@@ -2649,65 +2510,6 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 20px;
-}
-
-.funds-explorer-layout {
-  display: grid;
-  grid-template-columns: minmax(230px, 0.7fr) minmax(0, 1.5fr);
-  gap: 36px;
-  align-items: start;
-}
-.funds-explorer-categories {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.funds-explorer-categories > :first-child {
-  grid-column: 1 / -1;
-}
-.funds-explorer-categories > :first-child .funds-category-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.funds-explorer-categories > div {
-  min-width: 0;
-}
-.funds-explorer-allocation {
-  min-width: 0;
-}
-.funds-category-option {
-  display: grid;
-  gap: 7px;
-  width: 100%;
-  height: 100%;
-  min-height: 44px;
-  padding: 12px 14px;
-  text-align: left;
-  background: #f7f8fb;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--public-ink);
-  cursor: pointer;
-  transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
-}
-.funds-category-option:hover {
-  background: #eef2fc;
-  border-color: #cad5ed;
-}
-.funds-category-option.is-active {
-  background: #edf2ff;
-  border-color: #a7bce9;
-  box-shadow: inset 3px 0 var(--public-electric);
-}
-
-.funds-category-option-total {
-  font-size: 12px;
-  color: var(--public-ink-body);
-  font-variant-numeric: tabular-nums;
 }
 .funds-explorer-transactions {
   min-width: 0;
@@ -2797,21 +2599,6 @@ body {
   .funds-explorer {
     padding: 20px 16px;
   }
-  .funds-explorer-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .funds-explorer-categories {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .funds-category-option {
-    padding: 12px;
-    height: 100%;
-  }
-
-  .funds-category-option-total {
-    font-size: 11px;
-  }
 
   .funds-explorer-transactions-header {
     flex-direction: column;
@@ -2836,8 +2623,6 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .funds-category-option,
-  .funds-category-fill,
   .funds-find-document-arrow,
   .funds-find-document span[aria-hidden="true"],
   .council-opening-caption-arrow,
@@ -2961,47 +2746,6 @@ body {
   flex-shrink: 0;
 }
 
-.funds-category-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 48px;
-  gap: 0.75rem;
-  padding: 0.6rem 0.25rem;
-  border: 0;
-  border-bottom: 1px solid var(--public-rule-subtle);
-  border-radius: 0;
-  background: transparent;
-  color: var(--public-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.funds-category-card:hover {
-  border-color: var(--public-rule-subtle);
-  box-shadow: none;
-  background: #ffffff;
-  transform: none;
-}
-
-.funds-category-card:focus-visible {
-  outline: 2px solid var(--public-focus);
-  outline-offset: 2px;
-}
-
-.funds-category-card.is-selected {
-  border-color: var(--public-electric);
-  background: #f8fbff;
-  box-shadow: inset 3px 0 0 var(--public-electric);
-}
-
 @media (max-width: 639px) {
   .funds-expense-explorer,
   .funds-transactions {
@@ -3010,10 +2754,6 @@ body {
 
   .funds-csv-trigger {
     width: 100%;
-  }
-
-  .funds-category-card {
-    padding: 0.65rem;
   }
 }
 
@@ -6416,31 +6156,6 @@ dialog.public-document-viewer-dialog .responsive-dialog-heading p {
     margin-top: 0.35rem;
   }
 
-  .public-document-library-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.4rem 0.75rem;
-    align-items: start;
-    padding: 0.85rem 0.25rem;
-  }
-
-  .public-document-library-row-status {
-    align-self: center;
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
-
-  .public-document-library-row-copy {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-
-  .public-document-library-row-action {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
-  }
-
   .public-section {
     padding-block: 2.5rem;
   }
@@ -8433,54 +8148,6 @@ h1.public-access-entry-kicker,
    14. Footer
    ========================================================================== */
 
-.public-footer {
-  width: min(1160px, 100%);
-  margin: 4rem auto 0;
-  border-top: 1px solid var(--public-rule);
-  border-inline: 1px solid var(--public-rule-subtle);
-  background: var(--ds-surface-base);
-  /* loop-inputheader-r31: bottom safe-area so footer links (Privacy/Terms)
-     clear the fixed Suggestions-feedback pill at 320-1440px. Set on the
-     outer footer (not inner) so it holds in both base + reference-shell
-     scopes; pill + to-top destack from loop-scroll-r3 untouched. */
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.public-footer-inner {
-  width: min(1160px, 100%);
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.public-footer-signature {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: var(--public-blue);
-}
-
-.public-footer-signature svg {
-  width: 38px;
-  height: 44px;
-  flex: none;
-}
-
-.public-footer-signature p {
-  font-size: 13px;
-  line-height: 1.7;
-  margin: 0;
-  color: var(--public-blue);
-}
-
-@media (max-width: 640px) {
-  .public-footer-inner {
-    padding: 1.75rem 1.25rem 1.25rem;
-  }
-}
-
 @media (max-width: 360px) {
   .public-brand-copy {
     display: none;
@@ -8637,8 +8304,7 @@ h1.public-access-entry-kicker,
   border-color: var(--ds-border-subtle);
 }
 
-[data-theme="dark"]
-  :where(.public-footer, .public-footer-inner, .public-document-viewer, .document-viewer-iframe) {
+[data-theme="dark"] :where(.public-document-viewer, .document-viewer-iframe) {
   background: var(--ebg-dark-deep);
   border-color: var(--ds-border-subtle);
 }
@@ -8648,7 +8314,6 @@ h1.public-access-entry-kicker,
     .public-hero-panel,
     .public-showcase-container,
     .public-documents-context,
-    .public-document-library-row[data-selected="true"],
     .public-evidence-finder-filter.is-active,
     .council-pulse a:hover
   ) {
@@ -8938,46 +8603,7 @@ h1.public-access-entry-kicker,
 }
 
 /* Clear filters shares the document panel's dark surface. */
-[data-theme="dark"] .public-experience .documents .docs-tools > .ds-button--quiet {
-  color: #9cc2ff;
-  background: transparent;
-}
-@media (hover: hover) {
-  [data-theme="dark"]
-    .public-experience
-    .documents
-    .docs-tools
-    > .ds-button--quiet:hover:not(:disabled) {
-    background: transparent;
-    color: #d7e3f7;
-  }
-}
 :root .reference-shell.reference-shell .home-hero .event-hero::after {
   left: 50%;
   transform: translateX(calc(-50% + var(--circle-copy-offset-hero, 0px)));
-}
-
-:root .reference-shell.reference-shell .public-footer::after {
-  left: 50%;
-  transform: translateX(calc(-50% + var(--circle-copy-offset-footer, 0px)));
-}
-
-:root .reference-shell.reference-shell #documents #docTable > .record-row,
-:root .public-experience #funds .stack > .folder,
-:root .public-experience #funds .bar.total-selected .seg {
-  animation: none;
-  translate: none;
-}
-
-:root .public-experience #funds .bar.total-selected .seg {
-  filter: none;
-}
-
-:root .reference-shell.reference-shell #documents .public-documents-panel {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-:root .public-officers-section #officersRail .officer-card {
-  will-change: transform, opacity;
 }

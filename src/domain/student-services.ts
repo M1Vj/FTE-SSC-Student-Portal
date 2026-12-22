@@ -17,7 +17,11 @@ export type StudentServicesState = {
   showPayments: boolean;
   showAttendance: boolean;
   paymentOpen: boolean;
+  /** Collections taking payments now. Undefined when the store could not be read. */
+  openPayments?: number;
   attendanceHref: string | null;
+  /** Published events whose registration is open now. */
+  openAttendance: number;
 };
 type Visibility = Pick<SiteSettings, "showPayments" | "showAttendance">;
 
@@ -69,13 +73,13 @@ export async function loadStudentServices(
   settings: Visibility,
   publicEventIds: readonly string[],
   stores: {
-    payments: () => Promise<boolean>;
+    payments: () => Promise<number>;
     attendance: () => Promise<readonly ServiceAttendanceLink[]>;
   },
   now = Date.now(),
 ): Promise<StudentServicesState> {
-  const [paymentOpen, events] = await Promise.all([
-    settings.showPayments ? stores.payments().catch(() => false) : false,
+  const [openPayments, events] = await Promise.all([
+    settings.showPayments ? stores.payments().catch(() => undefined) : undefined,
     settings.showAttendance ? stores.attendance().catch(() => []) : [],
   ]);
   const published = new Set(publicEventIds);
@@ -86,8 +90,10 @@ export async function loadStudentServices(
   return {
     showPayments: settings.showPayments,
     showAttendance: settings.showAttendance,
-    paymentOpen,
+    paymentOpen: (openPayments ?? 0) > 0,
+    openPayments,
     attendanceHref:
       open.length === 1 ? `/attend/${open[0]!.code}` : open.length > 1 ? "/events" : null,
+    openAttendance: open.length,
   };
 }

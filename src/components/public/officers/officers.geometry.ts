@@ -1,29 +1,4 @@
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-export function deckProgressFromDrag(
-  startProgress: number,
-  deltaX: number,
-  stepPx: number,
-  cardCount: number,
-): number {
-  if (cardCount <= 1 || stepPx <= 0) return 0;
-  const raw = startProgress - deltaX / stepPx;
-  const max = cardCount - 1;
-  if (raw < 0) return raw * 0.22;
-  if (raw > max) return max + (raw - max) * 0.22;
-  return raw;
-}
-
-export function snapDeckIndex(
-  progress: number,
-  velocityPxPerMs: number,
-  cardCount: number,
-): number {
-  if (cardCount <= 1) return 0;
-  const flick = Math.abs(velocityPxPerMs) > 0.45 ? -Math.sign(velocityPxPerMs) * 0.5 : 0;
-  return clamp(Math.round(progress + flick), 0, cardCount - 1);
-}
-
+/** Arrow, Home and End move focus along the officer grid; vertical keys stay with the page. */
 export function officerIndexForKey(key: string, active: number, cardCount: number): number | null {
   if (cardCount <= 0) return null;
   switch (key) {
@@ -38,4 +13,15 @@ export function officerIndexForKey(key: string, active: number, cardCount: numbe
     default:
       return null;
   }
+}
+
+/**
+ * Desktop columns for the officer grid. Six across, unless that would leave one
+ * or two people alone on the last row; then the fuller of five or four.
+ */
+export function officerColumns(count: number): number {
+  if (count <= 6) return Math.max(4, count);
+  const fullness = (columns: number) => (count % columns || columns) / columns;
+  if (fullness(6) >= 0.5) return 6;
+  return fullness(5) > fullness(4) ? 5 : 4;
 }

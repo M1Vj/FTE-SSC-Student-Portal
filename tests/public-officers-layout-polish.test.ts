@@ -9,24 +9,20 @@ const sectionSystemCss = readFileSync(
   "utf8",
 );
 
+const homeCss = readFileSync(resolve(process.cwd(), "styles/public-home.css"), "utf8");
+const footerCss = readFileSync(resolve(process.cwd(), "styles/public-footer.css"), "utf8");
+
 describe("officers card, attendance drawer, and footer spacing polish (Q2, Q8, Q3, Q4, Q5)", () => {
-  it("stacks portrait card identity dynamically above an in-flow bottom-aligned attendance row (Q2 + Q8)", () => {
-    expect(patternsCss).toMatch(
-      /#officersRail \.officer-card \.card-copy\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*justify-content:\s*flex-end;[^}]*height:\s*auto;/s,
+  it("puts the name, role and attendance under the portrait in normal flow (Q2 + Q8)", () => {
+    expect(homeCss).toMatch(/\.officers-grid \.officer-card\s*\{[^}]*position:\s*relative;/s);
+    expect(homeCss).toMatch(
+      /\.officers-grid \.portrait-wrap\s*\{[^}]*aspect-ratio:[^}]*overflow:\s*hidden;/s,
     );
-    expect(patternsCss).toMatch(
-      /#officersRail \.officer-card:not\(\.is-active\) \.attendance-row\s*\{[^}]*visibility:\s*hidden !important;[^}]*pointer-events:\s*none !important;/s,
+    // The bar belongs to its card at every size: never hidden, moved or absolutely placed.
+    expect(homeCss).not.toMatch(
+      /\.attendance-row[^{]*\{[^}]*(?:visibility:\s*hidden|position:\s*absolute|display:\s*none)/s,
     );
-    expect(officersCss).not.toContain("-104px");
-    expect(officersCss).toMatch(
-      /\.public-officers-section #officersRail \.officer-card \.identity\s*\{[^}]*position:\s*relative;[^}]*translateY\(calc\(\(1 - var\(--identity-engage, 0\)\) \* 48px\)\)/s,
-    );
-    expect(officersCss).toMatch(
-      /\.public-officers-section #officersRail \.officer-card \.attendance-row\s*\{[^}]*position:\s*relative;[^}]*bottom:\s*auto;/s,
-    );
-    expect(sectionSystemCss).toMatch(
-      /\.reference-shell #officersRail \.officer-card \.attendance-row\s*\{[^}]*position:\s*relative;[^}]*bottom:\s*auto;/s,
-    );
+    expect(officersCss).not.toContain("--identity-engage");
   });
 
   it("removes the top border on Meeting attendance header while keeping the bottom border, dropdown separator, and dark-mode color (Q3)", () => {
@@ -61,31 +57,15 @@ describe("officers card, attendance drawer, and footer spacing polish (Q2, Q8, Q
     expect(patternsCss).not.toMatch(/\.officers-section\s*\{[^}]*min-height:\s*100svh;/s);
     expect(patternsCss).toMatch(/\.officers-section\s*\{[^}]*min-height:\s*0;/s);
     expect(officersCss).toMatch(/\.public-officers-section\s*\{[^}]*min-height:\s*0;/s);
-    expect(officersCss).toMatch(
-      /\.reference-shell\.reference-shell #officers \.officers-controls\s*\{[^}]*bottom:\s*0;/s,
-    );
-    expect(officersCss).toMatch(
-      /@media \(max-width: 900px\)\s*\{[\s\S]*?\.reference-shell\.reference-shell #officers \.officers-controls\s*\{[^}]*bottom:\s*0;/,
-    );
-    expect(sectionSystemCss).toMatch(
-      /@media \(hover: none\), \(pointer: coarse\), \(max-width: 767px\)\s*\{[\s\S]*?\.reference-shell > \.public-footer\s*\{[^}]*margin-top:\s*0;/,
-    );
+    expect(sectionSystemCss).toMatch(/#officers\) \{[^}]*padding-bottom:\s*0;/s);
+    expect(footerCss).toMatch(/\.public-footer\s*\{[^}]*margin-top:\s*var\(--section-space/s);
   });
 
-  it("enlarges off-center officer position titles and restores normal scale when centered", () => {
-    const engine = readFileSync(
-      resolve(process.cwd(), "src/components/public/officers/officers.engine.ts"),
-      "utf8",
+  it("shows every role at one size, with long names and roles free to wrap", () => {
+    expect(homeCss).toMatch(/\.officers-grid \.role\s*\{/);
+    expect(homeCss).not.toMatch(
+      /\.officers-grid \.role[^{]*\{[^}]*(?:scale\(|text-overflow|nowrap)/s,
     );
-    expect(officersCss).toMatch(
-      /\.public-officers-section #officersRail \.officer-card \.role\s*\{[^}]*transform-origin:\s*center bottom;[^}]*scale\(calc\(1 \+ \(1 - var\(--identity-engage, 0\)\) \* 0\.68\)\);/s,
-    );
-    expect(officersCss).toMatch(
-      /\.public-officers-section #officersRail \.officer-card\.is-active \.role\s*\{[^}]*scale\(calc\(1 \+ \(1 - var\(--identity-engage, 1\)\) \* 0\.68\)\);/s,
-    );
-    expect(engine).toContain('role: card.querySelector<HTMLElement>(".role")');
-    expect(engine).toContain(
-      "role.style.transform = `translateY(${((1 - engage) * -6).toFixed(2)}px) scale(${(1 + (1 - engage) * 0.68).toFixed(4)})`",
-    );
+    expect(homeCss).not.toMatch(/\.officer-name-link[^{]*\{[^}]*(?:text-overflow|nowrap)/s);
   });
 });

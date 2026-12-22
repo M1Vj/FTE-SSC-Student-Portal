@@ -164,11 +164,6 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
 /* P9: transient target highlight after "Show document" (~1.6s, then the
  * state timer removes the class). Reduced motion keeps a static outline
  * for the same duration instead of the background pulse. */
-.public-experience .record-row.public-document-flash {
-  outline: 4px solid var(--ds-brand-electric);
-  outline-offset: 4px;
-  animation: public-document-flash 1.6s ease-out;
-}
 
 @keyframes public-document-flash {
   from {
@@ -177,12 +172,6 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
 
   to {
     background: transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .public-experience .record-row.public-document-flash {
-    animation: none;
   }
 }
 
@@ -211,11 +200,7 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
 :root .reference-shell .home-hero .event-hero {
   --circle-copy-center: var(--circle-copy-center-hero, 50%);
 }
-:root .reference-shell .public-footer {
-  --circle-copy-center: var(--circle-copy-center-footer, 50%);
-}
-:root .reference-shell .home-hero .event-hero::after,
-:root .reference-shell .public-footer::after {
+:root .reference-shell .home-hero .event-hero::after {
   left: var(--circle-copy-center, 50%);
   right: auto;
   transform: translateX(-50%);
@@ -350,10 +335,6 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
   border-color: rgba(241, 246, 253, 0.32);
 }
 
-.public-experience #funds .bar-segment {
-  display: contents;
-}
-
 @media (hover: none), (pointer: coarse), (max-width: 767px) {
   .reference-shell .term-selector {
     overflow: visible;
@@ -401,61 +382,9 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
     min-height: 44px;
   }
 
-  .reference-shell #projects .filter-btn,
-  .reference-shell .public-footer-brand,
-  .reference-shell .public-footer-links a {
+  .reference-shell #projects .filter-btn {
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .public-experience #funds .bar-wrap {
-    overflow: visible;
-  }
-
-  .public-experience #funds .bar-segment {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(44px, 1fr);
-    place-items: center;
-    align-content: center;
-    flex: var(--w) 1 0;
-    min-height: 0;
-    width: 100%;
-    padding-block: 1px;
-  }
-
-  .public-experience #funds .bar .seg {
-    position: static;
-    width: max(100%, 44px);
-    height: max(100%, 44px);
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .public-experience #funds .seg::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--c);
-    pointer-events: none;
-  }
-
-  .public-experience #funds .seg .pct {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-  }
-
-  .public-experience #funds .seg.active::before {
-    box-shadow:
-      inset 0 0 0 2px rgba(255, 255, 255, 0.96),
-      inset 0 0 0 4px rgba(9, 75, 201, 0.38);
   }
 }
 

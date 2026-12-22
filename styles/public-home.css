@@ -1,0 +1,634 @@
+/* Home page sections: service tiles, shared section edges and the officers grid.
+ * Loaded last. Uses the --ds-* tokens; dark values come from tokens.css.
+ */
+
+/* Section content starts and ends on the same edges as its heading. */
+.reference-shell.reference-shell
+  .public-sections
+  > :is(#funds, #documents, #officers)
+  > :is(div, header, article, ul, p) {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.reference-shell.reference-shell
+  .public-sections
+  > :is(#funds, #documents, #officers)
+  > :first-child {
+  margin-bottom: var(--section-title-gap);
+  padding-block: 0;
+}
+
+/* ---------- Student services ---------- */
+
+.student-services {
+  --service-tile-gap: 16px;
+  --service-icon-accent: #1457d6;
+  --service-icon-on-accent: #fff;
+}
+
+.reference-shell .public-sections > #services[data-overlaps-hero] {
+  position: relative;
+  z-index: 5;
+  margin-top: calc(-1 * var(--services-overlap));
+  padding-top: 0;
+}
+
+.reference-shell #services > h2:not(.sr-only) {
+  margin-bottom: var(--section-title-gap);
+}
+
+.service-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--service-columns, 4), minmax(0, 1fr));
+  gap: var(--service-tile-gap);
+}
+
+.service-tiles[data-count="2"] {
+  --service-columns: 2;
+}
+
+.service-tiles[data-count="3"] {
+  --service-columns: 3;
+}
+
+.reference-shell .service-tile {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  gap: 32px 12px;
+  min-height: 196px;
+  padding: 24px;
+  border: 1px solid var(--ds-border-default);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-surface-base);
+  color: var(--ds-ink-strong);
+  text-decoration: none;
+  box-shadow:
+    0 1px 2px rgb(6 27 56 / 6%),
+    0 14px 32px -12px rgb(6 27 56 / 22%);
+  transition:
+    background-color var(--ds-motion-duration-fast) ease,
+    border-color var(--ds-motion-duration-fast) ease,
+    color var(--ds-motion-duration-fast) ease,
+    transform var(--ds-motion-duration-base) var(--ds-motion-ease-standard);
+}
+
+.service-tile-icon {
+  width: 52px;
+  height: 52px;
+  margin: -3px 0 0 -5px;
+}
+
+.service-icon-accent {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--ds-motion-duration-base) var(--ds-motion-ease-standard);
+}
+
+.service-tile-status {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 7px;
+  color: var(--ds-ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-tile-status[data-open]::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #12a062;
+  content: "";
+}
+
+.service-tile-copy {
+  display: grid;
+  grid-column: 1 / -1;
+  align-self: end;
+  gap: 4px;
+  padding-right: 28px;
+}
+
+.service-tile-name {
+  font-size: 22px;
+  font-weight: 740;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.service-tile-line {
+  color: var(--ds-ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.service-tile-arrow {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  width: 16px;
+  height: 16px;
+  color: var(--ds-action-link-ink);
+  transition: transform var(--ds-motion-duration-base) var(--ds-motion-ease-standard);
+}
+
+.reference-shell .service-tile:focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reference-shell .service-tile:hover {
+    --service-icon-accent: #fff;
+    --service-icon-on-accent: #0b46b8;
+
+    border-color: #0b46b8;
+    background: #0b46b8;
+    color: #fff;
+  }
+
+  .service-tile:hover :is(.service-tile-line, .service-tile-status, .service-tile-arrow) {
+    color: #fff;
+  }
+
+  .service-tile:hover .service-tile-status[data-open]::before {
+    background: #8ff0c0;
+  }
+
+  .service-tile:hover .service-icon-accent {
+    transform: scale(1.08);
+  }
+
+  .service-tile:hover .service-tile-arrow {
+    transform: translate(3px, -3px);
+  }
+}
+
+.reference-shell .service-tile:active {
+  transform: scale(0.985);
+}
+
+.reference-shell .service-followup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin: 8px 0 0;
+  color: var(--ds-ink-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.reference-shell .service-followup-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ds-action-link-ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.reference-shell .service-followup-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+[data-theme="dark"] .student-services {
+  --service-icon-accent: #7db0ff;
+  --service-icon-on-accent: #0a1f3d;
+}
+
+[data-theme="dark"] .service-tile-status[data-open]::before {
+  background: #4cd694;
+}
+
+[data-theme="dark"] .reference-shell .service-tile {
+  box-shadow: 0 14px 32px -12px rgb(0 0 0 / 55%);
+}
+
+.public-board-story[data-services-overlap] {
+  --services-overlap: 98px;
+}
+
+.reference-shell.reference-shell
+  .public-board-story[data-services-overlap]
+  .council-opening.hero
+  .hero-inner {
+  padding-bottom: calc(var(--services-overlap) - 8px);
+}
+
+/* The Feedback tile is on screen at the top of the page, so the floating button
+ * keeps to its round form and leaves the row clear. */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .reference-shell:has([data-services-overlap]) .public-site-header:not(.is-scrolled) ~ #feedback {
+    right: clamp(8px, calc((100% - var(--reference-shell-width, 1160px) - 88px) / 4), 22px);
+    justify-content: center;
+    gap: 0;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .reference-shell:has([data-services-overlap])
+    .public-site-header:not(.is-scrolled)
+    ~ #feedback
+    .feedback-fab-label {
+    display: none;
+  }
+
+  .reference-shell:has([data-services-overlap])
+    .public-site-header:not(.is-scrolled)
+    ~ #feedback
+    .feedback-fab-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .reference-shell:has([data-services-overlap])
+    .public-site-header:not(.is-scrolled)
+    ~ #feedback
+    .feedback-fab-plus {
+    display: none;
+  }
+
+  .reference-shell:has([data-services-overlap])
+    .public-site-header:not(.is-scrolled)
+    ~ #feedback
+    .feedback-fab-message {
+    display: block;
+  }
+}
+
+@media (max-width: 1023px) {
+  .service-tiles:is([data-count="4"], [data-count="2"]) {
+    --service-columns: 2;
+  }
+}
+
+@media (max-width: 767px) {
+  .student-services {
+    --service-tile-gap: 12px;
+  }
+
+  .service-tiles[data-count="3"] {
+    --service-columns: 2;
+  }
+
+  .service-tiles[data-count="3"] .service-tile:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .reference-shell .service-tile {
+    gap: 12px 8px;
+    min-height: 128px;
+    padding: 14px;
+    border-radius: var(--ds-radius-card);
+  }
+
+  .service-tile-icon {
+    width: 40px;
+    height: 40px;
+    margin: -2px 0 0 -3px;
+  }
+
+  .service-tile-copy {
+    gap: 2px;
+    padding-right: 0;
+  }
+
+  .service-tile-name {
+    font-size: 17px;
+  }
+
+  .service-tile-line {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .service-tile-status {
+    font-size: 12px;
+  }
+
+  .service-tile-arrow {
+    display: none;
+  }
+
+  .public-board-story[data-services-overlap] {
+    --services-overlap: 64px;
+  }
+
+  /* Pull the hero together so the tiles are on the first screen. */
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .council-opening.hero
+    .event-hero {
+    min-height: 0;
+    padding-block: 100px 24px;
+  }
+
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .council-opening.hero
+    .hero-inner {
+    gap: 16px;
+  }
+
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .home-hero
+    .event-hero-content {
+    padding-top: 0;
+    margin-top: 0;
+  }
+
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .home-hero
+    .event-stage-wrap {
+    min-height: 268px;
+  }
+
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .home-hero
+    .event-hero-footer {
+    min-height: 0;
+    padding-bottom: 16px;
+  }
+
+  .reference-shell.reference-shell
+    .public-board-story[data-services-overlap]
+    .home-hero
+    .event-hero-summary {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .service-tile,
+  .service-tile :is(.service-icon-accent, .service-tile-arrow) {
+    transition: none;
+  }
+
+  .reference-shell .service-tile:is(:hover, :active),
+  .service-tile:hover :is(.service-icon-accent, .service-tile-arrow) {
+    transform: none;
+  }
+}
+
+/* ---------- Officers ---------- */
+
+.officers-grid {
+  --officer-ground: #0b3f9f;
+  --attendance-present: #1457d6;
+  --attendance-excused: #c98a04;
+  --attendance-unexcused: #be123c;
+  --attendance-unrecorded: #b6c2d2;
+
+  display: grid;
+  grid-template-columns: repeat(var(--officer-columns, 6), minmax(0, 1fr));
+  gap: 36px 20px;
+  list-style: none;
+}
+
+.reference-shell .public-officers-section > .officers-grid {
+  margin-block: 0;
+}
+
+.officers-grid[data-columns="5"] {
+  --officer-columns: 5;
+}
+
+.officers-grid[data-columns="4"] {
+  --officer-columns: 4;
+}
+
+.officers-grid .officer-card {
+  position: relative;
+}
+
+.officers-grid .portrait-wrap {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border-radius: var(--ds-radius-card);
+  background: var(--officer-ground);
+}
+
+.officers-grid .portrait-wrap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  transition: transform var(--ds-motion-duration-emphasis) var(--ds-motion-ease-standard);
+}
+
+/* No portrait yet: initials over the council's crest. */
+.officers-grid .officer-initials {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 0.24em 0.3em;
+  overflow: hidden;
+  color: #fff;
+  font-size: clamp(44px, 5vw, 72px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.officers-grid .officer-initials::before {
+  position: absolute;
+  top: -8%;
+  right: -22%;
+  width: 92%;
+  aspect-ratio: 1;
+  background: #2f6fe0;
+  opacity: 0.55;
+  mask: url("/brand/fte-ssc-mark.svg") center / contain no-repeat;
+  content: "";
+}
+
+.officers-grid:not(:has(.portrait-wrap img)) .portrait-wrap {
+  aspect-ratio: 1;
+}
+
+.reference-shell .officers-grid h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.reference-shell .officers-grid .officer-name-link {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ds-ink-strong);
+  font-size: inherit;
+  font-weight: 740;
+  line-height: inherit;
+  letter-spacing: -0.015em;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* The whole card opens the profile; the name stays the accessible control. */
+.officers-grid .officer-name-link::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ds-radius-card);
+  content: "";
+}
+
+.reference-shell .officers-grid .officer-name-link:focus-visible {
+  outline: none;
+}
+
+.officers-grid .officer-name-link:focus-visible::after {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 4px;
+}
+
+.officers-grid .role {
+  margin: 2px 0 0;
+  color: var(--ds-ink-muted);
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.officers-grid .attendance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.officers-grid .attendance-stacked-bar {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+/* The full counts are in the profile, and read out from here. */
+.officers-grid .attendance-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.officers-grid .attendance-label {
+  color: var(--ds-ink-muted);
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.officers-grid .officer-card.is-morph-source .portrait-wrap {
+  visibility: hidden;
+}
+
+.reference-shell .officer-empty {
+  margin: 0;
+  color: var(--ds-ink-muted);
+  font-size: 16px;
+}
+
+[data-theme="dark"] .officers-grid {
+  --officer-ground: #123a7c;
+  --attendance-present: #7db0ff;
+  --attendance-excused: #fbbf24;
+  --attendance-unexcused: #fb7185;
+  --attendance-unrecorded: #4a617f;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .officers-grid .officer-card:hover .officer-name-link {
+    color: var(--ds-action-link-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  .officers-grid .officer-card:hover .portrait-wrap img {
+    transform: scale(1.03);
+  }
+}
+
+@media (max-width: 1023px) {
+  .officers-grid[data-officer-directory] {
+    --officer-columns: 3;
+  }
+}
+
+@media (min-width: 720px) and (max-width: 1023px) {
+  .officers-grid[data-officer-directory][data-columns="4"]:not(:has(> :nth-child(5))) {
+    --officer-columns: 4;
+  }
+}
+
+@media (max-width: 639px) {
+  .officers-grid[data-officer-directory] {
+    --officer-columns: 2;
+
+    gap: 24px 14px;
+  }
+
+  .officers-grid .portrait-wrap {
+    aspect-ratio: 1;
+    margin-bottom: 10px;
+  }
+
+  .reference-shell .officers-grid h3 {
+    font-size: 16px;
+  }
+
+  .officers-grid .role {
+    font-size: 14px;
+  }
+
+  .officers-grid .attendance-row {
+    margin-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .officers-grid .portrait-wrap img,
+  .officers-grid .officer-card:hover .portrait-wrap img {
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Between tablet and desktop the hero copy keeps the same side gap as the sections below. */
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) and (max-width: 1279px) {
+  :root .reference-shell.reference-shell .home-hero .event-hero {
+    padding-inline: 60px;
+  }
+}

@@ -52,13 +52,7 @@ describe("public footer statement helpers (SET/P11)", () => {
     );
   });
 
-  it("wires the four default lines into two reveal-lines with the accent on two and four", async () => {
-    // Four visual lines is a layout outcome, so what is proved here is the two
-    // things that produce it: the shell pairs line 1+2 and line 3+4 into two
-    // reveal-lines with <em> on the accent line, and the sheet makes every one
-    // of those four a block box so no two can share a visual line. A headless
-    // measurement in tests/e2e/public-footer.spec.ts then confirms the rendered
-    // result. Neither half is asserted against markup this file builds itself.
+  it("pairs the four lines into two block lines with the accent on two and four", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const shell = readFileSync(
@@ -67,36 +61,18 @@ describe("public footer statement helpers (SET/P11)", () => {
     );
     const css = readFileSync(resolve(process.cwd(), "styles/public-footer.css"), "utf8");
 
-    for (const [field, index] of [
-      ["footerStatementLine1", 1],
-      ["footerStatementLine2", 2],
-      ["footerStatementLine3", 3],
-      ["footerStatementLine4", 4],
-    ] as const) {
-      expect(shell, `line ${index} is rendered`).toContain(`{settings.${field}}`);
-    }
-    // Two reveal-lines in the statement branch, each pairing a plain line with
-    // an accented one. The legacy one-line branch adds a third in the file.
-    const statementBranch = shell.slice(
-      shell.indexOf("footerStatementSentence(settings)"),
-      shell.indexOf("</p>", shell.indexOf("footerStatementSentence(settings)")),
-    );
-    expect(statementBranch.match(/className="reveal-line"/g)).toHaveLength(2);
+    const start = shell.indexOf("footerStatementSentence(settings)}");
+    const statementBranch = shell.slice(start, shell.indexOf("</p>", start));
+    expect(statementBranch.match(/<span>/g)).toHaveLength(2);
     expect(statementBranch).toMatch(
       /\{settings\.footerStatementLine1\}\s*<em>\{settings\.footerStatementLine2\}<\/em>/,
     );
     expect(statementBranch).toMatch(
       /\{settings\.footerStatementLine3\}\s*<em>\{settings\.footerStatementLine4\}<\/em>/,
     );
-    // Every one of the four is its own block, so each takes a visual line.
-    expect(css).toMatch(/\.reveal-line\s*\{[\s\S]*?display:\s*block/);
-    expect(css).toMatch(/\.reveal-line em\s*\{[\s\S]*?display:\s*block/);
-    // The accent colour and the upright style come from the reference sheet, which
-    // is what the live footer renders inside; this sheet only owns the
-    // centring and the block boxes.
-    const fidelity = readFileSync(resolve(process.cwd(), "styles/reference-fidelity.css"), "utf8");
-    expect(fidelity).toMatch(
-      /\.reference-shell \.public-footer-signature em\s*\{[^}]*color:\s*#8cbaff;[^}]*font-style:\s*normal;/s,
+    expect(css).toMatch(/\.public-footer-statement > span\s*\{[^}]*display:\s*block;/);
+    expect(css).toMatch(
+      /\.public-footer-statement em\s*\{[^}]*color:\s*#8cbaff;[^}]*font-style:\s*normal;/,
     );
   });
 });

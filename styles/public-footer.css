@@ -1,129 +1,190 @@
-.reference-shell.reference-shell > .public-footer {
-  margin-top: 48px;
-  border-radius: var(--ds-radius-hero) var(--ds-radius-hero) 0 0;
+/* Public footer: a compact navy band with the council, links to every section
+ * and service, and the legal row. It is navy in both themes.
+ */
+
+/* On a page shorter than the screen the footer sits at the bottom edge. */
+.reference-shell[data-public-shell] {
+  min-height: 100vh;
 }
 
-.reference-shell.reference-shell .public-footer-inner {
-  padding-block: 32px;
-}
-
-/* The motto repeats on every page, so it stays quieter than the page content. */
-.reference-shell.reference-shell .public-footer-signature {
-  padding-block: 24px;
-}
-.public-footer-signature {
-  justify-content: center;
-}
-
-.public-footer-signature .public-footer-statement {
-  margin: 0 auto;
-  inline-size: min(100%, 34em);
-  max-width: 100%;
-  overflow-wrap: break-word;
-  text-align: center;
-}
-
-.public-footer-signature .public-footer-statement .reveal-line {
-  display: block;
-}
-
-.public-footer-signature .public-footer-statement .reveal-line em {
-  display: block;
-}
-
-/* Keep both authored lines and their emphasized endings centered. */
-.reference-shell .public-footer-signature > p.public-footer-statement {
-  inline-size: min(100%, 34em);
-  max-width: 100%;
-  overflow-wrap: break-word;
-  font-size: clamp(1.125rem, 1.6vw, 1.5rem);
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: var(--ds-type-heading-lg-tracking);
-  text-align: center;
-}
-
-.reference-shell .public-footer-signature > p.public-footer-statement > .reveal-line {
-  display: block;
-}
-
-.reference-shell .public-footer-signature > p.public-footer-statement .reveal-line em {
-  display: block;
-}
-
-@media (max-width: 560px) {
-  .reference-shell .public-footer-signature > p.public-footer-statement {
-    font-size: 1.125rem;
-  }
-}
-
-/* P24: the Privacy / Terms / Contact row sits centred under the statement at
- * every width. public-showcase.css right-aligns it on desktop and
- * left-aligns it at 767px and below with a doubled .reference-shell selector,
- * so this sheet has to double it too to settle the row on one centre line. */
-.reference-shell.reference-shell .public-footer-meta {
-  grid-column: 1 / -1;
-  justify-items: center;
-  text-align: center;
-}
-
-.reference-shell.reference-shell .public-footer-meta strong,
-.reference-shell.reference-shell .public-footer-meta span {
-  text-align: center;
-}
-
-.reference-shell.reference-shell .public-footer-links {
-  /* The row is the footer's second grid column, which hugs the right edge, so
-     centring its contents alone leaves the row off-centre. It takes the full
-     width and centres on the same line as the footer's other content. */
-  grid-column: 1 / -1;
-  justify-content: center;
-  gap: 4px 22px;
-}
-
-@media (max-width: 767px) {
-  .reference-shell.reference-shell .public-footer-links {
-    justify-content: center;
-    gap: 4px 20px;
-  }
-}
-
-.reference-shell.reference-shell .public-footer-activity {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: baseline;
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-top: 2px;
-  gap: 2px 14px;
-  font-size: 12px;
-  line-height: 1.7;
-  letter-spacing: 0.01em;
+.reference-shell > .public-footer {
+  width: 100%;
+  position: sticky;
+  top: 100vh;
+  z-index: 1;
+  margin-top: var(--section-space, 72px);
+  background: var(--ds-brand-navy);
   color: #cad9f0;
 }
 
-.reference-shell.reference-shell .public-footer-activity-part {
-  white-space: nowrap;
+[data-theme="dark"] .reference-shell > .public-footer {
+  border-top: 1px solid rgb(202 217 240 / 16%);
+  background: #050d1a;
 }
 
-.reference-shell.reference-shell .public-footer-links button {
+.public-footer :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.public-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 24px clamp(40px, 7vw, 104px);
+  width: min(
+    var(--reference-shell-width, 1160px),
+    var(--page-inline, calc(100% - 2 * var(--section-gutter, clamp(16px, 5vw, 32px))))
+  );
+  margin-inline: auto;
+  padding-block: 40px 12px;
+}
+
+.public-footer-council {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  max-width: 44ch;
+}
+
+.public-footer-brand {
   display: inline-flex;
   align-items: center;
+  gap: 12px;
+  justify-self: start;
   min-height: 44px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.public-footer-brand svg {
+  width: 40px;
+  height: auto;
+  color: #8cbaff;
+}
+
+.public-footer-brand-copy {
+  display: grid;
+  line-height: 1.25;
+}
+
+.public-footer-brand-copy strong {
+  font-size: 18px;
+  font-weight: 740;
+  letter-spacing: -0.01em;
+}
+
+.public-footer-brand-copy small {
+  color: #cad9f0;
+  font-size: 14px;
+}
+
+.public-footer-meta,
+.public-footer-statement {
   margin: 0;
-  padding: 10px 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.public-footer-meta :is(strong, span),
+.public-footer-statement > span {
+  display: block;
+}
+
+.public-footer-meta strong {
+  color: #fff;
+  font-weight: 650;
+}
+
+/* The motto repeats on every page, so it stays quieter than the page content. */
+.public-footer-statement em {
+  color: #8cbaff;
+  font-style: normal;
+}
+
+.public-footer-group p {
+  margin: 0 0 4px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.public-footer-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-footer :is(.public-footer-group, .public-footer-links) :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
   border: 0;
   background: none;
   color: #e1ebfb;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.reference-shell.reference-shell .public-footer-links button:hover {
-  color: white;
+.public-footer :is(.public-footer-group, .public-footer-links) :is(a, button):hover {
+  color: #fff;
   text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.public-footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 32px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(202 217 240 / 22%);
+}
+
+.public-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+
+.public-footer .public-footer-links a {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.public-footer-activity {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  .public-footer .public-footer-group :is(a, button) {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .public-footer-inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 24px;
+    padding-block: 28px 20px;
+  }
+
+  .public-footer-council {
+    grid-column: 1 / -1;
+    gap: 12px;
+  }
+
+  .public-footer-bottom {
+    padding-top: 4px;
+  }
 }

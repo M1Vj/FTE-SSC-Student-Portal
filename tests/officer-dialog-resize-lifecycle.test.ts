@@ -5,7 +5,7 @@ import { OfficerDirectory } from "@/components/public/officer-directory";
 import { fixturePublicBoardRepository } from "@/domain/public-board-fixture";
 import {
   initOfficersSection,
-  type OfficerDeckPerson,
+  type OfficerProfile,
 } from "@/components/public/officers/officers.engine";
 
 // Actual rendered directory and actual engine. JSDOM supplies DOM lifecycle,
@@ -28,7 +28,7 @@ describe.skipIf(!jsdomModule)("officer profile interruption lifecycle", () => {
     pending: boolean;
   }>;
   let fetchGuard: ReturnType<typeof vi.fn>;
-  const people: readonly OfficerDeckPerson[] = [
+  const people: readonly OfficerProfile[] = [
     {
       name: "Synthetic officer",
       role: "President",
