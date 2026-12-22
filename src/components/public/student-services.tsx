@@ -2,6 +2,7 @@ import { useId, type ComponentType } from "react";
 import type { StudentServicesState } from "@/domain/student-services";
 import IntentLink from "./intent-link";
 import { ActionArrow } from "./action-arrow";
+import { ServiceTileGrid } from "./service-tile-grid";
 import { AttendanceIcon, DocumentsIcon, FeedbackIcon, PaymentsIcon } from "./service-icons";
 
 type ServiceTile = Readonly<{
@@ -118,11 +119,11 @@ export function StudentServices({
       <h2 id="services-title" className={overlapsHero ? "sr-only" : undefined}>
         Student services
       </h2>
-      <div className="service-tiles" data-count={tiles.length}>
+      <ServiceTileGrid count={tiles.length}>
         {tiles.map((tile) => (
           <ServiceTileLink key={tile.id} tile={tile} />
         ))}
-      </div>
+      </ServiceTileGrid>
       {state.showPayments ? (
         <p className="service-followup">
           Already paid?{" "}

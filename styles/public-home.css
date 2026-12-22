@@ -632,3 +632,24 @@
     padding-inline: 60px;
   }
 }
+
+/* While the service tiles are on screen, the floating feedback button steps
+ * aside: Feedback is one of the tiles. The body flag comes from
+ * service-tile-grid.tsx.
+ */
+body[data-service-tiles-in-view="true"] .reference-shell.reference-shell .feedback-fab {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The same from the first paint, before the flag is set. */
+@media (hover: none), (pointer: coarse), (max-width: 767px) {
+  body:not([data-service-tiles-in-view])
+    .reference-shell.reference-shell:has(.service-tiles)
+    .feedback-fab {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
