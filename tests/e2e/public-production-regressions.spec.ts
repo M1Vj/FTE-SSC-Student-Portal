@@ -100,7 +100,10 @@ test("officer rail clips paint to its section without clipping attendance or the
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
-  await page.locator("#officers").scrollIntoViewIfNeeded();
+  // Keep the footer below the fold: the button gives way to it.
+  await page
+    .locator("#officers")
+    .evaluate((section) => section.scrollIntoView({ block: "end", behavior: "instant" }));
   await expect(page.locator(".officer-card[data-index='0'] .attendance-row")).toBeVisible();
   const metrics = await page.evaluate(() => {
     const section = document.querySelector("#officers")!.getBoundingClientRect();

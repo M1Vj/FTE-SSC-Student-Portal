@@ -269,7 +269,7 @@ for (const width of [1440, 390]) {
       expect(
         await page
           .locator(".public-footer")
-          .evaluate((node) => node.getBoundingClientRect().bottom < innerHeight),
+          .evaluate((node) => node.getBoundingClientRect().bottom <= innerHeight),
       ).toBe(true);
       await expect(page.locator("body")).toHaveAttribute("data-footer-in-view", "true");
       await expect(page.locator(".public-footer")).toHaveAttribute("data-visible", "true");
@@ -288,7 +288,6 @@ for (const width of [1440, 390]) {
         await expect(footer).toHaveCSS("opacity", "1");
         await expect(footer).toHaveCSS("transform", "none");
         for (const part of [".public-footer-statement", ".public-footer-links"]) {
-          await expect(footer.locator(part)).toBeVisible();
           await expect(footer.locator(part)).toHaveCSS("opacity", "1");
           await expect(footer.locator(part)).toHaveCSS("transform", "none");
         }

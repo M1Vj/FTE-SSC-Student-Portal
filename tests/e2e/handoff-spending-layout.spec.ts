@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { CURRENT_PUBLICATION } from "../../src/domain/public-board-fixture";
 
 const viewportCases = [
@@ -50,6 +50,12 @@ async function horizontalOverflow(section: Locator) {
   }, structuralSelectors);
 }
 
+/** The page has hydrated and finished moving to the section in the address. */
+async function settledLanding(page: Page) {
+  await page.locator('[data-public-shell-ready="true"]').first().waitFor();
+  await page.waitForFunction(() => !document.documentElement.dataset.initialSectionHash);
+}
+
 for (const viewport of viewportCases) {
   test(`spending category bars and labels stay contained at ${viewport.label}`, async ({
     page,
@@ -69,7 +75,7 @@ for (const viewport of viewportCases) {
     const list = spending.getByRole("list", { name: "Expense categories" });
     const categoryRows = list.locator(":scope > li:not(.spending-list-total)");
     const categoryOptions = list.locator(".funds-category-option[data-funds-category]");
-    const amounts = list.locator(".funds-category-option-total strong");
+    const amounts = list.locator(".funds-category-option-total");
 
     await expect(spending).toBeVisible();
     await expect(bar).toHaveAttribute("aria-label", /^Share of spending by category/);
@@ -102,7 +108,7 @@ for (const viewport of viewportCases) {
       );
       await expect(categoryOption).toBeVisible();
       await expect(categoryOption).toHaveAttribute("aria-label", expect.stringContaining(category));
-      await expect(categoryOption.locator(".funds-category-option-total strong")).toBeVisible();
+      await expect(categoryOption.locator(".funds-category-option-total")).toBeVisible();
     }
     await expect(bar.getByRole("button")).toHaveCount(phone ? 0 : expectedCategories.length);
     for (const amount of await amounts.all()) await expect(amount).toBeVisible();
@@ -127,10 +133,7 @@ for (const viewport of viewportCases) {
           (segment, index) =>
             index === 0 || box(segment).left >= box(segments[index - 1]!).right - 0.5,
         ),
-        // Rows reach into the panel padding so their hover fill has room.
-        allCategoryRowsInsidePanel: rows.every((row) =>
-          withinX(root.closest(".funds-overview-panel"), row),
-        ),
+        allCategoryRowsInsideList: rows.every((row) => withinX(list, row)),
         controlsReach44px: Array.from(root.querySelectorAll("button"))
           .filter((button) => !button.matches(".seg"))
           .every((button) => box(button).width >= 44 && box(button).height >= 44),
@@ -155,7 +158,7 @@ for (const viewport of viewportCases) {
       barInsideSpending: true,
       allSegmentsInsideBar: true,
       segmentsNeverOverlap: true,
-      allCategoryRowsInsidePanel: true,
+      allCategoryRowsInsideList: true,
       controlsReach44px: true,
       onlyFullSizeTapTargets: true,
       rowParts: true,
@@ -316,6 +319,7 @@ for (const input of ["wheel", "PageDown"] as const) {
   test(`an open category leaves ${input} scrolling to the reader`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/?term=ay-2026-2027-first-semester#funds");
+    await settledLanding(page);
     const funds = page.locator("#funds");
     const category = funds.locator(".funds-category-option[data-funds-category]").first();
     await category.scrollIntoViewIfNeeded();
@@ -342,6 +346,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion });
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/?term=ay-2026-2027-first-semester#funds");
+    await settledLanding(page);
     const funds = page.locator("#funds");
     const category = expectedCategories.includes("Student support")
       ? "Student support"
@@ -371,6 +376,7 @@ test("pressing the open category again closes it and keeps the place and focus",
 }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/?term=ay-2026-2027-first-semester#funds");
+  await settledLanding(page);
   const funds = page.locator("#funds");
   const option = funds.locator('.funds-category-option[data-funds-category="Student support"]');
   await option.evaluate((element) =>

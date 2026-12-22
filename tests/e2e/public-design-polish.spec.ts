@@ -109,7 +109,17 @@ for (const width of [1440, 390]) {
               document.querySelector(".project-showcase-toolbar")!.getBoundingClientRect().top -
               el.getBoundingClientRect().bottom,
           );
-        expect(gap).toBeGreaterThanOrEqual(width === 390 ? 24 : 40);
+        // Every section keeps the same distance between its heading and its content.
+        const shared = await page.locator(".reference-shell").evaluate((el) => {
+          const probe = document.createElement("div");
+          probe.style.height = "var(--section-title-gap)";
+          el.append(probe);
+          const height = probe.getBoundingClientRect().height;
+          probe.remove();
+          return height;
+        });
+        expect(shared).toBeGreaterThanOrEqual(24);
+        expect(gap).toBeCloseTo(shared, 0);
       });
 
       test("Given feedback, labels have eight-pixel gaps and both actions match", async ({
@@ -163,13 +173,13 @@ for (const width of [1440, 390]) {
               fab = page.locator("#feedback");
             await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
             await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
-            await expect(header).toHaveCSS("background-color", "rgba(5, 22, 63, 0.94)");
+            await expect(header).toHaveCSS("background-color", "rgb(5, 22, 63)");
             await expect(header).toHaveCSS("backdrop-filter", "none");
             await page.evaluate(() => scrollTo({ top: 1200, behavior: "instant" }));
             await expect(fab).toBeHidden();
             await expect(header).toHaveCSS(
               "background-color",
-              theme === "light" ? "rgba(255, 255, 255, 0.94)" : "rgba(11, 20, 36, 0.94)",
+              theme === "light" ? "rgb(255, 255, 255)" : "rgb(12, 27, 49)",
             );
             await expect(header).toHaveCSS("backdrop-filter", "none");
             if (reducedMotion === "reduce") {
@@ -283,6 +293,7 @@ for (const width of [320, 390, 1440]) {
               const rect = element.getBoundingClientRect();
               return {
                 id: element.id,
+                spokenOnly: element.classList.contains("sr-only"),
                 leading: Number(
                   (parseFloat(style.lineHeight) / parseFloat(style.fontSize)).toFixed(4),
                 ),
@@ -294,7 +305,12 @@ for (const width of [320, 390, 1440]) {
               };
             }),
           );
-          for (const { id, leading, overflow } of geometry) {
+          for (const { id, leading, overflow, spokenOnly } of geometry) {
+            // The services heading is only spoken while the tiles overlap the hero.
+            if (spokenOnly) {
+              expect(id).toBe("services-title");
+              continue;
+            }
             expect(leading, `${copy} #${id}`).toBeGreaterThanOrEqual(1.08);
             expect(overflow, `${copy} #${id}`).toBeLessThanOrEqual(1);
           }
@@ -350,6 +366,15 @@ for (const width of [320, 390, 1440]) {
             await expect(page.locator("#feedback")).toBeHidden();
           }
           if (copy === "normal") {
+            // A tile is named by its visible label; its line and status describe it.
+            for (const tile of await page.locator(".service-tile").all()) {
+              await expect(tile).toHaveAccessibleName(
+                await tile.locator(".service-tile-name").innerText(),
+              );
+              await expect(tile).toHaveAccessibleDescription(
+                new RegExp(`^${await tile.locator(".service-tile-line").innerText()}`),
+              );
+            }
             const scan = await new AxeBuilder({ page })
               .exclude(".public-brand")
               .exclude(".public-footer-brand")
@@ -357,6 +382,7 @@ for (const width of [320, 390, 1440]) {
               .exclude("button[data-metric]")
               .exclude("button[data-funds-category]")
               .exclude(".funds-csv-trigger")
+              .exclude(".service-tile")
               .withRules(["label-content-name-mismatch"])
               .analyze();
             expect(scan.violations).toEqual([]);

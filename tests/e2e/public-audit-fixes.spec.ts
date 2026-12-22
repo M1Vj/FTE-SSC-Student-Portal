@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 const currentTerm = "ay-2026-2027-first-semester";
 const pastTerm = "ay-2025-2026-second-semester";
@@ -72,7 +73,7 @@ test("phone feedback button is an accessible 52px icon and opens the same dialog
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const fab = page.locator("#feedback");
+  const fab = await showFeedbackLauncher(page);
   await expect(fab).toHaveAttribute("aria-label", "Suggestions & feedback");
   await expect(fab.locator(".feedback-fab-label")).toBeHidden();
   await expect(fab.locator(".feedback-fab-icon")).toBeVisible();
@@ -105,8 +106,16 @@ test("phone feedback button is an accessible 52px icon and opens the same dialog
 test("desktop feedback button keeps its labelled pill", async ({ page, isMobile }) => {
   test.skip(isMobile, "The labelled feedback pill describes a desktop fine pointer");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/");
   const fab = page.locator("#feedback");
+  // Home shows the Feedback tile at the top, so the button stays round there.
+  await page.goto("/");
+  await expect(fab.locator(".feedback-fab-icon")).toBeVisible();
+  await expect(fab).toHaveAccessibleName("Suggestions & feedback");
+  const round = (await fab.boundingBox())!;
+  expect([round.width, round.height]).toEqual([44, 44]);
+  const tiles = (await page.locator(".service-tiles").boundingBox())!;
+  expect(round.x).toBeGreaterThanOrEqual(tiles.x + tiles.width);
+  await page.goto("/projects");
   await expect(fab.locator(".feedback-fab-label")).toBeVisible();
   await expect(fab.locator(".feedback-fab-icon")).toBeHidden();
   expect((await fab.boundingBox())!.width).toBeGreaterThan(150);

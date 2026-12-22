@@ -1194,7 +1194,7 @@ test.describe("PAY acceptance", () => {
     await expect(
       page
         .getByRole("region", { name: "Student services" })
-        .getByRole("link", { name: "Payment", exact: true }),
+        .getByRole("link", { name: "Payments", exact: true }),
     ).toHaveAttribute("href", "/pay");
     await expect(
       page

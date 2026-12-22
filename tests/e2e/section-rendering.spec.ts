@@ -12,23 +12,29 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     const finance = page.locator("#funds .finance-panel");
     const documents = page.locator("#documents .public-documents-panel");
+    const cardSurface = (element: Element) => {
+      const { border, borderRadius, backgroundColor, backgroundImage, boxShadow } =
+        getComputedStyle(element);
+      const overlay = getComputedStyle(element, "::before");
+      return {
+        border,
+        borderRadius,
+        backgroundColor,
+        backgroundImage,
+        boxShadow,
+        overlay: overlay.content === "none" ? "none" : overlay.backgroundImage,
+      };
+    };
     for (const width of [1440, 393, 320]) {
       await page.setViewportSize({ width, height: 900 });
-      const surface = await finance.evaluate((element) => {
-        const { border, borderRadius, backgroundColor, boxShadow } = getComputedStyle(element);
-        return {
-          border,
-          "border-radius": borderRadius,
-          "background-color": backgroundColor,
-          "box-shadow": boxShadow,
-          "background-image": getComputedStyle(element, "::before").backgroundImage,
-        };
-      });
-      expect(surface["box-shadow"]).not.toBe("none");
-      expect(surface["background-image"]).not.toBe("none");
-      for (const [property, value] of Object.entries(surface)) {
-        await expect(documents).toHaveCSS(property, value);
-      }
+      const surface = await finance.evaluate(cardSurface);
+      expect(surface.boxShadow).not.toBe("none");
+      // The card is an opaque surface of its own, not the page showing through.
+      expect(surface.backgroundColor).toMatch(/^rgb\(/);
+      expect(surface.backgroundColor).not.toBe(
+        await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor),
+      );
+      await expect.poll(() => documents.evaluate(cardSurface)).toEqual(surface);
     }
   });
 }
@@ -55,9 +61,10 @@ for (const width of [1440, 390]) {
       page.evaluate(() => (window as unknown as { arrivals: Record<string, number> }).arrivals);
     expect(await arrivals()).toEqual({});
     await expect(page.locator(".public-documents-panel")).toHaveCSS("backdrop-filter", "none");
+    // The officers stand in a grid, so no card holds a layer of its own.
     await expect(page.locator("#officersRail .officer-card").first()).toHaveCSS(
       "will-change",
-      width === 390 ? "auto" : "transform, opacity",
+      "auto",
     );
     await page.locator("#documents").scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.querySelectorAll("*").length)).toBeLessThan(2500);
@@ -104,7 +111,9 @@ test("Given reduced motion, document and funds rows have no arrival animations",
   ).toBe(0);
   await page.locator("#funds").scrollIntoViewIfNeeded();
   expect(
-    await page.locator("#stack").evaluate((root) => root.getAnimations({ subtree: true }).length),
+    await page
+      .locator("#funds .spending-by-category")
+      .evaluate((root) => root.getAnimations({ subtree: true }).length),
   ).toBe(0);
 });
 

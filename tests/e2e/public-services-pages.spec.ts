@@ -331,7 +331,7 @@ test("Given no, one and multiple registrations or no collections, enabled servic
       "href",
       "/attendance",
     );
-    await expect(services.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+    await expect(services.getByRole("link", { name: "Payments", exact: true })).toHaveAttribute(
       "href",
       "/pay",
     );
@@ -676,7 +676,7 @@ test("Given published terms with disjoint registrations, Attendance links and qu
       await expect(main.locator("form")).toHaveCount(0);
     };
     const followHistoricalAttendance = async (target: Page, section: Locator) => {
-      await expect(section.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+      await expect(section.getByRole("link", { name: /^Payments?$/ })).toHaveAttribute(
         "href",
         "/pay",
       );

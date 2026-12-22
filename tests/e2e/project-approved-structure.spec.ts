@@ -332,7 +332,7 @@ for (const width of [1440, 1280, 1024]) {
       const header = page.locator("header.public-site-header:not(.public-navigation-fallback)");
       const fab = page.locator("#feedback");
       if (width === 1440) {
-        await page.goto("http://localhost:3002/");
+        await page.goto("http://localhost:3002/projects");
         await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
         await expect(header).not.toHaveClass(/is-scrolled/);
         await expect(fab.locator(".feedback-fab-label")).toBeVisible();

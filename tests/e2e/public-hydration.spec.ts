@@ -235,7 +235,7 @@ test.describe("HYD public hydration and owner actions", () => {
       );
       if (route === "/") {
         expect(waiting, "Home: blocks below the fold stay still until they arrive").toBe(0);
-        await page.locator("#funds > header").scrollIntoViewIfNeeded();
+        await page.locator("#officers > header").scrollIntoViewIfNeeded();
         // Only home has a required positive motion witness, and only where the
         // memory budget allows motion.
         const count = () =>
