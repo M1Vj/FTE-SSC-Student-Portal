@@ -93,7 +93,7 @@
   grid-template-columns: 110px 180px minmax(0, 1fr);
   align-items: center;
   gap: clamp(16px, 2.4vw, 32px);
-  padding: 22px 8px;
+  padding: 22px 0;
   border-bottom: 1px solid var(--event-line);
   transition:
     background-color 260ms var(--event-ease),
@@ -102,7 +102,7 @@
 
 .reference-shell .event-index-row-layout:hover,
 .reference-shell .event-index-row-layout:focus-within {
-  padding-inline: 18px;
+  padding-inline: 12px;
   background: var(--event-surface);
 }
 

@@ -1,7 +1,7 @@
 /* Service routes share the Events frame, but use a shorter task header. */
 .reference-shell.reference-shell .event-index.public-service-page {
   min-height: 0;
-  padding-block: 16px 48px;
+  padding-block: 16px;
   background: transparent;
   color: var(--ds-ink-strong);
   font-family: var(--ds-type-family-sans);
@@ -15,7 +15,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 760px;
-  margin-inline: auto;
+  margin-inline: 0;
 }
 .reference-shell .public-service-page .event-crumb {
   flex-wrap: wrap;

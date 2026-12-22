@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ActionArrow } from "@/components/public/action-arrow";
 import { isOpen } from "@/domain/payments";
 import { payablePrice } from "@/components/payments/format";
 import { cachedPublicPayables } from "@/server/payments/public-cache";
@@ -49,6 +50,7 @@ export default async function PaymentsPage() {
             <h2 id={`pay-card-${p.id}`}>{p.title}</h2>
             <p>{p.description}</p>
             <strong>{payablePrice(p)}</strong>
+            <ActionArrow className="pay-card-arrow" />
           </Link>
         ))}
       </div>
