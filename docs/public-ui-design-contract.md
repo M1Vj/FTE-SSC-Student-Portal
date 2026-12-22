@@ -167,3 +167,17 @@ Owner directive: supplied images contradict each other, so no single image is ca
 ## Load order (theme, styles, viewer), September 24, 2026
 
 - The no-flash inline script (`publicThemeNoFlashScript`, rendered by `app/layout.tsx` before first paint) reads the stored theme and sets `documentElement.dataset.theme` so dark overrides apply on the very first frame; `PublicThemeProvider` then owns later toggles. Stylesheet order in `app/layout.tsx` is globals, tokens, motion, public-experience, then component systems — later files win at equal specificity, so dark-lane fixes live beside the rule they override instead of relying on order. The document viewer (`ResponsiveDialog`) mounts its PDF frame only while open and restores focus on close, so hidden frames never load behind dialogs.
+
+## Redesign, December 22, 2026
+
+Where this section disagrees with an earlier decision, this section wins.
+
+- **Services:** the open student services are tiles directly under the hero (four across, two by two on phones). `studentServices` settings still decide which ones show.
+- **Officers:** one grid shows everyone at once (six, three or two columns; four on tablets when there are exactly four officers). This replaces the carousel in decision 10. A card still opens the same profile dialog.
+- **Finance:** the balance comes first, then one proportion bar and one list of categories. Choosing a category opens its expenses inside the list, and it no longer clears a document search.
+- **Documents:** compact rows with a file mark, title, type and date. Rows never wait for an animation.
+- **Projects:** the filter bar is hidden when there are two projects or fewer.
+- **Footer:** this replaces decision 11. It links to the sections, the services, Privacy, Terms and Contact, shows the last edit, and sits at the bottom edge on short pages. It has no reveal animation.
+- **Feedback page:** the form is on the page. Everywhere else the floating button opens the same form (`feedback-form.tsx`) in a dialog.
+- **Motion:** no public section starts hidden. Sections below the fold may move 12px as they arrive; with reduced motion they stay still.
+- **Layout:** `--page-inline` is the shared content width. Service pages use the same left edge as the home page.

@@ -177,16 +177,18 @@ unlabeled control.
 
 ## Component inventory
 
-| Surface              | Current public hooks                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Shell and navigation | `.public-experience`, `.public-site-header`, `.public-nav`, `.public-navigation-fallback`, `.skip-link`                       |
-| Opening composition  | `.council-opening`, `[data-event-hero]`                                                                                       |
-| Projects             | `[data-project-gallery]`, `.public-project-gallery-grid`, `.public-project-gallery-card`, `.public-project-story-link`        |
-| Spending             | `.funds-overview-panel`, `.funds-explorer`, `.funds-category-option`, `.funds-category-track`, `.funds-explorer-transactions` |
-| Documents            | `.public-documents-section`, `.public-documents-tab`, `.public-document-library-row`, `.public-documents-more`                |
-| Council              | `.council-roster`, `[data-officer-card]`, `.council-person-contact`, attendance controls and dialogs                          |
-| Document metadata    | `.public-document-viewer-dialog`, `.responsive-dialog`                                                                        |
-| Shared actions       | `.public-experience .ds-button`, `.ds-button--primary`, `.ds-button--secondary`, `.ds-button--quiet`                          |
+| Surface              | Current public hooks                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Shell and navigation | `.public-experience`, `.public-site-header`, `.public-nav`, `.public-navigation-fallback`, `.skip-link`                |
+| Opening composition  | `.council-opening`, `[data-event-hero]`                                                                                |
+| Student services     | `#services`, `.service-tile`                                                                                           |
+| Projects             | `[data-project-gallery]`, `.public-project-gallery-grid`, `.public-project-gallery-card`, `.public-project-story-link` |
+| Spending             | `.funds-overview-panel`, `.spending-list`, `#bar`, `.funds-explorer`                                                   |
+| Documents            | `.public-documents-section`, `.public-documents-tab`, `.public-document-library-row`, `.public-documents-more`         |
+| Council              | `#officersRail`, `[data-officer-card]`, attendance controls and dialogs                                                |
+| Feedback             | `#feedback`, `#public-feedback-dialog`, `#feedbackForm`                                                                |
+| Document metadata    | `.public-document-viewer-dialog`, `.responsive-dialog`                                                                 |
+| Shared actions       | `.public-experience .ds-button`, `.ds-button--primary`, `.ds-button--secondary`, `.ds-button--quiet`                   |
 
 Use the existing hooks and data relationships. The design system supplies
 foundations and state treatment; feature styles remain responsible for layout,
@@ -203,10 +205,12 @@ content, and term-scoped behavior.
   term context. One or two results use simpler layouts; additional results
   continue in reading order rather than squeezing into a rail.
 - **Spending:** each category is a native button with an exact total and
-  proportional bar. Selection filters the receipt list and CSV together.
+  proportional bar. Selection opens that category's expenses inside the list and
+  filters the CSV.
   Omit proportions when totals are zero or include negative adjustments.
 - **Officers:** render the appointment list, not four fixed slots. The roster
-  uses horizontal portrait entries in one or two columns.
+  is one grid that shows everyone: six columns on desktop, three on tablets,
+  two on phones.
   Keep names and roles visible; disclose contact details inline and attendance
   in the existing accessible dialog. Bind photographs to the person, never the
   array index. Missing or failed photographs use initials, not another face.
