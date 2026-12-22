@@ -535,7 +535,7 @@ for (const scenario of [
     await expect(contact).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Contact", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "View the council" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "See the officers" })).toHaveAttribute(
       "href",
       "/#officers",
     );

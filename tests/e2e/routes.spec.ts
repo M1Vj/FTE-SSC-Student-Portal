@@ -175,14 +175,14 @@ test.describe("current route regressions", () => {
 
     await settle(page, `/projects/project-basa?term=${midyearTerm}`);
     await expect(
-      page.getByRole("heading", { name: "Story not published for this selection", exact: true }),
+      page.getByRole("heading", { name: "No story for this semester", exact: true }),
     ).toBeVisible();
     await expect(page.locator("[data-project-story-page]")).toHaveAttribute(
       "data-term",
       midyearTerm,
     );
     await expect(page.locator(".public-project-story-unavailable")).toContainText(
-      "does not substitute evidence from another term",
+      "It may be posted under a different semester.",
     );
     await expect(page.getByRole("link", { name: "Back to Projects", exact: true })).toHaveAttribute(
       "href",

@@ -189,7 +189,7 @@ test.describe("first-visit public redesign", () => {
     expect(geometry?.headingBottom).toBeLessThanOrEqual(geometry?.photoTop ?? 0);
     await expect(
       page.getByRole("heading", {
-        name: "Open governance. Informed students.",
+        name: "What your council is working on",
       }),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /View event details:/ })).toBeVisible();

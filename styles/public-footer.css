@@ -3,9 +3,13 @@
   border-radius: var(--ds-radius-hero) var(--ds-radius-hero) 0 0;
 }
 
-.reference-shell.reference-shell .public-footer-inner,
-.reference-shell.reference-shell .public-footer-signature {
+.reference-shell.reference-shell .public-footer-inner {
   padding-block: 32px;
+}
+
+/* The motto repeats on every page, so it stays quieter than the page content. */
+.reference-shell.reference-shell .public-footer-signature {
+  padding-block: 24px;
 }
 .public-footer-signature {
   justify-content: center;
@@ -32,9 +36,9 @@
   inline-size: min(100%, 34em);
   max-width: 100%;
   overflow-wrap: break-word;
-  font-size: clamp(1.25rem, 3vw, 2.5rem);
-  line-height: 1.18;
-  font-weight: 700;
+  font-size: clamp(1.125rem, 1.6vw, 1.5rem);
+  line-height: 1.3;
+  font-weight: 600;
   letter-spacing: var(--ds-type-heading-lg-tracking);
   text-align: center;
 }
@@ -49,7 +53,7 @@
 
 @media (max-width: 560px) {
   .reference-shell .public-footer-signature > p.public-footer-statement {
-    font-size: clamp(20px, 6.6vw, 37px);
+    font-size: 1.125rem;
   }
 }
 

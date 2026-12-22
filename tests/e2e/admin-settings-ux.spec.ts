@@ -13,7 +13,7 @@ test("Big headline wraps at 320px and edits wait for hydration", async ({ page }
     await route.fallback();
   });
   const headline = page.getByRole("textbox", { name: "Big headline", exact: true });
-  const original = "Open governance. Informed students.";
+  const original = "What your council is working on";
   try {
     await page.goto("/admin/settings", { waitUntil: "commit" });
     await expect(headline).toBeDisabled();

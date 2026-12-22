@@ -83,17 +83,17 @@ describe("public attendance discovery", () => {
     [
       "unknown",
       "current",
-      "The requested publication is not available. Showing the header selection.",
+      "We couldn’t find that semester. You’re seeing the one shown at the top of the page.",
     ],
     [
       ["historical", "current"],
       "current",
-      "Multiple publication selections were provided. Showing the header selection.",
+      "That link names more than one semester. You’re seeing the one shown at the top of the page.",
     ],
     [
       ["historical", "historical"],
       "current",
-      "Multiple publication selections were provided. Showing the header selection.",
+      "That link names more than one semester. You’re seeing the one shown at the top of the page.",
     ],
   ] as const)(
     "resolves query %j through the real resolver to the %s publication",
@@ -122,7 +122,7 @@ describe("public attendance discovery", () => {
       expect(result).toContain(`/attend/${selected === "historical" ? historicalCode : code}`);
       expect(result).not.toContain(`/attend/${selected === "historical" ? code : historicalCode}`);
       if (notice) expect(result).toContain(notice);
-      else expect(result).not.toContain("Showing the header selection.");
+      else expect(result).not.toContain("You’re seeing the one shown at the top of the page.");
       expect(reads.board).toHaveBeenCalledExactlyOnceWith(query);
       expect(reads.publicEvents).toHaveBeenCalledExactlyOnceWith(
         typeof term === "string" ? term : undefined,

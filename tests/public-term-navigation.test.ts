@@ -52,7 +52,7 @@ describe("term-aware public information navigation", () => {
 
   it("preserves the selected term on Contact's Council section link", async () => {
     const links = await linksFor(ContactPage, selectedTerm);
-    const councilLink = links.find(({ label }) => label.includes("View the council"));
+    const councilLink = links.find(({ label }) => label.includes("See the officers"));
 
     expect(councilLink?.href).toBe(`/?term=${selectedTerm}#officers`);
   });

@@ -763,7 +763,7 @@
 .reference-shell.reference-shell
   .public-service-page.pay-site
   .pay-payable-header:has(+ .pay-form--student) {
-  margin-bottom: 8px;
+  margin-bottom: 20px;
 }
 .public-service-page.pay-site .pay-payable-meta {
   margin-top: 8px;

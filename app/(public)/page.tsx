@@ -37,7 +37,7 @@ export async function generateMetadata(props: PublicRouteProps): Promise<Metadat
   if (board.state === "unavailable")
     return { title: "Public records unavailable", robots: { index: false } };
   return {
-    title: { absolute: `Open governance · ${settings.boardTitle}` },
+    title: { absolute: settings.boardTitle },
     description:
       settings.tagline.trim() ||
       "Projects, spending, documents, reports, and council records for the selected academic term.",
@@ -59,11 +59,10 @@ export default async function HomePage(props: PublicRouteProps) {
   if (board.state !== "ready") {
     return (
       <div className="public-empty-publication">
-        <p className="public-section-eyebrow">Open governance · informed students</p>
-        <h1>Publication has not begun.</h1>
+        <h1>Nothing has been posted yet.</h1>
         <p>
-          The council has not configured a published publication for the Student Portal yet. Please
-          check back with the council for publication guidance.
+          The council hasn’t published a semester on the Student Portal. Check back later, or ask an
+          officer when it will be up.
         </p>
       </div>
     );
@@ -89,8 +88,8 @@ export default async function HomePage(props: PublicRouteProps) {
   const invalidTerm =
     hasMultipleTerms || (requestedTerm !== undefined && !board.requestedTermFound);
   const fallbackMessage = hasMultipleTerms
-    ? "Multiple publication selections were provided. Showing the header selection."
-    : `The requested publication “${requestedTerm}” is unavailable. Showing the header selection.`;
+    ? "That link names more than one semester. You’re seeing the one shown at the top of the page."
+    : "We couldn’t find that semester. You’re seeing the one shown at the top of the page.";
 
   function renderSection(section: SiteSectionKey) {
     if (board.state !== "ready") return null;

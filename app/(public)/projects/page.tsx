@@ -20,7 +20,7 @@ export default async function ProjectsPage(props: PublicRouteProps) {
     return (
       <div className="all-projects-page">
         <h1>Projects</h1>
-        <p>No publication is available.</p>
+        <p>The council hasn’t posted any projects yet.</p>
       </div>
     );
   }
@@ -35,7 +35,7 @@ export default async function ProjectsPage(props: PublicRouteProps) {
       </nav>
       {params.term !== undefined && (Array.isArray(params.term) || !board.requestedTermFound) ? (
         <p className="public-term-status" role="status">
-          The selected publication is unavailable. Showing the header selection.
+          We couldn’t find that semester. You’re seeing the one shown at the top of the page.
         </p>
       ) : null}
       <AllProjects

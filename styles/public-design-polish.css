@@ -451,3 +451,85 @@
     translate: none;
   }
 }
+
+/* Hidden-amount note, shown only while the council masks figures. */
+.reference-shell #funds .funds-hidden-amount-note {
+  margin: 0;
+  padding: 12px 24px;
+  border-top: 1px solid var(--ds-border-default);
+  color: var(--ds-ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* Keep each objective number on one line when its text wraps. */
+.public-project-objective-num {
+  flex: none;
+}
+
+.public-project-fact-row dt::first-letter {
+  text-transform: uppercase;
+}
+
+.public-project-story[data-project-story-page] .public-title-disclosure-heading {
+  align-items: center;
+}
+
+.public-project-story[data-project-story-page] .public-title-disclosure-heading :is(h3, button) {
+  margin-block: 0;
+}
+
+.not-found-page {
+  padding-block: clamp(48px, 14vh, 128px);
+}
+
+.not-found-brand {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.not-found-brand svg {
+  width: 36px;
+  height: 36px;
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+@media (max-width: 767px) {
+  .reference-shell #funds .funds-hidden-amount-note {
+    padding-inline: 16px;
+  }
+
+  /* Label and value share a row. The value starts mid-card, which keeps it
+   * clear of the floating feedback button in the right gutter. */
+  .public-project-story[data-project-story-page]
+    .public-project-detail-section:not(.public-project-verification)
+    .public-project-fact-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: baseline;
+  }
+
+  .reference-shell.reference-shell
+    #documents
+    .public-documents-panel
+    .docs-tools.public-documents-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 0;
+  }
+
+  .reference-shell.reference-shell #officers .officers-controls {
+    justify-content: center;
+  }
+}

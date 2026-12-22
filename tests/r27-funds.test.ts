@@ -1701,7 +1701,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     });
     expect(popover.getAttribute("aria-hidden")).toBe("true");
 
-    // Expand balance breakdown and use #spentRoute to jump to Categorical Spending.
+    // Expand balance breakdown and use #spentRoute to jump to Spending by category.
     const reconcileToggle = container.querySelector<HTMLButtonElement>("#reconcileToggle")!;
     await act(async () => reconcileToggle.click());
     expect(reconcileToggle.getAttribute("aria-expanded")).toBe("true");

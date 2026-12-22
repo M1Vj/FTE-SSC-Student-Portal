@@ -27,9 +27,9 @@ function termSelectionNotice(
   board: PublicEventBoardResult | PublicEventResult,
 ): string | undefined {
   return values.length > 1
-    ? "Multiple publication selections were provided. Showing the header selection."
+    ? "That link names more than one semester. You’re seeing the one shown at the top of the page."
     : board.state === "ready" && requested !== undefined && !board.requestedTermFound
-      ? "The requested publication is not available. Showing the header selection."
+      ? "We couldn’t find that semester. You’re seeing the one shown at the top of the page."
       : undefined;
 }
 

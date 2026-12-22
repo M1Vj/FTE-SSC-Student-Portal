@@ -85,10 +85,10 @@ function invalidTermMessage(
   resolvedTermSlug: string,
 ): string | undefined {
   if (hasMultipleTerms) {
-    return "Multiple publication selections were provided. Showing the header selection.";
+    return "That link names more than one semester. You’re seeing the one shown at the top of the page.";
   }
   if (requestedTerm !== undefined && requestedTerm !== resolvedTermSlug) {
-    return `The requested publication “${requestedTerm}” is not available. Showing the header selection.`;
+    return "We couldn’t find that semester. You’re seeing the one shown at the top of the page.";
   }
   return undefined;
 }
@@ -160,16 +160,16 @@ export default async function ProjectDetailPage({
         <PageHeading
           eyebrow={story.project.id}
           title={story.project.title}
-          summary="This project is known to the publication index, but its supporting evidence is not published for the selected publication."
+          summary="The council hasn’t posted this project’s story for the semester you picked."
         />
         <section
           className="public-project-story-unavailable"
           aria-labelledby="project-story-unavailable-title"
         >
-          <h2 id="project-story-unavailable-title">Story not published for this selection</h2>
+          <h2 id="project-story-unavailable-title">No story for this semester</h2>
           <p>
-            No project story is available for the selected publication. The Student Portal does not
-            substitute evidence from another term.
+            It may be posted under a different semester. You can switch semesters at the top of the
+            page.
           </p>
           <a className="public-project-story-back-link" href={backHref}>
             Back to Projects

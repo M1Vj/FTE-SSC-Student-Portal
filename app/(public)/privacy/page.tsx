@@ -8,7 +8,7 @@ export const dynamic = "force-static";
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "What the FTE SSC Student Portal displays and how its feedback and sign-in controls behave.",
+    "What the FTE SSC Student Portal shows publicly and what happens to the messages you send.",
 };
 
 export default async function PrivacyPage(props: PublicRouteProps) {
@@ -22,16 +22,15 @@ export default async function PrivacyPage(props: PublicRouteProps) {
         ← Student Portal
       </Link>
       <header className="public-information-hero">
-        <span className="public-information-kicker">About the Student Portal / 01</span>
         <h1>Privacy</h1>
-        <p>What the Student Portal publishes, and how its feedback and sign-in controls behave.</p>
+        <p>What the Student Portal shows publicly, and what happens to the messages you send.</p>
       </header>
       <section className="public-information-section">
-        <h2>Portal content</h2>
+        <h2>What everyone can see</h2>
         <p>
-          The Student Portal shows projects, spending records, documents, reports, and officer roles
-          for the selected academic term. Officer contact details appear in the Council section when
-          they are part of the displayed publication.
+          Anyone can see the projects, spending records, documents, reports, and officer roles for
+          each semester the council has published. An officer’s contact details show in the Officers
+          section only if they were published for that semester.
         </p>
       </section>
       <section className="public-information-section">
@@ -39,17 +38,17 @@ export default async function PrivacyPage(props: PublicRouteProps) {
         <p>
           Messages sent through the Suggestions &amp; feedback form go to the council&rsquo;s admin
           inbox. Only signed-in council officers can read them, and they are never published on this
-          board. Submissions are rate-limited to prevent abuse. You can also reach officers through
-          the contact details in the Council section.
+          site. To stop spam, there is a limit on how many messages can be sent in a short time. You
+          can also reach officers through the contact details in the Officers section.
         </p>
       </section>
       <section className="public-information-section">
-        <h2>Council sign-in</h2>
+        <h2>Officer sign-in</h2>
         <p>
-          Council sign-in is for authorised officers. Passwords are sent over HTTPS and checked on
-          the server against a stored hash; they are never saved in your browser. A successful
-          sign-in can last up to one hour through a secure, HttpOnly session cookie. An inactive
-          session may end sooner. Repeated failed attempts are temporarily blocked.
+          Students don’t need an account. Sign-in is only for authorised officers. Their passwords
+          are sent over an encrypted connection and are never saved in the browser. The site uses a
+          cookie to keep an officer signed in for up to one hour, or less if they stop using it. Too
+          many wrong passwords will block sign-in for a while.
         </p>
       </section>
     </div>

@@ -35,6 +35,6 @@ test("duplicate selections keep the current publication and notice", async ({ pa
   await page.goto(`/?term=${historical}&term=ay-2026-2027-first-semester`);
   await expect(page.locator("#hero")).toHaveAttribute("data-term", "ay-2026-2027-first-semester");
   await expect(
-    page.getByRole("status").filter({ hasText: "Multiple publication selections" }),
+    page.getByRole("status").filter({ hasText: "more than one semester" }),
   ).toBeVisible();
 });

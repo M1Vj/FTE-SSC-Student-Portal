@@ -541,7 +541,7 @@ test.describe("funds and editorial project experience", () => {
     await expect(demo.getByText("Available balance", { exact: true })).toBeVisible();
     await expect(demo.locator(".balance-strip")).toBeVisible();
     await expect(
-      demo.getByRole("heading", { name: "Categorical Spending", exact: true }),
+      demo.getByRole("heading", { name: "Spending by category", exact: true }),
     ).toBeVisible();
     await expect(demo.locator(".funds-explorer-layout")).toBeVisible();
     await expect(demo.locator('[data-funds-category="all"]')).toHaveAttribute(
@@ -706,9 +706,7 @@ test.describe("funds and editorial project experience", () => {
     await expect(page.locator(".public-term-status")).toHaveCount(0);
 
     await page.goto(`/projects/project-basa?term=${midyearTerm}`);
-    await expect(
-      page.getByRole("heading", { name: /Story not published for this selection/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /No story for this semester/i })).toBeVisible();
     await expect(page.locator(".public-term-status")).toHaveCount(0);
   });
 
@@ -719,7 +717,7 @@ test.describe("funds and editorial project experience", () => {
 
     await page.goto(`/projects/project-basa?term=${historicalTerm}&term=${currentTerm}`);
     await expect(page.locator(".public-term-status")).toContainText(
-      "Multiple publication selections were provided",
+      "That link names more than one semester",
     );
   });
 
@@ -728,9 +726,7 @@ test.describe("funds and editorial project experience", () => {
     request,
   }) => {
     await page.goto(`/projects/project-basa?term=${midyearTerm}`);
-    await expect(
-      page.getByRole("heading", { name: /Story not published for this selection/i }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /No story for this semester/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /Back to Projects/i })).toHaveAttribute(
       "href",
       `/?term=${midyearTerm}#projects`,
@@ -953,9 +949,7 @@ test("unavailable project story keeps its selected term without evidence leakage
   await page.goto(`/projects/project-basa?term=${midyearTerm}`);
   const story = page.locator("[data-project-story-page]");
   await expect(story).toHaveAttribute("data-term", midyearTerm);
-  await expect(
-    story.getByRole("heading", { name: /Story not published for this selection/i }),
-  ).toBeVisible();
+  await expect(story.getByRole("heading", { name: /No story for this semester/i })).toBeVisible();
   await expect(story.locator("[data-story-evidence]")).toHaveCount(0);
   await expect(story).not.toContainText("Historical peer tutoring materials");
 });
@@ -1043,7 +1037,7 @@ test("one-page navigation exposes stable anchors and council access", async ({ p
   await expect(adminLoginDialog).toBeHidden();
 
   await expect(
-    page.getByRole("heading", { name: "Open governance. Informed students.", exact: true }),
+    page.getByRole("heading", { name: "What your council is working on", exact: true }),
   ).toBeVisible();
   // A10d (round 3 lane A): footer signature carries the motto in two
   // reveal lines; assert each line's current text instead of the old copy.
@@ -1140,7 +1134,7 @@ test("unknown terms return 404 and multi-valued terms explain the current public
   for (const query of [`?term=${historicalTerm}&term=${currentTerm}`]) {
     await page.goto(`/${query}`);
     await expect(page.locator(".public-term-status")).toContainText(
-      "Multiple publication selections were provided",
+      "That link names more than one semester",
     );
     await expect(
       page

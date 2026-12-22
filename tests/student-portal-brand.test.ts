@@ -8,7 +8,7 @@ it("uses FTE SSC Student Portal for the default title, metadata, and manifest", 
 
   expect(DEFAULT_SITE_SETTINGS.boardTitle).toBe(name);
   expect(metadata.title).toEqual({
-    default: `${name} · Open governance`,
+    default: name,
     template: `%s · ${name}`,
   });
   expect(metadata.openGraph?.siteName).toBe(name);

@@ -454,7 +454,7 @@ test("Given no, one and multiple registrations or no collections, enabled servic
     }
     await page.goto("/pay");
     await expect(
-      page.getByRole("heading", { name: "No open payables", exact: true }),
+      page.getByRole("heading", { name: "Nothing to pay right now", exact: true }),
     ).toBeVisible();
     await assertDiscovery();
     // Leave only this task's synthetic registration open for root's visual inspection.
@@ -770,12 +770,12 @@ test("Given published terms with disjoint registrations, Attendance links and qu
       await page.goto("/attendance?term=not-published");
       await assertSelection(
         false,
-        "The requested publication is not available. Showing the header selection.",
+        "We couldn’t find that semester. You’re seeing the one shown at the top of the page.",
       );
       await page.goto(`/attendance?term=${historicalTerm}&term=${currentTerm}`);
       await assertSelection(
         false,
-        "Multiple publication selections were provided. Showing the header selection.",
+        "That link names more than one semester. You’re seeing the one shown at the top of the page.",
       );
     }
     await test.step("Historical overview and server-rendered header without JavaScript", async () => {

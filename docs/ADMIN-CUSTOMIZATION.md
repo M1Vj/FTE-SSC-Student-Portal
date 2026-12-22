@@ -17,8 +17,8 @@ sandbox write. In development, preview requires `FTE_DATA_MODE=sandbox` and no
 Supabase configuration. Missing or partial configuration otherwise does not
 enable preview, and the editor may be unable to load or save.
 
-The hero default is the original two-line headline, `Open governance.` /
-`Informed students.`. Its short supporting line is “Follow your council’s
+The hero default is “What your council is working on”, which the page splits over
+two lines. A saved headline always wins over the default. Its short supporting line is “Follow your council’s
 projects, spending, documents, and events.”
 
 ## Copy inventory

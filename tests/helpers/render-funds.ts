@@ -1,4 +1,4 @@
-import { publicPublication } from "../../src/domain/amount-masking";
+import { publicPublication, type AmountMasking } from "../../src/domain/amount-masking";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AcademicTerm, TermPublication } from "../../src/domain/public-board";
@@ -9,8 +9,9 @@ export function renderFundsForTest(
   publication: TermPublication,
   term: AcademicTerm,
   includeExplorer = false,
+  masking: AmountMasking = "off",
 ) {
-  const display = publicPublication(publication, "off");
+  const display = publicPublication(publication, masking);
   const board = renderToStaticMarkup(createElement(FundsOverview, { publication: display, term }));
   if (!includeExplorer) return board;
   const content = renderToStaticMarkup(

@@ -157,8 +157,8 @@ describe("public data selection never invents production records", () => {
     ];
     for (const page of pages) {
       const html = renderToStaticMarkup(page);
-      expect(html).toContain("Public records are temporarily unavailable.");
-      expect(html).not.toContain("Publication has not begun");
+      expect(html).toContain("We can’t load the council’s records right now.");
+      expect(html).not.toContain("Nothing has been posted yet");
       expect(html).not.toContain("/documents/");
       expect(html).not.toContain("Project BASA");
     }
@@ -168,7 +168,9 @@ describe("public data selection never invents production records", () => {
   it("keeps saved semester URLs unavailable rather than falsely returning not-found", async () => {
     const props = { params: Promise.resolve({ term: "ay-2026-2027-first-semester" }) };
     for (const page of [await HomePage(props), await EventsPage(props), await ProjectsPage(props)])
-      expect(renderToStaticMarkup(page)).toContain("Public records are temporarily unavailable.");
+      expect(renderToStaticMarkup(page)).toContain(
+        "We can’t load the council’s records right now.",
+      );
     expect(await homeMetadata(props)).toEqual({
       title: "Public records unavailable",
       robots: { index: false },
@@ -237,13 +239,13 @@ describe("scoped public events negative controls", () => {
         requestedTermFound: false,
       });
       expect(unknown.notice).toBe(
-        "The requested publication is not available. Showing the header selection.",
+        "We couldn’t find that semester. You’re seeing the one shown at the top of the page.",
       );
 
       const duplicate = await resolveEventBoard({ term: ["live-term", "other-term"] });
       expect(duplicate.board.state).toBe("ready");
       expect(duplicate.notice).toBe(
-        "Multiple publication selections were provided. Showing the header selection.",
+        "That link names more than one semester. You’re seeing the one shown at the top of the page.",
       );
 
       expect(await eventParams()).toEqual([{ slug: liveEvent.slug }]);
@@ -518,14 +520,14 @@ describe("scoped public events negative controls", () => {
           await EventPage({ params: Promise.resolve({ slug: "event-b" }) }),
         );
         expect(pageBHtml).toContain(testCase.expectedText);
-        expect(pageBHtml).not.toContain("Public records are temporarily unavailable.");
+        expect(pageBHtml).not.toContain("We can’t load the council’s records right now.");
         const termPageBHtml = renderToStaticMarkup(
           await TermEventPage({
             params: Promise.resolve({ term: term.slug, slug: "event-b" }),
           }),
         );
         expect(termPageBHtml).toContain(testCase.expectedText);
-        expect(termPageBHtml).not.toContain("Public records are temporarily unavailable.");
+        expect(termPageBHtml).not.toContain("We can’t load the council’s records right now.");
         const metaB = await eventMetadata({ params: Promise.resolve({ slug: "event-b" }) });
         expect(metaB.title).toBe("Sibling Event B");
         expect(metaB.robots).toBeUndefined();
@@ -556,19 +558,19 @@ describe("scoped public events negative controls", () => {
         const pageBHtml = renderToStaticMarkup(
           await EventPage({ params: Promise.resolve({ slug: "event-b" }) }),
         );
-        expect(pageBHtml).toContain("Public records are temporarily unavailable.");
+        expect(pageBHtml).toContain("We can’t load the council’s records right now.");
         expect(pageBHtml).not.toContain("Healthy sibling B paragraph.");
         expect(pageBHtml).not.toContain("Blank heading.");
-        expect(pageBHtml).not.toContain("Publication has not begun");
+        expect(pageBHtml).not.toContain("Nothing has been posted yet");
         const termPageBHtml = renderToStaticMarkup(
           await TermEventPage({
             params: Promise.resolve({ term: term.slug, slug: "event-b" }),
           }),
         );
-        expect(termPageBHtml).toContain("Public records are temporarily unavailable.");
+        expect(termPageBHtml).toContain("We can’t load the council’s records right now.");
         expect(termPageBHtml).not.toContain("Healthy sibling B paragraph.");
         expect(termPageBHtml).not.toContain("Blank heading.");
-        expect(termPageBHtml).not.toContain("Publication has not begun");
+        expect(termPageBHtml).not.toContain("Nothing has been posted yet");
         expect(await eventMetadata({ params: Promise.resolve({ slug: "event-b" }) })).toEqual({
           title: "Public records unavailable",
           robots: { index: false },

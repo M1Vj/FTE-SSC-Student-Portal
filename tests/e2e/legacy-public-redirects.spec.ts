@@ -77,7 +77,8 @@ test("legacy Records preserves duplicate and explicit empty publication selectio
   });
   await expect(
     page.getByRole("status").filter({
-      hasText: "Multiple publication selections were provided. Showing the header selection.",
+      hasText:
+        "That link names more than one semester. You’re seeing the one shown at the top of the page.",
     }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("#hero")).toHaveAttribute("data-term", "ay-2026-2027-first-semester", {
@@ -115,7 +116,7 @@ test("legacy Records preserves duplicate and explicit empty publication selectio
       );
     });
     await expect(
-      page.getByRole("heading", { name: "That page is not published.", exact: true }),
+      page.getByRole("heading", { name: "We can’t find that page.", exact: true }),
     ).toBeVisible({ timeout: 15_000 });
   }
 });

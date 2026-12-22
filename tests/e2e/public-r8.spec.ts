@@ -423,7 +423,7 @@ test("all five action sites render decorative SVG arrows (#111)", async ({ page 
     expect(await site.textContent()).not.toContain("↗");
   };
   await page.goto("/contact");
-  await check(page.getByRole("link", { name: "View the council" }));
+  await check(page.getByRole("link", { name: "See the officers" }));
   await page.goto(`${home}#projects`);
   await check(
     page.locator('.project-showcase-card[data-active="true"] .project-card-title-link').first(),

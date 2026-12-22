@@ -108,20 +108,20 @@ const publicScrollBootstrap = `(() => {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: {
-    default: `${siteName} · Open governance`,
+    default: siteName,
     template: `%s · ${siteName}`,
   },
   description: siteDescription,
   openGraph: {
     type: "website",
     siteName,
-    title: `${siteName} · Open governance`,
+    title: siteName,
     description: siteDescription,
     images: [{ url: "/brand/ssc-logo-blue.svg", alt: siteName }],
   },
   twitter: {
     card: "summary",
-    title: `${siteName} · Open governance`,
+    title: siteName,
     description: siteDescription,
     images: ["/brand/ssc-logo-blue.svg"],
   },

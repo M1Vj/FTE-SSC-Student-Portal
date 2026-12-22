@@ -18,7 +18,7 @@ export const content: Record<string, HelpEntry> = {
       "Saves the headline, the introduction, both button labels, which sections the hero shows and how many announcements appear.",
     ],
     publicSees: "The words, the buttons and the highlight card at the very top of the homepage.",
-    example: 'Set the headline to "Open governance. Informed students."',
+    example: 'Set the headline to "What your council is working on"',
   },
   "settings.announcements": {
     title: "Announcements",

@@ -22,13 +22,21 @@ describe("FundsOverview sparse publication handling", () => {
     expect(markup).toContain('data-chapter-theme="light"');
     expect(markup).toContain("data-funds-product");
     expect(markup).toContain('data-funds-expense-explorer="true"');
-    expect(markup).toContain("Categorical Spending");
+    expect(markup).toContain("Spending by category");
     expect(markup).toContain("Download CSV");
     expect(markup).toContain(`All spending (${CURRENT_PUBLICATION.expenses.length})`);
     expect(markup).toContain('data-funds-category="Student support"');
     expect(markup).toContain('data-category="Total"');
     expect(markup).toContain("funds-explorer-categories");
     expect(markup).toContain("funds-explorer-transactions");
+  });
+
+  it("explains the stars only while amounts are masked", () => {
+    const masked = renderFundsForTest(CURRENT_PUBLICATION, term, false, "leading");
+    expect(masked).toContain("A star (*) stands in for a digit that is hidden on the public site.");
+    expect(renderFundsForTest(CURRENT_PUBLICATION, term, false, "off")).not.toContain(
+      "data-hidden-amount-note",
+    );
   });
 
   it("renders allocation bars without embedding presentation colors", () => {
@@ -79,7 +87,7 @@ describe("FundsOverview sparse publication handling", () => {
 
     expect(markup).toContain("How the balance works");
     expect(markup).not.toContain('data-funds-expense-explorer="true"');
-    expect(markup).not.toContain("Categorical Spending");
+    expect(markup).not.toContain("Spending by category");
     expect(markup).not.toContain("Download CSV");
     expect(markup).not.toContain("All spending (0)");
     expect(markup).not.toContain("stack-labels");

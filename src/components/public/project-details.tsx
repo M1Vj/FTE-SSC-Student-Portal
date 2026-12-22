@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PublicAmount } from "@/domain/amount-masking";
 import type { ProjectDetails as FixtureProjectDetails } from "@/domain/fixture";
 import { readProjectReceipts } from "@/domain/project-receipts";
-import { PublicMoney } from "./public-money";
+import { HiddenAmountNote, PublicMoney } from "./public-money";
 import Link from "./intent-link";
 import Image from "next/image";
 import { normalizeDocumentOriginalUrl } from "@/domain/document-url";
@@ -208,12 +208,12 @@ export function formatCurrentStatus(currentStatus: string): string {
 
 function budgetSummary(status: ProjectStatusValue): string {
   if (status === "Proposed") {
-    return "The figures below are the planning allocation and planning spend recorded in this publication.";
+    return "These are the amounts the council has planned for this project. Nothing here counts as final spending yet.";
   }
   if (status === "Ongoing") {
-    return "The figures below describe spend reported while the project remains in progress.";
+    return "The project is still running, so the amount spent can still change.";
   }
-  return "The figures below describe the reported allocation and spend for the completed project.";
+  return "These are the planned budget and the spending the council reported after the project was completed.";
 }
 
 export function formatPercent(
@@ -416,6 +416,9 @@ export function ProjectDetails({
     reportedProgress !== null && reportedProgress >= 0 && reportedProgress <= 100
       ? reportedProgress
       : null;
+  const amountsHidden = [details.budgetPlannedCents, details.budgetSpentCents].some(
+    (amount) => typeof amount === "object" && amount?.masked,
+  );
   const isOverBudget =
     details.isOverBudget ??
     (typeof details.budgetSpentCents === "number" &&
@@ -425,7 +428,7 @@ export function ProjectDetails({
     ? "Over planned allocation"
     : project.status === "Proposed"
       ? "Planning balance"
-      : "Unspent planned balance";
+      : "Left from the planned budget";
   // Normalize hyphen/en-dash/em-dash separators so hyphenated timelines render the two-node rail.
   const timeline = formatPublicDateRange(details.timeline);
   const timelineParts = timeline.split("–");
@@ -575,10 +578,8 @@ export function ProjectDetails({
             <dd>{readProjectReceipts(details).join(", ") || "Not published"}</dd>
           </div>
         </dl>
-        <PublicTitleDisclosure
-          title="How these figures are derived"
-          ariaLabel="More about how these figures are derived"
-        >
+        {amountsHidden ? <HiddenAmountNote className="public-project-detail-note" /> : null}
+        <PublicTitleDisclosure title="About these figures" ariaLabel="More about these figures">
           <p>{budgetSummary(project.status)}</p>
         </PublicTitleDisclosure>
       </section>
@@ -623,7 +624,7 @@ export function ProjectDetails({
         >
           <h2 id="project-evidence-title">Evidence</h2>
           <p className="public-project-evidence-note">
-            Supporting references published for this project appear below.
+            Photos and documents the council has posted for this project.
           </p>
           {!details.photos.length && !details.documents.length && !uploadedDocuments.length ? (
             <p className="public-project-detail-note">No supporting files are published.</p>

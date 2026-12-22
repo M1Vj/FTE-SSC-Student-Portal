@@ -32,14 +32,14 @@ async function renderHero(headline?: string) {
 
 describe("configurable hero headline", () => {
   it("renders the designed headline when settings keep the default", async () => {
-    expect(customHeroHeadline(DEFAULT_SITE_SETTINGS)).toBe("Open governance. Informed students.");
+    expect(customHeroHeadline(DEFAULT_SITE_SETTINGS)).toBe("What your council is working on");
     expect(splitHeroHeadline(DEFAULT_SITE_SETTINGS.heroHeadline)).toEqual([
-      "Open governance.",
-      "Informed students.",
+      "What your council",
+      "is working on",
     ]);
     const markup = await renderHero(customHeroHeadline(DEFAULT_SITE_SETTINGS));
     expect(markup.match(/<h1/g)).toHaveLength(1);
-    expect(markup).toMatch(/<h1[^>]*>.*Open.*governance\..*Informed.*students\..*<\/h1>/s);
+    expect(markup).toMatch(/<h1[^>]*>.*What.*your council.*is.*working on.*<\/h1>/s);
   });
 
   it("renders a customized headline inside the single hero h1", async () => {
@@ -47,7 +47,7 @@ describe("configurable hero headline", () => {
     const markup = await renderHero(customHeroHeadline(settings));
     expect(markup.match(/<h1/g)).toHaveLength(1);
     expect(markup).toMatch(/<h1[^>]*>.*Students.*First\..*Records.*Open\..*<\/h1>/s);
-    expect(markup).not.toContain("Open governance.");
+    expect(markup).not.toContain("working on");
   });
 
   it("splits headlines into two display lines", () => {

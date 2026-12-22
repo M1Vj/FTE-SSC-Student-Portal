@@ -17,7 +17,7 @@ import {
   type PublicExpense,
   type PublicAmount,
 } from "@/domain/amount-masking";
-import { PublicMoney } from "./public-money";
+import { HiddenAmountNote, PublicMoney } from "./public-money";
 import type { AcademicTerm, TermExpense } from "@/domain/public-board";
 import { optionLabel } from "@/domain/site-settings";
 import { usePublicCopy } from "@/components/public/public-copy";
@@ -608,6 +608,12 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const showShareBar = hasComparableAmounts && barCategories.length > 0;
   const sourcePoolCents = publication.finance.sourcePool;
   const hasCompleteReconciliation = publication.finance.complete;
+  const amountsHidden = [
+    funds.availableCents,
+    sourcePoolCents,
+    funds.outflowCents,
+    funds.committedCents,
+  ].some((amount) => amount?.masked);
   const availablePct = publication.finance.availablePct;
   const publishedSpendPct = publication.finance.outflowPct;
   const committedPct = publication.finance.committedPct;
@@ -1223,6 +1229,8 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
           </div>
         </div>
 
+        {amountsHidden ? <HiddenAmountNote className="funds-hidden-amount-note" /> : null}
+
         {/* 2. Expandable 9-part reconciliation math equation ("How the balance works") */}
         {hasCompleteReconciliation ? (
           <>
@@ -1304,7 +1312,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                         className="spent-route"
                         id="spentRoute"
                         type="button"
-                        aria-label="Go to Categorical Spending"
+                        aria-label="Go to Spending by category"
                         onClick={() => {
                           setActiveMetricKey(null);
                           setCommitPopoverOpen(false);
@@ -1411,7 +1419,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
           </p>
         ) : null}
 
-        {/* 3. Categorical Spending & Spending Explorer */}
+        {/* 3. Spending by category & Spending Explorer */}
         {hasCategories && (
           <section
             className="funds-explorer"
@@ -1426,9 +1434,9 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                     className="funds-categorical-title"
                     tabIndex={-1}
                   >
-                    Categorical Spending
+                    Spending by category
                   </h3>
-                  <p>Choose a category to see its published expenses.</p>
+                  <p>Pick a category to see the expenses in it.</p>
                   {itemizedSpendNote ? (
                     <p
                       className="funds-detail-note"

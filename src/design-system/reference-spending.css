@@ -1627,9 +1627,16 @@
     padding-left: 10px;
     padding-right: 8px;
   }
+  /* Amounts sit beside the name, and drop below it only when both cannot fit. */
   .public-experience #funds .folder-toggle {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+  .public-experience #funds .folder-amount {
+    margin-inline-start: auto;
   }
   .public-experience #funds .folder-mark {
     width: 8px;

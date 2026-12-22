@@ -329,7 +329,7 @@ test("draft creation, required alt, ordered cover, stale version, publish, histo
     const draftResponse = await publicPage.goto(`/events/${slug}?term=${term}`);
     expect(draftResponse?.status()).toBe(404);
     await expect(
-      publicPage.getByRole("heading", { name: "That page is not published.", exact: true }),
+      publicPage.getByRole("heading", { name: "We can’t find that page.", exact: true }),
     ).toBeVisible();
     const stale = await context.newPage();
     try {

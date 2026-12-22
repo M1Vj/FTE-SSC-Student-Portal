@@ -32,7 +32,7 @@ test.describe("project story route status", () => {
 
     const unknownResponse = await request.get(`/projects/not-a-project?term=${currentTerm}`);
     expect(unknownResponse.status()).toBe(404);
-    expect(await unknownResponse.text()).toContain("That page is not published.");
+    expect(await unknownResponse.text()).toContain("We can’t find that page.");
   });
 
   test("past-term canonicals retain their publication and resolve successfully", async ({

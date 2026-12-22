@@ -2,8 +2,8 @@
 export function PublicDataUnavailable() {
   return (
     <div className="main-content" role="status">
-      <h1>Public records are temporarily unavailable.</h1>
-      <p>Please try again later or contact the council for help.</p>
+      <h1>We can’t load the council’s records right now.</h1>
+      <p>Please try again in a few minutes. If it keeps happening, tell an officer.</p>
     </div>
   );
 }

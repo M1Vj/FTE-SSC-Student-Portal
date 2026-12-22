@@ -132,19 +132,19 @@ describe("site settings contract round-trip", () => {
 
   it("keeps current public section and footer copy as defaults", () => {
     expect(DEFAULT_SITE_SETTINGS).toMatchObject({
-      heroHeadline: "Open governance. Informed students.",
+      heroHeadline: "What your council is working on",
       heroCopy: "Follow your council’s projects, spending, documents, and events.",
       tagline: "Student Portal",
       primaryCta: "Explore the Student Portal",
       projectsTitle: "Projects",
       projectsSubtitle: "Browse project status, timelines, spending, and supporting documents.",
       fundsTitle: "Public Finance",
-      fundsSubtitle: "Where the council's funds came from and where every peso went this term.",
+      fundsSubtitle: "Where the council’s money came from this term and what it was spent on.",
       documentsTitle: "Documents",
-      documentsSubtitle: "Supporting records stay linked to the finance view.",
+      documentsSubtitle:
+        "Resolutions, reports, receipts, and other files the council has published.",
       officersTitle: "Officers",
-      officersSubtitle:
-        "The student leaders accountable for this term, with their meeting attendance.",
+      officersSubtitle: "Your officers this term and how often they attended council meetings.",
       eventsTitle: "Events",
       eventsSubtitle: "",
       footerOrganization: "Faculty of Teacher Education Supreme Student Council",

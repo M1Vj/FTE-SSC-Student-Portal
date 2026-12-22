@@ -74,7 +74,7 @@ export default async function EventsPage(props: PublicRouteProps) {
     return (
       <div className="event-index">
         <h1 id="events-heading">{settings.eventsTitle}</h1>
-        <p>No publication is available.</p>
+        <p>The council hasn’t posted any events yet.</p>
       </div>
     );
   const events = (board.publication.events ?? []).filter((event) => event.published !== false);

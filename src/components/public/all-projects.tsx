@@ -35,7 +35,7 @@ export function AllProjects({
   const heading = (
     <div className="all-projects-heading">
       <h1 id="all-projects-heading">Projects</h1>
-      <p>Follow each project from its plan to its reported results and evidence.</p>
+      <p>See how each project is going and what the council has spent on it.</p>
       <span>{storyTermLabel(term)}</span>
     </div>
   );

@@ -26,7 +26,7 @@ export default async function PaymentsPage() {
     <>
       <div className="pay-intro event-index-heading">
         <h1>Council payments</h1>
-        <p>Choose a collection to see how to pay and send proof.</p>
+        <p>Pick what you’re paying for to see how to pay and where to send your receipt.</p>
         <Link className="pay-task-link" href="/pay/status">
           Already submitted? Check your status →
         </Link>
@@ -54,8 +54,8 @@ export default async function PaymentsPage() {
       </div>
       {!payables.length && (
         <section className="pay-panel">
-          <h2>No open payables</h2>
-          <p>There are no collections accepting submissions right now.</p>
+          <h2>Nothing to pay right now</h2>
+          <p>When the council opens a new collection, it will show up here.</p>
         </section>
       )}
     </>

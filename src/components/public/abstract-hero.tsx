@@ -63,7 +63,7 @@ export function AbstractHero({
   showEvents?: boolean;
 }>) {
   const custom = headline?.trim() ? splitHeroHeadline(headline) : null;
-  const lines: [string, string] = custom ?? ["Open governance.", "Informed students."];
+  const lines: [string, string] = custom ?? ["What your council", "is working on"];
   const accessibleHeadline = lines.join(" ");
   const events = publication.events ?? [];
   const eventsVisible = showEvents && events.length > 0;

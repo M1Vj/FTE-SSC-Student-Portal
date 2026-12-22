@@ -8,7 +8,7 @@ export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Find the council contact information in the selected publication.",
+  description: "How to reach the FTE Supreme Student Council.",
 };
 
 export default async function ContactPage(props: PublicRouteProps) {
@@ -22,19 +22,18 @@ export default async function ContactPage(props: PublicRouteProps) {
         ← Student Portal
       </Link>
       <header className="public-information-hero">
-        <span className="public-information-kicker">About the Student Portal / 03</span>
         <h1>Contact</h1>
         <p>
-          Reach the Faculty of Teacher Education Supreme Student Council through the officer details
-          published for your semester.
+          Open an officer’s card to see the email and office hours they have posted, or send the
+          council a message.
         </p>
       </header>
       <Link className="public-information-action" href={`/${termQuery}#officers`}>
-        View the council <ActionArrow />
+        See the officers <ActionArrow />
       </Link>
       <p className="public-information-note">
-        Use the <a href={`/feedback${termQuery}`}>Suggestions &amp; feedback form</a> to send a
-        message to the council’s admin inbox.
+        Messages sent with the <a href={`/feedback${termQuery}`}>Suggestions &amp; feedback form</a>{" "}
+        go to the council’s admin inbox and are not posted publicly.
       </p>
     </div>
   );

@@ -9,8 +9,8 @@ test("opening leads directly to projects without a duplicate carousel", async ({
   const opening = page.locator(".council-opening");
   await expect(opening.locator("[data-hero-projects]")).toHaveCount(0);
   const heroHeading = opening.getByRole("heading", { level: 1 });
-  await expect(heroHeading).toContainText("Open governance.");
-  await expect(heroHeading).toContainText("Informed students.");
+  await expect(heroHeading).toContainText("What your council");
+  await expect(heroHeading).toContainText("is working on");
   const gallery = page.locator("[data-project-gallery]");
   await expect(gallery).toHaveCount(0);
   const projects = page.locator("#projects.project-showcase");

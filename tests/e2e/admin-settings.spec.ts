@@ -78,7 +78,7 @@ async function resetAllSettings(page: Page) {
     page.locator('input[name="showAnnouncements"]').inputValue(),
   ]);
   if (
-    headline === "Open governance. Informed students." &&
+    headline === "What your council is working on" &&
     lines.line1 === DEFAULT_STATEMENT.line1 &&
     lines.line2 === DEFAULT_STATEMENT.line2 &&
     lines.line3 === DEFAULT_STATEMENT.line3 &&

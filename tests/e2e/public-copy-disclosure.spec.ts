@@ -10,7 +10,7 @@ function projectFigureDisclosure(page: Page) {
     disclosure,
     panel: disclosure.locator("[data-public-title-disclosure-panel]"),
     trigger: disclosure.getByRole("button", {
-      name: "More about how these figures are derived",
+      name: "More about these figures",
     }),
   };
 }

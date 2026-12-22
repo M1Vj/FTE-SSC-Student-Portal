@@ -1,5 +1,14 @@
 import { publicAmount, type PublicAmount } from "@/domain/amount-masking";
 
+/** Says what the stars mean wherever the council's amount-privacy setting masks figures. */
+export function HiddenAmountNote({ className }: { className?: string }) {
+  return (
+    <p className={className} data-hidden-amount-note>
+      A star (*) stands in for a digit that is hidden on the public site.
+    </p>
+  );
+}
+
 export function PublicMoney({
   amount,
   splitCents = false,

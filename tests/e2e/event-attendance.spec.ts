@@ -556,7 +556,7 @@ test("create event, independent registration window, roster and hidden draft", a
   );
   await student.goto(`/attend/${event.code}`);
   await expect(
-    student.getByRole("heading", { name: "That page is not published.", exact: true }),
+    student.getByRole("heading", { name: "We can’t find that page.", exact: true }),
   ).toBeVisible();
   if (info.project.name === "chromium") await shot(student, "public-draft", true);
   const unauthorized = await student.request.post(scanEndpoint, {

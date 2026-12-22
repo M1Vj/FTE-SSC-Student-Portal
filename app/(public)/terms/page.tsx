@@ -7,7 +7,7 @@ export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Terms of use",
-  description: "How to read and use the FTE SSC Student Portal publications.",
+  description: "How the FTE SSC Student Portal is organised and what happens to messages you send.",
 };
 
 export default async function TermsPage(props: PublicRouteProps) {
@@ -21,26 +21,23 @@ export default async function TermsPage(props: PublicRouteProps) {
         ← Student Portal
       </Link>
       <header className="public-information-hero">
-        <span className="public-information-kicker">About the Student Portal / 02</span>
         <h1>Terms of use</h1>
-        <p>A short guide to reading the council’s published information.</p>
+        <p>How this site is organised and who can use its forms.</p>
       </header>
       <section className="public-information-section">
-        <h2>Portal sections</h2>
+        <h2>Finding your semester</h2>
         <p>
-          This interface displays projects, spending, documents, reports, and officer information
-          for the selected academic term. The term selector in the header determines which
-          publication is shown. Projects, Spending, Documents, and Council are sections of the
-          single public portal. Older publication routes redirect to the matching portal section and
-          keep the selected term.
+          Projects, finances, documents, and officers are shown one semester at a time. Use the
+          semester menu at the top of the page to switch. Old links still work and open the matching
+          section for the same semester.
         </p>
       </section>
       <section className="public-information-section">
         <h2>Feedback and sign-in</h2>
         <p>
           Suggestions and feedback go to the council&rsquo;s admin inbox and are never published on
-          the Student Portal. Council sign-in is for authorised officers only; see the Privacy page
-          for how sign-in and messages are handled.
+          the Student Portal. Sign-in is for authorised officers only. The Privacy page explains how
+          messages and sign-in are handled.
         </p>
       </section>
     </div>
