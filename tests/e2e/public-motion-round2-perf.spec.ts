@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 // Functional diagnostics use fixture origins; production timings are measured separately.
 test.skip(!!process.env.CI, "local evidence capture; not a CI gate");
@@ -107,8 +108,7 @@ test("R2 configured fixture origins under 4x CPU interaction and frame profile",
           () => ((window as typeof window & { pubmR2: { events: unknown[] } }).pubmR2.events = []),
         );
         await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-        await expect(page.locator('[data-id="feedbackFab"]')).toBeVisible();
-        await page.locator('[data-id="feedbackFab"]').click();
+        await (await showFeedbackLauncher(page)).click();
         await page.waitForFunction(
           () =>
             document.querySelector<HTMLElement>("#public-feedback-dialog")?.dataset.morphPhase ===

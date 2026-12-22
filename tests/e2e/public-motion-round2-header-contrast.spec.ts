@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 test("R2 mobile sheet headings and close controls retain contrast", async ({ page }) => {
   test.setTimeout(90_000);
@@ -11,7 +12,7 @@ test("R2 mobile sheet headings and close controls retain contrast", async ({ pag
         localStorage.setItem("fte-ssc-theme", t);
       }, theme);
       for (const kind of ["feedback", "admin"]) {
-        if (kind === "feedback") await page.locator('[data-id="feedbackFab"]').click();
+        if (kind === "feedback") await (await showFeedbackLauncher(page)).click();
         else {
           await page.locator(".public-menu-trigger").click();
           await page.locator(".public-admin-login-trigger:visible").click();

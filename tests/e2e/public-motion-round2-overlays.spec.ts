@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 const out = "tmp/admin-loop/shots-PUBM/round2/overlays";
 const compactControls =
@@ -128,6 +129,7 @@ for (const theme of ["light", "dark"] as const) {
               "open",
           );
         }
+        if (item.name === "feedback") await showFeedbackLauncher(page);
         const trigger = page.locator(item.trigger).first();
         await expect(trigger).toBeVisible();
         // data-scroll-behavior="smooth" makes scrollIntoViewIfNeeded animate, so

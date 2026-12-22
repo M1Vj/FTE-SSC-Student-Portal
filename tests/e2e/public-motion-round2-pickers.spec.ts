@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { showFeedbackLauncher } from "./helpers/feedback-launcher";
 
 test("R2 native filter pickers share public motion and retain keyboard selection", async ({
   page,
@@ -16,6 +17,7 @@ test("R2 native filter pickers share public motion and retain keyboard selection
       { id: "feedbackType", trigger: '[data-id="feedbackFab"]' },
     ]) {
       await page.goto("/", { waitUntil: "networkidle" });
+      if (item.id === "feedbackType") await showFeedbackLauncher(page);
       if (item.trigger) {
         await page.locator(item.trigger).click();
         await page.waitForFunction(() =>

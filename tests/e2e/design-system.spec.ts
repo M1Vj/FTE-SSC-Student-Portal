@@ -6,7 +6,9 @@ test("spending action keeps its target size, focus ring and reduced-motion feedb
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?term=ay-2026-2027-first-semester#funds");
   const action = page.getByRole("button", { name: "All spending (13)", exact: true });
-  await expect(action).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  // An outlined button: the section's own surface shows through.
+  await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(action).toHaveCSS("border-top-style", "solid");
   await expect(action).toHaveCSS("min-block-size", "44px");
   await action.scrollIntoViewIfNeeded();
   await page.keyboard.press("Tab");
