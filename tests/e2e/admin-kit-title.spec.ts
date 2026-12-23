@@ -48,6 +48,7 @@ test("every reachable admin route names itself in the document title", async ({ 
     ["/admin/records", "Records"],
     ["/admin/meetings", "Meetings"],
     ["/admin/officers", "Officers"],
+    ["/admin/roster", "Student roster"],
     ["/admin/settings", "Settings"],
     ["/admin/trash", "Trash"],
     ["/admin/ui-kit", "UI kit"],

@@ -11,7 +11,6 @@ import {
 const capabilities = (overrides: Partial<SettingsCapabilities> = {}): SettingsCapabilities => ({
   canManageTerms: false,
   canManageAccounts: false,
-  canManageRoster: false,
   canManageEmail: false,
   ...overrides,
 });

@@ -356,7 +356,7 @@ export function EventEditorClient({
     const validationErrors = validateEventDraft(draft, terms, { savedTermId: saved?.termId });
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      setNotice("Review the event fields.");
+      setNotice("");
       if (focusOnError) focusField(Object.keys(validationErrors)[0]!);
       return null;
     }
@@ -373,7 +373,7 @@ export function EventEditorClient({
       });
       if (!checked.ok) {
         setErrors(checked.fieldErrors);
-        setNotice("Review the event fields.");
+        setNotice("");
         if (focusOnError) {
           const firstField = Object.keys(checked.fieldErrors)[0];
           if (firstField) focusField(firstField);
@@ -385,7 +385,7 @@ export function EventEditorClient({
     const checked = parseCreateEvent(payload);
     if (!checked.ok) {
       setErrors(checked.fieldErrors);
-      setNotice("Review the event fields.");
+      setNotice("");
       if (focusOnError) {
         const firstField = Object.keys(checked.fieldErrors)[0];
         if (firstField) focusField(firstField);

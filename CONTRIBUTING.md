@@ -4,7 +4,7 @@ Contributions, bug reports, and documentation fixes are welcome.
 
 ## Prerequisites
 
-- Node.js `22.23.5` (see `engines` in `package.json`)
+- Node.js `22.24.0` (see `engines` in `package.json`)
 - pnpm `11.9.0` (pinned via `packageManager` in `package.json`)
 
 ## Local setup

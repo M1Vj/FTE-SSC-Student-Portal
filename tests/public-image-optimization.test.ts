@@ -103,7 +103,8 @@ describe("carousels, remote media, and expireTime contracts", () => {
   const nextConfigSource = read("next.config.ts");
   const officerDirectory = read("src/components/public/officer-directory.tsx");
   const officersEngine = read("src/components/public/officers/officers.engine.ts");
-  const officersCss = read("styles/reference-officers.css");
+  const officersCss =
+    read("styles/reference-officers-base.css") + read("styles/reference-officers.css");
   const carouselMotion = read("src/components/public/project-carousel-motion.ts");
   const projectsCarousel = read("src/components/public/reference-projects-carousel.tsx");
   const projectImage = read("src/design-system/project-image.tsx");

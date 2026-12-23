@@ -18,7 +18,8 @@ const read = (filePath: string) => readFileSync(resolve(root, filePath), "utf8")
 
 const projectDetailsSource = read("src/components/public/project-details.tsx");
 const publicExperienceCss = read("styles/public-experience.css");
-const storiesCss = read("src/design-system/stories.css");
+const storiesCss =
+  read("src/design-system/stories-base.css") + read("src/design-system/stories.css");
 
 const sampleDetails = {
   description: "A shared student literacy project.",

@@ -5,7 +5,7 @@ import {
   DocumentViewerDialog,
   type DocumentViewerItem,
 } from "@/components/public/document-viewer-dialog";
-import PublicLoading from "../app/(public)/loading";
+import PublicLoading from "../app/(site)/(public)/loading";
 import AdminLoading from "../app/(admin)/admin/loading";
 
 const record: DocumentViewerItem = {

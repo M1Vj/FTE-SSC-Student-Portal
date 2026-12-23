@@ -11,26 +11,15 @@ import { adminLogin, sandboxOrigin } from "./helpers/admin-login.mjs";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
-async function expectSingleActiveRoster(page: Page) {
-  const activeRoster = page
-    .getByRole("tabpanel", { name: "Student roster", exact: true })
-    .getByRole("region", { name: "Student roster", exact: true });
-  // Hidden streamed markup can coexist with the active roster.
-  await expect(activeRoster).toBeVisible();
-  await expect(page.getByRole("region", { name: "Student roster", exact: true })).toHaveCount(1);
-  await expect(page.locator('section[aria-label="Student roster"]:visible')).toHaveCount(1);
-  return activeRoster;
-}
-
 test("unauthenticated roster page redirects to access gate and roster API fails closed", async ({
   page,
   request,
 }) => {
-  await page.goto("/admin/settings/roster");
-  await expect(page).not.toHaveURL(/\/admin\/settings\/roster/);
+  await page.goto("/admin/roster");
+  await expect(page).not.toHaveURL(/\/admin\/roster/);
   await expect(page.locator(".admin-shell")).toHaveCount(0);
   await expect(page.locator('section[aria-label="Student roster"]')).toHaveCount(0);
-  await expect(page.getByText("Verify and import students")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Student list" })).toHaveCount(0);
   await expect(
     page
       .getByRole("dialog", { name: "Admin sign in" })
@@ -47,41 +36,45 @@ test("unauthenticated roster page redirects to access gate and roster API fails 
   expect(await apiResponse.json()).toEqual({ error: "Student roster is unavailable." });
 });
 
-test("authenticated admin navigates from Settings to Student roster cleanly across desktop and mobile light/dark themes", async ({
+test("Student roster opens from the menu below Officers on desktop and phone", async ({ page }) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/officers");
+  const menu = page.getByRole("navigation", { name: "Admin sections" });
+  const names = await menu.getByRole("link").allTextContents();
+  expect(names[names.indexOf("Officers") + 1]).toBe("Student roster");
+  await menu.getByRole("link", { name: "Student roster", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/roster$/);
+  await expect(menu.locator('[aria-current="page"]')).toHaveText(["Student roster"]);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Student roster", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Student roster" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/officers");
+  await page
+    .getByRole("navigation", { name: "Admin mobile navigation" })
+    .getByRole("button", { name: "More" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "More", exact: true })
+    .getByRole("link", { name: "Student roster", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/roster$/);
+  await expect(page.getByRole("button", { name: "Add student", exact: true })).toBeVisible();
+});
+
+test("a disconnected roster explains itself on desktop and mobile in both themes", async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   expect(await adminLogin(page, sandboxOrigin)).toBe(true);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  await page.goto("/admin/settings");
-  await page.locator(".admin-shell").waitFor();
-  await expect(
-    page.getByRole("group", { name: "Public site settings", includeHidden: true }),
-  ).toBeEnabled();
-
-  const rosterTab = page.getByRole("tab", { name: "Student roster", exact: true });
-  await rosterTab.click();
-  await page.waitForURL(
-    (url) => url.pathname === "/admin/settings" && url.searchParams.get("tab") === "roster",
-  );
-  await expect(rosterTab).toHaveAttribute("aria-selected", "true");
-  const activeRoster = await expectSingleActiveRoster(page);
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Student roster", exact: true }),
-  ).toBeVisible();
-
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open clearance setup", exact: true })).toHaveCount(
-    0,
-  );
+  await page.goto("/admin/ui-kit?rosterHarness=1&transport=off");
+  const roster = page.getByRole("region", { name: "Student roster", exact: true });
 
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -91,7 +84,7 @@ test("authenticated admin navigates from Settings to Student roster cleanly acro
       document.documentElement.style.colorScheme = value;
     }, theme);
     await page.reload();
-    await expectSingleActiveRoster(page);
+    await expect(roster).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
     for (const viewport of [
@@ -101,18 +94,18 @@ test("authenticated admin navigates from Settings to Student roster cleanly acro
     ] as const) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.evaluate(() => document.fonts.ready);
-      await expectSingleActiveRoster(page);
+      await expect(roster).toBeVisible();
 
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(
-        page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
+        page.getByRole("heading", { level: 1, name: "Student roster", exact: true }),
       ).toBeVisible();
+      await expect(roster.getByRole("link", { name: "Officer accounts" })).toHaveAttribute(
+        "href",
+        "/admin/settings?tab=accounts",
+      );
 
-      const backLink = page.getByRole("link", { name: "Back to settings", exact: true });
-      await expect(backLink).toBeVisible();
-      await expect(backLink).toHaveAttribute("href", "/admin/settings");
-
-      const status = activeRoster.getByRole("status");
+      const status = roster.getByRole("status");
       await expect(status).toBeVisible();
       await expect(status).toContainText("Student roster management is not connected yet");
 
@@ -149,11 +142,6 @@ test("legacy settings subroutes land on their canonical Settings tab", async ({ 
 
   const legacyRoutes = [
     {
-      path: "/admin/settings/roster",
-      tab: "Student roster",
-      query: "roster",
-    },
-    {
       path: "/admin/settings/email",
       tab: "Email (SMTP)",
       query: "email",
@@ -179,11 +167,7 @@ test("legacy settings subroutes land on their canonical Settings tab", async ({ 
       "aria-selected",
       "true",
     );
-    if (route.query === "roster") {
-      await expectSingleActiveRoster(page);
-    } else {
-      await expect(route.panel()).toBeVisible();
-    }
+    await expect(route.panel()).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(
       page.getByRole("heading", { level: 1, name: "Settings", exact: true }),
@@ -192,7 +176,7 @@ test("legacy settings subroutes land on their canonical Settings tab", async ({ 
 });
 
 for (const width of [1440, 480]) {
-  test(`legacy Settings hashes activate the roster, accounts, and SMTP tabs at ${width}px`, async ({
+  test(`legacy Settings hashes activate the accounts and SMTP tabs at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -202,7 +186,6 @@ for (const width of [1440, 480]) {
 
     for (const [hash, query, label] of [
       ["terms", "terms", "Terms"],
-      ["student-roster", "roster", "Student roster"],
       ["officer-accounts", "accounts", "Officer accounts"],
       ["email-smtp", "email", "Email (SMTP)"],
     ]) {
@@ -213,10 +196,25 @@ for (const width of [1440, 480]) {
         "true",
       );
       await expect(page.locator(`#${hash}`)).toBeVisible();
-      if (query === "roster") await expectSingleActiveRoster(page);
     }
   });
 }
+
+test("old student roster addresses open the new page", async ({ page }) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  for (const path of [
+    "/admin/settings/roster",
+    "/admin/settings?tab=roster",
+    "/admin/settings#student-roster",
+  ]) {
+    await page.goto("/admin");
+    await page.goto(path);
+    await expect(page, path).toHaveURL(/\/admin\/roster$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Student roster", exact: true }),
+    ).toBeVisible();
+  }
+});
 
 test("a retained Settings bookmark expires after leaving the page before initialization", async ({
   page,
@@ -327,7 +325,7 @@ async function applyTheme(page: Page, theme: "light" | "dark", reloadPage: boole
     await page.reload();
     const section = page.locator('section[aria-label="Student roster"]');
     await section.waitFor();
-    await expect(section.getByText(/Roster revision:\s*\d+/)).toBeVisible();
+    await expect(section).toHaveAttribute("data-revision", /\d+/);
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 }
@@ -650,7 +648,23 @@ async function installRosterHarness(page: Page) {
   };
 }
 
-test("connected student roster harness supports keyboard workflow, preview/correction/exclusion, non-dismissible pending lock, expired dismissal, receipt focus, and malformed legacy storage refusal across 320px/393px/1440px light/dark", async ({
+async function pasteGrid(page: Page, text: string) {
+  await page.getByRole("grid", { name: "Student roster" }).evaluate((grid, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", value);
+    grid.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  }, text);
+}
+async function saveReviewed(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Review and save" });
+  await dialog.getByLabel("Source note").fill("Synthetic register");
+  await dialog.getByLabel(/I checked the exact student IDs/).check();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+test("connected student roster harness supports keyboard workflow, preview/correction/exclusion, non-dismissible pending lock, expired dismissal, receipt focus, and malformed legacy storage refusal across 320px/390px/1440px light/dark", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -662,14 +676,15 @@ test("connected student roster harness supports keyboard workflow, preview/corre
   await page.setViewportSize({ width: 1440, height: 900 });
   const { sessionKey, loseNextConfirmation, expirePendingDraft } = await installRosterHarness(page);
 
-  await page.goto("/admin/ui-kit?rosterHarness=1");
+  await page.goto("/admin/ui-kit?rosterHarness=1&transport=http");
   const section = page.locator('section[aria-label="Student roster"]');
   await section.waitFor();
-  await expect(section.getByText(/Roster revision:\s*1/)).toBeVisible();
+  await expect(section).toHaveAttribute("data-revision", "1");
 
   const allViewports = [
     { label: "desktop", width: 1440, height: 900 },
-    { label: "mobile", width: 393, height: 852 },
+    { label: "mobile", width: 390, height: 852 },
+    { label: "tablet", width: 768, height: 900 },
     { label: "narrow-mobile", width: 320, height: 800 },
   ] as const;
 
@@ -677,197 +692,63 @@ test("connected student roster harness supports keyboard workflow, preview/corre
   await applyTheme(page, "light", true);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // a. Editable rows + keyboard workflow + Preview + Correction + Mutual-exclusion Exclusion
-  // Playwright does not treat FIELDSET itself as natively disabled; verify its DOM property.
-  const rowsFieldset = page
-    .getByRole("group", { name: "Student rows", exact: true })
-    .and(page.locator("fieldset"));
-  const addRowBtn = page.getByRole("button", { name: "Add student row", exact: true });
-  await addRowBtn.focus();
-  await page.keyboard.press("Enter");
-
-  const row1 = page.getByRole("group", { name: "Source row 1", exact: true });
-  const row2 = page.getByRole("group", { name: "Source row 2", exact: true });
-  await expect(row2).toBeVisible();
-
-  await row1.getByLabel("Name", { exact: true }).fill("Synthetic One");
-  await row1.getByLabel("Student ID", { exact: true }).fill("26-1001");
-  await section.getByLabel("Source note (optional)", { exact: true }).fill("REG-E2E-1");
-
-  await row2.getByLabel("Name", { exact: true }).fill("Synthetic Two");
-  await row2.getByLabel("Student ID", { exact: true }).fill("bad id");
-
-  const previewBtn = page.getByRole("button", { name: "Preview roster", exact: true });
-  await previewBtn.focus();
-  await page.keyboard.press("Enter");
-
-  await expect(row2.getByText("Needs review", { exact: true })).toBeVisible();
-  await expect(row2).toContainText("Invalid student ID format");
-
-  await assertViewportLayoutAndA11y(
-    page,
-    "preview problems and resolution fields",
-    allViewports,
-    ["light", "dark"],
-    false,
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  await grid.focus();
+  await pasteGrid(page, "Student ID\tName\n23-1-90001\tMira\n\tEna\nBAD ID\tLio");
+  await expect(grid.locator("[aria-invalid=true]")).toHaveCount(2);
+  await page.getByRole("button", { name: "Next problem (2)" }).click();
+  await expect(grid).toBeFocused();
+  await page.getByRole("button", { name: "Review and save (3)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review and save" });
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await dialog.getByLabel("Source note").fill("Synthetic register");
+  await dialog.getByLabel("Correct student ID").first().fill("23190002");
+  await dialog.getByLabel("Exclude from this save").last().check();
+  await expect(dialog.getByRole("button", { name: "Check corrections" })).toBeDisabled();
+  for (const reason of await dialog.getByLabel("Reason", { exact: true }).all())
+    await reason.fill("Checked register");
+  await dialog.getByRole("button", { name: "Back to roster" }).click();
+  await section.getByRole("button", { name: "Review and save (3)" }).click();
+  await expect(dialog.getByLabel("Exclude from this save").last()).toBeChecked();
+  await expect(dialog.getByLabel("Correct student ID").first()).toHaveValue("23190002");
+  await expect(dialog.getByLabel("Reason", { exact: true }).first()).toHaveValue(
+    "Checked register",
   );
-  await applyTheme(page, "light", false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  const row2Correction = row2.getByLabel("Corrected student ID", { exact: true });
-  await row2Correction.fill("26-1002");
-  const row2Exclude = row2.getByLabel("Exclude this row", { exact: true });
-  await row2Exclude.focus();
-  await page.keyboard.press("Space");
-  await expect(row2Exclude).toBeChecked();
-  await expect(row2Correction).toHaveValue("");
-  await expect(row2Correction).toBeDisabled();
-
-  await row2
-    .getByLabel("Reason (for correction or exclusion)", { exact: true })
-    .fill("Withdrawn before term");
-
-  const previewCorrectionsBtn = page.getByRole("button", {
-    name: "Preview roster corrections",
-    exact: true,
-  });
-  await previewCorrectionsBtn.click();
-
-  const stageBtn = page.getByRole("button", {
-    name: "Stage roster for review",
-    exact: true,
-  });
-  await expect(stageBtn).toBeEnabled();
-
-  await section.getByLabel("Source note (optional)", { exact: true }).fill("REG-E2E-1B");
-  await expect(stageBtn).toBeDisabled();
-  await expect(
-    section.getByText(/Click Preview roster corrections to apply your edits\./),
-  ).toBeVisible();
-
-  await previewCorrectionsBtn.click();
-  await expect(stageBtn).toBeEnabled();
-
-  // b. Stage + Lost-Response "pending" Non-Dismissible Lock (Scenario 4)
+  await dialog.getByRole("button", { name: "Check corrections" }).click();
+  await expect(dialog.getByLabel("Correct student ID").first()).toHaveValue("23-1-90002");
+  await saveReviewed(page);
+  const receipt = section.locator('[aria-label="Saved changes"]');
+  await expect(receipt).toContainText("2 students added");
+  await expect(receipt.getByRole("heading")).toBeFocused();
+  await receipt.getByRole("button", { name: "Done" }).click();
+  await expect(section.getByRole("heading", { name: "Student list" })).toBeFocused();
+  await pasteGrid(page, "23-1-90003\tPeña");
   loseNextConfirmation();
-  await stageBtn.click();
-
-  const confirmationSection = section.locator('section[aria-label="Roster confirmation"]');
-  await expect(confirmationSection).toContainText("Status: review");
-  const approveConfirmCheckbox = confirmationSection.getByLabel(
-    "I reviewed the student list and confirm importing these rows",
-    { exact: true },
-  );
-  await approveConfirmCheckbox.focus();
-  await page.keyboard.press("Space");
-  await expect(approveConfirmCheckbox).toBeChecked();
-
-  await confirmationSection
-    .getByRole("button", { name: "Confirm roster import", exact: true })
-    .click();
-  await expect(section.getByRole("alert")).toContainText("This request could not be confirmed.");
-
-  await confirmationSection
-    .getByRole("button", { name: "Check original roster result", exact: true })
-    .click();
-  await expect(confirmationSection).toContainText(
-    "Still waiting on the server. Click Check original roster result before trying again.",
-  );
-  await expect(page.getByRole("button", { name: /clear unconfirmed handle/i })).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
-  await expect(rowsFieldset).toHaveJSProperty("disabled", true);
-
-  await assertViewportLayoutAndA11y(
-    page,
-    "locked pending state",
-    [{ label: "narrow-mobile", width: 320, height: 800 }],
-    ["light", "dark"],
-    false,
-  );
-  await applyTheme(page, "light", false);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  await page.reload();
-  await section.waitFor();
-  await expect(section.getByText(/Mutation controls are locked/)).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await expect(rowsFieldset).toHaveJSProperty("disabled", true);
-  await expect(page.getByRole("button", { name: /clear unconfirmed handle/i })).toHaveCount(0);
-
-  // c. Authoritative "expired" Dismissal + Clean Confirm + Receipt Focus
+  await section.getByRole("button", { name: "Review and save (1)" }).click();
+  await saveReviewed(page);
+  const inspect = section.getByRole("button", { name: "Check save result" });
+  await inspect.click();
+  await expect(section.getByText("Still saving", { exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: /Dismiss/ })).toHaveCount(0);
+  await expect(grid.locator("[data-row=insertion]")).toHaveCount(0);
+  await section.getByRole("button", { name: "More actions" }).click();
+  await section.getByRole("button", { name: "Refresh list" }).click();
+  await expect(grid.locator("[data-row=insertion]")).toHaveCount(0);
   expirePendingDraft();
-
-  await confirmationSection
-    .getByRole("button", { name: "Check original roster result", exact: true })
-    .click();
-  const dismissExpiredBtn = confirmationSection.getByRole("button", {
-    name: "Dismiss expired draft",
-    exact: true,
-  });
-  await expect(dismissExpiredBtn).toBeVisible();
-  await dismissExpiredBtn.click();
-  await expect(rowsFieldset).toHaveJSProperty("disabled", false);
-
-  await row1.getByLabel("Name", { exact: true }).fill("Synthetic One");
-  await row1.getByLabel("Student ID", { exact: true }).fill("26-1001");
-  await section.getByLabel("Source note (optional)", { exact: true }).fill("REG-E2E-1");
-
-  await page.getByRole("button", { name: "Preview roster", exact: true }).click();
-  await stageBtn.click();
-  await confirmationSection
-    .getByLabel("I reviewed the student list and confirm importing these rows", {
-      exact: true,
-    })
-    .check();
-  await confirmationSection
-    .getByRole("button", { name: "Confirm roster import", exact: true })
-    .click();
-
-  const receiptSection = section.locator('section[aria-label="Applied roster import"]');
-  await expect(receiptSection).toBeVisible();
-  await expect(receiptSection).toContainText("Roster import applied");
-  await expect(receiptSection).toContainText("Revision: 2");
-
-  const row1Name = row1.getByLabel("Name", { exact: true });
-  await row1Name.click();
-  await page.keyboard.type("Synthetic Two");
-  await expect(receiptSection).toHaveCount(0);
-  await expect(row1Name).toBeFocused();
-
-  await row1.getByLabel("Student ID", { exact: true }).fill("26-1002");
-  await section.getByLabel("Source note (optional)", { exact: true }).fill("REG-E2E-2");
-  await page.getByRole("button", { name: "Preview roster", exact: true }).click();
-  await stageBtn.click();
-  await confirmationSection
-    .getByLabel("I reviewed the student list and confirm importing these rows", {
-      exact: true,
-    })
-    .check();
-  await confirmationSection
-    .getByRole("button", { name: "Confirm roster import", exact: true })
-    .click();
-  await expect(receiptSection).toContainText("Revision: 3");
-
-  await receiptSection.getByRole("button", { name: "Start another import", exact: true }).click();
-  await expect(receiptSection).toHaveCount(0);
-  await expect(
-    section.getByRole("heading", { level: 2, name: "Verify and import students", exact: true }),
-  ).toBeFocused();
-
-  // d. Malformed Legacy sessionStorage Refusal (Scenario 5)
-  const legacyKey = `fte-clearance-setup:${sessionKey}`;
-  await page.evaluate((key) => {
-    sessionStorage.setItem(key, "{truncated-json");
-  }, legacyKey);
+  await inspect.click();
+  await section.getByRole("button", { name: "Dismiss expired save" }).click();
+  await expect(grid.locator("[data-state=Added]")).toContainText("Peña");
+  await section.getByRole("button", { name: "Review and save (1)" }).click();
+  await saveReviewed(page);
+  await expect(receipt).toHaveAttribute("data-revision", "3");
+  const legacyKey = "fte-clearance-setup:" + sessionKey;
+  await page.evaluate((key) => sessionStorage.setItem(key, "{truncated-json"), legacyKey);
   await page.reload();
-  await section.waitFor();
-
   await expect(section.getByRole("alert")).toContainText("Browser storage is unavailable");
-  await page.waitForLoadState("networkidle");
-  await expect(rowsFieldset).toHaveJSProperty("disabled", true);
-  const preservedLegacy = await page.evaluate((key) => sessionStorage.getItem(key), legacyKey);
-  expect(preservedLegacy).toBe("{truncated-json");
-
+  await expect(grid.locator("[data-row=insertion]")).toHaveCount(0);
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), legacyKey)).toBe(
+    "{truncated-json",
+  );
   expect(errors).toEqual([]);
 });
 
@@ -878,7 +759,7 @@ function bulkRosterWorkbook(count: number) {
   const rows = [
     ["Student ID", "Last Name", "First Name"],
     ...Array.from({ length: count }, (_, i) => [
-      i === count - 1 ? "bad id" : `26-${i + 1}`,
+      i === count - 1 ? "bad id" : `26-1-${90001 + i}`,
       "Student",
       `Number ${i + 1}`,
     ]),
@@ -926,68 +807,357 @@ test("uploads CSV and a 1,200-student Excel roster, then previews, stages and co
   test.setTimeout(120_000);
   expect(await adminLogin(page, sandboxOrigin)).toBe(true);
   await installRosterHarness(page);
-  await page.goto("/admin/ui-kit?rosterHarness=1");
+  await page.goto("/admin/ui-kit?rosterHarness=1&transport=http");
   const section = page.locator('section[aria-label="Student roster"]');
+  await section.getByRole("button", { name: "Import list" }).click();
   const file = section.getByLabel("Import Excel (.xlsx) or CSV file", { exact: true });
-  const row = (n: number) => section.getByRole("group", { name: `Source row ${n}`, exact: true });
 
   await file.setInputFiles({
     name: "students.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from('Student ID,Name\r\n26-0000,"Dela Cruz, Juan"'),
+    buffer: Buffer.from('Student ID,Name\r\n26-1-90000,"Dela Cruz, Juan"'),
   });
-  await section.getByRole("button", { name: "Load 1 student", exact: true }).click();
-  await expect(row(1).getByLabel("Name", { exact: true })).toHaveValue("Dela Cruz, Juan");
+  await section.getByRole("button", { name: "Load 1 change", exact: true }).click();
+  await expect(section.locator("[data-state=Added] [data-column=name]")).toHaveText(
+    "Dela Cruz, Juan",
+  );
+  await section.getByRole("button", { name: "Undo", exact: true }).click();
 
+  await section.getByRole("button", { name: "Import list" }).click();
   await file.setInputFiles({
     name: "term-students.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: bulkRosterWorkbook(1200),
   });
-  await section.getByRole("button", { name: "Replace current list", exact: true }).click();
-  await section.getByRole("button", { name: "Load 1,200 students", exact: true }).click();
-  await expect(section.getByText(/Page 1 of 24/)).toBeVisible();
-  await section.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(row(51).getByLabel("Name", { exact: true })).toHaveValue("Student, Number 51");
-  const search = section.getByLabel("Search loaded rows", { exact: true });
-  await search.fill("26-1199");
-  await expect(row(1199).getByLabel("Name", { exact: true })).toHaveValue("Student, Number 1199");
-  await expect(row(51)).toHaveCount(0);
-
-  await section.getByRole("button", { name: "Preview roster", exact: true }).click();
   await expect(
-    section.getByRole("button", { name: "Needs review (1)", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(search).toHaveValue("");
-  await row(1200).getByLabel("Corrected student ID", { exact: true }).fill("26-1200");
-  await row(1200)
-    .getByLabel("Reason (for correction or exclusion)", { exact: true })
-    .fill("Enrollment record checked");
-  await section.getByRole("button", { name: "Preview roster corrections", exact: true }).click();
-  const stage = section.getByRole("button", { name: "Stage roster for review", exact: true });
-  await expect(stage).toBeEnabled();
-  const stageRequest = page.waitForRequest(
+    section.getByRole("status").filter({ hasText: "1,199 added, 1 to fix." }),
+  ).toBeVisible();
+  await expect(section.locator(".rg-preview tbody tr").first()).toContainText("bad id");
+  await section.getByRole("button", { name: "Load 1,200 changes", exact: true }).click();
+  const grid = page.getByRole("grid");
+  await expect(grid).toHaveAttribute("aria-rowcount", "1202");
+  const search = section.getByLabel("Search students", { exact: true });
+  await search.fill("26191199");
+  await expect(grid.locator("[data-state=Added]")).toContainText("Student, Number 1199");
+  await section.getByRole("button", { name: "Next problem (1)" }).click();
+  await expect(grid.locator("[data-active=true]")).toContainText("bad id");
+  await section.getByRole("button", { name: "Review and save (1,200)" }).click();
+  const review = page.getByRole("dialog", { name: "Review and save" });
+  await review.getByRole("button", { name: "Next flagged page" }).click();
+  await review.getByLabel("Source note").fill("Synthetic register");
+  await review.getByLabel("Correct student ID").fill("26-1-91200");
+  await review.getByLabel("Reason", { exact: true }).fill("Enrollment record checked");
+  await review.getByRole("button", { name: "Check corrections" }).click();
+  const staged = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/admin/settings/roster") &&
-      request.postDataJSON()?.action === "stage_roster",
+      request.postDataJSON().action === "stage_roster",
   );
-  await stage.click();
-  const stagedBody = (await stageRequest).postDataJSON();
-  expect(stagedBody.attestations).toHaveLength(1200);
-  expect(stagedBody.attestations.at(-1)).toEqual({
-    row: 1200,
-    studentId: "26-1200",
-    evidenceReference: "term-students.xlsx",
-  });
-  const confirmation = section.getByRole("region", { name: "Roster confirmation" });
-  await confirmation.getByLabel("Search staged rows", { exact: true }).fill("26-1200");
-  await expect(confirmation.getByText("Row 1200: Student, Number 1200 · 26-1200")).toBeVisible();
-  await confirmation
-    .getByLabel("I reviewed the student list and confirm importing these rows", { exact: true })
-    .check();
-  await confirmation.getByRole("button", { name: "Confirm roster import", exact: true }).click();
-  await expect(section.getByRole("region", { name: "Applied roster import" })).toContainText(
-    "Inserted memberships: 1,200",
+  await saveReviewed(page);
+  const request = (await staged).postDataJSON();
+  expect(request.attestations).toHaveLength(1200);
+  expect(request.attestations.at(-1)).toMatchObject({ row: 1200, studentId: "26-1-91200" });
+  await expect(section.locator('[aria-label="Saved changes"]')).toContainText(
+    "1,200 students added",
   );
-  await expect(section.getByText(/Roster revision: 2 · Verified students: 1,200/)).toBeVisible();
 });
+
+test("previews a file with details, takes a dropped file and fits phones in both themes", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  await page.getByRole("button", { name: "Import list", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import list", exact: true });
+  await dialog.locator(".admin-kit-file-dropzone").evaluate((zone) => {
+    const dataTransfer = new DataTransfer();
+    const text =
+      "Student No.,Full Name,Degree Program,Yr Level,Section\n" +
+      "22190001,Mira Solano 1,BSEd,4,A\n23190999,Ana Go,BEEd,1,B\n3100241,Leo Uy,BEEd,1,B";
+    dataTransfer.items.add(new File([text], "dropped.csv", { type: "text/csv" }));
+    for (const type of ["dragover", "drop"])
+      zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await expect(dialog.locator(".rg-result")).toBeFocused();
+  await expect(dialog).toContainText("1 added, 1 edited, 1 to fix.");
+  await expect(dialog).toContainText("Not used: Section.");
+  const rows = dialog.locator(".rg-preview tbody tr");
+  await expect(rows.nth(0)).toContainText("Use the format 23-1-00241");
+  await expect(rows.nth(1)).toContainText("22-1-90001");
+  await expect(rows.nth(1)).toContainText("Edited");
+  await dialog.getByText("Adjust sheet or columns", { exact: true }).click();
+  await expect(dialog.getByLabel("Program column", { exact: true })).toHaveValue("2");
+  await expect(dialog.getByLabel("Year column", { exact: true })).toHaveValue("3");
+  await assertViewportLayoutAndA11y(
+    page,
+    "import preview",
+    [320, 390, 1440].map((width) => ({ label: String(width), width, height: 900 })),
+    ["light", "dark"],
+    false,
+  );
+  await dialog.getByRole("button", { name: "Load 3 changes", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Review and save (3)" })).toBeVisible();
+});
+
+test("edits in one windowed grid, fills visible rows, undoes, archives and confirms a mixed batch", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  const cell = (id: string, field: string) =>
+    grid.locator('[data-row="saved-' + id + '"] [data-column="' + field + '"]');
+  await cell("22-1-90001", "name").dblclick();
+  await grid.getByRole("textbox").fill("Canceled");
+  await page.keyboard.press("Escape");
+  await expect(cell("22-1-90001", "name")).toHaveText("Mira Solano 1");
+  await page.keyboard.press("F2");
+  await grid.getByRole("textbox").fill("Mira Ñ");
+  await page.keyboard.press("Enter");
+  await expect(cell("22-1-90001", "name")).toHaveText("Mira Ñ");
+  await cell("22-1-90001", "year").click();
+  await pasteGrid(page, "4\n3\n2");
+  await expect(cell("23-2-90002", "year")).toHaveText("3");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Control+d");
+  await expect(cell("23-2-90002", "year")).toHaveText("4");
+  await page.keyboard.press("Control+z");
+  await expect(cell("23-2-90002", "year")).toHaveText("3");
+  await page.keyboard.press("Control+z");
+  await cell("23-2-90002", "name").click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await grid.locator("[data-row=insertion] [data-column=studentId]").click();
+  await pasteGrid(page, "Year\tStudent ID\tName\tProgram\n3\t23190999\tJosé Peña\tBEEd");
+  await page.getByRole("button", { name: "Review and save (3)" }).click();
+  const review = page.getByRole("dialog", { name: "Review and save" });
+  await expect(review).toContainText("1 added, 1 edited, 1 archived");
+  await expect(review).toContainText("Mira Solano 1 → Mira Ñ");
+  await saveReviewed(page);
+  await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
+  await expect(cell("22-1-90001", "name")).toHaveText("Mira Ñ");
+  await expect(cell("23-2-90002", "name")).toHaveCount(0);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("radio", { name: "Archived", exact: true }).check();
+  await expect(cell("23-2-90002", "name")).toBeVisible();
+});
+
+test("selects every filtered row, keeps focus offscreen and adds successive students from the keyboard", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1&sample=5000");
+  const grid = page.getByRole("grid");
+  await expect(grid).toHaveAttribute("aria-rowcount", "5002");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("radio", { name: "BEEd", exact: true }).check();
+  await grid.focus();
+  await page.keyboard.press("Control+a");
+  await expect(page.getByText("1,250 selected", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit details" }).click();
+  await page.getByLabel("Set", { exact: true }).selectOption("program");
+  await page.getByLabel("New program").fill("Edited");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByText("1,250 selected", { exact: true })).toBeVisible();
+  await expect(grid.locator('[data-row="saved-23-2-90002"] [data-column="program"]')).toHaveText(
+    "Edited",
+  );
+  await page.getByRole("button", { name: "Edit details" }).click();
+  await page.getByLabel("Set", { exact: true }).selectOption("year");
+  await page.getByLabel("New year").fill("5");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Review and save (1,250)" })).toBeVisible();
+  await expect(grid.locator('[data-row="saved-23-2-90002"] [data-column="year"]')).toHaveText("5");
+  await grid.focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.getByText("1,250 selected", { exact: true })).toBeVisible();
+  await grid.focus();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+Home");
+  await grid.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(grid).toBeFocused();
+  await expect(grid.locator("[data-active=true]")).toHaveCount(1);
+  await page.keyboard.press("Control+Home");
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await grid.focus();
+  await page.keyboard.type("23190123");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("First Student");
+  await page.keyboard.press("Enter");
+  await expect(grid.locator("[data-row=insertion] [data-active=true]")).toHaveAttribute(
+    "data-column",
+    "studentId",
+  );
+  await expect(grid.locator("[data-state=Added]")).toContainText("23-1-90123");
+  await page.getByRole("link", { name: "Open clearance setup" }).click();
+  await page.getByRole("button", { name: "Stay", exact: true }).click();
+  await expect(grid.locator("[data-state=Added]")).toContainText("First Student");
+});
+
+test("phone list adds another and edits in a sheet without horizontal scrolling", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  await expect(page.getByRole("grid")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add student", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Student ID", { exact: true }).fill("23190990");
+  await sheet.getByLabel("Name", { exact: true }).fill("Lia Ñ");
+  await sheet.getByRole("button", { name: "Add another" }).click();
+  await expect(sheet.getByLabel("Student ID", { exact: true })).toHaveValue("");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: /Lia Ñ/ }).click();
+  await sheet.getByLabel("Year", { exact: true }).fill("3");
+  await sheet.getByRole("button", { name: "Keep changes" }).click();
+  await expect(page.getByRole("button", { name: /Lia Ñ/ })).toContainText("23-1-90990 · 3");
+  await assertViewportLayoutAndA11y(
+    page,
+    "pending records",
+    [320, 390, 768, 1440].map((width) => ({ label: String(width), width, height: 900 })),
+    ["light", "dark"],
+    false,
+  );
+});
+
+test("ranges follow the visible sort, match reordered IDs, fill and clear atomically", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("radio", { name: "BEEd", exact: true }).check();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await grid.getByRole("columnheader", { name: "Name", exact: true }).getByRole("button").click();
+  const rows = grid.locator('[data-row^="saved-"]');
+  const cell = (index: number, field: string) =>
+    rows.nth(index).locator('[data-column="' + field + '"]');
+  const first = await rows.nth(0).getAttribute("data-row");
+  const second = await rows.nth(1).getAttribute("data-row");
+  await cell(0, "studentId").click();
+  await pasteGrid(page, second!.slice(6) + "\tAlpha\n" + first!.slice(6) + "\tZulu");
+  await expect(page.getByText(/^2 updated, \d+ not in this list/)).toBeVisible();
+  await expect(rows.nth(0)).toHaveAttribute("data-row", first!);
+  await expect(rows.nth(1)).toHaveAttribute("data-row", second!);
+  await expect(cell(0, "name")).toHaveText("Zulu");
+  await expect(cell(1, "name")).toHaveText("Alpha");
+  await cell(0, "year").click();
+  await cell(2, "year").click({ modifiers: ["Shift"] });
+  await expect(grid.locator("[aria-selected=true]")).toHaveCount(3);
+  await pasteGrid(page, "7");
+  await expect(cell(2, "year")).toHaveText("7");
+  await page.keyboard.press("Delete");
+  await expect(cell(0, "year")).toHaveText("—");
+  await page.keyboard.press("Control+z");
+  await expect(cell(0, "year")).toHaveText("7");
+  await cell(0, "name").dragTo(cell(1, "year"));
+  await expect(grid.locator("[aria-selected=true]")).toHaveCount(6);
+  const copied = await grid.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(
+      new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData }),
+    );
+    return clipboardData.getData("text/plain");
+  });
+  expect(copied.replaceAll("\r\n", "\n")).toBe("Zulu\tBEEd\t7\nAlpha\tBEEd\t7");
+});
+
+test("flags a prior-term mismatch and a bad program on their own rows", async ({ page }) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  await pasteGrid(
+    page,
+    "ID\tName\tProgram\n21-2-90777\tCorrected Ñ\tBEEd\n23-1-90778\tNew\t" + "x".repeat(81),
+  );
+  await page.getByRole("button", { name: "Review and save (2)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review and save" });
+  await expect(dialog).toContainText(
+    "This ID was verified earlier under a different name. Check the ID.",
+  );
+  await expect(dialog).not.toContainText("Sample Earlier");
+  await expect(dialog.getByLabel("Exclude from this save")).toHaveCount(2);
+  await dialog.getByLabel("Source note").fill("Synthetic register");
+  await dialog.getByLabel("Same student, use this name").check();
+  await dialog.getByLabel("Exclude from this save").last().check();
+  for (const input of await dialog.getByLabel("Reason", { exact: true }).all())
+    await input.fill("Registrar checked");
+  await dialog.getByRole("button", { name: "Check corrections" }).click();
+  await saveReviewed(page);
+  await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
+  await page.getByLabel("Search students").fill("21-2-90777");
+  await expect(page.getByRole("grid")).toContainText("Corrected Ñ");
+});
+test("reads school IDs in any spelling, keeps older saved IDs and flags the wrong shape", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/ui-kit?rosterHarness=1");
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  await page.getByRole("button", { name: "Add student", exact: true }).click();
+  const input = grid.getByRole("textbox");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("placeholder", "23-1-00241");
+  await page.keyboard.type("23 1 90999");
+  await expect(input).toHaveValue("23 1 90999");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Ana Go");
+  await page.keyboard.press("Enter");
+  await expect(grid.locator("[data-state=Added] [data-column=studentId]")).toContainText(
+    "23-1-90999",
+  );
+  await expect(page.getByRole("button", { name: /Next problem/ })).toHaveCount(0);
+  await grid.locator("[data-row=insertion] [data-column=studentId]").click();
+  await pasteGrid(page, "ID\tName\n22190001\tMira New\n2019-0457\tIna New\n3100241\tLeo");
+  await expect(grid.locator('[data-row="saved-22-1-90001"] [data-column=name]')).toHaveText(
+    "Mira New",
+  );
+  await expect(grid.locator('[data-row="saved-2019-0457"] [data-column=name]')).toHaveText(
+    "Ina New",
+  );
+  await page.getByRole("button", { name: "Next problem (1)" }).click();
+  await expect(grid.locator("[data-active=true]")).toContainText("3100241");
+  await expect(page.getByText("Use the format 23-1-00241: year, semester, number.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await page.getByLabel("Search students").fill("23190999");
+  await expect(grid.locator("[data-row]:not([data-row=insertion])")).toHaveCount(1);
+});
+test.describe("coarse primary pointer", () => {
+  test.use({ hasTouch: true });
+  test("opens a sheet on a wide touch screen", async ({ page }) => {
+    expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto("/admin/ui-kit?rosterHarness=1");
+    await expect(page.getByRole("grid")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: /Mira Solano 1 / })
+      .first()
+      .tap();
+    await expect(page.getByRole("dialog", { name: "Edit student" })).toBeVisible();
+  });
+});
+test("read-only sample exposes search without write controls", async ({ page }) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.goto("/admin/ui-kit?rosterHarness=1&readOnly=1");
+  await expect(page.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Review and save/ })).toHaveCount(0);
+  await page.getByLabel("Search students").fill("22-1-90001");
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+});
+if (process.env.ROSTER_MEASURE === "1") {
+  test("measures 5000 sample students", async ({ page }) => {
+    test.setTimeout(120000);
+    expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+    const script = "../../tmp/polish/roster/measure.mjs";
+    const { measure } = await import(script);
+    await measure(page);
+  });
+}

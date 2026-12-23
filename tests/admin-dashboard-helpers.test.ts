@@ -928,7 +928,7 @@ describe("fix round 1: the menu tour step uses a permitted anchor (#7)", () => {
     expect(step?.target).toBe("[data-tour='nav-current']");
     expect(step?.target.startsWith("[data-tour=")).toBe(true);
     expect(step?.body).toContain("This is the page you're on.");
-    expect(step?.body).toContain("Click it again to collapse the menu");
+    expect(step?.body).not.toMatch(/collapse/i);
   });
 });
 

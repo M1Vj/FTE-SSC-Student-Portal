@@ -1,4 +1,5 @@
 import "server-only";
+import { validProfile } from "../../domain/student-roster-profile";
 import { createHash, randomUUID } from "node:crypto";
 import { ClearanceAccessError } from "./access";
 import { checkedOperatorSession, clearanceSessionEpoch } from "./operator-principal";
@@ -43,6 +44,7 @@ export function createRosterSetup(deps: {
   readSnapshot(actor: string, termId: string, studentIds: readonly string[]): Promise<Snapshot>;
   initialEpoch?: number;
   resolveUnscopedIdentities?: true;
+  profileCapable?: boolean;
 }) {
   let requestEpoch: number | undefined = deps.initialEpoch;
   async function session() {
@@ -68,7 +70,10 @@ export function createRosterSetup(deps: {
     return structuredClone(r.rows[0].result);
   }
   const query = (sql: string, values: readonly unknown[]) =>
-    transaction((c) => queryOn(c, sql, values));
+    transaction(async (connection) => {
+      if (deps.profileCapable) await connection.query("SET LOCAL fte.roster_profiles = 'on'");
+      return queryOn(connection, sql, values);
+    });
   function checked(
     value: unknown,
     handle: string,
@@ -153,7 +158,13 @@ export function createRosterSetup(deps: {
     for (const row of value.rows) {
       if (
         !object(row) ||
-        !exact(row, ["sourceRow", "studentId", "name"]) ||
+        !exact(row, [
+          "sourceRow",
+          "studentId",
+          "name",
+          ...(Object.hasOwn(row, "profile") ? ["profile"] : []),
+        ]) ||
+        (Object.hasOwn(row, "profile") && !validProfile(row.profile)) ||
         !Number.isSafeInteger(row.sourceRow) ||
         (row.sourceRow as number) < 1 ||
         typeof row.studentId !== "string" ||
@@ -223,8 +234,46 @@ export function createRosterSetup(deps: {
   }
   async function preview(input: RosterPreviewInput) {
     if (input.termId !== deps.termId) throw new ClearanceAccessError(403);
+    if (
+      !deps.profileCapable &&
+      (input.details || input.resolutions?.some((d) => d?.action === "same_student"))
+    )
+      throw new RosterPreviewError("Use a profile-capable roster.", 400);
     return previewScopedRoster(input, {
       ...deps.preview,
+      compareNames: deps.resolveUnscopedIdentities
+        ? async (rows, revision) => {
+            const s = await session();
+            const result = await transaction(async (c) => {
+              const installed = await queryOn(
+                c,
+                "SELECT to_regprocedure('public.clearance_apply_term_profiles()') IS NOT NULL AS result",
+                [],
+              );
+              if (installed === false) return null;
+              if (installed !== true) throw new ClearanceAccessError(503);
+              await c.query("SELECT set_config('fte.roster_compare',$1,true)", [
+                JSON.stringify(rows),
+              ]);
+              return queryOn(
+                c,
+                "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,NULL::uuid,$4::text) AS result",
+                [deps.actor, deps.sessionScope, clearanceSessionEpoch(s), deps.termId],
+              );
+            });
+            // Legacy discovery returns handles only. No cross-term identity access on those installations.
+            if (result === null) return new Set<number>();
+            if (
+              !object(result) ||
+              !Array.isArray(result.conflicts) ||
+              !result.conflicts.every(Number.isSafeInteger)
+            )
+              throw new ClearanceAccessError(503);
+            if (String(result.revision) !== revision)
+              throw new RosterPreviewError("Directory changed.", 409);
+            return new Set<number>(result.conflicts);
+          }
+        : deps.preview.compareNames,
       authenticatedSubject: async () => {
         await session();
         return deps.actor;
@@ -239,9 +288,26 @@ export function createRosterSetup(deps: {
       attestations = structuredClone(attestations);
       const s = await session(),
         p = await preview(input);
+      if (p.details && !input.expectedSourceDigest)
+        throw new RosterPreviewError("Preview term details before staging.", 400);
       if (p.unresolvedCount) throw new ClearanceAccessError(403);
+      const acknowledged = new Set(
+        p.decisions.filter((d) => d.action === "same_student").map((d) => d.row),
+      );
       const retainedRows = p.reviewed.map((r) => ({
         ...r,
+        ...(p.details?.profiles[r.row - 1] ? { profile: p.details.profiles[r.row - 1] } : {}),
+        ...(acknowledged.has(r.row)
+          ? {
+              sameStudent: true,
+              profile: p.details?.profiles[r.row - 1] ?? {
+                name: r.input.name!,
+                program: "",
+                year: "",
+                archived: false,
+              },
+            }
+          : {}),
         input: {
           ...r.input,
           studentId: String(r.input.studentId ?? "").trim(),
@@ -251,6 +317,14 @@ export function createRosterSetup(deps: {
       if (ids.length === 0)
         throw new RosterPreviewError("At least one student must remain in the roster.", 400);
       const snapshot = await deps.readSnapshot(deps.actor, p.termId, ids);
+      const members = new Set(snapshot.memberships.map((m) => m.studentId));
+      if (members.size + ids.filter((id) => !members.has(id)).length > 5000)
+        throw new RosterPreviewError("Roster capacity reached.", 400);
+      if (
+        (deps.resolveUnscopedIdentities && String(snapshot.revision) !== p.directoryRevision) ||
+        (p.details && snapshot.revision !== p.details.revision)
+      )
+        throw new RosterPreviewError("Directory changed.", 409);
       const after = await session();
       if (clearanceSessionEpoch(after) !== clearanceSessionEpoch(s))
         throw new ClearanceAccessError(401);
@@ -301,7 +375,16 @@ export function createRosterSetup(deps: {
           retainedRows,
         },
       });
-      if (Buffer.byteLength(payload) > 2097152) throw new ClearanceAccessError(403);
+      // The database rewrites a draft holding a verified name, which adds spacing to the text.
+      if (Buffer.byteLength(payload) > (acknowledged.size ? 1_900_000 : 2097152))
+        throw new RosterPreviewError("Draft too large.", 400);
+      if (p.details || acknowledged.size) {
+        const enabled = await query(
+          "SELECT to_regprocedure('public.clearance_apply_term_profiles()') IS NOT NULL AS result",
+          [],
+        );
+        if (enabled !== true) throw new RosterPreviewError("Roster details unavailable.", 400);
+      }
       const result = checked(
         await query(
           "SELECT public.clearance_roster_setup_stage($1::text,$2::text,$3::bigint,$4::uuid,$5::text,$6::text) AS result",
@@ -321,6 +404,22 @@ export function createRosterSetup(deps: {
     },
     async inspect(handle: string) {
       return publicView(await read(handle));
+    },
+    async abandon(handle: string, digest: string) {
+      if (!uuid(handle) || !deps.profileCapable || !/^[a-f0-9]{64}$/.test(digest))
+        throw new ClearanceAccessError(403);
+      const s = await session(),
+        epoch = clearanceSessionEpoch(s)!;
+      const result = await transaction(async (c) => {
+        await c.query("SET LOCAL fte.roster_profiles = 'on'");
+        await c.query("SELECT set_config('fte.roster_abandon',$1,true)", [digest]);
+        return queryOn(
+          c,
+          "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,$4::uuid,$5::text) AS result",
+          [deps.actor, deps.sessionScope, epoch, handle, deps.termId],
+        );
+      });
+      return publicView(checked(result, handle, epoch));
     },
     async confirm(
       handle: string,

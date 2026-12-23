@@ -2,14 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PassReceipt } from "@/domain/event-pass";
 import type { AttendanceSession } from "@/domain/event-attendance";
+import { formatManilaTime } from "./format";
 import { MyAttendance } from "./my-attendance";
-
-const manilaTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-PH", {
-    timeZone: "Asia/Manila",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 
 export function PassCard({
   receipt,
@@ -88,7 +82,7 @@ export function PassCard({
               <li key={s.id}>
                 <span>{s.title}</span>
                 <span>
-                  {manilaTime(s.opensAt)}–{manilaTime(s.closesAt)}
+                  {formatManilaTime(s.opensAt)}–{formatManilaTime(s.closesAt)}
                 </span>
               </li>
             ))}

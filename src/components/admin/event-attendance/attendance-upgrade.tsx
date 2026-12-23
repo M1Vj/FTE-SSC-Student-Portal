@@ -20,6 +20,7 @@ import {
   useAnnounce,
   usePageTitle,
 } from "../ui";
+import { EVENT_STATUS_LABELS } from "./event-status-labels";
 import { formatAdminDate } from "../shared/format-date";
 import { PolicySettings } from "./required-attendees";
 import { ExcusesTab } from "./excuses-tab";
@@ -221,7 +222,7 @@ export function AttendanceUpgrade({
         <div className="ea-event-title">
           <h2 className="ea-upgrade-title">{event.title}</h2>
           <StatusChip tone={event.status === "open" ? "success" : "neutral"}>
-            {event.status}
+            {EVENT_STATUS_LABELS[event.status]}
           </StatusChip>
         </div>
         <p className="ea-hint">

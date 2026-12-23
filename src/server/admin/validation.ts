@@ -8,6 +8,7 @@ import {
 import type { AdminTerm, TermSemester } from "@/domain/terms";
 import {
   TERM_SEMESTERS,
+  manilaTodayISO,
   validateCreateTerm,
   validateTermPatch,
   type CreateTermInput,
@@ -363,17 +364,6 @@ function isoDate(value: unknown, field: string): ValidationResult<string> {
   return { ok: true, value: normalized };
 }
 
-function todayInManila(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}`;
-}
-
 function addDays(date: string, days: number): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCDate(parsed.getUTCDate() + days);
@@ -672,7 +662,7 @@ export function parseCreateExpense(
   if (!category.ok) return category;
   const transactedOn = isoDate(record.value.transactedOn, "transactedOn");
   if (!transactedOn.ok) return transactedOn;
-  if (transactedOn.value > addDays(todayInManila(), 1))
+  if (transactedOn.value > addDays(manilaTodayISO(), 1))
     return failField("transactedOn", "The transaction date cannot be more than one day ahead.");
   const amountCents = integer(record.value.amountCents, "amountCents", 1, MAX_CENTS);
   if (!amountCents.ok) return amountCents;
@@ -730,7 +720,7 @@ export function parseExpensePatch(
   if (Object.hasOwn(record.value, "transactedOn")) {
     const checked = isoDate(record.value.transactedOn, "transactedOn");
     if (!checked.ok) return checked;
-    if (checked.value > addDays(todayInManila(), 1))
+    if (checked.value > addDays(manilaTodayISO(), 1))
       return failField("transactedOn", "The transaction date cannot be more than one day ahead.");
     parsed.transactedOn = checked.value;
   }

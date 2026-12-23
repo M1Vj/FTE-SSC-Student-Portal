@@ -2,8 +2,8 @@
 
 import { PaymentError } from "@/domain/payments";
 import { ROSTER_MAX_STUDENTS } from "@/domain/payments-up1";
-import { settingsRosterFingerprint } from "@/domain/settings-roster-reuse";
-import { changeCollection } from "@/server/payments/upgrade-store";
+import { keepRosterDetails, settingsRosterFingerprint } from "@/domain/settings-roster-reuse";
+import { changeCollection, collectionRecords } from "@/server/payments/upgrade-store";
 import { guardMutation } from "../guard";
 import { fail, ok } from "../result";
 import { loadRosterForSection, loadRosterSummaryForSection } from "../settings-roster-actions";
@@ -34,14 +34,15 @@ export async function importSettingsRoster(
     typeof fingerprint !== "string" ||
     !/^[0-9a-f]{64}$/.test(fingerprint)
   ) {
-    return fail("invalid_input", "Open the payable and preview the Settings roster again.");
+    return fail("invalid_input", "Open the payable and preview the student roster again.");
   }
   try {
     const roster = await readSettingsRoster(access.mode, ROSTER_MAX_STUDENTS);
     if (!roster.rows.length || fingerprint !== (await settingsRosterFingerprint(roster))) {
-      return fail("conflict", "The Settings roster changed. Cancel and preview it again.");
+      return fail("conflict", "The student roster changed. Cancel and preview it again.");
     }
-    const rows = roster.rows.map((row) => ({ ...row, program: "", year: "" }));
+    // The version check in changeCollection rejects the save if this list changes meanwhile.
+    const { rows } = keepRosterDetails((await collectionRecords(payableId)).roster, roster.rows);
     await changeCollection(payableId, "roster", { version }, access.data.actor, rows);
     return ok(access.mode, null);
   } catch (error) {

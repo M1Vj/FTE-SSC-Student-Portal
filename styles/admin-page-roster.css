@@ -1,0 +1,755 @@
+/* The table takes the height left under the controls. --rg-chrome is everything else on the screen. */
+.admin-shell .rg-page {
+  --rg-row: 34px;
+  --rg-top: 304px;
+  --rg-tokens: 0px;
+  --rg-receipt: 0px;
+  --rg-chrome: calc(var(--rg-top) + var(--rg-tokens) + var(--rg-receipt));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--adm-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+.admin-shell .rg-page:has(.adm-active-tokens) {
+  --rg-tokens: 40px;
+}
+.admin-shell .rg-page:has(.rg-panel--done) {
+  --rg-receipt: 68px;
+}
+.admin-shell .rg-page :where(p, h2, h3, ul, ol) {
+  margin: 0;
+}
+.admin-shell .rg-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.admin-shell .rg-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.admin-shell .rg-directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.admin-shell .rg-icon {
+  flex: 0 0 auto;
+  display: block;
+}
+
+/* ---- toolbar ---- */
+@container adm-toolbar (width < 960px) {
+  .admin-shell .rg-directory .adm-sort-button__label {
+    display: none;
+  }
+}
+.admin-shell .rg-directory .rg-more {
+  width: var(--adm-control-h);
+  padding: 0;
+}
+.admin-shell .rg-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-inline-start: -12px;
+}
+.admin-shell .rg-links .admin-kit-button {
+  min-height: 32px;
+  padding-inline: 12px;
+  font-size: 13px;
+  color: var(--adm-ink-muted);
+}
+
+/* ---- notes ---- */
+.admin-shell .rg-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-surface);
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-note[data-tone="danger"] {
+  border-color: var(--adm-danger);
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger);
+}
+.admin-shell .rg-note > p {
+  flex: 1 1 16rem;
+}
+.admin-shell .rg-problem {
+  color: var(--adm-danger);
+}
+.admin-shell .rg-batch {
+  color: var(--adm-ink-muted);
+  font-size: 13px;
+}
+
+/* ---- card header ---- */
+.admin-shell .rg-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 56px;
+  padding-inline: 20px 8px;
+  border-block-end: 1px solid var(--adm-border);
+}
+.admin-shell .rg-count {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .rg-count strong {
+  font-weight: 600;
+}
+.admin-shell .rg-count span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--adm-ink-muted);
+}
+.admin-shell .rg-history,
+.admin-shell .rg-picked {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.admin-shell .rg-picked {
+  gap: 8px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--adm-border);
+}
+.admin-shell .rg-save {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.admin-shell .rg-save > :is(.rg-saved, .adm-status-chip) {
+  margin-inline-end: 12px;
+}
+.admin-shell .rg-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--adm-ink-muted);
+}
+.admin-shell .rg-set {
+  display: grid;
+  gap: 12px;
+  padding: 8px;
+}
+
+/* ---- table ---- */
+.admin-shell .rg-grid {
+  max-height: max(16rem, calc(100dvh - var(--rg-chrome)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  user-select: none;
+}
+/* Cells would cover a ring drawn on the grid itself. */
+.admin-shell .rg-grid:focus-visible {
+  outline: none;
+}
+.admin-shell .rg-card:has(.rg-grid:focus-visible) {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: 1px;
+}
+.admin-shell .rg-grid :is(.rg-columns, .rg-line) {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 2fr) minmax(0, 3fr);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--rg-row);
+}
+.admin-shell .rg-grid[data-extended="true"] :is(.rg-columns, .rg-line) {
+  grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 3fr) minmax(0, 1.3fr) minmax(0, 0.8fr);
+}
+.admin-shell .rg-columns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--adm-surface-sunken);
+  box-shadow: 0 1px 0 var(--adm-border);
+}
+.admin-shell .rg-grid [role="columnheader"] {
+  min-width: 0;
+}
+.admin-shell .rg-grid [role="columnheader"] button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--adm-ink-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.admin-shell .rg-grid [role="columnheader"] .rg-icon {
+  width: 14px;
+  height: 14px;
+}
+.admin-shell .rg-grid [role="columnheader"] button:hover,
+.admin-shell .rg-grid [role="columnheader"]:not([aria-sort="none"]) button {
+  color: var(--adm-link);
+}
+.admin-shell .rg-grid [role="columnheader"]:not([aria-sort="none"]) button {
+  font-weight: 600;
+}
+.admin-shell .rg-line {
+  position: absolute;
+}
+.admin-shell .rg-gutter {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--adm-border);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.admin-shell .rg-line .rg-gutter {
+  border-block-end: 1px solid var(--adm-border);
+}
+.admin-shell .rg-gutter:hover {
+  background: var(--adm-primary-soft);
+}
+.admin-shell .rg-grid [role="gridcell"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline: 12px;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--adm-border);
+  border-block-end: 1px solid var(--adm-border);
+  cursor: cell;
+}
+.admin-shell .rg-grid [role="gridcell"]:last-child {
+  border-inline-end: 0;
+}
+.admin-shell .rg-line [role="gridcell"] > span {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-shell .rg-line [data-column="studentId"] {
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .rg-line:hover [role="gridcell"] {
+  background: var(--adm-surface-sunken);
+}
+
+/* A coloured bar, an icon and a word mark each unsaved row. */
+.admin-shell .rg-line[data-state="New"],
+.admin-shell .rg-line[data-state="New"] [role="gridcell"] {
+  color: var(--adm-ink-muted);
+  background: var(--adm-surface-sunken);
+}
+.admin-shell .rg-line:is([data-state="New"], [data-state="Adding"]) .rg-gutter {
+  color: var(--adm-link);
+}
+.admin-shell .rg-line[data-unsaved] [role="gridcell"] {
+  background: var(--adm-primary-softer);
+}
+.admin-shell .rg-line[data-unsaved] .rg-gutter {
+  background: var(--adm-primary-soft);
+  box-shadow: inset 3px 0 var(--adm-primary);
+  color: var(--adm-link);
+}
+.admin-shell .rg-line[data-state="Archived"] [role="gridcell"] > span {
+  color: var(--adm-ink-muted);
+  text-decoration: line-through;
+}
+.admin-shell .rg-line .rg-gutter[data-problem] {
+  background: var(--adm-danger-bg);
+  box-shadow: inset 3px 0 var(--adm-danger);
+  color: var(--adm-danger);
+  font-size: 14px;
+  font-weight: 700;
+}
+.admin-shell .rg-line small {
+  flex: 0 0 auto;
+  color: var(--adm-link);
+  font-size: 12px;
+  font-weight: 500;
+}
+.admin-shell .rg-line[data-state="Archived"]:not([data-unsaved]) small {
+  color: var(--adm-ink-muted);
+}
+.admin-shell .rg-grid .rg-line [aria-selected="true"] {
+  background: color-mix(in srgb, var(--adm-primary) 16%, var(--adm-surface));
+}
+.admin-shell .rg-grid[data-idle="true"]:not(:focus-within) .rg-line [aria-selected="true"] {
+  outline: 0;
+  background: inherit;
+}
+.admin-shell .rg-grid .rg-line [aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--adm-danger);
+  background: var(--adm-danger-bg);
+}
+.admin-shell .rg-grid [aria-invalid="true"] > strong {
+  color: var(--adm-danger);
+}
+.admin-shell .rg-grid [data-active="true"] {
+  outline: 1px solid var(--adm-control-border);
+  outline-offset: -1px;
+}
+.admin-shell .rg-grid:focus-within [data-active="true"] {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: -2px;
+}
+.admin-shell .rg-grid [role="gridcell"]:has(input) {
+  padding: 0;
+}
+.admin-shell .rg-grid [role="gridcell"] input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
+}
+
+/* ---- status bar ---- */
+.admin-shell .rg-foot {
+  position: relative;
+  margin-block-start: -1px;
+  background: var(--adm-surface);
+  border-radius: 0 0 calc(var(--adm-radius-surface) - 1px) calc(var(--adm-radius-surface) - 1px);
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 3px 20px;
+  border-block-start: 1px solid var(--adm-border);
+  color: var(--adm-ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.admin-shell .rg-foot > [role="status"] {
+  color: var(--adm-ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-foot > [role="status"]:empty,
+.admin-shell .rg-foot > [role="status"]:not(:empty) ~ .rg-help {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.admin-shell .rg-problems.admin-kit-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding-inline: 12px;
+  border-color: var(--adm-danger);
+  color: var(--adm-danger);
+}
+
+/* ---- phone and touch list ---- */
+.admin-shell [data-layout="list"] .rg-bar {
+  position: sticky;
+  inset-block-start: var(--adm-topbar-h);
+  z-index: 3;
+  padding-inline: 16px 4px;
+  border-radius: calc(var(--adm-radius-surface) - 1px) calc(var(--adm-radius-surface) - 1px) 0 0;
+  background: var(--adm-surface);
+}
+.admin-shell [data-layout="list"] .rg-picked {
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+}
+.admin-shell [data-layout="list"] .rg-history {
+  margin-inline-start: auto;
+}
+.admin-shell [data-layout="list"] .rg-save:empty {
+  display: none;
+}
+.admin-shell .rg-issues {
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--adm-border);
+}
+.admin-shell .rg-issues .rg-problems {
+  min-height: 44px;
+}
+.admin-shell .rg-people {
+  padding: 0;
+  list-style: none;
+  scroll-margin-block-start: calc(var(--adm-topbar-h) + 56px);
+}
+.admin-shell .rg-people li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+.admin-shell .rg-people li + li {
+  border-block-start: 1px solid var(--adm-border);
+}
+.admin-shell .rg-people label {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.admin-shell .rg-people input {
+  width: 20px;
+  height: 20px;
+}
+.admin-shell .rg-people button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 2px 8px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 10px 16px 10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.admin-shell .rg-people button:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: -2px;
+}
+.admin-shell .rg-people :is(strong, span, em) {
+  grid-column: 1;
+}
+.admin-shell .rg-people strong {
+  font-weight: 500;
+}
+.admin-shell .rg-people span {
+  color: var(--adm-ink-muted);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .rg-people small {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
+.admin-shell .rg-people em {
+  grid-column: 1 / -1;
+  color: var(--adm-danger);
+  font-size: 13px;
+  font-style: normal;
+}
+.admin-shell .rg-people small,
+.admin-shell .rg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--adm-radius-chip);
+  background: var(--adm-primary-soft);
+  color: var(--adm-link);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.admin-shell .rg-savebar {
+  position: sticky;
+  inset-block-end: calc(var(--adm-tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-surface);
+  background: var(--adm-surface);
+  box-shadow: var(--adm-shadow-md);
+}
+@media (min-width: 768px) {
+  .admin-shell .rg-savebar {
+    inset-block-end: 16px;
+  }
+}
+@media (max-width: 599px) {
+  .admin-shell .rg-count > span {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .admin-shell .rg-savebar > span {
+    display: none;
+  }
+  .admin-shell .rg-savebar {
+    padding-inline-start: 8px;
+  }
+  .admin-shell .rg-savebar > .admin-kit-button {
+    flex: 1;
+  }
+}
+
+/* ---- loading, unfinished save and receipt ---- */
+.admin-shell .rg-skeleton > span {
+  height: 14px;
+  margin: 17px 20px;
+  border-radius: 4px;
+  background: var(--adm-border);
+}
+.admin-shell .rg-skeleton > span:nth-child(even) {
+  margin-inline-end: 35%;
+}
+.admin-shell .rg-skeleton > p {
+  padding: 32px 20px;
+  color: var(--adm-ink-muted);
+  text-align: center;
+}
+.admin-shell .rg-panel {
+  gap: 12px;
+  padding: 16px 20px;
+}
+.admin-shell .rg-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.admin-shell .rg-panel h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.admin-shell .rg-panel--done {
+  padding: 7px 7px 7px 20px;
+  border-color: var(--adm-success);
+  background: var(--adm-success-bg);
+  color: var(--adm-success);
+}
+.admin-shell .rg-panel--done h3 {
+  color: inherit;
+  font-size: 14px;
+}
+.admin-shell .rg-panel--done .admin-kit-button {
+  margin-inline-start: auto;
+}
+.admin-shell .rg-staged {
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  list-style: none;
+}
+.admin-shell .rg-staged li {
+  padding: 8px 12px;
+}
+.admin-shell .rg-staged li + li {
+  border-block-start: 1px solid var(--adm-border);
+}
+.admin-shell .rg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- import and review dialogs ---- */
+.admin-shell :is(.rg-import, .rg-review, .rg-fields) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.admin-shell .rg-review {
+  gap: 12px;
+}
+.admin-shell .rg-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--adm-ink-muted);
+}
+.admin-shell .rg-or::before,
+.admin-shell .rg-or::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--adm-border);
+}
+.admin-shell .rg-import summary {
+  color: var(--adm-link);
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-shell .rg-file {
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-result {
+  padding: 10px 12px;
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-primary-softer);
+}
+/* Stays in the page while empty so the first result is announced. */
+.admin-shell .rg-result:empty {
+  position: absolute;
+  padding: 0;
+}
+.admin-shell .rg-unused {
+  color: var(--adm-ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: 12px;
+  padding-block-start: 12px;
+}
+.admin-shell .rg-preview {
+  min-width: 0;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  overflow: hidden;
+}
+.admin-shell .rg-preview .adm-scroll-table {
+  max-height: max(16rem, 44dvh);
+}
+.admin-shell .rg-preview .adm-scroll-list {
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-preview [data-column="studentId"] {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .rg-preview .adm-scroll-list__meta .rg-problem {
+  display: block;
+  margin-block-start: 4px;
+}
+.admin-shell .rg-total {
+  font-size: 16px;
+  font-weight: 600;
+}
+.admin-shell .rg-changes {
+  max-height: 34dvh;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.admin-shell .rg-changes li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+}
+.admin-shell .rg-changes li + li {
+  border-block-start: 1px solid var(--adm-border);
+}
+.admin-shell .rg-changes li > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.admin-shell .rg-review > .rg-info {
+  color: var(--adm-ink-muted);
+  font-size: 13px;
+}
+.admin-shell .rg-changes strong {
+  font-weight: 500;
+}
+.admin-shell .rg-id {
+  color: var(--adm-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .rg-tag:is([data-state="Excluded"], [data-state="Unchanged"]) {
+  padding-inline-start: 8px;
+  background: var(--adm-neutral-bg);
+  color: var(--adm-ink-2);
+}
+.admin-shell .rg-changes fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+}
+.admin-shell .rg-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shown when the roster is not connected or not allowed. */
+.admin-shell .admin-settings-roster > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.admin-shell .admin-settings-roster--disconnected {
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--adm-panel-border, var(--adm-border));
+  border-radius: var(--adm-radius-surface);
+  background: var(--adm-panel-surface, var(--adm-surface));
+}
+
+.admin-shell .admin-settings-roster--disconnected > p[role="status"] {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius-control);
+  background: var(--adm-surface-sunken);
+  color: var(--adm-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.admin-shell .admin-settings-roster--disconnected .clearance-operator-setup__nav {
+  margin-top: 4px;
+  gap: 10px;
+}

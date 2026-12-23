@@ -55,16 +55,13 @@ for (const [width, height] of [
   });
 }
 
-test("finances and messages keep their original toolbar spacing", async ({ page }) => {
-  for (const [width, height, finances] of [
+test("list pages keep one gap between toolbar and list", async ({ page }) => {
+  for (const [width, height, expected] of [
     [1440, 900, 24],
     [390, 844, 16],
   ]) {
     await page.setViewportSize({ width, height });
-    for (const [name, expected] of [
-      ["finances", finances],
-      ["messages", 12],
-    ] as const) {
+    for (const name of ["finances", "messages", "records", "projects", "events"]) {
       await page.goto(`/admin/${name}`);
       await expect(page.locator(".adm-surface--list:visible").first()).toBeVisible();
       const toolbarGap = await page.evaluate(() => {

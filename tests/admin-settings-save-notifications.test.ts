@@ -7,7 +7,6 @@ import type { SettingsCapabilities } from "@/components/admin/settings/settings-
 const capabilities = (overrides: Partial<SettingsCapabilities> = {}): SettingsCapabilities => ({
   canManageTerms: false,
   canManageAccounts: false,
-  canManageRoster: false,
   canManageEmail: false,
   ...overrides,
 });

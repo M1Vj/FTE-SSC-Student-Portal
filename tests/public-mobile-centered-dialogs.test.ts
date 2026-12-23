@@ -7,7 +7,8 @@ const root = process.cwd();
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 const dialogsCss = read("styles/public-dialogs.css");
-const officersCss = read("styles/reference-officers.css");
+const officersCss =
+  read("styles/reference-officers-base.css") + read("styles/reference-officers.css");
 const patternsCss = read("src/design-system/patterns.css");
 const shellCss = read("src/design-system/reference-shell.css");
 const spendingCss = read("src/design-system/reference-spending.css");

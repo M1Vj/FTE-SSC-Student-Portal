@@ -10,7 +10,7 @@ import {
 import { Button, Dialog, FileField, ScrollTable, TextareaField } from "@/components/admin/ui";
 import { RosterCsvFallback } from "../shared/roster-csv-fallback";
 import { SettingsRosterChoice } from "../shared/settings-roster-choice";
-import { type SettingsRoster } from "@/domain/settings-roster-reuse";
+import type { CurrentRosterStudent, SettingsRoster } from "@/domain/settings-roster-reuse";
 import {
   loadSettingsRoster,
   loadSettingsRosterSummary,
@@ -29,7 +29,7 @@ export function RosterImport({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  current: readonly { studentId: string }[];
+  current: readonly CurrentRosterStudent[];
   onImport: (text: string, count: number) => Promise<string | null>;
   onImportSettings: (roster: SettingsRoster) => Promise<string | null>;
 }) {

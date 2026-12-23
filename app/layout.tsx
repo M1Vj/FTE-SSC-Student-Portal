@@ -5,26 +5,7 @@ import { PublicThemeProvider } from "@/components/public/theme-provider";
 import { publicThemeNoFlashScript } from "@/components/public/theme-script";
 import "../styles/globals.css";
 import "../src/design-system/tokens.css";
-import "../src/design-system/motion.css";
-import "../styles/public-experience.css";
-import "../styles/public-project-motion.css";
-import "../src/design-system/components.css";
-import "../src/design-system/patterns.css";
-import "../src/design-system/events.css";
-import "../src/design-system/stories.css";
-import "../src/design-system/reference-shell.css";
-import "../styles/reference-fidelity.css";
-import "../styles/reference-officers.css";
-import "../styles/reference-hero-handoff.css";
-import "../styles/responsive-layout-fixes.css";
-import "../styles/public-section-system.css";
-import "../styles/public-showcase.css";
-import "../styles/public-dialogs.css";
-import "../styles/event-hero-card.css";
-import "../styles/public-polish.css";
-import "../styles/public-footer.css";
-import "../styles/public-mobile-memory.css";
-import "../styles/public-design-polish.css";
+import "../styles/root-shared.css";
 
 // Inter and Plus_Jakarta_Sans use the unchanged Fontsource Latin font files.
 const fontVariables = {

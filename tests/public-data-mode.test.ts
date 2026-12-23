@@ -17,20 +17,20 @@ import {
 } from "@/domain/supabase-board-repository";
 import { resolveEventBoard, resolveEventDetail } from "@/components/public/event-context";
 import { publishedStoryParams } from "@/server/public/route-params";
-import HomePage, { generateMetadata as homeMetadata } from "../app/(public)/page";
-import EventsPage from "../app/(public)/events/page";
-import ProjectsPage from "../app/(public)/projects/page";
+import HomePage, { generateMetadata as homeMetadata } from "../app/(site)/(public)/page";
+import EventsPage from "../app/(site)/(public)/events/page";
+import ProjectsPage from "../app/(site)/(public)/projects/page";
 import EventPage, {
   generateMetadata as eventMetadata,
   generateStaticParams as eventParams,
-} from "../app/(public-details)/events/[slug]/page";
+} from "../app/(site)/(public-details)/events/[slug]/page";
 import TermEventPage, {
   generateMetadata as termEventMetadata,
   generateStaticParams as termEventParams,
-} from "../app/(public-details)/publication/[term]/events/[slug]/page";
+} from "../app/(site)/(public-details)/publication/[term]/events/[slug]/page";
 import ProjectPage, {
   generateStaticParams as projectParams,
-} from "../app/(public-details)/projects/[slug]/page";
+} from "../app/(site)/(public-details)/projects/[slug]/page";
 import { GET as health } from "../app/api/health/route";
 import { GET as eventAvailability } from "../app/api/events/[slug]/availability/route";
 import { NextRequest } from "next/server";

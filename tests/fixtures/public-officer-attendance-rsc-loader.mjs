@@ -10,7 +10,7 @@ const sourceRoot = pathToFileURL(path.join(root, "src") + path.sep).href;
 
 export function resolve(specifier, context, next) {
   // Next's native CommonJS entry needs its extension outside the Next bundler.
-  if (specifier === "next/cache")
+  if (specifier.startsWith("next/"))
     return {
       url: pathToFileURL(require.resolve(specifier)).href,
       shortCircuit: true,
@@ -33,6 +33,7 @@ export function load(url, context, next) {
       format: "module",
       shortCircuit: true,
       source: ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
+        fileName: fileURLToPath(url),
         compilerOptions: {
           module: ts.ModuleKind.ESNext,
           target: ts.ScriptTarget.ES2022,

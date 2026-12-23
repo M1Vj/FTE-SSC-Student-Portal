@@ -85,9 +85,10 @@ import {
   type HardDeleteKind,
   type HardDeleteResult,
 } from "./hard-delete";
-import { termLabel } from "@/domain/terms";
 import {
   TERM_SEMESTERS,
+  manilaTodayISO,
+  termLabel,
   termId,
   pickCurrentTerm,
   type AdminTerm,
@@ -220,12 +221,6 @@ export function mapRestStatusToAdminCode(status: number): MappedRestFailure {
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
   return "upstream_error";
-}
-
-export function isTransientRestStatus(status: number): boolean {
-  if (status === 0) return true;
-  if (status === 408 || status === 425 || status === 429) return true;
-  return status >= 500 && status <= 599;
 }
 
 // TODO(idempotency): mutations still mint a fresh requestId per attempt and have
@@ -541,17 +536,6 @@ function parseTermRow(value: unknown): AdminTerm | null {
   };
 }
 
-function todayInManila(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}`;
-}
-
 function parseMessage(value: unknown): Message | null {
   if (!isRecord(value)) return null;
   const status = parseMessageStatus(value.status);
@@ -665,17 +649,6 @@ function escapePostgrestLike(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
 
-// M3: the process-local version map is removed. Conditional writes use the
-// database updated_at column (see withVersionPredicate): the PATCH/DELETE
-// filter includes updated_at=eq.<expected> and zero rows means conflict.
-// This works across processes and instances with no shared memory.
-
-// M3: no process-local version state remains in this module.
-
-export function __resetLiveEntityVersionsForTests(): void {
-  // M3: no-op. The process map is removed; versions live in the database.
-}
-
 function matchesSiteSettingsRow(row: UnknownRecord, expected: Record<string, unknown>): boolean {
   return Object.entries(expected).every(([column, value]) => {
     if (!Object.hasOwn(row, column)) return false;
@@ -700,7 +673,7 @@ export class SupabaseAdminStore implements AdminStore {
       method: "GET",
     });
     if (!result.ok || !Array.isArray(result.data)) return null;
-    const id = resolveSupabaseCurrentTermId(result.data, todayInManila());
+    const id = resolveSupabaseCurrentTermId(result.data, manilaTodayISO());
     return result.data.find((row): row is UnknownRecord => isRecord(row) && row.id === id) ?? null;
   }
 
@@ -1117,7 +1090,7 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Project input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    const year = todayInManila().slice(0, 4);
+    const year = manilaTodayISO().slice(0, 4);
     const [projectIds, termProjects] = await Promise.all([
       this.request({
         path: `projects?select=id&id=like.${encodeURIComponent(`PROJ-${year}-*`)}&order=id.desc&limit=999`,
@@ -1630,7 +1603,7 @@ export class SupabaseAdminStore implements AdminStore {
     const result = await this.request({
       path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(checkedReceipt.value)}&status=eq.Approved&select=*`,
       method: "PATCH",
-      body: { status: "Published", posted_on: todayInManila() },
+      body: { status: "Published", posted_on: manilaTodayISO() },
       prefer: "return=representation",
       ctx,
     });
@@ -1733,7 +1706,7 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Record input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    const year = todayInManila().slice(0, 4);
+    const year = manilaTodayISO().slice(0, 4);
     const id = `REC-${year}-${randomUUID().slice(0, 8)}`;
     const result = await this.request({
       path: "official_records?select=*",
@@ -2008,7 +1981,7 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Meeting input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    const id = `MEET-${todayInManila().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const id = `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const result = await this.request({
       path: "meetings?select=*",
       method: "POST",
@@ -2429,7 +2402,7 @@ export class SupabaseAdminStore implements AdminStore {
     const highest = oneRow(ranking.data)?.sort_order;
     if (ranking.data.length > 0 && (typeof highest !== "number" || !Number.isInteger(highest)))
       return fail("upstream_error", "Officer order could not be read.");
-    const id = `OFF-${todayInManila().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const id = `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const result = await this.request({
       path: "officers?select=*",
       method: "POST",
@@ -3020,7 +2993,7 @@ export class SupabaseAdminStore implements AdminStore {
       if (operation === "archive") {
         const reason = termReasonFailure(ctx.reason);
         if (reason) return reason;
-        if (pickCurrentTerm(terms, todayInManila())?.id === current.id)
+        if (pickCurrentTerm(terms, manilaTodayISO())?.id === current.id)
           return fail(
             "invalid_input",
             "Set another published term as current before archiving this term.",

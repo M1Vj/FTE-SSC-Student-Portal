@@ -7,7 +7,7 @@ import {
 } from "@/domain/site-settings";
 
 // Round-trip: admin form payload → validate → public read (Supabase row
-// shape) → render-override readiness (mirrors app/(public)/page.tsx flags).
+// shape) → render-override readiness (mirrors app/(site)/(public)/page.tsx flags).
 describe("site settings contract round-trip", () => {
   const formPayload = {
     ...DEFAULT_SITE_SETTINGS,
@@ -111,7 +111,7 @@ describe("site settings contract round-trip", () => {
       },
       "fte-ssc",
     );
-    // Same predicates as app/(public)/page.tsx readiness flags.
+    // Same predicates as app/(site)/(public)/page.tsx readiness flags.
     expect(parsed.heroHeadline).not.toBe(DEFAULT_SITE_SETTINGS.heroHeadline);
     const pristine = parseSiteSettings(undefined, "fte-ssc");
     expect(pristine.heroHeadline).toBe(DEFAULT_SITE_SETTINGS.heroHeadline);

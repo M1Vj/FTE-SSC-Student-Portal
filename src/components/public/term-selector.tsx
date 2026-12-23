@@ -122,9 +122,21 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
         `${Math.max(0, availableWidth)}px`,
       );
     };
+    let frame = 0;
+    const handleResize = () => {
+      sizeMenu();
+      if (frame) window.cancelAnimationFrame(frame);
+      // The header moves the trigger on the next frame, so measure again after that.
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(sizeMenu);
+      });
+    };
     sizeMenu();
-    window.addEventListener("resize", sizeMenu);
-    return () => window.removeEventListener("resize", sizeMenu);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", handleResize);
+    };
   }, [menuOpen]);
   usePublicPopoverMotion(listboxRef, triggerRef, menuOpen);
 

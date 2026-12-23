@@ -76,7 +76,9 @@ export function ReceiptSheet({
         <h2 id="pay-receipt-title" ref={heading} tabIndex={-1}>
           Council payment receipt
         </h2>
-        <p className="pay-receipt__ref">Council reference: {receipt.reference}</p>
+        <p className="pay-receipt__ref">
+          Council reference: <span>{receipt.reference}</span>
+        </p>
       </header>
       <dl className="pay-receipt__facts">
         <dt>Payer</dt>
@@ -146,7 +148,12 @@ export function ReceiptSheet({
             <td className="pay-receipt__unit" aria-hidden="true" />
             <td>
               {money(receipt.totalCents)}
-              {valid ? "" : ` · ${band.word}`}
+              {!valid && (
+                <span className="pay-receipt__flag">
+                  <span className="pay-receipt__flag-dot"> · </span>
+                  {band.word}
+                </span>
+              )}
             </td>
           </tr>
         </tfoot>

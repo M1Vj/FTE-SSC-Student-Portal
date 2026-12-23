@@ -651,7 +651,11 @@ export function PayableDetail({
                       rowLabel={(s) => `Review ${s.reference}`}
                       onRowOpen={openReview}
                       columns={[
-                        { key: "reference", header: "Reference", render: (s) => s.reference },
+                        {
+                          key: "reference",
+                          header: "Reference",
+                          render: (s) => <span className="pay-list-reference">{s.reference}</span>,
+                        },
                         {
                           key: "payer",
                           header: "Payer",
@@ -798,7 +802,7 @@ export function PayableDetail({
               </Button>
             </div>
           ) : (
-            <div className="pay-admin-stack">
+            <div className="pay-admin-stack pay-review-foot">
               {closed && <CorrectionBanner />}
               {needsHistoryCheck && (
                 <p id="pay-history-required" className="pay-admin-hint">
@@ -888,23 +892,19 @@ export function PayableDetail({
         {selected && (
           <div className="pay-admin-stack pay-admin-detail">
             <ReviewShortcuts enabled={shortcuts} busy={busy || !!reasonFor} targets={targets} />
-            <p role="status" tabIndex={-1} ref={reviewStatus}>
+            <p role="status" tabIndex={-1} ref={reviewStatus} className="pay-review-status">
               {reviewNotice}
             </p>
             <div className="pay-review-head">
               <p className="pay-reference">{selected.reference}</p>
-              <p>
+              <p className="pay-review-chips">
                 <StatusChip domain="payment" state={selected.paymentStatus}>
                   {PAYMENT_LABELS[selected.paymentStatus]}
                 </StatusChip>
                 {selected.goods && (
-                  <>
-                    {" "}
-                    ·{" "}
-                    <StatusChip domain="fulfilment" state={selected.fulfilmentStatus}>
-                      {FULFILMENT_LABELS[selected.fulfilmentStatus]}
-                    </StatusChip>
-                  </>
+                  <StatusChip domain="fulfilment" state={selected.fulfilmentStatus}>
+                    {FULFILMENT_LABELS[selected.fulfilmentStatus]}
+                  </StatusChip>
                 )}
               </p>
             </div>

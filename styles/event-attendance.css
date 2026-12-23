@@ -41,8 +41,7 @@
 .ea-task-heading p,
 .ea-mode-choices p,
 .ea-form h2,
-.ea-form .ea-input-field p,
-.ea-form #ea-pin-hint {
+.ea-form p {
   margin: 0;
 }
 .ea-task-heading p {
@@ -173,26 +172,11 @@
   font-weight: 400;
   line-height: 1.5;
 }
-.ea-consent input {
-  margin-top: 0.25rem;
-  min-width: 20px;
-  height: 20px;
-}
-.ea-alert {
-  margin: 0;
-  padding: 0.65rem 0.75rem;
-  border-left: 3px solid var(--ds-status-absent-border);
-  border-radius: 8px;
-  background: var(--ds-status-absent-bg);
-  color: var(--ds-status-absent-ink);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
 .ea-public .ea-form :is(input, select, textarea)[aria-invalid="true"] {
-  border-color: var(--ds-status-absent-ink);
+  border-color: var(--ds-status-unexcused-ink);
 }
 .ea-public .ea-form input[type="checkbox"][aria-invalid="true"] {
-  outline: 1px solid var(--ds-status-absent-ink);
+  outline: 1px solid var(--ds-status-unexcused-ink);
   outline-offset: 2px;
 }
 .ea-honeypot {
@@ -263,6 +247,9 @@
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid var(--ds-border-default);
+}
+.ea-my-attendance > p {
+  margin-block: 12px 0;
 }
 .ea-my-attendance ul {
   padding-left: 1.25rem;
@@ -366,9 +353,9 @@
     font-size: 15px;
   }
 }
-.ea-task-page .ea-mode-content {
+.ea-task-page :is(.ea-mode-content, .ea-panel) {
   padding: clamp(20px, 3vw, 32px);
-  border: 1px solid var(--reference-border, var(--ds-border-default));
+  border: 1px solid var(--ds-border-default);
   border-radius: var(--ds-radius-card);
   background: var(--ds-surface-base);
 }
@@ -392,8 +379,8 @@
     margin: 8px 0;
   }
 }
-.ea-task-page .ea-mode-content :is(.ea-form, .ea-pass, .ea-confirm, section) > h2,
-.ea-task-page .ea-mode-content > section > h2 {
+.ea-task-page .ea-panel h2,
+.ea-task-page .ea-mode-content :is(.ea-form, .ea-pass, .ea-confirm, section) > h2 {
   margin: 0 0 4px;
   font-size: 20px;
   line-height: 1.3;
@@ -420,28 +407,6 @@
 .ea-task-page .ea-public .ea-form :is(input, select, textarea)[aria-invalid="true"] {
   border: 2px solid var(--ds-status-unexcused-ink, #b91c1c);
 }
-.ea-task-page .ea-public input[type="file"] {
-  width: 100%;
-  min-height: 48px;
-  padding: 6px 8px;
-  border: 1px solid var(--ea-field-border);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-base);
-  color: var(--ds-ink-strong);
-  font-size: 14px;
-}
-.ea-task-page .ea-public input[type="file"]::file-selector-button {
-  min-height: 36px;
-  margin-right: 12px;
-  padding: 0 14px;
-  border: 1px solid var(--ea-field-border);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-page);
-  color: var(--ds-action-link-ink);
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
 .reference-shell
   .public-service-page.ea-task-page
   .ea-public
@@ -450,7 +415,17 @@
   border-radius: var(--ds-radius-control);
   font-weight: 650;
 }
+.ea-task-page .ea-panel {
+  margin-top: 20px;
+}
+.ea-task-page :is(.ea-mode-content, .ea-panel) :is(p, .ea-form, .ea-confirm):last-child {
+  margin-bottom: 0;
+}
+.ea-discovery-title {
+  gap: 0.3em;
+}
 .ea-task-page .ea-hint {
+  font-weight: 400;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -478,7 +453,7 @@
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--reference-border, var(--ds-border-default));
+  border: 1px solid var(--ds-border-default);
   border-radius: var(--ds-radius-control);
 }
 .ea-pass-sessions li {
@@ -489,7 +464,7 @@
   padding: 10px 14px;
 }
 .ea-pass-sessions li + li {
-  border-top: 1px solid var(--reference-border, var(--ds-border-default));
+  border-top: 1px solid var(--ds-border-default);
 }
 .ea-pass-sessions li span:last-child {
   white-space: nowrap;
@@ -540,8 +515,11 @@
   .ea-task-heading {
     line-height: 1.125rem;
   }
+  .reference-shell.reference-shell .ea-task-page .ea-task-heading h1 {
+    margin-bottom: 4px;
+  }
   .ea-task-page .ea-mode-choices {
-    margin-block: 8px;
+    margin-block: 8px 10px;
   }
   /* The question still names the navigation for assistive technology. */
   .ea-task-page .ea-mode-choices > p {
@@ -555,14 +533,17 @@
     min-height: 48px;
     padding: 6px 8px;
   }
-  .ea-task-page .ea-mode-content {
+  .ea-task-page :is(.ea-mode-content, .ea-panel) {
     padding: 12px 16px 16px;
   }
-  .ea-task-page .ea-mode-content .ea-form {
-    gap: 8px;
+  .ea-task-page .ea-form {
+    gap: 12px;
+  }
+  .ea-my-attendance button {
+    width: 100%;
   }
   .ea-task-page .ea-mode-content .ea-form > h2 {
-    margin-bottom: 0;
+    margin-bottom: -4px;
     line-height: 1.5rem;
   }
   .ea-pass-sessions li {
@@ -577,19 +558,15 @@
   display: flex;
   gap: 8px;
   padding: 12px 14px;
-  border: 1px solid #fca5a5;
-  border-left: 4px solid #b91c1c;
+  margin: 0;
+  border: 1px solid var(--ds-status-unexcused-border);
+  border-left: 4px solid var(--ds-status-unexcused-ink);
   border-radius: var(--ds-radius-control);
-  background: #fef2f2;
-  color: #991b1b;
+  background: var(--ds-status-unexcused-bg);
+  color: var(--ds-status-unexcused-ink);
   font-size: 14px;
+  font-weight: 600;
   line-height: 1.5;
-}
-[data-theme="dark"] .ea-task-page .ea-alert {
-  border-color: rgb(248 113 113 / 45%);
-  border-left-color: #f87171;
-  background: rgb(248 113 113 / 12%);
-  color: #fecaca;
 }
 .ea-task-page .ea-mode-content .ea-confirm {
   margin: 0;
@@ -597,6 +574,6 @@
   border: 0;
   background: none;
 }
-.ea-task-page .ea-confirm button {
+.ea-task-page .ea-confirm > button {
   margin-block: 8px;
 }

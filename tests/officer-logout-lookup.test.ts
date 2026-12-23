@@ -99,7 +99,7 @@ it.each(["http", "network", "json", "schema"] as const)(
   "clears cookies and reports partial signout after initial %s lookup failure",
   async (failure) => {
     const calls = backend(failure);
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
     expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
     expect(calls).toEqual(["GET"]);
@@ -114,7 +114,7 @@ it.each(["missing", "inactive", "epoch"] as const)(
   "quietly clears a known-invalid %s account",
   async (failure) => {
     backend(failure);
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/");
     expect(state.warn).not.toHaveBeenCalled();
   },
@@ -129,7 +129,7 @@ it.each(["absent", "forged", "expired", "malformed", "ambiguous"])(
       state.token = signOfficerSession(row.id, 7, secret, Math.floor(Date.now() / 1000) - 3601);
     if (kind === "malformed") state.token = "invalid";
     if (kind === "ambiguous") state.secureToken = state.token;
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/");
     expect(calls).toEqual([]);
     expect(state.warn).not.toHaveBeenCalled();
@@ -137,12 +137,12 @@ it.each(["absent", "forged", "expired", "malformed", "ambiguous"])(
 );
 it("reports partial for failed revocation after a successful lookup", async () => {
   backend("revoke");
-  const { logout } = await import("../app/(public)/access/actions");
+  const { logout } = await import("../app/(site)/(public)/access/actions");
   await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
 });
 it("confirms global revocation and rejects the old token afterwards", async () => {
   backend();
-  const { logout } = await import("../app/(public)/access/actions");
+  const { logout } = await import("../app/(site)/(public)/access/actions");
   await expect(logout()).rejects.toThrow("redirect:/");
   const { resolveOfficerSession } = await import("@/server/admin/admin-accounts");
   expect(await resolveOfficerSession(state.token)).toBeNull();
@@ -207,7 +207,7 @@ it("preserves Officer B session and cookies when stale Officer A calls bound log
     state.sets.length = 0;
     state.warn.mockClear();
     const calls = backend(failure);
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout(admA)).rejects.toThrow("redirect:/");
     expect(calls).toEqual([]);
     expect(state.sets).toEqual([]);
@@ -222,7 +222,7 @@ it("preserves Officer B session and cookies when stale Officer A calls bound log
   // Matching bound admissionId (Officer B) executes normal revocation + DAL2 S1 partial on DB outage.
   state.sets.length = 0;
   const outageCalls = backend("http");
-  const { logout } = await import("../app/(public)/access/actions");
+  const { logout } = await import("../app/(site)/(public)/access/actions");
   await expect(logout(admB)).rejects.toThrow("redirect:/access?signout=partial");
   expect(outageCalls).toEqual(["GET"]);
   expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
@@ -250,7 +250,7 @@ it("clears cookies, warns, and reports partial sign-out when bound officer logou
   const { deriveAdminAdmissionId } = await import("@/server/admin/admission");
   const admB = deriveAdminAdmissionId("officer", row.id, state.token!, secret)!;
   state.throwOnLookup = true;
-  const { logout } = await import("../app/(public)/access/actions");
+  const { logout } = await import("../app/(site)/(public)/access/actions");
   await expect(logout(admB)).rejects.toThrow("redirect:/access?signout=partial");
   expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
   expect(state.warn).toHaveBeenCalledWith("officer_logout_revoke_failed", { officerId: row.id });

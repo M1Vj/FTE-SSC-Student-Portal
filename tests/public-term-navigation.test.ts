@@ -1,9 +1,9 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import ContactPage from "../app/(public)/contact/page";
-import PrivacyPage from "../app/(public)/privacy/page";
-import TermsPage from "../app/(public)/terms/page";
+import ContactPage from "../app/(site)/(public)/contact/page";
+import PrivacyPage from "../app/(site)/(public)/privacy/page";
+import TermsPage from "../app/(site)/(public)/terms/page";
 
 type TermParamsPage = (props: {
   params: Promise<{ term: string }>;

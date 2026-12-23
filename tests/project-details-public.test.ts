@@ -17,7 +17,7 @@ import {
 import {
   generateMetadata,
   generateStaticParams,
-} from "../app/(public-details)/projects/[slug]/page";
+} from "../app/(site)/(public-details)/projects/[slug]/page";
 
 describe("project detail visibility default rule", () => {
   it.each([

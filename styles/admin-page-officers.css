@@ -12,8 +12,7 @@
 .admin-shell .admin-officers-page .adm-page-toolbar-wrap .admin-officers-order-action {
   order: 10;
   flex: 1 0 100%;
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
 }
 
 @media (min-width: 1200px) {
@@ -31,6 +30,8 @@
 .admin-officer-order-instructions {
   margin: 0 0 0.75rem;
   color: var(--adm-muted);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .admin-officer-order-error {
@@ -55,6 +56,15 @@
   padding: 0.25rem;
   border: 1px solid var(--adm-border);
   border-radius: 0.5rem;
+}
+
+@media (max-width: 359px) {
+  .admin-officer-order__row {
+    grid-template-columns: 3ch auto minmax(0, 1fr);
+  }
+  .admin-officer-order__buttons {
+    grid-column: 3;
+  }
 }
 
 .admin-officer-order__row[data-dragging],
@@ -84,6 +94,8 @@
 }
 
 .admin-officer-order__person {
+  font-size: 14px;
+  line-height: 20px;
   display: grid;
   gap: 0.125rem;
   overflow-wrap: anywhere;
@@ -145,19 +157,6 @@
   white-space: nowrap;
 }
 
-.admin-shell .admin-officers-card input[type="search"]::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  appearance: none;
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.admin-shell .admin-officers-card input[type="search"]::-moz-search-clear-button {
-  display: none;
-  appearance: none;
-}
-
 .adm-dialog:has(.admin-officers-form-grid, .admin-officers-status-lede) .adm-dialog__foot-actions {
   align-items: end;
 }
@@ -212,11 +211,6 @@
   color: var(--adm-primary);
   font-size: 0.75rem;
   font-weight: 500;
-}
-
-.admin-shell .admin-officers-card .adm-scroll-table td a {
-  overflow-wrap: anywhere;
-  text-underline-offset: 0.15em;
 }
 
 .admin-shell .admin-officers-attendance {
@@ -328,11 +322,6 @@
   font-size: 0.875rem;
 }
 
-.admin-shell .admin-officers-history-more {
-  margin: 0.75rem 0 0;
-  font-size: 0.875rem;
-}
-
 .admin-shell .admin-officers-sheet-actions {
   display: flex;
   flex-wrap: wrap;
@@ -375,6 +364,7 @@
 .admin-shell .admin-officers-photo__buttons button {
   min-height: 44px;
 }
+.admin-shell .admin-officers-mobile-attendance,
 .admin-shell .admin-officers-mobile-email {
   display: block;
   overflow-wrap: anywhere;

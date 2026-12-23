@@ -289,7 +289,8 @@ export function MessagesView({
   }, [query, replaceView, selectedTopics, sort, statusFilter]);
 
   const filtersActive = statusFilter !== "All" || selectedTopics.length > 0 || query.trim() !== "";
-  const resultText = filtersActive ? `${filtered.length} of ${messages.length} messages` : "";
+  const total = `${messages.length} ${messages.length === 1 ? "message" : "messages"}`;
+  const resultText = filtersActive ? `${filtered.length} of ${total}` : total;
 
   const clearHref = messagesPageHref(searchParams, { q: "", status: "All", topics: [], page: 1 });
   const clearAll = useCallback(() => {
@@ -373,17 +374,13 @@ export function MessagesView({
       />
       <Surface
         variant="list"
-        header={
-          resultText
-            ? {
-                start: (
-                  <span role="status" aria-live="polite">
-                    {resultText}
-                  </span>
-                ),
-              }
-            : undefined
-        }
+        header={{
+          start: (
+            <span role="status" aria-live="polite">
+              {resultText}
+            </span>
+          ),
+        }}
         tourTarget="messages-list"
       >
         <ScrollTable

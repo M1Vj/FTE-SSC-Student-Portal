@@ -1,5 +1,7 @@
 import { isSandboxPublicMediaUrl } from "./admin-public-media";
 import { isWebpFile } from "./officer-portrait";
+import { formatMoney as money } from "./format-money";
+import { readStudentId } from "./student-id";
 export const IDENTITY_FIELDS = {
   studentId: "Student ID",
   name: "Full name",
@@ -464,7 +466,7 @@ export function summarizePayments(rows: PaymentSubmission[]): PaymentSummary[] {
   return [...result.values()];
 }
 export function normalizeStudentId(value: string): string {
-  return value.trim().toUpperCase();
+  return readStudentId(value) ?? value.trim().toUpperCase();
 }
 
 export function parsePaymentReference(value: string): string | null {
@@ -834,8 +836,7 @@ export function submissionConfirmation(s: PaymentSubmission, p?: Payable | null)
 export function halfPaymentCents(fullCents: number): number {
   return Math.ceil(fullCents / 2);
 }
-export const money = (cents: number) =>
-  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(cents / 100);
+export { money };
 export function pesosToCents(value: string): number {
   demand(/^\d+(?:\.\d{1,2})?$/.test(value), "Enter pesos with at most two decimal places.");
   const [whole, fraction = ""] = value.split(".");

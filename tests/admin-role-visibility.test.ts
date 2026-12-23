@@ -147,23 +147,17 @@ describe("Clearance desk visibility", () => {
 describe("Settings tab access", () => {
   const settings = (tab?: string) => SettingsPage({ searchParams: Promise.resolve({ tab }) });
 
-  it.each([
-    { isSuperAdmin: false, rosterGrant: false, expectedRoster: false },
-    { isSuperAdmin: false, rosterGrant: true, expectedRoster: true },
-    { isSuperAdmin: true, rosterGrant: false, expectedRoster: true },
-  ])(
-    "shows restricted tabs according to $isSuperAdmin/$rosterGrant",
-    async ({ isSuperAdmin, rosterGrant, expectedRoster }) => {
+  it.each([{ isSuperAdmin: false }, { isSuperAdmin: true }])(
+    "shows restricted tabs when isSuperAdmin=$isSuperAdmin",
+    async ({ isSuperAdmin }) => {
       m.requireAdminSection.mockResolvedValue({
         isSuperAdmin,
         sections: ["dashboard", "settings"],
       });
-      m.rosterAccess.mockResolvedValue(rosterGrant);
       const page = await settings();
       const tabs = availableSettingsTabs(page.props.children[0].props.capabilities).map(
         ({ id }) => id,
       );
-      expect(tabs.includes("roster")).toBe(expectedRoster);
       expect(tabs.includes("email")).toBe(isSuperAdmin);
       expect(tabs.includes("accounts")).toBe(isSuperAdmin);
       expect(tabs.includes("terms")).toBe(isSuperAdmin);
@@ -172,27 +166,20 @@ describe("Settings tab access", () => {
     },
   );
 
-  it.each(["accounts", "email", "roster", "terms", "unknown"])(
+  it.each(["accounts", "email", "terms", "unknown"])(
     "falls back to Homepage without loading restricted data for a Settings editor opening %s",
     async (tab) => {
       const { props } = (await settings(tab)).props.children[0];
       expect(props.initialTab).toBe("homepage");
       expect(props.accountsPanel).toBeNull();
-      expect(props.rosterPanel).toBeNull();
       expect(props.emailPanel).toBeNull();
       expect(m.listAccounts).not.toHaveBeenCalled();
     },
   );
 
-  it("hides roster management when setup or the operator session is unavailable", async () => {
-    m.rosterAccess.mockResolvedValue(true);
-    vi.stubEnv("CLEARANCE_SETUP_ENABLED", "false");
-    expect((await settings()).props.children[0].props.capabilities.canManageRoster).toBe(false);
-    expect(m.operatorSession).not.toHaveBeenCalled();
-    vi.stubEnv("CLEARANCE_SETUP_ENABLED", "true");
-    m.operatorSession.mockRejectedValueOnce(new Error("unavailable"));
-    expect((await settings()).props.children[0].props.capabilities.canManageRoster).toBe(false);
-    expect(m.rosterAccess).not.toHaveBeenCalled();
+  it("sends the old roster tab to its own page before loading settings", async () => {
+    await expect(settings("roster")).rejects.toThrow("redirect:/admin/roster");
+    expect(m.requireAdminSection).not.toHaveBeenCalled();
   });
 
   it("guards direct SMTP visits with the super-admin check", async () => {

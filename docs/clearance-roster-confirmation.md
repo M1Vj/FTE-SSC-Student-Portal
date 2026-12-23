@@ -1,29 +1,28 @@
-# Inactive roster confirmation coordinator
+# Roster confirmation and recovery
 
-`createRosterConfirmation` composes the existing authenticated preview, immutable import plan, durable draft store and atomic apply transport. It is not mounted in an application route and does not connect a database, grant permissions, apply migrations or import students.
+The Settings workspace uses `use-roster-save.ts`, `recovery.ts` and `confirmation.tsx` with the release-gated roster POST endpoint. The server coordinates operations in `roster-setup.ts`. The older `createRosterConfirmation` example has its own twenty-handle process-local limit. The Settings endpoint discovers work from the database.
 
-1. A verified officer session supplies the actor. Read the authorized term directory and a trusted global identity/membership snapshot. Corrections and exclusions retain their existing evidence requirements.
-2. Provide one explicit exact-ID attestation for each retained **original source row number**. The coordinator converts source row numbers to the retained plan positions. Names never establish identity. Unresolved rows cannot be staged.
-3. Stage the server-issued plan. Return the reviewed names/IDs, source positions, insertion counts and expiry. Do not expose evidence references, excluded names, raw snapshots or private plan contents.
-4. A separate officer action must confirm both exact-ID review and import. The coordinator forwards only its own stored plan receipt and generated application request ID. Database import grants and exact snapshot preconditions remain mandatory; configure access alone is not import authority.
-5. An uncertain result locks the handle. Recovery uses the original stage/application request ID and never retries a mutation. An applied receipt is historical evidence, not proof that a current directory refresh succeeded.
+## Save and inspect
 
-The coordinator is session-local and unmounted. It is bounded to twenty prepared handles per instance; retain pending handles rather than evicting an unresolved operation. A future deployment must supply same-origin, bounded-body, rate and durable session-instance handling. Restart destroys confirmable local entries. The required private recovery journal records minimal actor/session-scoped IDs before staging and atomically claims the original application request before import. A restarted coordinator lists opaque recovery handles and reads historical status without restoring confirmation or replaying a mutation. The storage interface is a contract, not an installed production journal; transactional persistence and restart/multireplica acceptance remain required before operational use. Never replace an uncertain operation with a new request merely because a local handle was lost. Real PostgreSQL, browser and restart acceptance are not represented by synthetic unit tests.
+1. The officer reviews the changes, supplies the source and approves the exact IDs. **Save** requests [staging](clearance-roster-plan-storage.md). Only a matching staged review proceeds to confirmation. A recovered review requires fresh explicit confirmation.
+2. The server checks the original handle and digest, claims the original application request and calls [atomic application](clearance-roster-atomic-apply.md). A failed check rolls back the transaction. A lost response leaves the outcome uncertain.
+3. **Check save result** inspects the same handle. It never retries a write. A historical receipt remains useful even if refreshing the current directory fails.
 
-No additional attendance, payment or clearance eligibility conclusions are created by roster membership.
+| Server result             | Officer action                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Review                    | Inspect the staged rows, check the exact IDs and choose **Confirm roster import**, or **Go back to editing**.         |
+| Pending or unconfirmed    | Keep writes locked and check the original operation again. A claimed request with an unknown receipt remains pending. |
+| Expired or unknown handle | Dismiss only after the server reports that outcome. Continue to the next outstanding handle.                          |
+| Applied                   | Keep the receipt, reload the directory and retain unrelated draft changes.                                            |
 
-## Durable recovery integration contract
+On the proposed profile schema, **Go back to editing** expires an unapplied review only after matching its digest under the journal lock. A claim that already won stays pending or returns a receipt. On the previous schema dismissal applies only to this tab. Another tab can still explicitly confirm the old review before expiry. On reload only staged rows can be reconstructed. Unsaved local edits need the Stay/Leave guard.
 
-`RosterRecoveryJournal` stores only opaque handle, actor, nonsecret server-derived session scope, epoch, term and original stage/application identifiers, plus the exact application plan reference when claimed. Never store rows, names or ID evidence in this journal. The session scope must come from the verified server session and survive process restart; it is not a browser-supplied field. Database read policies must enforce actor and session scope even though the coordinator also checks returned rows.
+## Discovery and storage
 
-Insertion must commit before staging; application claiming must atomically compare the immutable initial record and store the exact request once. If either operation fails or has an uncertain result, no corresponding mutation is sent. `recoveryHandles` returns at most twenty opaque handles; the storage provider must prioritize unresolved entries without evicting them. `recoverDurable` only calls existing recovery RPCs, omits raw draft payloads and returns `confirmationAllowed: false`. An expired or missing draft remains unknown. A newly verified user session cannot silently adopt an old session's work; any future handoff requires a separately reviewed contract.
+Bootstrap and reload use a single transaction to read the roster and discover up to 4,999 sorted active handles through a null-handle `clearance_roster_setup_read`. Overflow, malformed application claims and conflicting receipts fail closed. Actor, verified session scope, epoch and term constrain access. A legacy client sees a profile-bearing review as pending and cannot confirm unseen changes.
 
-Synthetic tests simulate process replacement using a shared journal fixture. They prove coordinator ordering and no-replay behavior, not durable database persistence, real crash survival or multi-replica atomicity.
+The journal holds opaque identifiers, session scope and the claimed plan reference. It excludes student rows and officer evidence. The browser keeps recovery metadata and up to 50 dismissed handles in session storage. Invalid legacy `fte-clearance-setup:*` records remain untouched and block writes. Valid configuration and initialization entries remain usable. A rejected pre-stage validation or revision check allows correction. A stale review clears outdated decisions and preserves the local rows.
 
-## Inactive transactional journal implementation
+## Separate adapter coverage
 
-`roster-journal-store.ts` and migration `20261110000003_roster_recovery_journal.sql` implement the contract without wiring it into a route. The table has RLS and all table/RPC permissions revoked. An authorized existing pool supplies an exclusive transaction connection; the adapter sets authenticated role and transaction-local verified session claims, validates scoped responses, rechecks the session and discards uncertain COMMIT connections. It never retries a write.
-
-Pending lookup uses ascending UUID keyset pagination. Pass the last handle from the preceding page as `after`; an empty page ends that scan. Inserts behind a cursor may appear only in a new scan, so pages are not a snapshot or proof that all work is finished. A record leaves pending lookup only when an exact actor/term/request/plan/digest committed import receipt exists. It remains readable by handle. Unresolved or expired drafts are never silently deleted. Revoked term grants hide their rows and reject direct reads; account/session revocation rejects lookup. The same session identifier must remain server-derived and stable across process restarts.
-
-The disposable `scripts/roster-recovery-journal-probe.mjs` accepts a synthetic database and ordered foundation/plan/apply/journal migration texts. It verifies 23 entries across 20+3 pages, scope/epoch isolation, single claim, receipt-backed pending exclusion, retained readback, grant/account revocation and revoked caller permissions. Single-connection embedded SQL is not a real restart, lock-contention or multi-replica test. Those checks and authorized deployment remain required before activation.
+`roster-journal-store.ts` and `20261110000004_roster_recovery_journal.sql` implement the earlier journal contract. The disposable `scripts/roster-recovery-journal-probe.mjs` exercises 23 synthetic entries over pages of 20 and 3, session isolation, claim and receipt handling, revocation and retained readback. A keyset scan can miss earlier inserts until the next scan. Real PostgreSQL contention, restart and multi-replica recovery still need separate acceptance.

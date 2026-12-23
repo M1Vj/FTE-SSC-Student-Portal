@@ -667,7 +667,7 @@
 
 .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
   --doc-row-height: 64px;
-  max-height: calc(var(--doc-row-height) * 10 + 34px);
+  max-height: calc(var(--doc-row-height) * 10 + 38px);
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -1206,10 +1206,6 @@
   .public-documents-search-field {
     grid-column: 1 / -1;
   }
-  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
-    --doc-row-height: 58px;
-    max-height: calc(var(--doc-row-height) * 10);
-  }
   .sort-trigger,
   .public-documents-sort-trigger {
     font-size: 10.5px;
@@ -1322,11 +1318,11 @@
   touch-action: pan-y;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .reference-shell.reference-shell #documents .docs-tools.public-documents-filters {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 12px 14px;
+    padding: 0 0 12px;
   }
 
   .public-experience #documents .public-documents-search-field {
@@ -1357,8 +1353,10 @@
   }
 
   .public-experience #documents .public-documents-filters > .ds-button--quiet {
+    grid-column: 1 / -1;
+    justify-self: start;
     padding-inline: 7px;
-    font-size: 10px;
+    font-size: 14px;
   }
 
   .reference-shell.reference-shell
@@ -2000,7 +1998,7 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 
 .reference-shell.reference-shell #documents #docTable > .public-documents-column-headings,
 .reference-shell.reference-shell #documents #docTable > .record-row {
-  grid-template-columns: minmax(0, 1fr) minmax(130px, 160px) 120px 120px;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 160px) 120px 148px;
   column-gap: 12px;
   padding-inline: 12px;
 }
@@ -2070,7 +2068,7 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
 @media (max-width: 900px) {
   .reference-shell.reference-shell #documents #docTable > .public-documents-column-headings,
   .reference-shell.reference-shell #documents #docTable > .record-row {
-    grid-template-columns: minmax(0, 1fr) minmax(110px, 140px) 105px 112px;
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 140px) 105px 148px;
     column-gap: 8px;
   }
 
@@ -2080,7 +2078,7 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .reference-shell.reference-shell #documents .docs-tools {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 12px;
@@ -2203,6 +2201,32 @@ dialog.public-document-viewer-dialog .document-viewer-linked-spending p {
     animation: none;
     transform: none;
     translate: none;
+  }
+}
+
+.reference-shell #documents .public-documents-show-all {
+  display: none;
+}
+
+@media screen and (max-width: 768px) {
+  .public-documents-section .public-documents-list-region[data-documents-scroll="true"] {
+    max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+
+  /* Without scripting the button cannot expand the list, so every row stays visible. */
+  @media (scripting: enabled) {
+    .reference-shell #documents .public-documents-show-all {
+      display: flex;
+      width: 100%;
+      min-height: 44px;
+      margin-top: 12px;
+    }
+
+    .reference-shell #documents [data-preview] #docTable > .record-row[data-after-preview] {
+      display: none;
+    }
   }
 }
 

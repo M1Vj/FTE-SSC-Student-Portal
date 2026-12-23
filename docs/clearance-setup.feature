@@ -11,28 +11,24 @@ Feature: Primary council admin sets up clearance before officer release
     When its term read or configure grant is missing or revoked
     Then setup cannot read or mutate the term configuration
 
-  Scenario: Shared student roster administration lives in Settings
+  Scenario: Student roster administration has its own page
     Given an active operator with explicit term read and configure grants
-    When the operator manages the term student roster from the Student roster tab at /admin/settings?tab=roster
+    When the operator manages the term student roster from the Student roster page at /admin/roster
     Then preview_roster, stage_roster, inspect_roster, confirm_roster, verified roster readback and single-transaction readRosterState() durable journal recovery are served by POST /api/admin/settings/roster
-    And /admin/clearance/setup links to /admin/settings/roster from "Settings → Student roster" in the intro and "Open student roster" in step 1 for authorized operators
+    And /admin/clearance/setup links to /admin/roster from "Student roster" in the intro and "Open student roster" in step 1 for authorized operators
     And the preserved PostgreSQL roster tables, privileged SQL routines and explicit grants share one verified term roster without duplicating student data
     And future attendance and payments roster integrations remain unimplemented in this change
 
-  Scenario: Settings users open the roster tab when permitted
-    Given setup scope is enabled
-    When a Settings user opens /admin/settings/roster
-    Then the route redirects to /admin/settings?tab=roster
-    And the Student roster tab is available to super admins and Settings users with current roster operator access
-    And a super admin without roster operator access sees operatorAuthorized=false and no "Open clearance setup" link
-    And a non-super Settings user without roster operator access opens Homepage
+  Scenario: Council admins and Clearance officers open the roster from the menu
+    Given a council admin or an officer with the Clearance section
+    When they choose Student roster, below Officers in the menu
+    Then /admin/roster opens
+    And an account without current roster operator access sees a notice and receives no student data
+    And an officer without Clearance, including a Settings editor, has no menu item and gets notFound()
 
-  Scenario: The standalone roster routes back safely for operators without Settings
-    Given setup scope is enabled
-    And ROUTE_TITLES omits a static Settings parent for /admin/settings/roster
-    When an operator without Settings opens /admin/settings/roster with an active operator session and verified DB hasRosterOperatorAccess
-    Then "Back to clearance" (/admin/clearance) is shown when deskAvailable is true with an active officer desk session, and "Back to clearance setup" (/admin/clearance/setup) is shown when deskAvailable is false
-    And non-Settings requests without setup availability, an active operator session, or DB hasRosterOperatorAccess fail closed with notFound()
+  Scenario: Old roster addresses keep working
+    When someone opens /admin/settings/roster, /admin/settings?tab=roster or /admin/settings#student-roster
+    Then the browser lands on /admin/roster
 
   Scenario: Roster recovery discovery uses scoped metadata
     Given an operator with current account and term authority
@@ -77,19 +73,19 @@ Feature: Primary council admin sets up clearance before officer release
     Then no such capability is granted by the operator path
 
   Scenario: Uncertain writes preserve recovery
-    Given a Clearance setup or Settings roster write whose response is lost
-    When /admin/clearance/setup or /admin/settings/roster is reopened in the same session
+    Given a Clearance setup or student roster write whose response is lost
+    When /admin/clearance/setup or /admin/roster is reopened in the same session
     Then the original operation can be inspected through setup recovery or durable journal recovery
     And it is never automatically replayed
     And "Check if the last create finished" checks the original request
     And when recover_initialization returns status "unknown", checking "I checked the existing records and want to clear this unfinished request without repeating it" enables "Clear unfinished request" to clear stale plan and confirmInit in addition to initId, initUnknown, confirmClearInit, and uncertain
 
   Scenario: Legacy setup session recovery stays safe across upgrade
-    Given legacy session recovery state recorded under fte-clearance-setup:* before roster administration moved to Settings
-    When the operator opens /admin/clearance/setup or /admin/settings/roster after the upgrade
+    Given legacy session recovery state recorded under fte-clearance-setup:* before roster administration had its own page
+    When the operator opens /admin/clearance/setup or /admin/roster after the upgrade
     Then valid configuration or initialization-only legacy entries remain usable and valid legacy rosterHandle entries migrate safely without replaying any operation
     And malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries in sessionStorage preserve their exact bytes untouched and fail closed (storageReady=false, uncertain=true, mutation controls disabled with recovery-storage alert)
-    And roster recovery proceeds in the Student roster tab or standalone workspace through the durable journal
+    And roster recovery proceeds on the Student roster page through the durable journal
 
   Scenario: Clearance setup endpoint enforces single-transaction bootstrap, method safety, and retired roster rejection
     Given a verified operator session for /api/admin/clearance/setup and /api/admin/settings/roster
@@ -106,26 +102,24 @@ Feature: Primary council admin sets up clearance before officer release
     Then no student identities or names are included in OperatorBootstrap.rosterSummary
     And the setup interface blocks policy approval and directs the operator to the roster workspace
 
-  Scenario: Preview flags missing or incompatible IDs, Preview roster corrections enforces previewDirty, and HTTP 400/409 resets recovery and row resolutions
-    Given candidate student rows with Add student row and Remove row controls in the roster workspace
-    When the operator clicks Preview roster with a missing ID or payment-incompatible ID
-    Then preview_roster flags those rows as needs_review with unresolvedCount greater than 0 and disables Stage exact-ID roster for review
-    And checking "Exclude this row" clears correction and disables the correction input (exclude/correction mutual exclusion)
-    And the preview button switches to Preview roster corrections requiring re-preview whenever correction, exclude, reason, or evidence edits set previewDirty
-    And when the operator clicks Edit source rows after previewing corrections or exclusions
-    Then the source Name and Original student ID fields unlock and stale row resolutions and preview state reset so a fresh preview is required
-    And pre-journal HTTP 400 or 409 responses on stage_roster clear active recovery lock without setting uncertain, while HTTP 409 on preview_roster or stage_roster automatically resets stale preview, previewDirty, and per-row correction, exclude, and reason (omitting unpreviewed resolutions in rosterInput())
+  Scenario: Review flags problem rows before anything is saved
+    Given added or edited students on the Student roster page
+    When the officer selects Review and save with a missing or invalid student ID
+    Then preview_roster returns needs_review for those rows and Save stays disabled
+    And each flagged row offers a corrected ID or Exclude from this save, with a reason
+    And Check corrections runs the review again before Save is available
+    And a stage_roster 400 or 409 releases the recovery lock, while a 409 asks for a fresh review
 
   Scenario: Server-authoritative terminal non-applied roster handles clear recovery state, persist dismissal, and advance pendingHandles
     Given active pending roster handles surfaced in the roster workspace via single-transaction readRosterState()
-    When inspect_roster returns status "expired" or "unknown" and the operator clicks Dismiss expired draft or Dismiss unrecorded draft
+    When inspect_roster returns status "expired" or "unknown" and the operator dismisses the expired or unrecorded save
     Then the handle is cleared from active pending recovery state, recorded in sessionStorage dismissedHandles, and immediately replaced by the next non-dismissed active handle in pendingHandles
-    And Check saved roster and remounts do not re-lock on dismissed handles
+    And Refresh list and remounts do not re-lock on dismissed handles
     And server pendingHandles readback returns only active unresolved handles for the scoped term
 
   Scenario: Unconfirmed pending roster handles stay locked until server-authoritative terminal resolution
     Given an unconfirmed or inspect_roster status "pending" roster handle in the roster workspace
-    When the operator inspects recovery state with Check original roster result or Check saved roster
+    When the operator inspects recovery state with Check save result or Refresh list
     Then no client-side dismissal button or checkbox is offered for "pending" or "unconfirmed" handles
     And roster mutation controls remain locked until server inspection resolves the handle to "applied", "expired", or "unknown"
 

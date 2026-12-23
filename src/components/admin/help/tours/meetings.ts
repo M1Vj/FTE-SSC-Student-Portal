@@ -31,8 +31,8 @@ export const tour: TourDef = {
     },
     {
       target: "[data-tour='topbar-help']",
-      title: "Get help any time",
-      body: "Open this help to learn what each field means and what students see. Replay this tour any time from here.",
+      title: "Account menu",
+      body: "Replay this tour any time from here.",
     },
   ],
 };

@@ -906,14 +906,4 @@ export const MESSAGES: readonly Message[] = [
   },
 ] as const;
 
-export const HERO_IMAGE = "https://www.vsu.edu.ph/images/VSU_main_gate_2025.JPG";
-export const HERO_ALT = "The Visayas State University main gate, Baybay Campus";
-
-export function formatMoney(cents: number): string {
-  return new Intl.NumberFormat("en-PH", {
-    style: "currency",
-    currency: "PHP",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(cents / 100);
-}
+export { formatMoney } from "./format-money";

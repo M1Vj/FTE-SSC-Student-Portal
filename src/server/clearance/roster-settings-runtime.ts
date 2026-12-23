@@ -1,4 +1,5 @@
 import "server-only";
+import { validProfile } from "../../domain/student-roster-profile";
 import { createClearancePostgresPool } from "./postgres-pool";
 import { clearanceSetupScope } from "./installed-runtime";
 import { guardClearanceOperatorRequest } from "./runtime-guard";
@@ -95,7 +96,7 @@ export function createRosterSettingsRuntime(config: {
         guard: guardClearanceOperatorRequest,
         readSession: readOperatorSession,
         recordActivity: recordOperatorSessionActivity,
-        open: async (session) => {
+        open: async (session, profileCapable) => {
           const pinnedSubject = session.subject;
           const pinnedSessionScope = session.sessionScope;
           const pinnedEpoch = clearanceSessionEpoch(session);
@@ -124,12 +125,29 @@ export function createRosterSettingsRuntime(config: {
                 { actor: pinnedSubject, termId: scope.termId, sessionScope: pinnedSessionScope },
                 async (c) => {
                   const ctx = await readOperatorContextOnConnection(c, pinnedSubject, scope);
+                  if (profileCapable) await c.query("SET LOCAL fte.roster_profiles = 'on'");
                   // The null handle selects bounded discovery in one statement.
                   const { rows } = await c.query(
                     "SELECT public.clearance_roster_setup_read($1::text,$2::text,$3::bigint,NULL::uuid,$4::text) AS result",
                     [pinnedSubject, pinnedSessionScope, pinnedEpoch, scope.termId],
                   );
-                  const handles: unknown = rows[0]?.result;
+                  const result = rows[0]?.result;
+                  const extended =
+                    result && typeof result === "object" && !Array.isArray(result)
+                      ? (result as Record<string, unknown>)
+                      : null;
+                  const handles: unknown = extended ? extended.handles : result;
+                  const profiles = extended?.profiles;
+                  const ids = new Set(ctx.roster.identities.map((r) => r.studentId));
+                  if (
+                    extended &&
+                    (Object.keys(extended).length !== 2 ||
+                      !profiles ||
+                      typeof profiles !== "object" ||
+                      Array.isArray(profiles) ||
+                      Object.entries(profiles).some(([id, p]) => !ids.has(id) || !validProfile(p)))
+                  )
+                    throw new ClearanceAccessError(503);
                   if (
                     rows.length !== 1 ||
                     Object.keys(rows[0]).join() !== "result" ||
@@ -141,7 +159,10 @@ export function createRosterSettingsRuntime(config: {
                     )
                   )
                     throw new ClearanceAccessError(503);
-                  return { roster: ctx.roster, pendingHandles: handles };
+                  return {
+                    roster: { ...ctx.roster, ...(extended ? { profiles } : {}) },
+                    pendingHandles: handles,
+                  };
                 },
               ),
             roster: createRosterSetup({
@@ -152,6 +173,7 @@ export function createRosterSettingsRuntime(config: {
               readSession: pinnedReadSession,
               initialEpoch: pinnedEpoch,
               resolveUnscopedIdentities: true,
+              profileCapable,
               preview: {
                 readGrants: async (actor, termId) => (await read(actor, termId)).grants,
                 readDirectory: async (actor, termId, ids = []) => {

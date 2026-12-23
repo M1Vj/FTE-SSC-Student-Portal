@@ -19,7 +19,7 @@ Open `http://localhost:3000`. Public routes include `/`, `/events`, `/events/[sl
 
 - `app/` contains Next.js App Router route groups and route-level loading/error/not-found states.
 - `src/domain/fixture.ts`, `src/domain/public-board-fixture.ts`, and `src/domain/events-fixture.ts` supply development/test examples. Monetary values use integer centavos.
-- `src/domain/selectors.ts` owns reconciliation and visibility selectors. `src/domain/supabase-board-repository.ts` selects live public reads when Supabase is configured, fixture reads only in wholly unconfigured nonproduction sandboxes, and an explicit unavailable state otherwise; `src/domain/live-public-board.ts` implements the live board adapter.
+- `src/domain/supabase-board-repository.ts` selects live public reads when Supabase is configured, fixture reads only in wholly unconfigured nonproduction sandboxes, and an explicit unavailable state otherwise; `src/domain/live-public-board.ts` implements the live board adapter.
 - `src/server/admin/` contains readers, guarded Server Actions, and sandbox/Supabase stores. Admin reads and writes enforce account section access; mutation guards also check origin and write limits. Sandbox admin state is process memory, not durable council data.
 - `app/api/feedback/`, `src/server/payments/`, and `src/server/event-attendance/` implement submission, review, receipt/pass, and reporting paths. Their live behavior depends on the corresponding database, storage, and email configuration.
 - `supabase/migrations/` contains the committed schema, RLS, RPC, and audit migrations. Verify the complete reviewed inventory against the intended database; committed SQL does not prove it has been applied.

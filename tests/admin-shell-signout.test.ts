@@ -31,7 +31,7 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href?: string; children?: ReactNode }) =>
     createElement("a", { href }, children),
 }));
-vi.mock("../app/(public)/access/actions", () => ({
+vi.mock("../app/(site)/(public)/access/actions", () => ({
   logout: mockActions.logout,
 }));
 vi.mock("@/components/public/theme-provider", () => ({

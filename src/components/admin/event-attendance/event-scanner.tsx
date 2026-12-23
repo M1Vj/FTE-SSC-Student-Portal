@@ -228,7 +228,7 @@ function FindHost({
   if (desk)
     return (
       <section className="ea-desk-panel" aria-label="Help desk">
-        <h2>Help desk</h2>
+        <h2 className="ea-desk-panel__title">Help desk</h2>
         <p className="ea-hint">Check the physical school ID before recording.</p>
         {children}
       </section>
@@ -243,6 +243,15 @@ function FindHost({
       {children}
     </Dialog>
   );
+}
+async function deviceHasCamera(): Promise<boolean> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.some((device) => device.kind === "videoinput");
+  } catch {
+    // The browser would not say, so keep the advice to allow the camera.
+    return true;
+  }
 }
 function isDomErrorName(error: unknown, name: string): boolean {
   return typeof error === "object" && error !== null && (error as { name?: unknown }).name === name;
@@ -280,7 +289,7 @@ export function EventScanner({
   const [result, setResult] = useState<Result | null>(null);
   const [camera, setCamera] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
-  const [cameraError, setCameraError] = useState("");
+  const [cameraError, setCameraError] = useState<"" | "blocked" | "missing">("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<QueuedAttempt[]>([]);
   const [queueCounts, setQueueCounts] = useState({ pending: 0, review: 0 });
@@ -1394,7 +1403,11 @@ export function EventScanner({
     } catch {
       if (!isCurrent()) return;
       stopCamera();
-      setCameraError("Camera is blocked. Allow camera access in your browser to scan QR codes.");
+      setCameraError("blocked");
+      // The scanner library reports every failure alike, so ask the browser whether one exists.
+      const failedEpoch = cameraEpoch.current;
+      if (!(await deviceHasCamera()) && canUseRoster() && cameraEpoch.current === failedEpoch)
+        setCameraError("missing");
     } finally {
       starting.current = false;
     }
@@ -2017,8 +2030,16 @@ export function EventScanner({
           <div className={`ea-camera-start${cameraError ? " ea-camera-error" : ""}`}>
             {cameraError && (
               <div role="alert">
-                <p>{cameraError}</p>
-                <p>Use Find student, or allow Camera in the site controls and retry.</p>
+                <p>
+                  {cameraError === "missing"
+                    ? "No camera found on this device."
+                    : "Camera is blocked. Allow camera access in your browser to scan QR codes."}
+                </p>
+                <p>
+                  {cameraError === "missing"
+                    ? "Use Find student, or open the scanner on a device with a camera."
+                    : "Use Find student, or allow Camera in the site controls and retry."}
+                </p>
               </div>
             )}
             <div className="ea-admin-actions">
@@ -2226,7 +2247,7 @@ export function EventScanner({
           </p>
           {lookupStatus === "complete" &&
             matches.map((r) => (
-              <div key={r.id} className="ea-admin-actions">
+              <div key={r.id} className="ea-find-match">
                 <span>
                   {r.student.studentId} · {r.student.name} · {r.student.program}
                 </span>

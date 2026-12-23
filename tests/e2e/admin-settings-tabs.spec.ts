@@ -28,7 +28,6 @@ test("settings group every tab and keep only the public-site panels in the share
     "Lists",
     "Privacy",
     "Accounts",
-    "Roster",
     "Email",
     "History",
   ]);
@@ -42,7 +41,6 @@ test("settings group every tab and keep only the public-site panels in the share
     "Lists",
     "Attendance privacy",
     "Officer accounts",
-    "Student roster",
     "Email (SMTP)",
     "History",
   ]);
@@ -56,7 +54,7 @@ test("settings group every tab and keep only the public-site panels in the share
   );
   await expect(page.locator(".admin-settings-nav")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Workspace administration" })).toHaveCount(0);
-  await expect(page.locator("#officer-accounts, #student-roster, #email-smtp")).toHaveCount(0);
+  await expect(page.locator("#officer-accounts, #email-smtp")).toHaveCount(0);
   await expect(page.getByRole("tabpanel").getByRole("heading", { level: 2 })).toHaveText([
     "Homepage hero",
     "Announcements",
@@ -143,7 +141,6 @@ test("legacy anchors and term chip select the matching tab", async ({ page }) =>
     ["section-titles", "Homepage"],
     ["homepage-sections", "Homepage"],
     ["officer-accounts", "Officer accounts"],
-    ["student-roster", "Student roster"],
     ["email-smtp", "Email (SMTP)"],
   ]) {
     await page.goto(`/admin/settings#${hash}`);
@@ -312,9 +309,9 @@ for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 844 });
     await openSettings(page);
     const tabs = page.getByRole("tab");
-    await expect(tabs).toHaveCount(9);
+    await expect(tabs).toHaveCount(8);
     await tabs.first().focus();
-    for (let index = 0; index < 9; index++) {
+    for (let index = 0; index < 8; index++) {
       if (index > 0) await page.keyboard.press("ArrowRight");
       const tab = tabs.nth(index);
       await expect(tab).toBeFocused();

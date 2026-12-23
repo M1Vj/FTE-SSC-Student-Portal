@@ -46,7 +46,7 @@ The [public board repository](../src/domain/supabase-board-repository.ts) uses S
 
 Accepted limitation (#82, PR #108 S2): if an external refresh reaches an open meeting dialog while Details is dirty, the clean Agenda can adopt and save that newer version. Its successful save then lifts the version into the dirty Details draft, whose later save can overwrite the unseen external Details change. The modal has no automatic refresh, and a sibling save against the original version would conflict first. This rare sequence is accepted under the owner's small-fix rule; avoid refreshing an open dialog with unsaved drafts. Tracking each sibling save's submitted base version is deferred.
 
-Real file uploads to Supabase Storage are not implemented. Actions accept an optional `filePath` under `/documents/` or `/images/`; the admin UI should label this control “Attach later.” This data layer does not upload, copy, or persist file bytes.
+These actions accept an optional `filePath` and do not move file bytes. Projects, meetings and finances upload documents through `app/api/admin/documents`.
 
 ## Connect a form with `useActionState`
 

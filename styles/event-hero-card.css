@@ -2,13 +2,6 @@
   border-radius: var(--control-chip-radius, 10px);
 }
 
-:root {
-  --public-card-title-underline-thickness: 1.5px;
-  --public-card-title-underline-offset: 0.15em;
-  --public-card-title-underline-transition: text-decoration-color 260ms
-    cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 .reference-shell .home-hero .event-hero-story,
 .reference-shell.reference-shell .project-card-title-link > span:first-child,
 .reference-shell.reference-shell .all-projects-card:not([data-details-public="false"]) h2 {

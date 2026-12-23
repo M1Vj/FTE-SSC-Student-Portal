@@ -19,23 +19,6 @@
   color: #3d4f66; /* ~8.4:1 on white */
 }
 
-:root:not([data-theme="dark"]) .admin-shell .admin-hero-copy p {
-  /* was #486399 ~6.0:1 on near-white; target >= 7:1 */
-  color: #2f4a75; /* ~8.9:1 on white */
-}
-
-:root:not([data-theme="dark"]) .admin-shell .admin-hero-copy > span {
-  /* was #66799f ~4.4:1 on white (fails 4.5:1); target >= 7:1 */
-  color: #42546e; /* ~7.7:1 on white */
-}
-
-.admin-shell .admin-banner-motto {
-  /* was #2f66c4 on the blue end of the hero gradient (~1-2:1, fails 3:1
-     large-text floor); white holds ~5.5:1 on #2f66c4 with a halo for safety */
-  color: #fff;
-  text-shadow: 0 1px 10px rgba(7, 20, 60, 0.55);
-}
-
 /* v3: no bare eyebrow class exists inside the shell (login uses its own
    public-dialog variant outside it), so the old eyebrow override — the
    only rule referencing the non-token admin blue — is deleted. */

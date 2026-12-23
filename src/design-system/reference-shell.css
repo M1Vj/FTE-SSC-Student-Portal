@@ -194,7 +194,7 @@
 /* Dark header wordmark: --reference-navy (#07133f) and --reference-muted are
    dark-on-dark against the dark header surface. public-experience.css carries
    a [data-theme="dark"] override at equal specificity but loses: this sheet
-   loads later (app/layout.tsx import order). These (0,3,1)+ rules win. */
+   loads later (see app/(site)/public-styles.ts). These (0,3,1)+ rules win. */
 [data-theme="dark"] .reference-shell .public-brand-copy strong {
   color: #f8fafc;
 }
@@ -738,10 +738,6 @@
 /* Suggestions & feedback — compact floating affordance on desktop,
    native modal sheet for the task itself. The button stays quiet at rest
    and expands only when the user shows intent. (1:1 prototype parity) */
-:root {
-  --ease-prototype: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 .feedback-fab {
   position: fixed;
   right: 22px;

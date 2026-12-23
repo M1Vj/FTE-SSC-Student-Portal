@@ -110,9 +110,9 @@ import { hasAdminSession, requireAdmin } from "@/lib/auth/require-admin";
 import { __resetOfficerAccountsForTests } from "@/server/admin/admin-accounts";
 import { readAdminAdmissionId } from "@/server/admin/admission";
 import { getAdminAccess } from "@/server/admin/permissions";
-import AccessPage from "../app/(access)/access/page";
+import AccessPage from "../app/(site)/(access)/access/page";
 import AdminLayout from "../app/(admin)/admin/layout";
-import { login } from "../app/(public)/access/actions";
+import { login } from "../app/(site)/(public)/access/actions";
 import { GET as getSiteSettingsRoute } from "../app/api/admin/site-settings/route";
 
 const SYNTHETIC_SECRET = "a".repeat(64);

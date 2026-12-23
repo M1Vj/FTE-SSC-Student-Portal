@@ -63,9 +63,17 @@ PAGE = Page(
     file=KIT_PAGE,
     purpose="Preview every shared admin control in one place.",
     notes=[
-        "In the non-production local E2E sandbox (isCorrectionsE2ESandbox()), ?rosterHarness=1 mounts <StudentRosterSection connected operatorAuthorized canAccessSettings /> for connected browser workflow verification while returning notFound() in production.",
+        "The roster harness requires dashboard access and the non-production E2E sandbox. Production returns notFound().",
     ],
     children=[
+        Region(
+            id="K-R8", title="Student roster sandbox", source=KIT_PAGE,
+            does="Open /admin/ui-kit?rosterHarness=1 to try the roster with 240 invented students. Add sample=5000 or sample=empty to change the size, or readOnly=1 to hide edits.",
+            children=[
+                _el("K-801", Kind.FEATURE, "RosterHarness", "Runs the sample directory in memory. Reload resets changes. Enter DEMO-OLD with a different name to try the earlier-term conflict check.", "src/components/admin/settings/roster/harness.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/admin-settings-roster.spec.ts"]),
+                _el("K-802", Kind.FEATURE, "StudentRosterSection", "The transport=http option mounts the connected client for browser tests that intercept roster requests.", KIT_PAGE, evidence=["tests/e2e/admin-settings-roster.spec.ts"]),
+            ],
+        ),
         Element(id="KIT-STATUS-REGISTRY", kind=Kind.FEATURE, label="lookupStatus", does="Resolves a registered domain and state to its shared label and tone. Unknown states use the caller's fallback.", source="src/components/admin/ui/status-registry.ts"),
         Region(
             id="K-R1",

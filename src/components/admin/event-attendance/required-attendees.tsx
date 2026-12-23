@@ -374,12 +374,7 @@ export function PolicySettings({
               error={errors.deadline}
               hint={`Students can submit excuses until this time. Default: 7 days after the last session (${formatManila(fromManilaInput(defaultDeadline))}).`}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              onClick={() => setDeadline(defaultDeadline)}
-            >
+            <Button size="sm" type="button" onClick={() => setDeadline(defaultDeadline)}>
               Use default
             </Button>
           </div>

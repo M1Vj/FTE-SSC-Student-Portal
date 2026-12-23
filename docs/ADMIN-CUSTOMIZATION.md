@@ -29,19 +29,19 @@ on 2026-09-27 and may shift during concurrent design work.
 | Public element | Current source | Setting key / status |
 | --- | --- | --- |
 | Board title and tagline | `src/components/public/public-shell.tsx:81,494` (`FTE-SSC`, `Student Portal`); `site-settings.ts` has unused title/tagline | `boardTitle`, `tagline`; context available to shell |
-| Hero headline | `src/components/public/abstract-hero.tsx:66`; `app/(public)/page.tsx:61` passes an override | `heroHeadline`; wired through page |
-| Hero supporting line | `src/components/public/abstract-hero.tsx:74`; `app/(public)/page.tsx:62` passes `heroCopy` | `heroCopy`; wired through page |
+| Hero headline | `src/components/public/abstract-hero.tsx:66`; `app/(site)/(public)/page.tsx:61` passes an override | `heroHeadline`; wired through page |
+| Hero supporting line | `src/components/public/abstract-hero.tsx:74`; `app/(site)/(public)/page.tsx:62` passes `heroCopy` | `heroCopy`; wired through page |
 | Hero CTA labels | `src/components/public/abstract-hero.tsx:100` and related hero action; settings had unused labels | `primaryCta`, `secondaryCta`; context available to hero |
 | Projects title and subtitle | `src/components/public/reference-projects-carousel.tsx:497-501` | `projectsTitle`, `projectsSubtitle`; context available |
 | Public Finance title and subtitle | `src/components/public/funds-overview.tsx:839-840` | `fundsTitle`, `fundsSubtitle`; context available |
 | Documents title and subtitle | `src/components/public/documents-library.tsx:814-815` | `documentsTitle`, `documentsSubtitle`; context available |
 | Officers title and subtitle | `src/components/public/officer-directory.tsx:403-404` | `officersTitle`, `officersSubtitle`; context available |
-| Events page title and optional subtitle | `app/(public)/events/page.tsx:75,95` | `eventsTitle`, `eventsSubtitle`; needs route integration |
+| Events page title and optional subtitle | `app/(site)/(public)/events/page.tsx:75,95` | `eventsTitle`, `eventsSubtitle`; needs route integration |
 | Footer statement | `src/components/public/public-shell.tsx:649-663`; old `footerQuote` was unused | `footerQuote`; context available to shell |
 | Footer organization and address | `src/components/public/public-shell.tsx:669-670` | `footerOrganization`, `footerAddress`; context available |
-| Announcement | `app/(public)/page.tsx:68-75` | `announcementTitle`, `announcementBody`, `showAnnouncements`; wired |
-| Events showcase | `app/(public)/page.tsx:63` | `showEvents`; wired |
-| Section visibility and order | `app/(public)/page.tsx:104-119`, `src/domain/home-sections.ts` | `sections`; wired; hero is always shown |
+| Announcement | `app/(site)/(public)/page.tsx:68-75` | `announcementTitle`, `announcementBody`, `showAnnouncements`; wired |
+| Events showcase | `app/(site)/(public)/page.tsx:63` | `showEvents`; wired |
+| Section visibility and order | `app/(site)/(public)/page.tsx:104-119`, `src/domain/home-sections.ts` | `sections`; wired; hero is always shown |
 
 Other public pages use published project, event, document, officer, and finance
 records as content. Their record titles and descriptions remain publication data,

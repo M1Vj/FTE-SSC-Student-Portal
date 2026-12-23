@@ -7,18 +7,16 @@ const SETTINGS_TABS = [
   { id: "lists", label: "Lists", short: "Lists" },
   { id: "attendance-privacy", label: "Attendance privacy", short: "Privacy" },
   { id: "accounts", label: "Officer accounts", short: "Accounts", capability: "canManageAccounts" },
-  { id: "roster", label: "Student roster", short: "Roster", capability: "canManageRoster" },
   { id: "email", label: "Email (SMTP)", short: "Email", capability: "canManageEmail" },
   { id: "history", label: "History", short: "History" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
-export type SiteSettingsTab = Exclude<SettingsTab, "accounts" | "roster" | "email">;
+export type SiteSettingsTab = Exclude<SettingsTab, "accounts" | "email">;
 
 export type SettingsCapabilities = Readonly<{
   canManageTerms: boolean;
   canManageAccounts: boolean;
-  canManageRoster: boolean;
   canManageEmail: boolean;
 }>;
 
@@ -63,8 +61,6 @@ export function settingsHashTab(hash: string): SettingsTab | null {
       return "attendance-privacy";
     case "officer-accounts":
       return "accounts";
-    case "student-roster":
-      return "roster";
     case "email-smtp":
       return "email";
     case "recent-changes":

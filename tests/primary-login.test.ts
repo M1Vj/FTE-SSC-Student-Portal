@@ -63,7 +63,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 it("Given valid primary credentials, Then issues a host-only origin-bound cookie and redirects", async () => {
-  const { login } = await import("../app/(public)/access/actions");
+  const { login } = await import("../app/(site)/(public)/access/actions");
   await expect(login("", form())).rejects.toThrow("redirect:/admin");
   const issued = state.sets.find((set) => set.value);
   expect(issued).toMatchObject({
@@ -79,7 +79,7 @@ it("Given valid primary credentials, Then issues a host-only origin-bound cookie
 
 it("Given foreign origin, Then rejects before primary lookup or cookie issuance", async () => {
   state.origin = "https://foreign.example";
-  const { login } = await import("../app/(public)/access/actions");
+  const { login } = await import("../app/(site)/(public)/access/actions");
   expect(await login("", form())).toBe("Sign-in is unavailable on this address.");
   expect(state.resolve).not.toHaveBeenCalled();
   expect(state.sets).toEqual([]);
@@ -87,7 +87,7 @@ it("Given foreign origin, Then rejects before primary lookup or cookie issuance"
 
 it("Given no hosted accounts, Then refuses sign-in without env or officer fallback", async () => {
   state.resolve.mockResolvedValue([]);
-  const { login } = await import("../app/(public)/access/actions");
+  const { login } = await import("../app/(site)/(public)/access/actions");
   expect(await login("", form())).toBe("Sign-in is unavailable on this address.");
   expect(state.sets).toEqual([]);
 });
@@ -95,7 +95,7 @@ it("Given no hosted accounts, Then refuses sign-in without env or officer fallba
 it("Given officer credentials on loopback, Then preserves sign-in audit and selects the plain cookie", async () => {
   state.host = "localhost:3002";
   state.origin = "http://localhost:3002";
-  const { login } = await import("../app/(public)/access/actions");
+  const { login } = await import("../app/(site)/(public)/access/actions");
   await expect(login("", form("officer@example.edu"))).rejects.toThrow("redirect:/admin");
   expect(state.recordSignIn).toHaveBeenCalledWith("synthetic-officer");
   expect(state.sets.find((set) => set.value)).toMatchObject({

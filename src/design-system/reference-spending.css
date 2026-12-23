@@ -1063,16 +1063,16 @@
 
 .public-experience #funds .seg .pct {
   pointer-events: none;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: var(--share-ink);
+  font-size: 12px;
 }
 
 .public-experience #funds .bar.has-active .seg:not(.active) {
-  opacity: 0.36;
-  filter: saturate(0.78);
+  filter: saturate(0.85);
 }
 
 .public-experience #funds .seg:hover {
-  filter: brightness(1.05);
+  filter: saturate(1.08);
 }
 
 .public-experience #funds .seg:focus-visible {
@@ -1225,9 +1225,8 @@
   font-size: 14px;
   font-weight: 760;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .public-experience #funds .folder-amount {
@@ -2063,13 +2062,6 @@
   opacity: 0;
 }
 
-@media (max-width: 460px) {
-  .public-experience #funds .seg .pct {
-    font-size: 9px;
-    letter-spacing: -0.04em;
-  }
-}
-
 .public-experience #funds .focus-layout {
   column-gap: clamp(22px, 3.4vw, 40px);
 }
@@ -2426,12 +2418,6 @@
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .funds-explorer-dialog[open] {
     transform: none;
-  }
-}
-
-@media (max-width: 460px) {
-  .public-experience #funds .bar-wrap {
-    width: 46px;
   }
 }
 

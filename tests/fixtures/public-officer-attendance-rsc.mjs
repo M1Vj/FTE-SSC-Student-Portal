@@ -36,12 +36,15 @@ const terms = ["one", "two"].map((slug, index) => ({
   is_current: index === 0,
 }));
 const requests = [];
+let masking = "off";
 // Real Next render-level fetch dedupe over a fully synthetic, local transport.
 // An optional-read signal opts out, so the loader must retain React.cache itself.
 globalThis.fetch = createDedupeFetch(async (input, init) => {
   const url = new URL(String(input));
   assert.equal(url.origin, "https://attendance-test.invalid", "No network is permitted");
   const table = url.pathname.split("/").at(-1);
+  if (table === "site_settings")
+    return Response.json([{ council_id: "fte-ssc", amount_masking: masking }]);
   if (table === "academic_terms") return Response.json(terms);
   if (table !== "public_officer_meeting_attendance") return Response.json([]);
   assert.equal(new Headers(init?.headers).get("apikey"), "synthetic-attendance-anon");
@@ -65,10 +68,20 @@ globalThis.fetch = createDedupeFetch(async (input, init) => {
 const { livePublicBoardRepository } = await import(
   pathToFileURL(path.join(root, "src/domain/live-public-board.ts"))
 );
+const { getSiteSettings } = await import(
+  pathToFileURL(path.join(root, "src/domain/supabase-board-repository.ts"))
+);
 async function Consumer({ slug }) {
   // Exercise a resumed async server component, then the real terms/board awaits.
   await Promise.resolve();
-  const board = await livePublicBoardRepository.getPublicBoard(slug);
+  const [board, , implicit, explicit] = await Promise.all([
+    livePublicBoardRepository.getPublicBoard(slug),
+    livePublicBoardRepository.getPublishedTerms(),
+    getSiteSettings(),
+    getSiteSettings("fte-ssc"),
+  ]);
+  assert.equal(implicit.amountMasking, masking);
+  assert.equal(explicit.amountMasking, masking);
   assert.equal(board.state, "ready");
   assert.equal(board.term.slug, slug);
   assert.equal(board.publication.officerAttendanceDetailsAvailable, true);
@@ -82,9 +95,14 @@ async function render(slugs) {
   // Force cold persistent caches independently per render, using the real
   // cachePublicRead and unstable_cache code. The fake store does not coalesce.
   const entries = new Map();
+  const lookups = { terms: 0, settings: 0 };
   const incrementalCache = {
     generateSimpleCacheKey: async (key) => key,
-    get: async (key) => entries.get(key) ?? null,
+    get: async (key) => {
+      if (key.includes("public-read-v1,terms")) lookups.terms++;
+      if (key.includes("public-read-v1,site-settings")) lookups.settings++;
+      return entries.get(key) ?? null;
+    },
     set: async (key, value) => {
       entries.set(key, { value, isStale: false });
     },
@@ -110,11 +128,13 @@ async function render(slugs) {
         ).pipe(sink);
       }),
   );
+  assert.deepEqual(lookups, { terms: 1, settings: 1 });
 }
 await render(["one", "one"]);
 assert.equal(requests.length, 1, "Same-term cold consumers must share one optional request");
 assert.equal(requests[0].signal.aborted, false);
 const firstSignal = requests[0].signal;
+masking = "all";
 await render(["one", "one"]);
 assert.equal(requests.length, 2, "A new render must not reuse the previous request cache");
 assert.notEqual(requests[1].signal, firstSignal, "A new render must receive a fresh deadline");

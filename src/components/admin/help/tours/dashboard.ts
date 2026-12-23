@@ -27,7 +27,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='nav-current']",
       title: "Menu",
-      body: "This is the page you're on. Click it again to collapse the menu.",
+      body: "This is the page you're on. Choose another to move around.",
     },
     {
       target: "[data-tour='topbar-help']",

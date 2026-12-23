@@ -95,6 +95,9 @@
   font-size: clamp(14px, 3vw, 18px);
   font-weight: 700;
 }
+.pay-receipt__ref span {
+  white-space: nowrap;
+}
 .pay-receipt__facts {
   display: grid;
   grid-template-columns: minmax(120px, 1fr) 2fr;
@@ -125,6 +128,9 @@
   text-align: start;
   vertical-align: top;
 }
+.pay-receipt__items tbody td:first-child {
+  hyphens: auto;
+}
 .pay-receipt__items th:not(:first-child),
 .pay-receipt__items td:not(:first-child) {
   text-align: end;
@@ -137,6 +143,13 @@
 }
 .pay-receipt__items tfoot th {
   text-align: start;
+}
+.pay-receipt__flag {
+  display: block;
+  font-size: 12px;
+}
+.pay-receipt__flag-dot {
+  display: none;
 }
 .pay-receipt__note {
   color: var(--ds-ink-muted);
@@ -243,7 +256,6 @@
   }
   .public-service-page.pay-site .pay-receipt__items tfoot :is(th, td) {
     border-top: 1px dashed #697a90;
-    white-space: normal;
   }
 }
 @media screen and (min-width: 541px) {
@@ -254,7 +266,6 @@
 @media screen and (max-width: 540px) {
   .public-service-page.pay-site .pay-receipt__items :is(th, td) {
     padding-inline: 4px;
-    white-space: normal;
   }
 }
 @media print {
@@ -262,8 +273,6 @@
     size: A4;
     margin: 16mm;
   }
-  .pay-header,
-  .pay-footer,
   .pay-receipt-gate,
   .pay-receipt__actions,
   .pay-receipt-officer,
@@ -271,8 +280,7 @@
   [data-nextjs-toast] {
     display: none !important;
   }
-  .pay-site,
-  .pay-main {
+  .pay-site {
     background: #fff !important;
     color: #000 !important;
   }

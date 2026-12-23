@@ -39,6 +39,9 @@ export function formatManila(iso: string | number | undefined | null) {
   return `${manila.format(date)} PHT`;
 }
 
+/** "8:00 AM" in Manila. */
+export const formatManilaTime = (iso: string) => manilaTime.format(new Date(iso));
+
 /** "Oct 24, 8:00–9:00 AM" for a session window. */
 export function formatSessionWindow(opensAt: string, closesAt: string) {
   const open = new Date(opensAt);

@@ -218,7 +218,8 @@ test("K7: filter option rows are styled 40px rows with kit controls and right-al
   expect(await legend.evaluate((el) => getComputedStyle(el).fontSize)).toBe("12px");
   expect(await legend.evaluate((el) => getComputedStyle(el).fontWeight)).toBe("500");
   expect(await legend.evaluate((el) => getComputedStyle(el).marginBottom)).toBe("8px");
-  const divider = page.locator(".adm-filter-menu__group").nth(1);
+  // On the legend itself: a fieldset border would strike through the group name.
+  const divider = page.locator(".adm-filter-menu__heading").nth(1);
   expect(await divider.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
 });
 

@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { focusAttendance } from "./attendance-ui";
+import { formatManilaTime as time } from "./format";
 
 type Session = {
   id: string;
@@ -9,13 +10,6 @@ type Session = {
   state: "recorded" | "not-scanned" | "not-started";
   checkedAt?: string;
 };
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-PH", {
-    timeZone: "Asia/Manila",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
 /** Lets the pass holder confirm which sessions officers have recorded for them. */
 export function MyAttendance({ code, token }: { code: string; token: string }) {
   const [sessions, setSessions] = useState<Session[] | null>(null);

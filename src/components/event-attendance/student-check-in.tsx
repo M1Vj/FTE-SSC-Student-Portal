@@ -1,16 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import {
-  FIELD_LABELS,
-  type IdentityField,
-  type PublicAttendanceEvent,
-} from "@/domain/event-attendance";
+import { FIELD_LABELS, type PublicAttendanceEvent } from "@/domain/event-attendance";
 import { passPattern, type PassReceipt } from "@/domain/event-pass";
 import { excuseDeadline } from "@/domain/event-excuses";
 import { attendanceActions } from "@/domain/student-services";
 import {
-  STUDENT_DETAIL_PLACEHOLDER_LABELS,
   validateStudentDetailsAgainstPlaceholders,
   type StudentDetailPlaceholders,
 } from "@/domain/student-detail-placeholders";
@@ -23,7 +18,9 @@ import {
   AttendanceBreadcrumb,
   AttendanceHeader,
   focusAttendance,
+  formatErrorField,
   IdentityFields,
+  type IdentityInput,
 } from "./attendance-ui";
 
 type Props = {
@@ -52,14 +49,10 @@ const choices = [
   { id: "excuse", label: "Submit an excuse", breadcrumb: "Submit an excuse" },
 ] as const;
 
-function registrationFields(message: string, fields: (IdentityField | "studentId")[]) {
+function registrationFields(message: string, fields: IdentityInput[]) {
   if (/check your student id and full name/i.test(message))
     return fields.filter((field) => field === "studentId" || field === "name");
-  return fields.filter(
-    (field) =>
-      message.startsWith(`${FIELD_LABELS[field]} is `) ||
-      message.startsWith(`${STUDENT_DETAIL_PLACEHOLDER_LABELS[field]} must follow`),
-  );
+  return fields.filter((field) => message.startsWith(`${FIELD_LABELS[field]} is `));
 }
 
 function StudentCheckInForm({
@@ -76,6 +69,7 @@ function StudentCheckInForm({
   const [rejection, setRejection] = useState("");
   const [now, setNow] = useState(initialTime);
   const [canRecover, setCanRecover] = useState(false);
+  const sending = useRef(false);
   const formArea = useRef<HTMLDivElement>(null);
   const key = `fte-event-pass:${event.code}`;
   const deadline = excuseDeadline({ ...event, roster: [] });
@@ -90,7 +84,7 @@ function StudentCheckInForm({
       : fallback;
   const choice = choices.find(({ id }) => id === mode)!;
   const previousMode = useRef(mode);
-  const fields: (IdentityField | "studentId")[] = [
+  const fields: IdentityInput[] = [
     "studentId",
     ...event.fields.filter((field) => field === "name"),
     ...event.fields.filter((field) => field !== "name"),
@@ -145,7 +139,7 @@ function StudentCheckInForm({
   }, [key]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     const data = new FormData(e.currentTarget);
     const studentValues = Object.fromEntries(fields.map((f) => [f, String(data.get(f) ?? "")]));
     const placeholderError = validateStudentDetailsAgainstPlaceholders(
@@ -157,6 +151,7 @@ function StudentCheckInForm({
       focusAttendance(document.getElementById(`ea-field-${placeholderError.field}`), "center");
       return;
     }
+    sending.current = true;
     setBusy(true);
     setRejection("");
     try {
@@ -207,6 +202,7 @@ function StudentCheckInForm({
     } catch {
       setRejection("We couldn't reach the server. Check your connection and try again.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -318,6 +314,7 @@ function StudentCheckInForm({
                     fields={fields}
                     invalid={registrationFields(rejection, fields)}
                     errorId="ea-registration-error"
+                    error={rejection}
                     nameHint="ea-registration-name-hint"
                     placeholders={studentPlaceholders}
                   />
@@ -334,7 +331,10 @@ function StudentCheckInForm({
                       /consent checkbox/i.test(rejection) ? "ea-registration-error" : undefined
                     }
                   />
-                  <AttendanceAlert id="ea-registration-error" message={rejection} />
+                  <AttendanceAlert
+                    id="ea-registration-error"
+                    message={formatErrorField(rejection, fields) ? "" : rejection}
+                  />
                   <button disabled={busy} type="submit">
                     {busy
                       ? "Registering…"

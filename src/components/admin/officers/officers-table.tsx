@@ -89,13 +89,7 @@ export function OfficersTable({
           <>
             {[row.position, row.committee].filter(Boolean).join(" · ")}
             {row.percentage !== null && (
-              <>
-                {" "}
-                ·{" "}
-                <span className="admin-officers-mobile-attendance">
-                  {row.percentage}% attendance
-                </span>
-              </>
+              <span className="admin-officers-mobile-attendance">{row.percentage}% attendance</span>
             )}
             {row.email && <span className="admin-officers-mobile-email">{row.email}</span>}
           </>

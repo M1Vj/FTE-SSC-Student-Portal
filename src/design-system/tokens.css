@@ -37,7 +37,6 @@
 
   --ds-choice-surface: #edf3ff;
   --ds-choice-stroke: #005ad4;
-  --ds-service-action: #03038a;
   --ds-action-primary-bg: #094bc9;
   --ds-action-primary-bg-hover: #0649b0;
   --ds-action-primary-bg-active: var(--ds-brand-navy);
@@ -369,7 +368,6 @@
 
   --ds-choice-surface: #1a3a5c;
   --ds-choice-stroke: #9cc2ff;
-  --ds-service-action: #005ad4;
   --ds-action-primary-bg: #005ad4;
   --ds-action-primary-bg-hover: #0055c9;
   --ds-action-primary-bg-active: #2559c4;

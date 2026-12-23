@@ -68,6 +68,17 @@ export function PublicFundsPanel({
   const negative = available !== null && available < 0;
   const reload = error?.code === "conflict" || error?.code === "upstream_error";
   const savedDraft = draftFrom(saved);
+  const savedSpent = saved.spentOverrideCents ?? funds.publishedSpentCents;
+  const summary = [
+    [
+      "Available balance",
+      publicAvailableCents(saved.openingCents, saved.inflowCents, savedSpent, saved.committedCents),
+    ],
+    ["Opening funds", saved.openingCents],
+    ["Published inflow", saved.inflowCents],
+    ["Spent", savedSpent],
+    ["Semestral Budget", saved.committedCents],
+  ] as const;
   const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
     (field) => draft[field] !== savedDraft[field],
   );
@@ -128,6 +139,16 @@ export function PublicFundsPanel({
       }}
     >
       {termNote}
+      {open ? null : (
+        <dl className="fin-public-funds__summary">
+          {summary.map(([label, cents]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{formatMoney(cents)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div id={id} hidden={!open}>
         {open ? (
           <form action={submit} noValidate>

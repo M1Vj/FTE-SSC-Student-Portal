@@ -58,7 +58,7 @@ export function ClearanceSetup({
               <ButtonLink variant="primary" href="/admin/clearance/setup">
                 Set up clearance
               </ButtonLink>
-              <ButtonLink href="/admin/settings/roster">Manage student roster</ButtonLink>
+              <ButtonLink href="/admin/roster">Manage student roster</ButtonLink>
             </nav>
           </div>
         </Card>

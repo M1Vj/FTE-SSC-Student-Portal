@@ -20,8 +20,14 @@
   justify-content: space-between;
 }
 
+.page {
+  gap: var(--adm-region-gap);
+}
+
 .toolbar {
   align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .toolbar p,
@@ -59,7 +65,7 @@
   gap: 12px;
   min-width: 0;
   border: 1px solid var(--adm-border);
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   padding: 16px;
   overflow-wrap: anywhere;
 }
@@ -143,7 +149,7 @@
 }
 
 .feedback {
-  border-radius: 8px;
+  border-radius: var(--adm-radius-control);
   padding: 12px 16px;
   background: var(--adm-success-bg);
   color: var(--adm-success);

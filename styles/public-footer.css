@@ -1,5 +1,5 @@
 .reference-shell.reference-shell > .public-footer {
-  margin-top: 48px;
+  margin-top: var(--section-space);
   border-radius: var(--ds-radius-hero) var(--ds-radius-hero) 0 0;
 }
 

@@ -26,8 +26,8 @@ export const tour: TourDef = {
     },
     {
       target: "[data-tour='topbar-help']",
-      title: "Help stays here",
-      body: "Open the help menu to replay this tour any time from here.",
+      title: "Account menu",
+      body: "Replay this tour any time from here.",
     },
   ],
 };

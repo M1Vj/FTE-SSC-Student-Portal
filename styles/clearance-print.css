@@ -398,10 +398,6 @@
 .clearance-print__requirements th:first-child {
   width: 65%;
 }
-.clearance-print__recorded-status {
-  font-size: 9pt;
-  font-weight: bold;
-}
 @media print {
   .clearance-print-view {
     page: clearance-slip;

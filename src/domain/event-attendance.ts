@@ -12,7 +12,8 @@ import {
   type PrivacyNotice,
   type NoticeEvidence,
 } from "./event-attendance-privacy";
-import { STUDENT_CSV_COLUMNS, STUDENT_CSV_HEADER } from "./student-roster-csv";
+import { readStudentId } from "./student-id";
+import { STUDENT_CSV_HEADER, studentCsvColumn } from "./student-roster-csv";
 export const IDENTITY_FIELDS = ["name", "program", "year"] as const;
 export const MAX_ATTENDANCE_ROSTER_ROWS = 3000;
 export const MAX_ATTENDANCE_IDENTITY_FIELD_LENGTH = 120;
@@ -74,7 +75,8 @@ export function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 export function studentId(value: unknown): string {
-  const id = text(value, "Student ID", 64).toUpperCase();
+  const typed = text(value, "Student ID", 64).toUpperCase();
+  const id = readStudentId(typed) ?? typed;
   if (!/^[A-Z0-9][A-Z0-9._/-]*$/.test(id)) throw new Error("Student ID is invalid.");
   return id;
 }
@@ -440,17 +442,17 @@ export function parseRosterCsv(input: string): StudentIdentity[] {
   if (row.some((s) => s.trim())) rows.push({ line: start, cells: row });
   const first = rows.shift();
   const header = first?.cells.map((s) => s.trim());
-  if (!first || !header?.includes("studentId"))
+  if (!first || !header?.some((cell) => studentCsvColumn(cell) === "studentId"))
     throw new Error(
       `Row ${first?.line ?? 1}: studentId column is missing. Use headers: ${STUDENT_CSV_HEADER}.`,
     );
-  const allowedHeaders = new Set<string>(STUDENT_CSV_COLUMNS);
   const seenHeaders = new Set<string>();
-  const columns = header.map((key, i) => {
-    if (key.toLowerCase() === "college" || key.toLowerCase() === "section") return undefined;
+  const columns = header.map((cell, i) => {
+    if (cell.toLowerCase() === "college" || cell.toLowerCase() === "section") return undefined;
     const position = `Row ${first.line}, column ${i + 1}`;
-    if (!allowedHeaders.has(key))
-      throw new Error(`${position}: Unknown header "${key}". Use headers: ${STUDENT_CSV_HEADER}.`);
+    const key = studentCsvColumn(cell);
+    if (!key)
+      throw new Error(`${position}: Unknown header "${cell}". Use headers: ${STUDENT_CSV_HEADER}.`);
     if (seenHeaders.has(key)) throw new Error(`${position}: Duplicate ${key} header.`);
     seenHeaders.add(key);
     return key;
@@ -459,13 +461,16 @@ export function parseRosterCsv(input: string): StudentIdentity[] {
     throw new Error(
       `Roster supports up to ${MAX_ATTENDANCE_ROSTER_ROWS.toLocaleString("en-US")} students.`,
     );
-  const seenStudents = new Set<string>();
+  const seenStudents = new Map<string, string>();
   return rows.map(({ line, cells }) => {
     if (cells.length !== columns.length)
       throw new Error(
         `Row ${line}, column ${Math.min(cells.length, columns.length) + 1}: Expected ${columns.length} columns.`,
       );
-    const value = Object.fromEntries(columns.flatMap((key, i) => (key ? [[key, cells[i]]] : [])));
+    const value: Record<string, string> = Object.fromEntries(
+      columns.flatMap((key, i) => (key ? [[key, cells[i]!]] : [])),
+    );
+    const typedId = value.studentId!.trim();
     let student: StudentIdentity;
     try {
       student = parseStudent(value, []);
@@ -473,9 +478,14 @@ export function parseRosterCsv(input: string): StudentIdentity[] {
       if (!(error instanceof Error)) throw error;
       throw new Error(`Row ${line}: ${error.message}`);
     }
-    if (seenStudents.has(student.studentId))
-      throw new Error(`Row ${line}: Duplicate roster student ID.`);
-    seenStudents.add(student.studentId);
+    const earlier = seenStudents.get(student.studentId);
+    if (earlier !== undefined)
+      throw new Error(
+        earlier.toUpperCase() === typedId.toUpperCase()
+          ? `Row ${line}: Duplicate roster student ID.`
+          : `Row ${line}: Duplicate roster student ID. ${typedId} and ${earlier} are the same student.`,
+      );
+    seenStudents.set(student.studentId, typedId);
     return student;
   });
 }

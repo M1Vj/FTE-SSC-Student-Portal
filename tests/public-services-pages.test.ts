@@ -35,14 +35,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => reads.pathname }));
 vi.mock("@/components/public/public-copy", () => ({
   usePublicCopy: () => reads.navigation,
 }));
-vi.mock("../app/(public)/layout", () => ({
+vi.mock("../app/(site)/(public)/layout", () => ({
   default: ({ children }: { children?: import("react").ReactNode }) =>
     createElement("main", { "data-public-shell": true }, children),
 }));
 
-import AttendancePage from "../app/(public-attendance)/attendance/page";
-import PaymentLayout, { metadata as paymentMetadata } from "../app/pay/layout";
-import AttendanceLayout from "../app/attend/layout";
+import AttendancePage from "../app/(site)/(public-attendance)/attendance/page";
+import PaymentLayout, { metadata as paymentMetadata } from "../app/(site)/pay/layout";
+import AttendanceLayout from "../app/(site)/attend/layout";
 import { PublicServiceLinks } from "@/components/public/public-service-links";
 import { PublicServiceFrame } from "@/components/public/public-service-frame";
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
 import { PaymentSteps, verifyPromise, type PublicPaymentResult } from "./payment-form";
+import { formatManila } from "./format";
 import { isPublicConfirmation, lastReference, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
 import { PaymentErrorNotice } from "./payment-error";
@@ -93,6 +94,12 @@ export function StatusLookup() {
       setBusy(false);
     }
   }
+  const errorNotice = error && (
+    <PaymentErrorNotice id="pay-lookup-error" key={`${error.attempt}:${error.message}`}>
+      {error.message}
+    </PaymentErrorNotice>
+  );
+  const onlyReferenceMissing = referenceInvalid && !studentInvalid;
   const receiptCode =
     result?.paymentStatus === "Verified" ? parsePaymentReference(result.reference) : null;
   return (
@@ -125,6 +132,7 @@ export function StatusLookup() {
             transaction reference.
           </small>
         </label>
+        {onlyReferenceMissing && errorNotice}
         <label>
           Student ID
           <input
@@ -141,11 +149,7 @@ export function StatusLookup() {
           Website
           <input name="website" tabIndex={-1} autoComplete="off" />
         </label>
-        {error && (
-          <PaymentErrorNotice id="pay-lookup-error" key={`${error.attempt}:${error.message}`}>
-            {error.message}
-          </PaymentErrorNotice>
-        )}
+        {!onlyReferenceMissing && errorNotice}
         <button className="pay-button" disabled={busy}>
           {busy ? "Looking up…" : "Check status"}
         </button>
@@ -171,17 +175,7 @@ export function StatusLookup() {
                 : " · Half payment (50%)"
               : ""}
           </p>
-          {result.createdAt && (
-            <p>
-              Submitted on{" "}
-              {new Date(result.createdAt).toLocaleString("en-PH", {
-                timeZone: "Asia/Manila",
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}{" "}
-              PHT
-            </p>
-          )}
+          {result.createdAt && <p>Submitted on {formatManila(result.createdAt)}</p>}
           <PaymentSteps
             status={result.paymentStatus}
             goods={!!result.fulfilmentStatus}

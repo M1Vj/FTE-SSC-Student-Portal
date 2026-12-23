@@ -8,6 +8,7 @@
 }
 
 .admin-shell .project-editor {
+  max-width: 1152px;
   container-name: project-editor;
   container-type: inline-size;
 }
@@ -16,23 +17,14 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 4px 8px;
   margin-block-end: 16px;
   min-width: 0;
 }
 
-/* Flush left edge: every KIT ghost control in the row starts at the rail's
-   edge, like the zeroed section-body ghosts. Padding belongs between
-   controls (the row gap), not before them. Zeroing only :first-child left
-   the wrapped second line's icon 16px right of the first row's at 320, so
-   the rule covers every control and every wrapped line stays flush.
-   History uses the separate .adm-history-button touch target. */
-.admin-shell .project-editor-toprow .admin-kit-button {
-  padding-inline-start: 0;
-}
-
-.admin-shell .project-editor-toprow dialog .admin-kit-button {
-  padding-inline-start: 16px;
+/* Every action in the row has the same inset, so the gaps between them match. */
+.admin-shell .project-editor-toprow :is(.admin-kit-button, .adm-history-button):not(dialog *) {
+  padding-inline: 8px;
 }
 
 .admin-shell .project-editor-lock-notice {
@@ -72,7 +64,6 @@
 }
 
 .admin-shell .project-editor-main {
-  max-width: 880px;
   width: 100%;
 }
 
@@ -84,6 +75,13 @@
 .admin-shell .project-editor-section-list > .project-editor-fieldset + .project-editor-fieldset {
   border-top: 1px solid var(--adm-border);
   padding-block-start: 24px;
+}
+
+.admin-shell
+  .project-editor-section-list
+  > .project-editor-fieldset:not(:last-child)
+  > .project-editor-section:last-child {
+  padding-block-end: 24px;
 }
 
 .admin-shell .project-editor-section-list > #section-documents {
@@ -226,6 +224,10 @@
   text-decoration: none;
 }
 
+.admin-shell .project-editor-nav a:hover {
+  background: var(--adm-primary-softer);
+}
+
 .admin-shell .project-editor-nav a[aria-current="true"] {
   background: var(--adm-primary-soft);
   /* Primary-coloured text would be on-brand, but brand blue on the soft tint
@@ -239,7 +241,8 @@
 @media (min-width: 1024px) {
   /* The current section carries the rail's primary indicator bar, like the
      shell's own section rail. */
-  .admin-shell .project-editor-nav a[aria-current="true"] {
+  .admin-shell .project-editor-nav a {
+    border-radius: var(--adm-radius-control);
     position: relative;
   }
 
@@ -259,10 +262,14 @@
 .admin-shell .project-editor-savebar {
   align-items: center;
   background: var(--adm-surface);
-  border-top: 1px solid var(--adm-border);
+  border: 1px solid var(--adm-border);
+  border-block-end: 0;
+  border-start-start-radius: var(--adm-radius-surface);
+  border-start-end-radius: var(--adm-radius-surface);
   bottom: 0;
   display: flex;
   gap: 12px;
+  margin-block-start: 16px;
   padding: 12px 20px;
   position: sticky;
   /* Above sticky section nav (30) and page content, below topbar (55), tour (90), and toasts (1100). */
@@ -630,7 +637,7 @@
   background: var(--adm-border-strong);
   border-radius: var(--adm-radius-chip);
   height: 8px;
-  margin-block: 12px 20px;
+  margin-block: 0;
   overflow: hidden;
   /* Track the Progress field rather than ruling a line across the whole
      editor, where a filled bar competes with the primary action. */
@@ -704,7 +711,7 @@
   .admin-kit-field
   .admin-kit-field__control:disabled,
 .admin-shell .project-editor-readonly > p {
-  background: var(--adm-disabled-surface);
+  background-color: var(--adm-disabled-surface);
   border: 1px solid var(--adm-disabled-border);
   color: var(--adm-ink-2);
   opacity: 1;
@@ -715,12 +722,16 @@
 }
 
 .admin-shell .project-editor-readonly {
+  align-content: start;
   display: grid;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
 .admin-shell .project-editor-readonly > p {
+  align-content: center;
+  box-sizing: border-box;
+  min-height: var(--adm-control-h);
   margin: 0;
   padding: 8px 12px;
   border-radius: var(--adm-radius-control);
@@ -803,7 +814,9 @@
     background: var(--adm-surface);
     /* One rule only: the top bar already draws the divider above this strip. */
     border-bottom: 1px solid var(--adm-border);
-    padding: 0 4px;
+    /* Edge to edge, so it reads as a bar under the top bar. */
+    margin-inline: calc(var(--adm-page-gutter) * -1);
+    padding: 0 8px;
     position: static;
   }
 
@@ -850,15 +863,15 @@
   .admin-shell .project-editor-nav__scroll:hover {
     background: var(--adm-primary-softer);
   }
-
-  .admin-shell .project-editor-main {
-    max-width: 880px;
-  }
 }
 
 @media (max-width: 767.98px) {
   .admin-shell .project-editor-toprow .adm-history-button__label {
     display: inline;
+  }
+
+  .admin-shell .project-editor-readonly > p {
+    font-size: 16px;
   }
 
   .admin-shell .project-editor-mobile-title {
@@ -901,8 +914,10 @@
 
   .admin-shell .project-editor-savebar {
     bottom: 0;
+    margin-inline: calc(var(--adm-page-gutter) * -1);
+    border-inline: 0;
     min-height: 64px;
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     flex-wrap: nowrap;
     gap: 8px;
   }
@@ -950,6 +965,7 @@
 
   .admin-shell .project-editor:not(.evt-editor) .project-editor-nav {
     display: block;
+    margin-inline: 0;
     padding: 0;
   }
 
@@ -968,7 +984,7 @@
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
     gap: 4px;
-    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 16px calc(4px + env(safe-area-inset-bottom, 0px));
   }
 
   .admin-shell .project-editor-savebar__status {

@@ -1,3 +1,9 @@
+import {
+  savedRows,
+  reconcile,
+  materialize,
+} from "../src/components/admin/settings/roster/grid-state";
+import { makeRow, mapChanges } from "../src/components/admin/settings/roster/draft";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { act } from "react";
@@ -43,7 +49,7 @@ import {
   POST,
   PUT as rosterPut,
 } from "../app/api/admin/settings/roster/route";
-import StudentRosterPage from "../app/(admin)/admin/settings/roster/page";
+import StudentRosterPage from "../app/(admin)/admin/roster/page";
 import { createAccountSession, SECURE_SESSION_COOKIE } from "../src/lib/auth/local-auth";
 import { signOfficerSession } from "../src/lib/auth/officer-session";
 import { ClearanceAccessError } from "../src/server/clearance/access";
@@ -1879,6 +1885,7 @@ grant fte_clearance_operator to journey_operator;`);
     runtime: ReturnType<typeof createRosterSettingsRuntime>,
     payload: Record<string, unknown>,
     headers: Record<string, string> = {
+      "x-roster-profiles": "1",
       host: mocks.host,
       origin,
       "content-type": "application/json",
@@ -1899,12 +1906,13 @@ grant fte_clearance_operator to journey_operator;`);
     const officerActor = `officer:${officerId}`;
     const accountOrigin = "https://fixture-db.example.invalid";
     const endpoint = "/api/admin/settings/roster";
-    const csv = "Student ID,Name\nS-101,Synthetic One\nS-102,Synthetic Two\n";
+    const csv = "Student ID,Name\n23-1-90101,Synthetic One\n23-1-90102,Synthetic Two\n";
     const responses = new Map<string, number>();
     let db: Awaited<ReturnType<typeof openMigratedRosterDb>>["db"];
     let root: Root | undefined;
     let win: (Window & typeof globalThis) | undefined;
     let officerSections: string[];
+    let revokeAfterStage = false;
 
     beforeEach(async () => {
       const opened = await openMigratedRosterDb(account);
@@ -1915,6 +1923,7 @@ grant fte_clearance_operator to journey_operator;`);
          values($1,'fte-ssc','roster-officer@example.invalid',true,1,'{dashboard}')`,
         [officerId],
       );
+      revokeAfterStage = false;
       officerSections = ["dashboard"];
       const { rows: officerRows } = await db.query(
         `select id, council_id, email, active, session_epoch, created_at::text, updated_at::text
@@ -1947,7 +1956,14 @@ grant fte_clearance_operator to journey_operator;`);
         }
         expect(url).toBe(endpoint);
         const response = await post(init!);
-        responses.set(JSON.parse(String(init?.body)).action, response.status);
+        const action = JSON.parse(String(init?.body)).action;
+        responses.set(action, response.status);
+        if (action === "stage_roster" && response.ok && revokeAfterStage) {
+          await db.query("update admin_accounts set sections='{dashboard}' where id=$1", [
+            officerId,
+          ]);
+          officerSections = ["dashboard"];
+        }
         return response;
       });
     }, 60_000);
@@ -1979,6 +1995,20 @@ grant fte_clearance_operator to journey_operator;`);
         url: `${origin}/admin/settings/roster`,
       }).window as Window & typeof globalThis;
       win = window;
+      vi.stubGlobal("HTMLElement", window.HTMLElement);
+      vi.stubGlobal("HTMLDialogElement", window.HTMLDialogElement);
+      vi.stubGlobal("Node", window.Node);
+      vi.stubGlobal("Element", window.Element);
+      window.HTMLDialogElement.prototype.showModal = function () {
+        this.open = true;
+      };
+      window.HTMLDialogElement.prototype.close = function () {
+        this.open = false;
+      };
+      Object.defineProperty(window, "matchMedia", {
+        value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+        configurable: true,
+      });
       vi.stubGlobal("window", window);
       vi.stubGlobal("self", window);
       vi.stubGlobal("document", window.document);
@@ -2026,6 +2056,7 @@ grant fte_clearance_operator to journey_operator;`);
       officerSections = ["dashboard", "clearance"];
       const container = await mountPage();
       await act(async () => awaitResponse("bootstrap", 200));
+      await act(async () => findButton(container, "Import list").click());
       const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
       expect(fileInput.matches(":disabled")).toBe(false);
       Object.defineProperty(fileInput, "files", { value: [new File([csv], "synthetic.csv")] });
@@ -2036,38 +2067,50 @@ grant fte_clearance_operator to journey_operator;`);
         fileInput.dispatchEvent(new win!.Event("change", { bubbles: true }));
         await parsed;
       });
-      await act(async () => findButton(container, "Load 2 students").click());
+      await act(async () => findButton(container, "Load 2 changes").click());
       await act(async () => {
-        findButton(container, "Preview roster").click();
+        findButton(container, "Review and save (2)").click();
         await awaitResponse("preview_roster", 200);
       });
-      await act(async () => {
-        findButton(container, "Stage roster for review").click();
-        await awaitResponse("stage_roster", 200);
-      });
-      const confirmation = container.querySelector<HTMLInputElement>(
-        '[aria-label="Roster confirmation"] input[type="checkbox"]',
+      const note = win!.document.querySelector<HTMLInputElement>(
+        "dialog input:not([type=checkbox])",
       )!;
-      await act(async () => confirmation.click());
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(win!.HTMLInputElement.prototype, "value")!.set!.call(
+          note,
+          "Synthetic list",
+        );
+        note.dispatchEvent(new win!.Event("input", { bubbles: true }));
+      });
+      await act(async () =>
+        win!.document.querySelector<HTMLInputElement>("dialog input[type=checkbox]")!.click(),
+      );
       return container;
     }
 
     it("imports a CSV through the ordinary page and POST with the Clearance section", async () => {
       const container = await stageCsvThroughPage();
       await act(async () => {
-        findButton(container, "Confirm roster import").click();
+        findButton(win!.document.body, "Save").click();
+        await awaitResponse("stage_roster", 200);
         await awaitResponse("confirm_roster", 200);
         await awaitResponse("reload", 200);
       });
-      expect(
-        container.querySelector('[aria-label="Applied roster import"]')?.textContent,
-      ).toContain("Inserted memberships: 2");
-      expect(container.textContent).toContain("S-101 · Synthetic One");
-      expect(container.textContent).toContain("S-102 · Synthetic Two");
+      expect(container.querySelector('[aria-label="Saved changes"]')?.textContent).toContain(
+        "2 students added",
+      );
+      for (const [id, name] of [
+        ["23-1-90101", "Synthetic One"],
+        ["23-1-90102", "Synthetic Two"],
+      ]) {
+        const row = container.querySelector('[data-row="saved-' + id + '"]');
+        expect(row?.querySelector("[data-column=studentId]")?.textContent).toContain(id);
+        expect(row?.querySelector("[data-column=name]")?.textContent).toBe(name);
+      }
       expect(await readLedger()).toEqual({
         memberships: [
-          { term_id: "term", student_id: "S-101" },
-          { term_id: "term", student_id: "S-102" },
+          { term_id: "term", student_id: "23-1-90101" },
+          { term_id: "term", student_id: "23-1-90102" },
         ],
         revision: 1,
         receipts: [{ actor: officerActor, term_id: "term", revision: 1, inserted_memberships: 2 }],
@@ -2090,10 +2133,10 @@ grant fte_clearance_operator to journey_operator;`);
           handle: validHandle,
           input: {
             termId: "term",
-            rows: [{ studentId: "S-101", name: "Synthetic One" }],
+            rows: [{ studentId: "23-1-90101", name: "Synthetic One" }],
             resolutions: [],
           },
-          attestations: [{ row: 1, studentId: "S-101", evidenceReference: "synthetic.csv" }],
+          attestations: [{ row: 1, studentId: "23-1-90101", evidenceReference: "synthetic.csv" }],
         }),
       });
       expect(response.status).toBe(403);
@@ -2107,10 +2150,10 @@ grant fte_clearance_operator to journey_operator;`);
     it("leaves memberships, revision and receipts unchanged when the signed officer loses import access before confirmation", async () => {
       const container = await stageCsvThroughPage();
       const stagedLedger = await readLedger();
-      await db.query("update admin_accounts set sections='{dashboard}' where id=$1", [officerId]);
-      officerSections = ["dashboard"];
+      revokeAfterStage = true;
       await act(async () => {
-        findButton(container, "Confirm roster import").click();
+        findButton(win!.document.body, "Save").click();
+        await awaitResponse("stage_roster", 200);
         await awaitResponse("confirm_roster", 403);
       });
       expect(stagedLedger).toEqual({ memberships: [], revision: 0, receipts: [] });
@@ -2120,6 +2163,467 @@ grant fte_clearance_operator to journey_operator;`);
     });
   });
 
+  it("saves term details only at confirmation and recovers the reviewed change without rewriting identity", async () => {
+    const { db, pool } = await openMigratedRosterDb(account);
+    mocks.pool = pool;
+    const runtime = createRosterSettingsRuntime({
+      connectionString: "postgres://synthetic-operator",
+      scope,
+    });
+    try {
+      const token = createAccountSession(account);
+      const sessionScope = createHash("sha256").update(token).digest("hex");
+      mocks.jar.set(SECURE_SESSION_COOKIE, token);
+      for (const action of ["read", "configure"])
+        await db.query(
+          "insert into clearance_access_grants(subject,term_id,action) values($1,'term',$2)",
+          [actor, action],
+        );
+      await db.query("insert into clearance_roster_import_grants values($1,'term',true)", [actor]);
+      await db.exec(
+        "insert into clearance_roster_identities(student_id,display_name) values('0007','Synthetic One'); insert into clearance_roster_memberships(term_id,student_id) values('term','0007')",
+      );
+      const boot = await postRosterSettings(runtime, { action: "bootstrap" });
+      expect(boot.response.status).toBe(200);
+      expect(boot.body.result.roster.profiles).toEqual({});
+      const sessionKey = boot.body.sessionKey;
+      const post = (action: string, data = {}) =>
+        postRosterSettings(runtime, { action, sessionKey, ...data });
+      const profile = { name: "Synthetic Ña", program: "BSEd", year: "3", archived: true };
+      const input = {
+        termId: "term",
+        rows: [{ studentId: "0007", name: "Synthetic One" }],
+        resolutions: [],
+        details: { revision: 0, profiles: [profile], editing: [true] },
+      };
+      const preview = await post("preview_roster", { input });
+      expect(preview.response.status).toBe(200);
+      const handle = "00000000-0000-4000-8000-000000000771";
+      const stage = {
+        input: { ...input, expectedSourceDigest: preview.body.result.sourceDigest },
+        handle,
+        attestations: [{ row: 1, studentId: "0007", evidenceReference: "Synthetic register" }],
+      };
+      expect(
+        (
+          await post("stage_roster", {
+            ...stage,
+            input: {
+              ...stage.input,
+              details: { revision: 0, profiles: [{ ...profile, year: "4" }], editing: [true] },
+            },
+          })
+        ).response.status,
+      ).toBe(409);
+      expect((await post("stage_roster", { ...stage, input })).response.status).toBe(400);
+      for (const details of [
+        { ...input.details, editing: [false] },
+        { ...input.details, profiles: [{ ...profile, year: "x".repeat(25) }] },
+      ]) {
+        const invalid = await post("preview_roster", { input: { ...input, details } });
+        expect(invalid.response.status).toBe(200);
+        expect(invalid.body.result.reviewed[0]).toMatchObject({
+          row: 1,
+          status: "needs_review",
+          problems: [details.editing[0] ? "invalid_profile" : "duplicate_import_id"],
+        });
+        expect(
+          (
+            await post("stage_roster", {
+              ...stage,
+              input: { ...input, details, expectedSourceDigest: invalid.body.result.sourceDigest },
+            })
+          ).response.status,
+        ).toBe(403);
+      }
+      expect(
+        (
+          await db.query(
+            "select has_table_privilege('fte_clearance_operator','public.clearance_roster_term_profiles','UPDATE') as direct_write,has_function_privilege('fte_clearance_operator','public.clearance_roster_read_base(text,text,bigint,uuid,text)','EXECUTE') as bypass",
+          )
+        ).rows,
+      ).toEqual([{ direct_write: false, bypass: false }]);
+      const draft = await post("stage_roster", stage);
+      expect(draft.response.status).toBe(200);
+      expect(draft.body.result.rows[0].profile).toEqual(profile);
+      expect(await discoverHandlesViaSql(db, actor, sessionScope)).toEqual([handle]);
+      expect(
+        await callSetupReadViaSql(db, {
+          actor,
+          scope: sessionScope,
+          epoch: 1,
+          term: "term",
+          handle,
+          claims: operatorClaims(actor, sessionScope, 1, "term"),
+        }),
+      ).toEqual({
+        status: "pending",
+        handle,
+        automaticRetryAllowed: false,
+        receipt: { status: "unknown", automaticRetryAllowed: false },
+      });
+      expect((await post("inspect_roster", { handle })).body.result.rows).toEqual(
+        draft.body.result.rows,
+      );
+      expect((await post("reload")).body.result.roster.profiles).toEqual({});
+      const confirmation = {
+        handle,
+        digest: draft.body.result.digest,
+        reviewedExactIds: true,
+        confirmedImport: true,
+      };
+      const legacyHeaders = { host: mocks.host, origin, "content-type": "application/json" };
+      for (const request of [
+        { action: "inspect_roster", handle },
+        { action: "confirm_roster", ...confirmation },
+      ]) {
+        const old = await postRosterSettings(runtime, { sessionKey, ...request }, legacyHeaders);
+        expect(old.body.result).toMatchObject({ status: "pending", confirmationAllowed: false });
+        expect(old.body.result.rows).toBeUndefined();
+      }
+      const rejected = await post("confirm_roster", { ...confirmation, digest: "0".repeat(64) });
+      expect(rejected.response.status).toBe(403);
+      expect((await post("reload")).body.result.roster.profiles).toEqual({});
+      expect(
+        (
+          await db.query(
+            "select count(*)::int as count from public.clearance_roster_import_receipts",
+          )
+        ).rows,
+      ).toEqual([{ count: 0 }]);
+      const applied = await post("confirm_roster", confirmation);
+      expect(applied.body.result?.receipt).toMatchObject({ revision: 1, insertedMemberships: 0 });
+      expect((await post("confirm_roster", confirmation)).body.result.receipt).toEqual(
+        applied.body.result.receipt,
+      );
+      expect((await post("reload")).body.result.roster).toMatchObject({
+        profiles: { "0007": profile },
+        identities: input.rows,
+        revision: 1,
+      });
+      expect((await post("preview_roster", { input })).response.status).toBe(409);
+      expect(
+        (
+          await db.query(
+            "select source_audit#>'{retainedRows,0,profile}' as profile from clearance_roster_import_audit",
+          )
+        ).rows,
+      ).toEqual([{ profile }]);
+      const shared = async () =>
+        (await db.query("select public.admin_read_settings_roster('term',3000) as roster")).rows[0]
+          .roster;
+      const archived = await shared();
+      expect(archived).toMatchObject({ rows: [], count: 0 });
+      expect(archived.updatedAt).toBeTruthy();
+      expect(
+        (
+          await db.query(
+            "select has_function_privilege('authenticated','public.admin_read_settings_roster(text,integer)','execute') as officer,has_function_privilege('service_role','public.admin_read_settings_roster(text,integer)','execute') as service",
+          )
+        ).rows,
+      ).toEqual([{ officer: false, service: true }]);
+      const restored = { ...profile, archived: false };
+      const additions = [
+        { ...restored, name: "Synthetic Two" },
+        { ...restored, name: "Excluded Student" },
+        { ...restored, name: "Synthetic Three" },
+      ];
+      const mixed = {
+        termId: "term",
+        rows: [
+          ...input.rows,
+          { studentId: "0008", name: additions[0].name },
+          { studentId: "0009", name: additions[1].name },
+          { studentId: "", name: additions[2].name },
+        ],
+        resolutions: [],
+        details: {
+          revision: 1,
+          profiles: [restored, ...additions],
+          editing: [true, false, false, false],
+        },
+      };
+      const baseline = await post("preview_roster", { input: mixed });
+      expect(baseline.response.status).toBe(200);
+      const reason = { reason: "Checked register", evidenceReference: "Synthetic source" };
+      const corrected = {
+        ...mixed,
+        expectedSourceDigest: baseline.body.result.sourceDigest,
+        resolutions: [
+          { row: 3, action: "exclude", ...reason },
+          { row: 4, action: "correct_id", studentId: "0010", ...reason },
+        ],
+      };
+      expect(
+        (
+          await post("preview_roster", {
+            input: {
+              ...corrected,
+              resolutions: [{ row: 4, action: "correct_id", studentId: "0007", ...reason }],
+            },
+          })
+        ).body.result.reviewed.find((row: { row: number }) => row.row === 4).problems,
+      ).toContain("duplicate_import_id");
+      expect((await post("preview_roster", { input: corrected })).body.result.unresolvedCount).toBe(
+        0,
+      );
+      const secondHandle = "00000000-0000-4000-8000-000000000772";
+      const staged = await post("stage_roster", {
+        handle: secondHandle,
+        input: corrected,
+        attestations: ["0007", "0008", "0010"].map((studentId, index) => ({
+          row: [1, 2, 4][index],
+          studentId,
+          evidenceReference: reason.evidenceReference,
+        })),
+      });
+      expect(staged.response.status).toBe(200);
+      expect((await post("reload")).body.result.roster.profiles).toEqual({ "0007": profile });
+      const approved = await post("confirm_roster", {
+        ...confirmation,
+        handle: secondHandle,
+        digest: staged.body.result.digest,
+      });
+      expect(approved.body.result.receipt).toMatchObject({ revision: 2, insertedMemberships: 2 });
+      expect((await post("reload")).body.result.roster.profiles).toEqual({
+        "0007": restored,
+        "0008": additions[0],
+        "0010": additions[2],
+      });
+      const active = await shared();
+      expect(active).toMatchObject({
+        count: 3,
+        rows: [
+          { studentId: "0007", name: restored.name },
+          { studentId: "0008", name: additions[0].name },
+          { studentId: "0010", name: additions[2].name },
+        ],
+      });
+      expect(active.updatedAt).not.toEqual(archived.updatedAt);
+      expect(
+        (
+          await db.query(
+            "select display_name from clearance_roster_identities where student_id='0007'",
+          )
+        ).rows,
+      ).toEqual([{ display_name: "Synthetic One" }]);
+    } finally {
+      await runtime.close();
+      await db.close();
+    }
+  }, 60000);
+
+  it("matches a registrar list, protects cross-term names and expires abandoned reviews under the journal lock", async () => {
+    const primaryId = "00000000-0000-4000-8000-000000000084";
+    const user = { ...account, primaryId, username: "other-term-registrar" };
+    mocks.primary.mockResolvedValue([user]);
+    const { db, pool } = await openMigratedRosterDb(user, [
+      { id: "other-term", slug: "other-term", name: "Second Semester" },
+    ]);
+    mocks.pool = pool;
+    mocks.jar.set(SECURE_SESSION_COOKIE, createAccountSession(user));
+    const runtime = createRosterSettingsRuntime({
+      connectionString: "postgres://synthetic-operator",
+      scope,
+    });
+    try {
+      await db.exec(`
+insert into clearance_roster_identities(student_id,display_name) values ('001','Earlier verified name'),('002','Current name'),('003','Unchanged');
+insert into clearance_roster_memberships(term_id,student_id) values ('other-term','001'),('term','002'),('term','003');
+insert into clearance_roster_term_profiles(term_id,student_id,profile) values ('other-term','001','{"name":"Corrected Ñ","program":"BEEd","year":"1","archived":false}');
+`);
+      const boot = await postRosterSettings(runtime, { action: "bootstrap" });
+      expect(boot.response.status).toBe(200);
+      const sessionKey = boot.body.sessionKey;
+      const post = (action: string, data = {}) =>
+        postRosterSettings(runtime, { action, sessionKey, ...data });
+      const matched = reconcile(
+        savedRows(boot.body.result.roster),
+        [
+          { studentId: "003", name: "Unchanged" },
+          { studentId: "002", name: "Current corrected" },
+          { studentId: "001", name: "Corrected Ñ" },
+          { studentId: "004", name: "New" },
+        ],
+        true,
+      );
+      expect(matched).toMatchObject({ added: 2, updated: 1, unchanged: 1, missing: 0 });
+      let index = 0;
+      const changes = materialize(matched.updates, () => makeRow("entry-" + ++index));
+      const input = { termId: "term", ...mapChanges(changes, 0), resolutions: [] };
+      input.rows[1].name += "\u00a0";
+      const preview = await post("preview_roster", { input });
+      expect(preview.body.result.reviewed[1]).toMatchObject({
+        row: 2,
+        problems: ["verified_name_conflict"],
+        status: "needs_review",
+      });
+      expect(JSON.stringify(preview.body)).not.toContain("Earlier verified name");
+      const expectedSourceDigest = preview.body.result.sourceDigest;
+      const handle = "00000000-0000-4000-8000-000000007721";
+      const attestations = changes.map((row, i) => ({
+        row: i + 1,
+        studentId: row.studentId,
+        evidenceReference: "Synthetic register",
+      }));
+      expect(
+        (
+          await post("stage_roster", {
+            handle,
+            attestations,
+            input: { ...input, expectedSourceDigest },
+          })
+        ).response.status,
+      ).toBe(403);
+      const decision = {
+        row: 2,
+        action: "same_student",
+        reason: "Checked registrar correction",
+        evidenceReference: "Synthetic register",
+      };
+      const reviewed = { ...input, expectedSourceDigest, resolutions: [decision] };
+      expect(
+        (
+          await post("preview_roster", {
+            input: { ...reviewed, resolutions: [{ ...decision, reason: "" }] },
+          })
+        ).response.status,
+      ).toBe(400);
+      const corrected = {
+        ...reviewed,
+        resolutions: [{ ...decision, studentId: "005" }],
+      };
+      const unneeded = await post("preview_roster", { input: corrected });
+      expect(unneeded.response.status).toBe(200);
+      expect(unneeded.body.result.reviewed[1]).toMatchObject({
+        row: 2,
+        status: "needs_review",
+        problems: ["same_student_unneeded"],
+      });
+      expect(
+        (await post("stage_roster", { handle, attestations, input: corrected })).response.status,
+      ).toBe(403);
+      expect((await post("preview_roster", { input: reviewed })).body.result.unresolvedCount).toBe(
+        0,
+      );
+      const draft = await post("stage_roster", { handle, attestations, input: reviewed });
+      expect(draft.response.status).toBe(200);
+      expect(draft.body.result.rows[1]).toMatchObject({
+        studentId: "001",
+        name: "Corrected Ñ",
+        profile: { name: "Corrected Ñ" },
+      });
+      expect(JSON.stringify(draft.body)).not.toContain("Earlier verified name");
+      const rawId = (
+        await db.query(
+          "select stage_id::text as id from clearance_roster_recovery_journal where handle=$1",
+          [handle],
+        )
+      ).rows[0].id;
+      await expect(
+        withClearanceOperatorTransaction(
+          pool,
+          async () => ({ subject: "primary:" + primaryId, primaryEpoch: 1 }),
+          {
+            actor: "primary:" + primaryId,
+            termId: "term",
+            sessionScope: createHash("sha256")
+              .update(mocks.jar.get(SECURE_SESSION_COOKIE)!)
+              .digest("hex"),
+          },
+          (c) =>
+            c.query("select public.clearance_recover_roster_plan($1,'term',$2)", [
+              "primary:" + primaryId,
+              rawId,
+            ]),
+        ),
+      ).rejects.toMatchObject({ status: 503 });
+      expect(JSON.stringify((await post("inspect_roster", { handle })).body)).not.toContain(
+        "Earlier verified name",
+      );
+      const confirmation = {
+        handle,
+        digest: draft.body.result.digest,
+        reviewedExactIds: true,
+        confirmedImport: true,
+      };
+      expect((await post("confirm_roster", confirmation)).body.result.receipt).toMatchObject({
+        revision: 1,
+        insertedIdentities: 1,
+        insertedMemberships: 2,
+      });
+      expect(
+        (
+          await db.query(
+            "select source_audit#>'{decisions,0}' as decision,source_audit#>>'{retainedRows,1,input,name}' as verified from clearance_roster_import_audit",
+          )
+        ).rows[0],
+      ).toMatchObject({ decision, verified: "Earlier verified name" });
+      const refreshed = (await post("reload")).body.result.roster;
+      expect(refreshed.profiles["001"].name).toBe("Corrected Ñ");
+      expect(refreshed.profiles["002"].name).toBe("Current corrected");
+      const update = {
+        termId: "term",
+        rows: [{ studentId: "002", name: "Current name" }],
+        details: {
+          revision: 1,
+          editing: [true],
+          profiles: [{ ...refreshed.profiles["002"], year: "3" }],
+        },
+        resolutions: [],
+      };
+      const check = await post("preview_roster", { input: update });
+      const stageAgain = async (handle: string) =>
+        post("stage_roster", {
+          handle,
+          input: { ...update, expectedSourceDigest: check.body.result.sourceDigest },
+          attestations: attestations.slice(0, 1),
+        });
+      const abandon = "00000000-0000-4000-8000-000000007722";
+      const staged = await stageAgain(abandon);
+      const abandoned = { handle: abandon, digest: staged.body.result.digest };
+      expect((await post("abandon_roster", abandoned)).body.result.status).toBe("expired");
+      expect(
+        (await post("confirm_roster", { ...confirmation, ...abandoned })).body.result.status,
+      ).toBe("expired");
+      expect((await post("reload")).body.result.pendingHandles).toEqual([]);
+      // PGlite serializes connections. Interleave the term delete between stage and confirm.
+      const stale = "00000000-0000-4000-8000-000000007723";
+      const interrupted = await stageAgain(stale);
+      expect(interrupted.response.status).toBe(200);
+      await db.exec("set role service_role");
+      const removed = await db.query(
+        "select public.admin_hard_delete('term','other-term',null,(select updated_at from academic_terms where id='other-term'),'fixture','Fixture deletion reason') as result",
+      );
+      await db.exec("reset role");
+      expect(
+        (
+          await post("confirm_roster", {
+            ...confirmation,
+            handle: stale,
+            digest: interrupted.body.result.digest,
+          })
+        ).response.status,
+      ).toBe(503);
+      expect((await post("inspect_roster", { handle: stale })).body.result.status).toBe("review");
+      expect((await post("reload")).body.result.roster.profiles["002"].year).toBe("");
+      await db.exec("set role service_role");
+      await db.query("select public.admin_trash_restore($1,'fixture')", [
+        removed.rows[0].result.trashId,
+      ]);
+      await db.exec("reset role");
+      expect(
+        (
+          await db.query(
+            "select profile->>'name' as name from clearance_roster_term_profiles where term_id='other-term'",
+          )
+        ).rows,
+      ).toEqual([{ name: "Corrected Ñ" }]);
+    } finally {
+      await runtime.close();
+      await db.close();
+    }
+  }, 60000);
   it("previews, stages, and confirms 5,000 students in batches of up to 2,000 through migrated SQL", async () => {
     const { db, pool } = await openMigratedRosterDb(account);
     mocks.pool = pool;
@@ -2197,11 +2701,59 @@ grant fte_clearance_operator to journey_operator;`);
       const reloaded = await postRosterSettings(runtime, { action: "reload", sessionKey });
       expect(reloaded.response.status, reloaded.body.error).toBe(200);
       expect(reloaded.body.result.roster.memberships).toHaveLength(5000);
+      const rows = Array.from({ length: 2000 }, (_, i) => ({
+        studentId: "S-" + (i + 1),
+        name: "Synthetic student " + (i + 1),
+      }));
+      const details = {
+        revision: reloaded.body.result.roster.revision,
+        editing: rows.map(() => true),
+        profiles: rows.map(({ name }) => ({ name, program: "BSEd", year: "2", archived: false })),
+      };
+      const input = { termId: "term", rows, details, resolutions: [] };
+      const preview = await postRosterSettings(runtime, {
+        action: "preview_roster",
+        sessionKey,
+        input,
+      });
+      expect(preview.body.result).toMatchObject({ unresolvedCount: 0, candidateCount: 2000 });
+      const handle = "00000000-0000-4000-8000-000000009999";
+      const edited = await postRosterSettings(runtime, {
+        action: "stage_roster",
+        sessionKey,
+        handle,
+        input: { ...input, expectedSourceDigest: preview.body.result.sourceDigest },
+        attestations: rows.map(({ studentId }, i) => ({
+          row: i + 1,
+          studentId,
+          evidenceReference: "Synthetic register",
+        })),
+      });
+      expect(edited.response.status).toBe(200);
+      const applied = await postRosterSettings(runtime, {
+        action: "confirm_roster",
+        sessionKey,
+        handle,
+        digest: edited.body.result.digest,
+        reviewedExactIds: true,
+        confirmedImport: true,
+      });
+      expect(applied.body.result).toMatchObject({
+        status: "applied",
+        receipt: { insertedIdentities: 0, insertedMemberships: 0 },
+      });
+      expect(
+        (
+          await db.query(
+            "select count(*)::int as n from clearance_roster_term_profiles where profile->>'year'='2'",
+          )
+        ).rows,
+      ).toEqual([{ n: 2000 }]);
     } finally {
       await runtime.close();
       await db.close();
     }
-  }, 60_000);
+  }, 120_000);
 
   it("handles preview_roster with ids = [] (missing_id and payment_id_incompatible), correct_id and exclude resolutions, stale digest (409), and missing reason (400)", async () => {
     const testPrimaryId = "00000000-0000-4000-8000-000000000013";
@@ -4636,7 +5188,7 @@ grant fte_clearance_operator to journey_operator;`);
     }
   }, 60_000);
 
-  it("keeps claims recoverable and checks out-of-term identity conflicts only at confirmation", async () => {
+  it("flags out-of-term conflicts for legacy clients, rechecks identity at confirmation and recovers claims", async () => {
     const testPrimaryId = "00000000-0000-4000-8000-000000000018";
     const testActor = `primary:${testPrimaryId}`;
     const testAccount = { ...account, primaryId: testPrimaryId, username: "savepoint-primary" };
@@ -4669,6 +5221,7 @@ grant fte_clearance_operator to journey_operator;`);
       vi.stubEnv("CLEARANCE_OPERATOR_DATABASE_URL", "postgres://synthetic-operator");
       rosterSettingsRuntime();
 
+      // No x-roster-profiles header. Even the legacy client sees the flagged row, but no hidden name or profile controls.
       const postRoute = async (payload: Record<string, unknown>) => {
         const response = await POST(
           new Request(`${origin}/api/admin/settings/roster`, {
@@ -4677,15 +5230,18 @@ grant fte_clearance_operator to journey_operator;`);
             body: JSON.stringify(payload),
           }),
         );
-        return { response, body: await response.json() };
+        const body = await response.json();
+        expect(JSON.stringify(body)).not.toContain("Preexisting Conflict");
+        return { response, body };
       };
 
       const boot = await postRoute({ action: "bootstrap" });
       expect(boot.response.status, JSON.stringify(boot.body)).toBe(200);
       expectPrivacyHeaders(boot.response);
+      expect(boot.body.result.roster).not.toHaveProperty("profiles");
       const sessionKey = boot.body.sessionKey as string;
 
-      // 1. Comma-keyed JSON fails closed with 400 on the real POST route.
+      // Comma-keyed JSON fails closed with 400 on the real POST route.
       const commaKeyed = await postRoute({ action: "inspect_roster", "handle,sessionKey": "x" });
       expect(commaKeyed.response.status).toBe(400);
       expectPrivacyHeaders(commaKeyed.response);
@@ -4705,25 +5261,19 @@ grant fte_clearance_operator to journey_operator;`);
       };
       const dirPreview = await postRoute(previewPayload);
       expect(dirPreview.response.status, JSON.stringify(dirPreview.body)).toBe(200);
-      expect(dirPreview.body.result.unresolvedCount).toBe(0);
-      expect(dirPreview.body.result.candidateCount).toBe(3);
-      expect(
-        dirPreview.body.result.reviewed.map(
-          ({ status, problems }: { status: string; problems: string[] }) => ({ status, problems }),
-        ),
-      ).toEqual(Array.from({ length: 3 }, () => ({ status: "new_id_candidate", problems: [] })));
-      await db.exec(
-        "update clearance_roster_identities set display_name='Conflicting Name' where student_id='26-0101'",
-      );
-      const afterRename = await postRoute(previewPayload);
-      expect(afterRename.response.status).toBe(200);
-      expect(afterRename.body).toEqual(dirPreview.body);
-      await db.exec(
-        "update clearance_roster_identities set display_name='Preexisting Conflict' where student_id='26-0101'",
+      expect(dirPreview.body.result).toMatchObject({ unresolvedCount: 1, candidateCount: 2 });
+      expect(dirPreview.body.result.reviewed).toEqual(
+        previewPayload.input.rows.map((input, index) => ({
+          row: index + 1,
+          input,
+          normalizedId: input.studentId,
+          status: index === 1 ? "needs_review" : "new_id_candidate",
+          problems: index === 1 ? ["verified_name_conflict"] : [],
+        })),
       );
 
       const conflictHandle = "00000000-0000-4000-8000-000000004002";
-      const conflict = await postRoute({
+      const stageConflict = {
         action: "stage_roster",
         sessionKey,
         handle: conflictHandle,
@@ -4731,9 +5281,51 @@ grant fte_clearance_operator to journey_operator;`);
         attestations: [
           { row: 1, studentId: "26-0101", evidenceReference: "Synthetic enrollment list" },
         ],
+      };
+      const refused = await postRoute(stageConflict);
+      expect(refused.response.status).toBe(403);
+      expectPrivacyHeaders(refused.response);
+      expect(
+        (await postRoute({ action: "reload", sessionKey })).body.result.pendingHandles,
+      ).toEqual([]);
+      // Legacy clients can correct or exclude. Only a profile-capable client may acknowledge a different name.
+      const unsupported = await postRoute({
+        ...previewPayload,
+        input: {
+          ...previewPayload.input,
+          expectedSourceDigest: dirPreview.body.result.sourceDigest,
+          resolutions: [
+            {
+              row: 2,
+              action: "same_student",
+              reason: "Sample verification",
+              evidenceReference: "Synthetic register",
+            },
+          ],
+        },
       });
+      expect(unsupported.response.status).toBe(400);
+
+      // A matching name can be staged. Change it after staging without changing
+      // the revision so the locked identity comparison itself has to stop apply.
+      await db.exec(
+        "update clearance_roster_identities set display_name='Conflicting Name' where student_id='26-0101'",
+      );
+      const afterRename = await postRoute(previewPayload);
+      expect(afterRename.response.status).toBe(200);
+      expect(afterRename.body.result).toMatchObject({ unresolvedCount: 0, candidateCount: 3 });
+      expect(afterRename.body.result.reviewed[1]).toMatchObject({
+        row: 2,
+        status: "new_id_candidate",
+        problems: [],
+      });
+      const conflict = await postRoute(stageConflict);
       expect(conflict.response.status).toBe(200);
+      expect(conflict.body.result.status).toBe("review");
       expect(conflict.body.result).not.toHaveProperty("newIdentities");
+      await db.exec(
+        "update clearance_roster_identities set display_name='Preexisting Conflict' where student_id='26-0101'",
+      );
       const confirmation = await postRoute({
         action: "confirm_roster",
         sessionKey,
@@ -4743,13 +5335,19 @@ grant fte_clearance_operator to journey_operator;`);
         confirmedImport: true,
       });
       expect(confirmation.response.status).toBe(503);
-      expect(JSON.stringify(confirmation.body)).not.toContain("Preexisting Conflict");
+      expectPrivacyHeaders(confirmation.response);
       const inspectedConflict = await postRoute({
         action: "inspect_roster",
         sessionKey,
         handle: conflictHandle,
       });
-      expect(inspectedConflict.body.result.status).toBe("review");
+      expect(inspectedConflict.response.status).toBe(200);
+      expectPrivacyHeaders(inspectedConflict.response);
+      expect(inspectedConflict.body.result).toMatchObject({
+        status: "review",
+        confirmationAllowed: true,
+        rows: [{ sourceRow: 1, studentId: "26-0101", name: "Conflicting Name" }],
+      });
       expect(
         (
           await db.query(
@@ -4762,7 +5360,7 @@ grant fte_clearance_operator to journey_operator;`);
           .rows,
       ).toEqual([]);
 
-      // 3. Stage a plan and claim its journal entry without inserting a receipt (in-flight/interrupted apply).
+      // Simulate an interrupted apply by claiming the journal entry without a receipt.
       const claimedHandle = "00000000-0000-4000-8000-000000004001";
       const staged = await postRoute({
         action: "stage_roster",
@@ -4782,8 +5380,8 @@ grant fte_clearance_operator to journey_operator;`);
 
       const planRow = (
         await db.query(
-          "select id from public.clearance_roster_plans where actor=$1 and term_id='term' order by created_at desc limit 1",
-          [testActor],
+          "select p.id from public.clearance_roster_plans p join public.clearance_roster_recovery_journal j on p.actor=j.actor and p.term_id=j.term_id and p.request_id=j.stage_id::text where p.actor=$1 and p.term_id='term' and j.handle=$2::uuid",
+          [testActor, claimedHandle],
         )
       ).rows[0] as { id: string };
 
@@ -4801,7 +5399,7 @@ grant fte_clearance_operator to journey_operator;`);
           .rows,
       ).toEqual([{ n: 0 }]);
 
-      // 4. With clearance_roster_import_grants active, bootstrap lists the claimed handle and inspect_roster returns status "pending".
+      // Bootstrap lists the claimed handle. Inspection keeps the operation pending.
       const activeBoot = await postRoute({ action: "bootstrap" });
       expect(activeBoot.response.status, JSON.stringify(activeBoot.body)).toBe(200);
       expect(activeBoot.body.result.pendingHandles).toEqual([claimedHandle, conflictHandle]);
@@ -4841,7 +5439,7 @@ grant fte_clearance_operator to journey_operator;`);
     }
   }, 60_000);
 
-  it("upgrades a populated immediate-base DB with only 20261216130527 while preserving receipts, privileges, and draft lifecycle", async () => {
+  it("upgrades a populated immediate-base DB through bounded discovery and term profiles while preserving OIDs, receipts, privileges and drafts", async () => {
     const targetMigration = "20261216130527_bound_roster_draft_discovery.sql";
     const testPrimaryId = "00000000-0000-4000-8000-000000000020";
     const testActor = `primary:${testPrimaryId}`;
@@ -5059,6 +5657,50 @@ grant fte_clearance_operator to journey_operator;`);
           confirmationAllowed: false,
         });
         expect(await inspect(appliedH)).toEqual(beforeApplied);
+        const handles = [activeH, expiredH, claimedH, appliedH];
+        const legacyRead = (handle: string) =>
+          callSetupReadViaSql(db, {
+            actor: testActor,
+            scope: sessionScope,
+            epoch: 1,
+            term: "term",
+            handle,
+            claims: operatorClaims(testActor, sessionScope, 1, "term"),
+          });
+        const rosterFunctionIds = async () =>
+          (
+            await db.query(`select
+          'public.clearance_roster_setup_read(text,text,bigint,uuid,text)'::regprocedure::oid as read_oid,
+          'public.clearance_roster_setup_stage(text,text,bigint,uuid,text,text)'::regprocedure::oid as stage_oid,
+          'public.clearance_recover_roster_plan(text,text,text)'::regprocedure::oid as recover_oid`)
+          ).rows[0];
+        const originalIds = await rosterFunctionIds();
+        const oldShapes = [];
+        for (const handle of handles)
+          oldShapes.push({ raw: await legacyRead(handle), view: await inspect(handle) });
+        await db.exec(
+          readFileSync(
+            new URL(
+              "../supabase/migrations/20261223010000_roster_term_profiles.sql",
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        );
+        expect(await rosterFunctionIds()).toEqual(originalIds);
+        expect(await discoverHandlesViaSql(db, testActor, sessionScope)).toEqual([
+          activeH,
+          claimedH,
+        ]);
+        const upgraded = await postRosterSettings(runtime, { action: "reload", sessionKey });
+        expect(upgraded.body.result).toMatchObject({
+          pendingHandles: [activeH, claimedH],
+          roster: { profiles: {} },
+        });
+        for (const [index, handle] of handles.entries()) {
+          expect(await legacyRead(handle)).toEqual(oldShapes[index].raw);
+          expect(await inspect(handle)).toEqual(oldShapes[index].view);
+        }
       } finally {
         await runtime.close();
       }

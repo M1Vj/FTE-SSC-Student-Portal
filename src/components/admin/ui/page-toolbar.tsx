@@ -259,7 +259,7 @@ export function PageToolbar({
         <div className="adm-active-tokens" role="group" aria-label="Active filters">
           {activeFilters.map((active) => (
             <span key={active.key} className="adm-active-token">
-              {active.label}
+              <span className="adm-active-token__label">{active.label}</span>
               <button
                 type="button"
                 aria-label={`Remove filter ${active.label}`}

@@ -1,0 +1,396 @@
+/* Rules every route needs: shared tokens, page defaults, the dialog backdrop and the brand mark.
+   Admin, the clearance slip and loading screens load no other public sheet, so a rule that only
+   the public shell uses belongs in the sheets listed in app/(site)/public-styles.ts. */
+
+:root {
+  /* Brand & Core Palette */
+  --public-ink: var(--ds-ink-strong);
+  --public-ink-body: var(--ds-ink-default);
+  --public-muted: var(--ds-ink-muted);
+  --public-subtle: var(--ds-ink-subtle);
+  --public-blue: var(--ds-brand-royal);
+  --public-electric: var(--ds-brand-electric);
+  --public-violet: #5b5bd6;
+  --public-cyan: #0e9fc0;
+  --public-coral: #c96a54;
+  --public-amber: #b87a0e;
+  --public-paper: var(--ds-surface-page);
+  --public-panel: var(--ds-surface-base);
+  --public-deep-navy: var(--ds-brand-navy);
+  --public-rule: var(--ds-border-default);
+  --public-rule-subtle: var(--ds-border-subtle);
+  --public-focus: var(--ds-focus-color);
+  --public-filter-count-ink: #475569;
+  --public-filter-count-surface: #e2e8f0;
+  --public-filter-count-active-ink: #003c8f;
+  --public-filter-count-active-surface: #dbeafe;
+  --public-radius: var(--ds-radius-card);
+  --public-radius-lg: var(--ds-radius-panel);
+
+  /* Stripe HDS Semantic Palette */
+  --hds-color-action-bg-solid: #061b38;
+  --hds-color-action-bg-solidHover: #03038a;
+  --hds-color-action-text-solid: #005ad4;
+  --hds-color-action-text-solidHover: #03038a;
+  --hds-color-heading-solid: #0a102d;
+  --hds-color-heading-subdued: #64748b;
+  --hds-color-text-solid: #0a102d;
+  --hds-color-text-soft: #425466;
+  --hds-color-text-subdued: #64748b;
+  --hds-color-surface-bg-quiet: #ffffff;
+  --hds-color-surface-bg-subdued: #f6f9fc;
+  --hds-color-surface-border-quiet: #e5edf5;
+  --hds-color-core-neutral-0: #ffffff;
+  --hds-focus-outline: 3px solid #635bff;
+  --hds-focus-outline-offset: 3px;
+  --hds-focus-outline-button-offset: 1px;
+
+  /* Hairlines & Spacing Tokens */
+  --public-hairline: #e2e8f0;
+  --public-hairline-subtle: #f1f5f9;
+  --public-hairline-quiet: #e5edf5;
+  --public-border-quiet: #e5edf5;
+
+  --hds-space-core-0: 0px;
+  --hds-space-core-1: 1px;
+  --hds-space-core-25: 2px;
+  --hds-space-core-50: 4px;
+  --hds-space-core-75: 6px;
+  --hds-space-core-100: 8px;
+  --hds-space-core-125: 10px;
+  --hds-space-core-150: 12px;
+  --hds-space-core-200: 16px;
+  --hds-space-core-250: 20px;
+  --hds-space-core-300: 24px;
+  --hds-space-core-350: 28px;
+  --hds-space-core-400: 32px;
+  --hds-space-core-500: 40px;
+  --hds-space-core-600: 48px;
+  --hds-space-core-700: 56px;
+  --hds-space-core-800: 64px;
+  --hds-space-core-900: 72px;
+  --hds-space-core-1000: 80px;
+  --hds-space-core-1200: 96px;
+
+  /* Section Spacing Rhythm Variables */
+  --public-section-space-y: var(--ds-layout-section-space);
+  --public-section-space-y-sm: var(--ds-layout-section-space-compact);
+  --public-section-max-width: var(--ds-layout-max);
+  --public-section-padding-x: 1.5rem;
+  --section-container-pbs: 56px;
+  --section-container-pbs-tb: 64px;
+  --section-container-pbs-dt: 96px;
+
+  /* Typography Scale Tokens */
+  --hds-font-weight-light: 300;
+  --hds-font-weight-normal: 400;
+  --hds-font-weight-medium: 500;
+  --hds-font-weight-semibold: 600;
+  --hds-font-weight-bold: 700;
+  --hds-font-weight-heavy: 700;
+
+  --public-font-weight-light: 300;
+  --public-font-weight-normal: var(--ds-type-weight-regular);
+  --public-font-weight-medium: var(--ds-type-weight-medium);
+  --public-font-weight-semibold: var(--ds-type-weight-semibold);
+  --public-font-weight-bold: var(--ds-type-weight-bold);
+
+  /* Default (Mobile <640px) Typography Scale */
+  --hds-font-heading-xxl-size: 2.125rem;
+  --hds-font-heading-xxl-lh: 1.03;
+  --hds-font-heading-xxl-ls: -0.025em;
+
+  --hds-font-heading-xl-size: 1.75rem;
+  --hds-font-heading-xl-lh: 1.07;
+  --hds-font-heading-xl-ls: -0.02em;
+
+  --hds-font-heading-lg-size: 1.375rem;
+  --hds-font-heading-lg-lh: 1.2;
+  --hds-font-heading-lg-ls: -0.02em;
+
+  --hds-font-heading-md-size: 1.25rem;
+  --hds-font-heading-md-lh: 1.2;
+  --hds-font-heading-md-ls: -0.01em;
+
+  --hds-font-heading-sm-size: 1.125rem;
+  --hds-font-heading-sm-lh: 1.25;
+  --hds-font-heading-sm-ls: -0.01em;
+
+  --hds-font-heading-xs-size: 1rem;
+  --hds-font-heading-xs-lh: 1.2;
+  --hds-font-heading-xs-ls: 0em;
+
+  --hds-font-heading-xxs-size: 0.875rem;
+  --hds-font-heading-xxs-lh: 1.2;
+  --hds-font-heading-xxs-ls: 0em;
+
+  --hds-font-text-xxl-size: 1.75rem;
+  --hds-font-text-xxl-lh: 1.03;
+  --hds-font-text-xxl-ls: -0.02em;
+
+  --hds-font-text-xl-size: 1.125rem;
+  --hds-font-text-xl-lh: 1.4;
+
+  --hds-font-text-lg-size: 1rem;
+  --hds-font-text-lg-lh: 1.4;
+
+  --hds-font-text-md-size: 1rem;
+  --hds-font-text-md-lh: 1.4;
+
+  --hds-font-text-sm-size: 0.875rem;
+  --hds-font-text-sm-lh: 1.4;
+
+  --hds-font-text-xs-size: 0.75rem;
+  --hds-font-text-xs-lh: 1.4;
+
+  --hds-font-text-xxs-size: 0.75rem;
+  --hds-font-text-xxs-lh: 1.45;
+
+  /* Corner Radii */
+  --hds-space-core-radius-none: 0px;
+  --hds-space-core-radius-xs: 2px;
+  --hds-space-core-radius-sm: 4px;
+  --hds-space-core-radius-md: 6px;
+  --hds-space-core-radius-lg: 16px;
+  --hds-space-core-radius-xl: 32px;
+  --hds-space-core-radius-round: 99999px;
+
+  /* Button Primitives */
+  --public-btn-radius: var(--ds-radius-control);
+  --public-btn-primary-bg: var(--ds-action-primary-bg);
+  --public-btn-primary-hover: #03038a;
+  --public-btn-border-width: 1px;
+
+  /* Header Dynamics */
+  --public-header-height: 72px;
+  --public-header-height-scrolled: 58px;
+
+  /* Stripe Fluid Card Shadows */
+  --stripe-shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  --stripe-shadow-card-hover:
+    0 12px 24px -4px rgba(0, 0, 0, 0.08), 0 4px 8px -2px rgba(0, 0, 0, 0.04);
+  --stripe-shadow-subtle: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+  --stripe-shadow-float:
+    0 20px 40px -12px rgba(6, 27, 56, 0.18), 0 8px 16px -8px rgba(0, 0, 0, 0.12);
+  --stripe-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.04);
+
+  /* HDS Shadows */
+  --hds-shadow-xs: 0 2px 10px rgba(0, 55, 112, 0.06), 0 1px 4px rgba(0, 59, 137, 0.04);
+  --hds-shadow-sm: 0 4px 14px rgba(0, 55, 112, 0.08), 0 2px 6px rgba(0, 59, 137, 0.05);
+  --hds-shadow-md: 0 8px 24px rgba(0, 55, 112, 0.1), 0 3px 8px rgba(0, 59, 137, 0.06);
+  --hds-shadow-lg: 0 13px 40px -10px rgba(0, 55, 112, 0.12), 0 5px 15px -5px rgba(0, 59, 137, 0.08);
+  --hds-shadow-xl:
+    0 20px 80px -16px rgba(0, 55, 112, 0.14), 0 10px 60px -16px rgba(0, 59, 137, 0.06);
+
+  /* Glassmorphism */
+  --stripe-glass-bg: rgba(255, 255, 255, 0.88);
+  --stripe-glass-border: 1px solid rgba(226, 232, 240, 0.8);
+  --stripe-glass-blur: blur(16px);
+
+  /* Pill geometry canonical (Round 53): sole pill authority is --ds-radius-pill
+     (src/design-system/tokens.css, 9999px). stripe-pill alias collapsed and
+     deleted — repo-wide grep showed internal-only consumers (4 usages in this
+     file, now rebound to var(--ds-radius-pill)); zero external consumers.
+     Byte-identical 9999px rendering where tokens load. */
+  --stripe-hover-lift: translateY(-2px);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --hds-font-heading-xxl-size: 3rem;
+    --hds-font-heading-xxl-lh: 1.03;
+
+    --hds-font-heading-xl-size: 2.125rem;
+    --hds-font-heading-xl-lh: 1.05;
+
+    --hds-font-heading-lg-size: 1.75rem;
+    --hds-font-heading-lg-lh: 1.07;
+
+    --hds-font-heading-md-size: 1.375rem;
+    --hds-font-heading-md-lh: 1.1;
+
+    --hds-font-heading-sm-size: 1.25rem;
+    --hds-font-heading-sm-lh: 1.12;
+
+    --hds-font-text-xxl-size: 2.125rem;
+    --hds-font-text-lg-size: 1.125rem;
+  }
+}
+
+@media (min-width: 940px) {
+  :root {
+    --hds-font-heading-xxl-size: 3.5rem;
+    --hds-font-heading-xxl-lh: 1.03;
+
+    --hds-font-heading-xl-size: 3rem;
+    --hds-font-heading-xl-lh: 1.03;
+
+    --hds-font-heading-lg-size: 2rem;
+    --hds-font-heading-lg-lh: 1.1;
+
+    --hds-font-heading-md-size: 1.625rem;
+    --hds-font-heading-md-lh: 1.12;
+
+    --hds-font-heading-sm-size: 1.375rem;
+    --hds-font-heading-sm-lh: 1.1;
+
+    --hds-font-text-xxl-size: 3rem;
+    --hds-font-text-xl-size: 1.25rem;
+    --hds-font-text-xs-size: 0.875rem;
+  }
+}
+
+html {
+  overflow-x: hidden;
+  scroll-behavior: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  font-family:
+    var(--font-jakarta),
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Dark surface steps for elements that pin hex values. */
+[data-theme="dark"] {
+  --ebg-dark-base: #0f2038;
+  --ebg-dark-raised: #13293f;
+  --ebg-dark-deep: #0a1729;
+  --ebg-dark-wash: #1b3350;
+  --ebg-dark-track: #274264;
+}
+
+/* Officer card size */
+:root {
+  --officer-card-w: clamp(310px, 30vw, 424px);
+  /* Bind card height to the viewport as well as the width: the active card
+     scales to ~1.05 and sits under the fixed header, so on short viewports
+     (e.g. 700px) a pure width-derived height clips the attendance block. */
+  --officer-card-h: clamp(480px, min(50vw, 78svh - 96px), 610px);
+}
+
+:root {
+  --ease-prototype: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep the existing light brand surfaces independent of the action palette. */
+:root:not([data-theme="dark"]) {
+  --ds-brand-royal: #061847;
+  --ds-brand-navy: #061847;
+  --ds-surface-brand: #061847;
+  --ds-surface-action: var(--ds-action-primary-bg);
+
+  /* FTE-SSC Projects Status Colors & Ambient Bloom Tokens */
+  --project-status-all: #094bc9;
+  --project-status-all-rgb: 9 75 201;
+  --project-status-completed: #1e926c;
+  --project-status-completed-rgb: 30 146 108;
+  --project-status-ongoing: #2d6cd6;
+  --project-status-ongoing-rgb: 45 108 214;
+  --project-status-proposed: #e2a076;
+  --project-status-proposed-rgb: 226 160 118;
+}
+
+.public-loader .public-loader-caption {
+  color: var(--ds-ink-muted);
+  font-family: var(--ds-type-family-sans);
+  font-size: var(--ds-type-body-sm-size);
+  font-weight: var(--ds-type-weight-medium);
+  line-height: var(--ds-type-body-sm-leading);
+  letter-spacing: var(--ds-type-body-sm-tracking);
+  text-transform: none;
+}
+
+/* Lane P (public fidelity): hero-file token binding per reconcile R1/R2.
+   Hero h1 + eyebrows use Inter; ink/accent/base are hero-file truth. */
+:root {
+  --font-display:
+    var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --hero-ink: #081a46;
+  --hero-accent: #094bc9;
+  --fluid-base: #edf4ff;
+}
+
+/* ------------------------------------------------------------------ */
+/* BrandMark — the real FTE-SSC logo as animated inline SVG             */
+/* ------------------------------------------------------------------ */
+
+.fte-brand-mark {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: inherit;
+}
+
+.fte-brand-mark--tone-brand {
+  color: var(--brand-royal, #094bc9);
+}
+
+[data-theme="dark"] .fte-brand-mark--tone-brand {
+  color: #9db9ff;
+}
+
+.fte-brand-mark--tone-light {
+  color: #f2f7ff;
+}
+
+.fte-brand-mark--animated {
+  transform-origin: 50% 50%;
+}
+
+.fte-brand-mark--animated .fte-brand-mark-part {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: brand-mark-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(120ms + var(--part-index, 0) * 110ms);
+}
+
+.fte-brand-mark--animated .fte-brand-mark-flame {
+  transform-origin: 50% 100%;
+  animation: brand-mark-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes brand-mark-rise {
+  from {
+    opacity: 0;
+    transform: translateY(7%);
+  }
+}
+
+:root {
+  --public-card-title-underline-thickness: 1.5px;
+  --public-card-title-underline-offset: 0.15em;
+  --public-card-title-underline-transition: text-decoration-color 260ms
+    cubic-bezier(0.16, 1, 0.3, 1);
+}

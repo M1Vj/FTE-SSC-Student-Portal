@@ -1,15 +1,14 @@
+import { redirect } from "next/navigation";
 import { getAdminStore } from "@/server/admin/get-store";
 import "../../../../styles/admin-page-settings.css";
 import "../../../../styles/admin-page-terms.css";
 import { SettingsClient } from "@/components/admin/settings/settings-client";
 import { AccountSetupClient } from "@/components/admin/settings/account-setup-client";
 import { EmailSettingsSection } from "@/components/admin/settings/email-section";
-import { StudentRosterSection } from "@/components/admin/settings/student-roster-section";
 import { CorrectionsE2ETestControl } from "@/components/admin/settings/corrections-e2e-test-control";
 import { requireAdminSection, requireSuperAdmin } from "@/server/admin/permissions";
 import { adminReader } from "@/server/admin/reader";
 import { resolveSettingsTab } from "@/components/admin/settings/settings-tab-state";
-import { getSettingsRosterAccess } from "@/server/admin/settings-roster-access";
 
 async function refreshAccounts() {
   "use server";
@@ -22,14 +21,12 @@ export default async function AdminSettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const access = await requireAdminSection("settings");
   const query = await searchParams;
-  const roster =
-    !access.isSuperAdmin || query.tab === "roster" ? await getSettingsRosterAccess(access) : null;
+  if (query.tab === "roster") redirect("/admin/roster");
+  const access = await requireAdminSection("settings");
   const capabilities = {
     canManageTerms: access.isSuperAdmin,
     canManageAccounts: access.isSuperAdmin,
-    canManageRoster: roster?.canManageRoster ?? access.isSuperAdmin,
     canManageEmail: access.isSuperAdmin,
   };
   const requestedTab = typeof query.tab === "string" ? query.tab : undefined;
@@ -39,9 +36,7 @@ export default async function AdminSettingsPage({
   const accessMessage =
     !access.isSuperAdmin && restrictedTab
       ? "Only a council admin can manage Terms, Officer accounts, and Email."
-      : requestedTab === "roster" && !capabilities.canManageRoster
-        ? "Managing the student roster requires roster access for this term."
-        : undefined;
+      : undefined;
   // The scoped reader, not the unscoped one: filterAuditByAccess classifies
   // site_settings audit rows as super-only, so a plain settings editor must not
   // receive another officer's actor email through this list.
@@ -81,11 +76,6 @@ export default async function AdminSettingsPage({
         accountsPanel={
           initialTab === "accounts" ? (
             <AccountSetupClient initialAccounts={accounts} refreshAccounts={refreshAccounts} />
-          ) : null
-        }
-        rosterPanel={
-          initialTab === "roster" && roster ? (
-            <StudentRosterSection {...roster.props} embedded />
           ) : null
         }
         emailPanel={initialTab === "email" ? <EmailSettingsSection /> : null}

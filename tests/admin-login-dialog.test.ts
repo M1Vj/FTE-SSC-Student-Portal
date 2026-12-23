@@ -10,7 +10,7 @@ import { chooseAdminLoginFocusTarget } from "../src/components/public/admin-logi
 // in tests/e2e/public-experience.spec.ts ("administrator access remains truthful
 // and wired": trigger opens the dialog, Escape closes, focus returns).
 const dialog = readFileSync("src/components/public/admin-login-dialog.tsx", "utf8");
-const accessPage = readFileSync("app/(access)/access/page.tsx", "utf8");
+const accessPage = readFileSync("app/(site)/(access)/access/page.tsx", "utf8");
 const accessEntry = readFileSync("src/components/public/access-entry.tsx", "utf8");
 const accessForm = readFileSync("src/components/public/access-form.tsx", "utf8");
 const shell = readFileSync("src/components/public/public-shell.tsx", "utf8");

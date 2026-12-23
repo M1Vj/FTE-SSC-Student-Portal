@@ -345,7 +345,22 @@ create table storage.objects(id uuid primary key,bucket_id text,name text,create
       await db.exec(
         "update clearance_roster_identities set display_name='Other Name' where student_id='S-1'",
       );
-      expect(await send("preview_roster", { input: rosterInput })).toEqual(previewBefore);
+      expect(previewBefore).toMatchObject({ candidateCount: 1, unresolvedCount: 0 });
+      // The officer learns which row to check, never the name verified elsewhere.
+      const conflicted = await send("preview_roster", { input: rosterInput });
+      expect(conflicted).toEqual({
+        ...previewBefore,
+        candidateCount: 0,
+        unresolvedCount: 1,
+        reviewed: [
+          {
+            ...previewBefore.reviewed[0],
+            status: "needs_review",
+            problems: ["verified_name_conflict"],
+          },
+        ],
+      });
+      expect(JSON.stringify(conflicted)).not.toContain("Other Name");
       await db.exec(
         "update clearance_roster_identities set display_name='Synthetic One' where student_id='S-1'",
       );

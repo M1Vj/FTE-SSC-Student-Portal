@@ -64,7 +64,7 @@ describe("document library collection and scrolling contract", () => {
     return result;
   }
 
-  it("keeps the ten-row list bound and internal scroll on screen while unclamping overflow for print (#442)", () => {
+  it("bounds the desktop list, uses page scrolling on phones and prints every row (#442)", () => {
     const css = readFileSync(
       resolve(process.cwd(), "src/design-system/reference-documents.css"),
       "utf8",
@@ -75,10 +75,10 @@ describe("document library collection and scrolling contract", () => {
       /\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*calc\(var\(--doc-row-height\)\s*\*\s*10[^}]*overflow-y:\s*auto;/,
     );
     expect(screenCss).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*?\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*calc\(var\(--doc-row-height\)\s*\*\s*10\);/,
+      /@media screen and \(max-width: 768px\)\s*\{\s*\.public-documents-section \.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/,
     );
-    expect(screenCss).not.toMatch(
-      /\.public-documents-list-region\[data-documents-scroll="true"\][^{]*\{[^}]*overflow-y:\s*visible;/,
+    expect(screenCss).toMatch(
+      /@media screen and \(max-width: 768px\)[\s\S]*?\[data-preview\] #docTable > \.record-row\[data-after-preview\] \{\s*display: none;/,
     );
     expect(css).toMatch(
       /@media print\s*\{[\s\S]*?\.public-documents-section\s+\.public-documents-list-region\[data-documents-scroll="true"\]\s*\{[^}]*max-height:\s*none;[^}]*overflow-y:\s*visible;[^}]*\}/,

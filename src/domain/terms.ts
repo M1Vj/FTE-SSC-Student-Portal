@@ -99,14 +99,17 @@ export function isConsecutiveAcademicYear(value: string): boolean {
   return Number(match[2]) - Number(match[1]) === 1;
 }
 
+let manilaDate: Intl.DateTimeFormat | undefined;
+
 /** Today in Asia/Manila as YYYY-MM-DD (matches the admin store convention). */
 export function manilaTodayISO(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  manilaDate ??= new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Manila",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(now);
+  });
+  const parts = manilaDate.formatToParts(now);
   const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
@@ -276,31 +279,6 @@ export type CurrentTermCandidate = Pick<
   AdminTerm,
   "id" | "isCurrent" | "isPublished" | "startsOn" | "endsOn"
 >;
-
-/**
- * Finds the first existing term whose dates overlap [startsOn, endsOn],
- * skipping `ignore` (the term being edited). Returns the overlap message
- * suffix term, or null.
- */
-export function findTermOverlap(
-  startsOn: string,
-  endsOn: string,
-  existing: readonly ExistingTermSpan[],
-  ignore?: { academicYear: string; semester: TermSemester },
-): ExistingTermSpan | null {
-  return (
-    existing.find((term) => {
-      if (
-        ignore &&
-        term.academicYear === ignore.academicYear &&
-        term.semester === ignore.semester
-      ) {
-        return false;
-      }
-      return term.startsOn <= endsOn && startsOn <= term.endsOn;
-    }) ?? null
-  );
-}
 
 /**
  * Current-term resolution shared by the sandbox and Supabase stores (and the

@@ -69,7 +69,7 @@ describe("primary durable sign-out", () => {
     async (kind) => {
       if (kind === "false") state.revoke.mockResolvedValue(false);
       else state.revoke.mockRejectedValue(new Error("synthetic outage"));
-      const { logout } = await import("../app/(public)/access/actions");
+      const { logout } = await import("../app/(site)/(public)/access/actions");
       await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
       expect(state.revoke).toHaveBeenCalledWith("primary-test", "https://board.example");
       expect(state.sets).toEqual(
@@ -82,14 +82,14 @@ describe("primary durable sign-out", () => {
   );
 
   it("Given confirmed durable revocation, Then returns to the public homepage", async () => {
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/");
     expect(state.revoke).toHaveBeenCalledOnce();
   });
 
   it("Given unavailable primary state and a primary cookie, Then warns without unauthenticated revocation", async () => {
     state.accounts = [];
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
     expect(state.revoke).not.toHaveBeenCalled();
   });
@@ -97,7 +97,7 @@ describe("primary durable sign-out", () => {
   it("Given malformed cookies, Then clears them and returns quietly", async () => {
     state.accounts = [];
     state.jar.set("__Host-fte-local-admin", "invalid");
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/");
     expect(state.revoke).not.toHaveBeenCalled();
   });
@@ -111,7 +111,7 @@ describe("primary durable sign-out", () => {
     const admB = deriveAdminAdmissionId("primary", account.username, tokenB, account.secret)!;
     expect(admA).not.toBe(admB);
 
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
 
     // Stale Primary A mismatch leaves Primary B intact.
     await expect(logout(admA)).rejects.toThrow("redirect:/");
@@ -151,7 +151,7 @@ describe("primary durable sign-out", () => {
     const admB = deriveAdminAdmissionId("primary", account.username, tokenB, account.secret)!;
     state.accounts = [];
 
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
 
     // (a) Matching admissionId during outage clears cookies, warns, and redirects to partial sign-out.
     vi.stubEnv("LOCAL_ADMIN_SESSION_SECRET", account.secret);

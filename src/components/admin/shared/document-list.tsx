@@ -304,7 +304,6 @@ export function DocumentList({
           help,
           end: (
             <Button
-              className={styles.target}
               type="button"
               variant="secondary"
               disabled={documents === null}

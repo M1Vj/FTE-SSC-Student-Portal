@@ -16,7 +16,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { logout } from "../../../app/(public)/access/actions";
+import { logout } from "../../../app/(site)/(public)/access/actions";
 import { usePublicTheme } from "../public/theme-provider";
 import { FteSscMark } from "../brand/fte-ssc-mark";
 import { nextMenuIndex } from "./projects/editor/menu-navigation";
@@ -36,6 +36,7 @@ import {
   RecordsIcon,
   SettingsIcon,
   ShieldIcon,
+  StudentsIcon,
   TrashIcon,
 } from "../ui/icons";
 import { SamplePreviewProvider } from "../ui/sample-preview";
@@ -78,7 +79,7 @@ export type AdminShellProps = {
 type NavItem = {
   href: string;
   label: string;
-  section: AdminSection | "approvals" | "trash";
+  section: AdminSection | "approvals" | "roster" | "trash";
   count?: number;
   icon: ComponentType<{ className?: string }>;
 };
@@ -119,6 +120,7 @@ export const adminNavGroups: NavGroup[] = [
     label: "Setup",
     items: [
       { href: "/admin/officers", label: "Officers", section: "officers", icon: OfficersIcon },
+      { href: "/admin/roster", label: "Student roster", section: "roster", icon: StudentsIcon },
       { href: "/admin/settings", label: "Settings", section: "settings", icon: SettingsIcon },
       { href: "/admin/trash", label: "Trash", section: "trash", icon: TrashIcon },
     ],
@@ -281,6 +283,10 @@ export const PAGE_PURPOSE: Record<string, { title: string; body: string }> = {
   officers: {
     title: "Officers",
     body: "Officers lists who holds each role this term. Keep names and roles current so students know who to approach.",
+  },
+  roster: {
+    title: "Student roster",
+    body: "Student roster lists this term's students. Add, import or correct them here, then review every change before saving.",
   },
   settings: {
     title: "Settings",
@@ -779,7 +785,7 @@ function AccountMenu({ identity, testMode }: { identity: AdminIdentity; testMode
   const initial = source.charAt(0).toUpperCase() || "?";
   const who = (identity.displayName || identity.email || "").trim();
   // The visible name collapses on phones, so the button name always carries
-  // the identity (and test mode, which is otherwise only an amber dot there).
+  // the identity (and test mode, which is otherwise only in the menu).
   const accountLabel = who
     ? `Account menu for ${who}${testMode ? ", Test mode" : ""}`
     : "Account menu";
@@ -804,7 +810,6 @@ function AccountMenu({ identity, testMode }: { identity: AdminIdentity; testMode
               aria-hidden="true"
               data-initial={initial}
             />
-            {testMode ? <span className="admin-account-testdot" aria-hidden="true" /> : null}
           </span>
           <span className="admin-account-name">{identity.displayName}</span>
           {testMode ? <span className="admin-kit-sr-only">, Test mode</span> : null}
@@ -969,6 +974,7 @@ function ShellBody({
   const visible = (section: NavItem["section"]) => {
     if (section === "approvals" || section === "trash") return identity.isSuperAdmin === true;
     if (section === "clearance") return clearanceSetupVisible;
+    if (section === "roster") return identity.isSuperAdmin === true || allowed.has("clearance");
     return section === "dashboard" || allowed.has(section);
   };
   const groups = adminNavGroups

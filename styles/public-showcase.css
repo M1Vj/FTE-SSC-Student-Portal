@@ -448,52 +448,6 @@
   color: #f2f7ff;
 }
 
-/* ------------------------------------------------------------------ */
-/* BrandMark — the real FTE-SSC logo as animated inline SVG             */
-/* ------------------------------------------------------------------ */
-
-.fte-brand-mark {
-  display: block;
-  width: 100%;
-  height: auto;
-  color: inherit;
-}
-
-.fte-brand-mark--tone-brand {
-  color: var(--brand-royal, #094bc9);
-}
-
-[data-theme="dark"] .fte-brand-mark--tone-brand {
-  color: #9db9ff;
-}
-
-.fte-brand-mark--tone-light {
-  color: #f2f7ff;
-}
-
-.fte-brand-mark--animated {
-  transform-origin: 50% 50%;
-}
-
-.fte-brand-mark--animated .fte-brand-mark-part {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: brand-mark-rise 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(120ms + var(--part-index, 0) * 110ms);
-}
-
-.fte-brand-mark--animated .fte-brand-mark-flame {
-  transform-origin: 50% 100%;
-  animation: brand-mark-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-}
-
-@keyframes brand-mark-rise {
-  from {
-    opacity: 0;
-    transform: translateY(7%);
-  }
-}
-
 @media (max-width: 1120px) {
   .reference-shell.reference-shell .home-hero .hero-inner {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 0.8fr);
@@ -681,7 +635,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   :is(.carousel-control, .officers-arrow, .event-index-arrow):hover:not(:disabled) {
   border-color: var(--brand-ink);
   background: var(--brand-ink);
-  color: #fff;
+  color: var(--ds-surface-base);
   transform: translateY(-2px);
 }
 
@@ -1165,16 +1119,6 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 }
 
-@media (max-width: 460px) {
-  .public-experience #funds .bar-wrap {
-    width: 48px;
-  }
-
-  .public-experience #funds .focus-layout {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* Documents                                                           */
 /* ------------------------------------------------------------------ */
@@ -1455,7 +1399,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   #docTable
   > :is(.public-documents-column-headings, .record-row) {
   padding-inline: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(100px, 160px) 120px 136px;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 160px) 120px 148px;
 }
 
 .reference-shell.reference-shell #documents .record-open {
@@ -1492,7 +1436,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   transform: translateX(3px);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
   .reference-shell.reference-shell #documents .public-documents-panel {
     --document-inset: 16px;
   }
@@ -1550,6 +1494,20 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   .reference-shell.reference-shell #documents .record-open {
     grid-area: action;
     align-self: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .reference-shell.reference-shell #documents #docTable > .record-row.record-row {
+    grid-template-areas: "title title" "type action" "date action";
+    gap: 6px 8px;
+    padding: 16px 8px;
+    contain-intrinsic-size: auto 112px;
+  }
+
+  .reference-shell.reference-shell #documents #docTable .record-open {
+    min-width: 0;
+    padding-inline: 8px;
   }
 }
 
@@ -2189,7 +2147,7 @@ html[data-scroll-reveal-ready] [data-reveal][data-revealed] {
   }
 }
 
-.reference-shell[data-public-route="home"] > [data-public-main] {
+.reference-shell[data-public-route="home"] > [data-public-main]:has(.home-hero) {
   padding-top: 0;
 }
 
