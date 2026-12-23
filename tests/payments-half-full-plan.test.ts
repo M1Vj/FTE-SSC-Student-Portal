@@ -138,6 +138,22 @@ describe("Q16 half-or-full payment domain support", () => {
     expect(halfPaymentCents(9999)).toBe(5000);
   });
 
+  it("saves a student ID with its dashes, whichever separators were typed", () => {
+    const pay = (studentId: string) => {
+      const input = submissionInput();
+      return prepareSubmission(
+        { ...baseContribution(), allowHalfPayment: false },
+        { ...input, identity: { ...input.identity, studentId } },
+        [],
+      ).identity.studentId;
+    };
+    for (const typed of ["23190241", "23/1/90241", "23 1 90241", "23-1-90241"])
+      expect(pay(typed)).toBe("23-1-90241");
+    expect(pay("s-01")).toBe("S-01");
+    for (const typed of ["23/1/9024", "S/01", "S 01"])
+      expect(() => pay(typed)).toThrow("Enter a valid student ID.");
+  });
+
   it("fails closed when paymentPlan is half on a full-only payable or invalid", () => {
     const fullOnly = { ...baseContribution(), allowHalfPayment: false };
     expect(() =>

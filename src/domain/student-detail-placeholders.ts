@@ -9,6 +9,8 @@
  * expressions or single-pass string checks — zero catastrophic backtracking / ReDoS).
  */
 
+import { readStudentId, STUDENT_ID_EXAMPLE } from "./student-id";
+
 export const STUDENT_DETAIL_PLACEHOLDER_FIELDS = [
   "studentId",
   "name",
@@ -44,7 +46,7 @@ export const STUDENT_DETAIL_PLACEHOLDER_LABELS: Readonly<
 export const STUDENT_DETAIL_PLACEHOLDER_EXAMPLES: Readonly<
   Record<StudentDetailPlaceholderField, string>
 > = {
-  studentId: "23-1-00241",
+  studentId: STUDENT_ID_EXAMPLE,
   name: "Dela Cruz, Juan",
   program: "BSEd-English",
   year: "3",
@@ -420,6 +422,9 @@ export function validateStudentDetailAgainstPlaceholder(
   const rule = derivePlaceholderRule(field, trimmedPlaceholder);
   if (!rule) return null;
   if (rule.test(trimmedValue)) return null;
+  // Forms save an ID typed as 23100241 with its dashes, so check the form that is saved.
+  const savedId = field === "studentId" ? readStudentId(trimmedValue) : null;
+  if (savedId && rule.test(savedId)) return null;
   const suffix = rule.example.endsWith(".") ? "" : ".";
   return `${STUDENT_DETAIL_PLACEHOLDER_LABELS[field]} must follow the format: ${rule.example}${suffix}`;
 }

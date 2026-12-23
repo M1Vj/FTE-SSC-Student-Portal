@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Button } from "../../ui/buttons";
 import { Dialog } from "../../ui/dialogs";
 import { CheckboxField, TextField } from "../../ui/fields";
+import { useAdminIdentity } from "../../ui/admin-identity";
 import { fields, labels, type Row, issues } from "./draft";
 import { knownIds, marker, settleId } from "./grid-state";
 import { Icon, rowIcons } from "./parts";
@@ -56,6 +57,7 @@ export function Review({
   close: () => void;
   update: (rows: Row[]) => void;
 }) {
+  const { isSuperAdmin } = useAdminIdentity();
   const [confirmed, setConfirmed] = useState(false);
   const [page, setPage] = useState(0);
   const { boot, busy, preview, previewDirty, sourceNote, setSourceNote } = save;
@@ -322,8 +324,8 @@ export function Review({
                       {boot.roster.profiles &&
                         !row.original &&
                         !row.exclude &&
-                        (row.sameStudent ||
-                          result?.problems.includes("verified_name_conflict")) && (
+                        (row.sameStudent || result?.problems.includes("verified_name_conflict")) &&
+                        (isSuperAdmin ? (
                           <CheckboxField
                             label="Same student, use this name"
                             checked={!!row.sameStudent}
@@ -331,7 +333,12 @@ export function Review({
                               change(row, { sameStudent: event.currentTarget.checked })
                             }
                           />
-                        )}
+                        ) : (
+                          <p>
+                            If the ID is right, ask a council admin to add this student. Exclude the
+                            row to save the rest.
+                          </p>
+                        ))}
                       <CheckboxField
                         label="Exclude from this save"
                         checked={row.exclude}

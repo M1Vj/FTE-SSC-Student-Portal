@@ -121,7 +121,7 @@ PAGE = Page(
                         control(109, Kind.BUTTON, "Back to roster", "Keeps exclusions, corrections and reasons in the draft for the next preview.", REVIEW),
                         control(119, Kind.INPUT_TEXT, "Source note", "Identifies the batch source. Individual file evidence takes priority for each row.", REVIEW),
                         control(145, Kind.INPUT_TEXT, "Correct student ID", "Changes a proposed ID for this review while preserving the original source row.", REVIEW),
-                        control(146, Kind.CHECKBOX, "Same student, use this name", "Acknowledges a verified ID with a different name in another term. Requires a reason and term profiles. The earlier name stays private.", REVIEW),
+                        control(146, Kind.CHECKBOX, "Same student, use this name", "Council admins only; other officers are asked to go to one. Acknowledges a verified ID with a different name in another term. Requires a reason and term profiles. The earlier name stays private.", REVIEW),
                         control(147, Kind.CHECKBOX, "Exclude from this save", "Leaves the row out of the save, clears its correction and requires a reason.", REVIEW),
                         control(148, Kind.BUTTON, "Check corrections", "Revalidates decisions and retained rows. A stale review clears obsolete decisions and keeps the source rows.", REVIEW),
                         control(149, Kind.CHECKBOX, "I checked the exact student IDs and approve these changes", "Enables Save only after the preview and source checks pass.", REVIEW),

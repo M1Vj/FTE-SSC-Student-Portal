@@ -239,6 +239,12 @@ export function createRosterSetup(deps: {
       (input.details || input.resolutions?.some((d) => d?.action === "same_student"))
     )
       throw new RosterPreviewError("Use a profile-capable roster.", 400);
+    // Saving this makes a name verified in another term readable, so it needs a council admin.
+    if (
+      !deps.actor.startsWith("primary:") &&
+      input.resolutions?.some((d) => d?.action === "same_student")
+    )
+      throw new RosterPreviewError("Only a council admin can confirm the same student.", 400);
     return previewScopedRoster(input, {
       ...deps.preview,
       compareNames: deps.resolveUnscopedIdentities
