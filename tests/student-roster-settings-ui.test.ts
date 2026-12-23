@@ -69,6 +69,7 @@ vi.mock("next/navigation", () => ({
 import RosterPage from "../app/(admin)/admin/roster/page";
 import LegacyRosterPage from "../app/(admin)/admin/settings/roster/page";
 import AdminSettingsPage from "../app/(admin)/admin/settings/page";
+import { AdminIdentityProvider } from "@/components/admin/ui/admin-identity";
 import { ClearanceOperatorSetup } from "@/components/admin/clearance/operator-setup";
 import {
   StudentRosterSection,
@@ -966,6 +967,31 @@ describe.skipIf(!jsdomModule)("mounted student roster settings UI", () => {
       ).toBe(false);
     });
   });
+  it("sends an officer to a council admin when an ID has another verified name", async () => {
+    const send = vi.fn(async (_url: unknown, init?: RequestInit) =>
+      JSON.parse(String(init?.body)).action === "preview_roster"
+        ? payload({
+            sourceDigest: stageDigest,
+            candidateCount: 0,
+            unresolvedCount: 1,
+            reviewed: [{ row: 1, status: "needs_review", problems: ["verified_name_conflict"] }],
+          })
+        : payload({
+            termId: "term",
+            templateId: "template",
+            termLabel: "Sample",
+            roster: { revision: 1, identities: [], memberships: [], profiles: {} },
+          }),
+    );
+    const win = await mountInJsdom(send);
+    const container = await renderMounted(createElement(StudentRosterSection), win);
+    await paste(container, "23-1-90004\tÑa");
+    await act(async () => button(container, "Review and save (1)").click());
+    expect(container.textContent).toContain("ask a council admin to add this student");
+    expect(container.textContent).not.toContain("Same student, use this name");
+    expect(inputByLabel(container, "Exclude from this save")).toBeDefined();
+  });
+
   it("requires explicit confirmation for an earlier verified name and releases only an unapplied review", async () => {
     let handle = "";
     const send = vi.fn(async (_url: unknown, init?: RequestInit) => {
@@ -1022,7 +1048,14 @@ describe.skipIf(!jsdomModule)("mounted student roster settings UI", () => {
       });
     });
     const win = await mountInJsdom(send);
-    const container = await renderMounted(createElement(StudentRosterSection), win);
+    const container = await renderMounted(
+      createElement(
+        AdminIdentityProvider,
+        { identity: { displayName: "", email: "", isSuperAdmin: true } },
+        createElement(StudentRosterSection),
+      ),
+      win,
+    );
     await paste(container, "23-1-90004\tÑa");
     await act(async () => button(container, "Review and save (1)").click());
     await setInputValue(inputByLabel(container, "Source note"), "Verified list");

@@ -44,8 +44,12 @@ describe("student detail placeholder validation derivation", () => {
     expect(validateStudentDetailAgainstPlaceholder("studentId", "2024-0001", "23-1-00241")).toBe(
       "Student ID must follow the format: 23-1-00241.",
     );
-    expect(validateStudentDetailAgainstPlaceholder("studentId", "23100241", "23-1-00241")).toBe(
-      "Student ID must follow the format: 23-1-00241.",
+    // Saved with its dashes, so it meets the format.
+    expect(
+      validateStudentDetailAgainstPlaceholder("studentId", "23100241", "23-1-00241"),
+    ).toBeNull();
+    expect(validateStudentDetailAgainstPlaceholder("studentId", "23100241", "VSU-2026-001")).toBe(
+      "Student ID must follow the format: VSU-2026-001.",
     );
     expect(validateStudentDetailAgainstPlaceholder("studentId", "23-1-0024", "23-1-00241")).toBe(
       "Student ID must follow the format: 23-1-00241.",

@@ -1,6 +1,4 @@
-import { STUDENT_DETAIL_PLACEHOLDER_EXAMPLES } from "./student-detail-placeholders";
-
-export const STUDENT_ID_EXAMPLE = STUDENT_DETAIL_PLACEHOLDER_EXAMPLES.studentId;
+export const STUDENT_ID_EXAMPLE = "23-1-00241";
 export const STUDENT_ID_PROBLEM = `Use the format ${STUDENT_ID_EXAMPLE}: year, semester, number.`;
 
 /**
