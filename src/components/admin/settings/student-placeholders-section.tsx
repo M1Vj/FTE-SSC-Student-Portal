@@ -46,15 +46,11 @@ export function StudentPlaceholdersSection({
                   <TextField
                     id={id}
                     label={STUDENT_DETAIL_PLACEHOLDER_LABELS[field]}
-                    placeholder={`e.g. ${STUDENT_DETAIL_PLACEHOLDER_EXAMPLES[field]}`}
+                    placeholder={STUDENT_DETAIL_PLACEHOLDER_EXAMPLES[field]}
                     value={current}
                     maxLength={MAX_STUDENT_PLACEHOLDER_LENGTH}
                     error={error}
-                    hint={
-                      preview
-                        ? `Validation rule: ${preview.summary}`
-                        : "No format restriction (accepts any valid input)."
-                    }
+                    hint={preview ? `Validation rule: ${preview.summary}` : undefined}
                     onChange={(event) =>
                       onChange({
                         ...value,

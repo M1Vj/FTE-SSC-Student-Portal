@@ -565,17 +565,6 @@
   }
 }
 
-/* Lane P (public fidelity): hero-file token binding per reconcile R1/R2.
-   Hero h1 + eyebrows use Inter; ink/accent/base are hero-file truth. */
-:root {
-  --font-display:
-    var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  --hero-ink: #081a46;
-  --hero-accent: #094bc9;
-  --fluid-base: #edf4ff;
-}
-
 .reference-shell .event-hero h1 {
   font-family: var(--font-display);
   color: var(--hero-ink);

@@ -1,4 +1,5 @@
 import { money, pesosToCents, type Payable } from "./payments";
+import { readStudentId } from "./student-id";
 import { STUDENT_CSV_COLUMNS, studentCsvColumn } from "./student-roster-csv";
 
 export type ClassStudent = {
@@ -13,7 +14,7 @@ export const MAX_CLASS_ROWS = 200;
 export function parseClassList(text: string): { students: ClassStudent[]; problems: string[] } {
   const students: ClassStudent[] = [];
   const problems: string[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const input = text.replace(/^\uFEFF/, "");
   // Pick the first separator outside quotes; commas inside TSV cells stay literal.
   let quoted = false;
@@ -61,16 +62,23 @@ export function parseClassList(text: string): { students: ClassStudent[]; proble
         }
       } else {
         const get = (key: keyof ClassStudent) => cells[columns.indexOf(key)] ?? "";
-        const studentId = get("studentId");
+        const typedId = get("studentId");
+        const studentId = readStudentId(typedId) ?? typedId;
         const name = get("name");
         const key = studentId.toUpperCase();
+        const earlier = seen.get(key);
         if (cells.length > columns.length)
           problems.push(`Row ${row}, column ${columns.length + 1}: unexpected column`);
         else if (!studentId) problems.push(`Row ${row}: student ID is missing`);
         else if (!name) problems.push(`Row ${row}: name is missing`);
-        else if (seen.has(key)) problems.push(`Row ${row}: ${studentId} appears twice`);
+        else if (earlier !== undefined)
+          problems.push(
+            earlier.toUpperCase() === typedId.toUpperCase()
+              ? `Row ${row}: ${typedId} appears twice`
+              : `Row ${row}: ${typedId} and ${earlier} are the same student ID`,
+          );
         else {
-          seen.add(key);
+          seen.set(key, typedId);
           students.push({
             studentId,
             name,

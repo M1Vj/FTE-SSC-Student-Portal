@@ -17,7 +17,12 @@ import type {
   AdminRecordStatus,
 } from "@/domain/admin-data";
 import type { SiteSettings } from "@/domain/site-settings";
-import type { AdminTerm, CreateTermInput, TermPatch } from "@/domain/terms";
+import {
+  manilaTodayISO,
+  type AdminTerm,
+  type CreateTermInput,
+  type TermPatch,
+} from "@/domain/terms";
 import type { AdminMode, AdminResult } from "./result";
 import type {
   CreateExpenseInput,
@@ -55,14 +60,7 @@ export const EXPENSE_CATEGORIES = optionValues(undefined, "financeCategories");
 export const RECORD_TYPES = optionValues(undefined, "documentTypes");
 
 export function meetingStatus(date: string, now = new Date()): "Upcoming" | "Today" | "Held" {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Manila",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  const today = `${value("year")}-${value("month")}-${value("day")}`;
+  const today = manilaTodayISO(now);
   if (date > today) return "Upcoming";
   if (date === today) return "Today";
   return "Held";

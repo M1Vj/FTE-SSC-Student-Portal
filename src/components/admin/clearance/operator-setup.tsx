@@ -374,7 +374,7 @@ function ClearanceOperatorSetupInner({
       <>
         {/* Start a fresh document when switching scoped admin workspaces. */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/admin/settings/roster">{label}</a>
+        <a href="/admin/roster">{label}</a>
       </>
     ) : (
       label
@@ -389,7 +389,7 @@ function ClearanceOperatorSetupInner({
         <p>
           Work through the steps in order. Each student gets one clearance record, and officers
           review students and sign off from the desk once requirements are met. The student list
-          lives in {rosterLink("Settings → Student roster")}.
+          lives in {rosterLink("Student roster")}.
         </p>
       </header>
       {error && (
@@ -400,7 +400,7 @@ function ClearanceOperatorSetupInner({
       {!boot && error && (
         <nav aria-label="Clearance setup recovery" className="clearance-operator-setup__nav">
           {canManageRoster && (
-            <ButtonLink variant="primary" href="/admin/settings/roster">
+            <ButtonLink variant="primary" href="/admin/roster">
               Open student roster
             </ButtonLink>
           )}
@@ -439,7 +439,7 @@ function ClearanceOperatorSetupInner({
               data-tone="info"
             >
               A student roster import from an earlier session is still waiting. Review it in{" "}
-              {rosterLink("Settings → Student roster")}.
+              {rosterLink("Student roster")}.
             </p>
           )}
           <SetupProgress steps={steps} />
@@ -498,7 +498,7 @@ function ClearanceOperatorSetupInner({
                 data-tone="warning"
               >
                 No verified students are imported for this term yet. Import and confirm the roster
-                in {rosterLink("Settings → Student roster")} before approving a checklist.
+                in {rosterLink("Student roster")} before approving a checklist.
               </p>
             )}
             {canManageRoster ? (
@@ -507,14 +507,14 @@ function ClearanceOperatorSetupInner({
                 {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
                 <a
                   className={`admin-ui-button admin-ui-button--${step("roster").state === "next" ? "primary" : "secondary"} clearance-setup-step__action`}
-                  href="/admin/settings/roster"
+                  href="/admin/roster"
                 >
                   Open student roster
                 </a>
               </>
             ) : (
               <p className="clearance-operator-setup__hint">
-                Ask an officer with Settings access to import the roster.
+                Ask a council admin to import the roster.
               </p>
             )}
           </section>
@@ -569,8 +569,7 @@ function ClearanceOperatorSetupInner({
             </div>
             <p>
               Approving locks this exact checklist together with the roster in{" "}
-              {rosterLink("Settings → Student roster")}. Making it live lets you create student
-              records.
+              {rosterLink("Student roster")}. Making it live lets you create student records.
             </p>
             {!latest && (
               <p className="clearance-operator-setup__hint">Save a checklist in step 2 first.</p>

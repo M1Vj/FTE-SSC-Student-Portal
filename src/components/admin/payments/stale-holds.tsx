@@ -115,7 +115,7 @@ export function StaleHolds({
               setSelected([]);
             }}
           />
-          <Button disabled={busy} onClick={load}>
+          <Button className="pay-add-action" disabled={busy} onClick={load}>
             Find stale pending submissions
           </Button>
           <p>
@@ -123,7 +123,7 @@ export function StaleHolds({
             to review the next batch.
           </p>
           {rows.map((s) => (
-            <label key={s.id}>
+            <label key={s.id} className="pay-hold-row">
               <input
                 type="checkbox"
                 disabled={busy || days !== loadedDays}
@@ -133,9 +133,11 @@ export function StaleHolds({
                     e.target.checked ? [...old, s.id] : old.filter((id) => id !== s.id),
                   )
                 }
-              />{" "}
-              {s.reference} · {s.identity.name} · {s.quantity} items ·{" "}
-              {new Date(s.createdAt).toLocaleString("en-PH")}
+              />
+              <span>
+                {s.reference} · {s.identity.name} · {s.quantity} items ·{" "}
+                {new Date(s.createdAt).toLocaleString("en-PH")}
+              </span>
             </label>
           ))}
           <TextareaField

@@ -1,56 +1,154 @@
-from model import Element, Kind, Page, Region, Saves
+"""Student roster page."""
+
+from model import Dialog, Element, Kind, Page, Region, Saves
 
 CLIENT = "src/components/admin/settings/student-roster-section.tsx"
+ROOT = "src/components/admin/settings/roster/"
+DIRECTORY = ROOT + "directory.tsx"
+GRID = ROOT + "grid.tsx"
+PHONE = ROOT + "phone.tsx"
+IMPORT = ROOT + "import-file.tsx"
+REVIEW = ROOT + "review.tsx"
+CONFIRM = ROOT + "confirmation.tsx"
 ROUTE = "app/api/admin/settings/roster/route.ts"
 
+
+def control(number, kind, label, does, source, saves=Saves.ON_SCREEN_ONLY, options=()):
+    return Element(
+        id=f"RST-{number}", kind=kind, label=label, does=does, source=source,
+        saves=saves, options=list(options),
+        evidence=[ROUTE] if saves == Saves.SAVES_TO_SITE else [],
+    )
+
+
 PAGE = Page(
-    id="RST", title="Student roster", route="/admin/settings?tab=roster",
-    file="app/(admin)/admin/settings/page.tsx",
-    purpose="Verify and import exact student IDs and term memberships from the Settings Student roster tab, with the standalone roster page retained for clearance operators without Settings access.",
+    id="RST", title="Student roster", route="/admin/roster",
+    file="app/(admin)/admin/roster/page.tsx",
+    purpose="Find students, add or correct their term details and review exactly what will change before saving.",
     notes=[
-        "Settings access alone grants no student roster read or import authority. Durable primary administrators and active officer accounts with the Clearance section derive effective term read/configure access from current account-based authority, so they need no added roster or import grant. Every PostgreSQL operator transaction enforces that account-based term authority through clearance_assert_roster_plan_access and clearance_assert_roster_import_access (which delegates directly to clearance_assert_roster_plan_access rather than checking a separate clearance_roster_import_grants row).",
-        "Settings users open the roster as ?tab=roster when the primary administrator or a Settings user with current roster operator access loads Settings; src/server/admin/settings-roster-access.ts resolves the shared tab and standalone route props. The standalone /admin/settings/roster route redirects every super-admin or Settings-section user to the tab, keeps the full workspace for clearance operators without Settings access, and fails closed with notFound() for everyone else. StudentRosterPage checks getAdminAccess(), clearanceSetupAvailable(), readClearanceOperatorSession(), SSR DB hasRosterOperatorAccess(session) (active read and configure grants on scope.termId via readOperatorContextOnConnection()), and deskAvailable (clearanceReleaseAvailable() with an active readClearanceOfficerSession()); non-Settings officers fail closed with notFound() when setup is unavailable, the operator session is missing or errors, or hasRosterOperatorAccess returns false, while super admins without setup scope, an operator session, or DB grants render with operatorAuthorized=false.",
-        "ROUTE_TITLES in src/components/admin/ui/page-title.tsx omits any static /admin/settings pre-hydration parent for the standalone /admin/settings/roster route so non-Settings officers never flash a Settings breadcrumb before StudentRosterSection sets its dynamic parent; the Settings roster tab renders inside the Settings page title. Standalone back navigation covers all 3 fallback targets: Back to settings (/admin/settings) when canAccessSettings is true, Back to clearance (/admin/clearance) for non-Settings officers when deskAvailable is true, and Back to clearance setup (/admin/clearance/setup) otherwise.",
-        "Preview and staging leave identities and term memberships unchanged until the displayed exact IDs are explicitly reviewed and confirmed.",
-        "Upload Excel (.xlsx), CSV, or TSV files up to 10 MB with up to 5,000 students per file and per term. For files with more than 2,000 students, choose Import batch, then load, preview, stage, and confirm each batch from the same file. Preview and stage requests accept up to 2,000 rows, corrections/exclusions, or attestations per array and up to 4 MiB of JSON.",
-        "The generated audit plan has a separate 2 MiB storage limit. A large list can pass preview and exceed that limit during staging.",
-        "Session-scoped recovery stores only operation handles and dismissedHandles in browser storage, migrates valid legacy setup handles safely, and surfaces active-only durable server-journaled pendingHandles without automatic replay. Malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries in sessionStorage preserve their exact bytes untouched and fail closed (storageReady=false, uncertain=true, mutation controls disabled with recovery-storage alert), while valid configuration/initialization-only legacy entries remain usable.",
-        "readRosterState() reads the scoped term roster context and up to 4,999 active unresolved journal handles in one PostgreSQL operator transaction via bounded null-handle clearance_roster_setup_read(..., NULL::uuid, ...) without per-draft savepoints or payload parsing, failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles; app/api/admin/settings/roster/route.ts also exports explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders.",
-        'Pre-journal validation returns 400 or 409 feedback without locking recovery; HTTP 409 on preview_roster or stage_roster automatically resets stale preview, previewDirty, and row correction, exclude, and reason fields (omitting unpreviewed resolutions while retaining source notes), updateRow tracks the optional source note alongside correction, exclude, and reason in previewDirty and enforces exclude/correction mutual exclusion, and only server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft") can be dismissed into dismissedHandles (advancing immediately to the next active handle in pendingHandles), while unconfirmed "pending" / "unconfirmed" operations remain non-dismissible and keep mutation controls locked until the server confirms whether the original operation applied or expired (Check original roster result / Check saved roster).',
+        "Settings access alone does not grant access to student records. The server verifies the setup scope, signed operator session and current term read and configure authority. A durable primary administrator or an active officer with the Clearance section needs no separate import grant.",
+        "The page has its own menu item below Officers, shown to council admins and officers with Clearance. Old Settings links redirect to it. The local sandbox opens an in-memory sample. Read-only mode keeps search and export available. Disconnected and unauthorized screens return no student list.",
+        "With term profiles, the name, program, year and archive status apply to this term. Clearance keeps the verified identity. New attendance and payment lists use the active directory. Existing lists and history stay intact. An older database supports additions only.",
+        "Changes remain local until Save. Leaving with a draft opens the navigation guard. A source note alone does not trigger it.",
     ],
     children=[
         Region(
-            id="RST-R1",
-            title="Shared term student roster",
-            does="Loads current verified term memberships and separates row editing, preview/correction review, staging, recovery inspection, server-authoritative terminal non-applied handle dismissal, and explicit import confirmation.",
-            source=CLIENT,
+            id="RST-R1", title="Access and navigation", source=CLIENT,
+            does="Shows the access state, any unsaved or unfinished save, and a quiet link to clearance setup below the table.",
+            children=[
+                control(101, Kind.FEATURE, "StudentRosterPage", "Opens for council admins and officers with Clearance. Other requests fail closed.", "app/(admin)/admin/roster/page.tsx"),
+                control(102, Kind.FEATURE, "StudentRosterSection", "Shows the roster only when connected and authorized. A stale revision requires a fresh comparison before saving.", CLIENT),
+                control(103, Kind.LINK, "Officer accounts", "Opens Officer accounts for council admins when the roster is not connected.", CLIENT, Saves.NAVIGATES, ["/admin/settings?tab=accounts"]),
+                control(104, Kind.LINK, "Open clearance setup", "Opens policy review and initialization for authorized operators.", CLIENT, Saves.NAVIGATES),
+                control(105, Kind.BUTTON, "Refresh list", "In More actions. Refreshes the saved term directory and looks up unresolved operations without discarding local edits.", CLIENT),
+                control(117, Kind.NOTICE, "Student roster management is not connected yet for this term.", "Explains how to request access to a disconnected roster.", CLIENT, Saves.NONE),
+                control(121, Kind.BUTTON, "Compare with latest list", "Reapplies only changed fields to the latest saved students. If a student left, discard that edit first.", CLIENT),
+            ],
+        ),
+        Region(
+            id="RST-R2", title="Find and edit students", source=DIRECTORY,
+            does="Keeps one list of saved students and pending changes. A filter or sort stays stable while the officer edits a column.",
+            children=[
+                control(120, Kind.INPUT_SEARCH, "Search students", "Matches names without case or accents, and IDs with or without dashes.", DIRECTORY),
+                control(122, Kind.SELECT, "Filter", "Shows active, unsaved, archived or all students. Adds program and year on rosters with term profiles, and the sort order on phones. The button counts active filters.", DIRECTORY, options=["Active", "Unsaved changes", "Archived", "All students"]),
+                control(123, Kind.SELECT, "Sort", "Chooses a field and direction without changing saved order. Column headings sort too and show an arrow.", DIRECTORY, options=["Student ID", "Name", "Program", "Year"]),
+                control(124, Kind.TABLE, "Student roster", "The first row starts a student, and Add student opens it. Icons, words and a bar mark added, edited, archived and problem rows. Click a row number or press Shift + Space to select the row. Type to replace a cell, use F2 or double-click to edit, Enter or Tab to move and Escape to cancel. Shift extends a selection. Saved IDs are fixed.", GRID),
+                control(125, Kind.BUTTON, "Select all", "In More actions. Selects all filtered students, including those outside the visible window.", DIRECTORY),
+                control(126, Kind.BUTTON, "Apply", "Under Edit details. Sets a program or year on the selected students as one undoable change.", DIRECTORY),
+                control(127, Kind.BUTTON, "Archive", "Marks saved students for removal from the active directory. Restore reverses an archive without deleting history.", DIRECTORY),
+                control(107, Kind.BUTTON, "Discard selected changes", "In the menu for selected students. Drops pending additions and reverts selected edits locally.", DIRECTORY),
+                control(128, Kind.BUTTON, "Undo", "Reverses one edit, paste, fill, clear or bulk change.", CLIENT),
+                control(129, Kind.BUTTON, "Redo", "Reapplies the last undone change.", CLIENT),
+                control(130, Kind.BUTTON, "Next problem", "Shows pending changes and focuses the next flagged field.", DIRECTORY),
+                control(131, Kind.BUTTON, "Copy", "In the menu for selected students. Copies selected cells as tab-separated text for a spreadsheet.", DIRECTORY),
+                control(132, Kind.BUTTON, "Download CSV", "In More actions. Downloads the currently visible list, including pending values, with formula prefixes escaped.", DIRECTORY, Saves.DOWNLOAD),
+                control(156, Kind.FEATURE, "MoreMenu", "Holds less common actions, and supplies the icons and row states shared by the table and the phone list.", ROOT + "parts.tsx"),
+                control(133, Kind.FEATURE, "rg-grid", "Styles the windowed grid, focus indicator, problem states and touch controls.", "styles/admin-page-roster.css", Saves.NONE),
+            ],
+        ),
+        Region(
+            id="RST-R3", title="Phone and touch list", source=PHONE,
+            does="Shows 40 students per page below 768 pixels or with a coarse primary pointer. Tap a name to edit or inspect a read-only record.",
+            children=[
+                control(106, Kind.BUTTON, "Add student", "Opens a blank student sheet. On a computer it opens the first row of the table.", PHONE),
+                control(134, Kind.ROW_ACTION, "Edit student", "Opens the selected record with labeled fields and any problems.", PHONE),
+                Dialog(
+                    id="RST-D1", title="Add student", kind="sheet", opened_by="RST-106", source=PHONE,
+                    does="Collects ID and name, plus program and year where supported. Editing an existing student uses the same sheet.",
+                    children=[
+                        control(135, Kind.BUTTON, "Add another", "Adds the student to the local draft and opens a fresh sheet.", PHONE),
+                        control(136, Kind.BUTTON, "Keep changes", "Returns to the list with the draft updated. New students show Add to list.", PHONE),
+                    ],
+                ),
+            ],
+        ),
+        Region(
+            id="RST-R4", title="Spreadsheet import", source=IMPORT,
+            does="Compares pasted or uploaded students with the whole roster by ID before anything is loaded. Students missing from the list stay on the roster, and duplicate IDs need fixing.",
             notes=[
-                "readRosterState() runs context read and bounded null-handle discovery (clearance_roster_setup_read(..., NULL::uuid, ...)) in one operator transaction without per-draft savepoints or payload parsing, failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles.",
-                "pendingHandles filters durable journal records to active unresolved operations for the fixed term.",
-                'Browser recovery persists dismissedHandles (up to 50) in sessionStorage, allows dismissal only for server-authoritative terminal non-applied outcomes (status: expired via "Dismiss expired draft" and status: unknown via "Dismiss unrecorded draft", advancing immediately to the next active handle in pendingHandles), keeps unconfirmed "pending" / "unconfirmed" operations non-dismissible with mutation controls locked until server confirmation (Check original roster result / Check saved roster), and preserves malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries untouched while failing closed (storageReady=false, uncertain=true, recovery-storage alert) while valid configuration/initialization-only legacy entries remain usable.',
-                "updateRow enforces exclude/correction mutual exclusion (exclude=true clears correction and disables the correction input), tracks source note edits in previewDirty, and resets preview, previewDirty, correction, exclude, and reason automatically on HTTP 409 (omitting unpreviewed resolutions).",
+                "Files can contain up to 5,000 students and 10 MB. Choose batches of up to 2,000 rows. The term limit includes archived students.",
+                "The preview lists the rows to fix first, then added, edited and unchanged students, 25 at a time. IDs appear as they will be saved. Any column that is not used is named.",
+                "Loading adds to the unsaved changes and never removes one. Undo reverses the whole load.",
+                "New students need the school format 23-1-00241. Other shapes are flagged in the cell, in Next problem and in Review. Students saved with an older ID style stay valid and can be re-imported.",
+                "A block pasted directly into the grid uses its ID header or the ID starting column to match students. One ID pasted into an unsaved student's ID cell corrects that student. Blank details preserve existing values. Blocks without IDs follow the visible row order.",
             ],
             children=[
-                Element(id="RST-101", kind=Kind.FEATURE, label="StudentRosterPage", does="Redirects every super-admin or Settings-section user to /admin/settings?tab=roster; clearance operators without Settings access render the standalone workspace only when getSettingsRosterAccess(access) returns operatorAuthorized from clearanceSetupAvailable(), readClearanceOperatorSession() and SSR DB hasRosterOperatorAccess(session) (active read and configure grants on scope.termId), and everyone else fails closed with notFound().", source="app/(admin)/admin/settings/roster/page.tsx"),
-                Element(id="RST-102", kind=Kind.FEATURE, label="StudentRosterSection", does='Renders in the Settings Student roster tab and the standalone operator page. The embedded tab omits the duplicate page title but keeps the section heading and Back to settings link. Displays the active term\'s verified student count and revision, sets the dynamic usePageTitle parent (ROUTE_TITLES omits static /admin/settings pre-hydration parent), tracks source note edits alongside correction/exclude/reason in previewDirty, enforces exclude/correction mutual exclusion, persists dismissedHandles only for server-authoritative terminal non-applied outcomes (status: expired and status: unknown) while advancing through pendingHandles, keeps "pending" / "unconfirmed" operations non-dismissible with mutation controls locked until server confirmation (Check original roster result / Check saved roster), and preserves malformed, truncated, non-object, or invalid legacy fte-clearance-setup:* entries in sessionStorage untouched while failing closed (storageReady=false, uncertain=true, mutation controls disabled with recovery-storage alert) while valid configuration/initialization-only legacy entries remain usable.', saves=Saves.SAVES_TO_SITE, source=CLIENT, evidence=[ROUTE], notes=["Surfaces pre-journal 400/409 validation errors cleanly on stage_roster without locking a recovery handle, and HTTP 409 on preview_roster/stage_roster automatically resets preview, previewDirty, correction, exclude, and reason while omitting unpreviewed resolutions."]),
-                Element(id="RST-103", kind=Kind.LINK, label="Back to settings", does="Renders the parent fallback link in both contexts: Back to settings (/admin/settings) when canAccessSettings is true, Back to clearance (/admin/clearance) for non-Settings officers when clearanceFallbackHref is /admin/clearance, or Back to clearance setup (/admin/clearance/setup) otherwise. The Settings roster tab passes canAccessSettings=true, so it shows Back to settings.", saves=Saves.NAVIGATES, source=CLIENT, options=["/admin/settings", "/admin/clearance", "/admin/clearance/setup"], notes=["Labels: Back to settings (canAccessSettings); Back to clearance (!canAccessSettings and clearanceFallbackHref is /admin/clearance); Back to clearance setup (!canAccessSettings and clearanceFallbackHref is /admin/clearance/setup)."]),
-                Element(id="RST-104", kind=Kind.LINK, label="Open clearance setup", does="Navigates to /admin/clearance/setup once the verified term roster is ready for clearance policy review and initialization.", saves=Saves.NAVIGATES, source=CLIENT, options=["/admin/clearance/setup"], notes=["Shown only when connected and operatorAuthorized are both true."]),
-                Element(id="RST-105", kind=Kind.BUTTON, label="Check saved roster", does="Reloads the current verified term roster via single-transaction readRosterState() and checks active unresolved pendingHandles while ignoring persisted dismissedHandles.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-106", kind=Kind.BUTTON, label="Add student row", does="Appends an editable source row before preview, capped at 2,000 rows per batch.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-107", kind=Kind.BUTTON, label="Remove row", does="Removes the corresponding editable source row before preview and clears any prior confirmation or applied receipt.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT, notes=["Shown per row only when no preview is active and more than 1 row exists."]),
-                Element(id="RST-108", kind=Kind.BUTTON, label="Preview roster", does='Runs read-only preview_roster validation against existing directory identities (flagging missing, invalid, duplicate, or payment-incompatible IDs) without importing students or inserting a journal handle; once a preview is active, the button switches to "Preview roster corrections" to re-validate per-row corrections, exclusions, reasons, and exact-ID evidence references against expectedSourceDigest (previewDirty tracks source note edits as well as correction/exclude/reason, and Exclude this row clears and disables correction), surfacing 400/409 feedback cleanly and resetting preview, previewDirty, correction, exclude, and reason on 409.', saves=Saves.ON_SCREEN_ONLY, source=CLIENT, options=["Preview roster", "Preview roster corrections"]),
-                Element(id="RST-109", kind=Kind.BUTTON, label="Edit source rows", does="Unlocks source Name and Student ID inputs before staging and clears stale row correction, exclude, reason, preview, and previewDirty state so a fresh preview is required.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-110", kind=Kind.BUTTON, label="Stage roster for review", does="Validates candidate rows, previewDirty (including source note edits), required reasons and digest preconditions before journaling (400/409 feedback leaves recovery unlocked and 409 automatically resets preview, previewDirty, correction, exclude, and reason with unpreviewed resolutions omitted), then stages resolved rows and exact-ID evidence references into a durable 24-hour plan and session journal without importing students yet.", saves=Saves.SAVES_TO_SITE, source=CLIENT, evidence=[ROUTE]),
-                Element(id="RST-111", kind=Kind.BUTTON, label="Check original roster result", does='Inspects the original staged, pending, or unconfirmed roster handle via inspect_roster without replaying the import, finishing and reloading automatically if status: applied is confirmed, revealing terminal dismissal only for status: expired or status: unknown, and keeping unconfirmed "pending" / "unconfirmed" operations non-dismissible with mutation controls locked until the server confirms whether the original operation applied or expired (Check original roster result / Check saved roster).', saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-112", kind=Kind.BUTTON, label="Dismiss expired draft", does='Clears only a server-authoritative terminal non-applied expired draft lock (status: expired) from active recovery, records the handle in dismissedHandles so reload and Check saved roster do not re-lock on it, and advances immediately to the next active handle in pendingHandles if present; unconfirmed "pending" / "unconfirmed" handles cannot be dismissed.', saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-113", kind=Kind.BUTTON, label="Dismiss unrecorded draft", does='Clears only a server-authoritative terminal non-applied unrecorded draft handle (status: unknown, not recorded on the server) from active recovery, records it in dismissedHandles, and advances immediately to the next active handle in pendingHandles if present; unconfirmed "pending" / "unconfirmed" handles cannot be dismissed.', saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-114", kind=Kind.BUTTON, label="Confirm roster import", does="After explicit exact-ID review confirmation, claims the journal entry once, atomically applies staged student identities and term memberships, and explicitly clears the terminal handle on completion.", saves=Saves.SAVES_TO_SITE, source=CLIENT, evidence=[ROUTE]),
-                Element(id="RST-115", kind=Kind.BUTTON, label="Start another import", does="Clears the applied import receipt and resets rows, preview, and confirmation state to prepare a new roster import.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element(id="RST-116", kind=Kind.FEATURE, label="rosterSettingsRuntime", does="Enforces POST JSON, explicit 405 handlers (GET, HEAD, PUT, PATCH, DELETE, OPTIONS) with operatorResponseHeaders, origin/rate mutation guards, session-epoch revalidation, hasRosterOperatorAccess (derived active read and configure grants for durable primary and Clearance-section accounts on scope.termId), single-transaction readRosterState() with bounded null-handle discovery (clearance_roster_setup_read(..., NULL::uuid, ...), failing closed on corrupt JSON null or malformed application claims, receipt conflicts, or >= 5,000 handles), active-only pendingHandles filtering, pre-journal 400/409 validation via RosterPreviewError, and scoped PostgreSQL operator transactions enforcing account-based term authority via clearance_assert_roster_plan_access and clearance_assert_roster_import_access (no separate clearance_roster_import_grants check) on the Settings roster endpoint.", saves=Saves.SAVES_TO_SITE, source=ROUTE, evidence=[ROUTE]),
-                Element(id="RST-117", kind=Kind.NOTICE, label="Student roster management is not connected yet for this term.", does="Tells staff to ask their system administrator to connect the roster before importing verified student IDs.", source=CLIENT),
-                Element(id="RST-118", kind=Kind.FEATURE, label="Import Excel (.xlsx) or CSV file", does="Opens an Excel, CSV, or TSV file locally. Review the sample, select the worksheet and columns if needed, and add the mapped students to the current list or replace it. Names can come from one column or separate name columns. Download CSV template provides a starting file.", source=CLIENT, evidence=["src/domain/roster-file-parser.ts"]),
-                Element(id="RST-119", kind=Kind.FEATURE, label="Source note (optional)", does='Records a short source note for manual entries, defaulting to "Manual roster entry". A file can supply its own source note column or use the file-wide note, which defaults to its filename. Corrections and exclusions still require a reason.', source=CLIENT),
-                Element(id="RST-120", kind=Kind.FEATURE, label="Search loaded rows", does="Searches large lists by name, student ID, or row number and shows 50 rows at a time. Preview opens the Needs review filter when any rows need attention. Staged and saved lists also support search and paging when they have more than 50 rows.", source=CLIENT),
+                control(118, Kind.INPUT_FILE, "Import Excel (.xlsx) or CSV file", "Reads a chosen or dropped XLSX, CSV or TSV file in the browser, then opens the preview. On older databases, saved students that cannot be changed yet are listed with the rows to fix.", IMPORT),
+                control(137, Kind.FEATURE, "Adjust sheet or columns", "Selects a worksheet, header row, and the ID, name, program and year columns. Common headings are recognized. Without them, columns are suggested only when the cells leave one clear choice.", IMPORT),
+                control(138, Kind.SELECT, "Batch", "Chooses a range from a file larger than one batch.", IMPORT, options=["Batch 1", "Batch 2", "Batch 3"]),
+                control(139, Kind.CHECKBOX, "Replace my unsaved details with this list", "Appears when the list differs from details typed but not saved. Those details are kept unless this is ticked.", IMPORT),
+                control(140, Kind.BUTTON, "Download template", "Under Need a template? Downloads example rows with Student ID, Name, Program and Year. Older databases get the student_id, name and source_note version. Files with a source note still work.", IMPORT, Saves.DOWNLOAD),
+                control(141, Kind.BUTTON, "Import list", "Opens one dialog for a file or a list pasted from a spreadsheet.", DIRECTORY),
+                Dialog(
+                    id="RST-D2", title="Import list", kind="dialog", opened_by="RST-141", source=IMPORT,
+                    does="Finds the columns, compares the rows and shows what will happen to each student before loading.",
+                    children=[control(142, Kind.BUTTON, "Load changes", "Shows the number of added and edited students, or Nothing to load. Puts them in the table as unsaved changes.", IMPORT)],
+                ),
+                control(143, Kind.FEATURE, "reconcile", "Matches IDs across saved and pending records, preserving leading zeros and reporting duplicate source rows.", ROOT + "grid-state.ts"),
+                control(155, Kind.FEATURE, "readStudentId", "Reads a school ID as year, semester and number, such as 23-1-00241. New IDs with eight digits get their dashes when the cell, paste or file is entered, unless existing separators split the digits another way, as in 2020-0241 or a date. An exact match with a saved or pending student is kept. A missing digit is never guessed.", "src/domain/student-id.ts"),
+                control(144, Kind.FEATURE, "mapChanges", "Keeps the verified name separate from term details and binds edits to the original revision.", ROOT + "draft.ts"),
+            ],
+        ),
+        Region(
+            id="RST-R5", title="Review changes", source=REVIEW,
+            does="Previews only the pending rows. Unresolved students can be corrected or excluded while the rest proceed.",
+            children=[
+                control(108, Kind.BUTTON, "Review and save", "Appears with the number of unsaved changes, in a bar above the tab bar on phones. Opens a read-only server preview with totals and before-and-after values in groups of 50.", CLIENT),
+                Dialog(
+                    id="RST-D3", title="Review and save", kind="dialog", opened_by="RST-108", source=REVIEW,
+                    does="Requires a source note and explicit approval of the exact IDs. The server checks the source digest again before staging.",
+                    children=[
+                        control(109, Kind.BUTTON, "Back to roster", "Keeps exclusions, corrections and reasons in the draft for the next preview.", REVIEW),
+                        control(119, Kind.INPUT_TEXT, "Source note", "Identifies the batch source. Individual file evidence takes priority for each row.", REVIEW),
+                        control(145, Kind.INPUT_TEXT, "Correct student ID", "Changes a proposed ID for this review while preserving the original source row.", REVIEW),
+                        control(146, Kind.CHECKBOX, "Same student, use this name", "Acknowledges a verified ID with a different name in another term. Requires a reason and term profiles. The earlier name stays private.", REVIEW),
+                        control(147, Kind.CHECKBOX, "Exclude from this save", "Leaves the row out of the save, clears its correction and requires a reason.", REVIEW),
+                        control(148, Kind.BUTTON, "Check corrections", "Revalidates decisions and retained rows. A stale review clears obsolete decisions and keeps the source rows.", REVIEW),
+                        control(149, Kind.CHECKBOX, "I checked the exact student IDs and approve these changes", "Enables Save only after the preview and source checks pass.", REVIEW),
+                        control(110, Kind.BUTTON, "Save", "Stages an audited plan. Confirms only when the returned IDs, names, source positions and profiles match the approved changes.", REVIEW, Saves.SAVES_TO_SITE),
+                    ],
+                ),
+                control(150, Kind.FEATURE, "matchesReview", "Rejects an unexpected staged result so the officer can inspect the original operation.", ROOT + "request.ts"),
+            ],
+        ),
+        Region(
+            id="RST-R6", title="Unfinished saves and receipts", source=CONFIRM,
+            does="Keeps pending and unconfirmed operations locked. Check the original handle before taking another action.",
+            notes=[
+                "The server discovers up to 4,999 active handles in one scoped read. Overflow, malformed claims or conflicting receipts stop discovery.",
+                "Browser storage holds operation identifiers and recovery state only. Invalid legacy recovery entries stay untouched and block writes.",
+            ],
+            children=[
+                control(111, Kind.BUTTON, "Check save result", "Reads the original handle without replay. An applied result opens its historical receipt.", CONFIRM),
+                control(112, Kind.BUTTON, "Dismiss expired save", "Dismisses a server-confirmed expired handle and checks for another outstanding operation.", CONFIRM),
+                control(113, Kind.BUTTON, "Dismiss unfinished save", "Dismisses a handle the server reports as unknown.", CONFIRM),
+                control(114, Kind.BUTTON, "Save these changes", "Requires fresh approval of a recovered review before claiming and applying the original plan.", CONFIRM, Saves.SAVES_TO_SITE),
+                control(115, Kind.BUTTON, "Done", "Closes the historical receipt and preserves unrelated draft work.", CONFIRM),
+                control(151, Kind.BUTTON, "Go back to editing", "Keeps the draft after an unapplied review. On a migrated database it expires that exact plan under lock. Legacy dismissal affects this tab only.", CONFIRM, Saves.SAVES_TO_SITE),
+                control(152, Kind.INPUT_SEARCH, "Search these students", "Finds a staged name or ID when the review exceeds 50 rows.", CONFIRM),
+                control(153, Kind.FEATURE, "useRosterSave", "Records the handle before sending a mutation and locks uncertain outcomes until inspection.", ROOT + "use-roster-save.ts"),
+                control(154, Kind.FEATURE, "migrateLegacyClearanceRosterRecovery", "Moves valid roster handles into session-scoped recovery and keeps up to 50 dismissed handles.", ROOT + "recovery.ts"),
+                control(116, Kind.FEATURE, "rosterSettingsRuntime", "Accepts bounded same-origin POST requests and checks session, term, permissions and revision. Clients without profile support cannot confirm profile-bearing reviews.", ROUTE, Saves.SAVES_TO_SITE),
             ],
         ),
     ],

@@ -32,47 +32,40 @@ export default async function AdminFinancesPage() {
       throw error;
     return <FinancesLoadError />;
   }
-  let publicFunds: PublicFundsEditor | null = null;
-  try {
-    publicFunds = await reader.getPublicFunds(currentTerm.id);
-  } catch {
-    publicFunds = null;
-  }
-  let projects: readonly ExpenseProject[] = [];
+  // Each optional read settles on its own, so one failure never hides the ledger.
+  const [fundsRead, projectsRead, settingsRead, documentsRead] = await Promise.allSettled([
+    reader.getPublicFunds(currentTerm.id),
+    // The permission check throws before returning a promise, so defer the call.
+    Promise.resolve().then(() => reader.listProjects()),
+    adminReader.getAdminSettings(),
+    reader.listLegacyDocumentCatalog("finances", currentTerm.id),
+  ]);
+  const publicFunds: PublicFundsEditor | null =
+    fundsRead.status === "fulfilled" ? fundsRead.value : null;
+  const projectsOk = projectsRead.status === "fulfilled";
+  const projects: readonly ExpenseProject[] = projectsOk
+    ? projectsRead.value.map((project) => ({
+        slug: project.slug,
+        title: project.name,
+        details: { linkedReceipts: readProjectReceipts(project.details) },
+      }))
+    : [];
+  // Security S9: a section denial hides the filter by role; any other
+  // failure is reported as a load failure with retry.
+  const projectsForbidden =
+    projectsRead.status === "rejected" &&
+    typeof projectsRead.reason === "object" &&
+    projectsRead.reason !== null &&
+    projectsRead.reason.code === "forbidden";
+  const settingsOk = settingsRead.status === "fulfilled";
+  const allowCorrections = settingsOk && settingsRead.value.allowCorrections === true;
   // Adversary F4: never silently degrade. When the project list or admin
   // settings fail, the PROJECT filter group / Correct menu would vanish with
   // no notice — pass a non-blocking notice to the client instead. Funds and
   // expense load failures still propagate to the shared admin error boundary
   // (app/(admin)/admin/error.tsx) with Retry.
-  let degraded: string | null = null;
-  let projectsOk = true;
-  let projectsForbidden = false;
-  try {
-    projects = (await reader.listProjects()).map((project) => ({
-      slug: project.slug,
-      title: project.name,
-      details: { linkedReceipts: readProjectReceipts(project.details) },
-    }));
-  } catch (error) {
-    projects = [];
-    projectsOk = false;
-    // Security S9: a section denial hides the filter by role; any other
-    // failure is reported as a load failure with retry.
-    projectsForbidden =
-      typeof error === "object" && error !== null && "code" in error && error.code === "forbidden";
-  }
-  let allowCorrections = false;
-  let settingsOk = true;
-  try {
-    allowCorrections = (await adminReader.getAdminSettings()).allowCorrections === true;
-  } catch {
-    allowCorrections = false;
-    settingsOk = false;
-  }
-  degraded = dataHealthNotice({ projectsOk, settingsOk, projectsForbidden });
-  const legacyDocuments = await reader
-    .listLegacyDocumentCatalog("finances", currentTerm.id)
-    .catch(() => null);
+  const degraded = dataHealthNotice({ projectsOk, settingsOk, projectsForbidden });
+  const legacyDocuments = documentsRead.status === "fulfilled" ? documentsRead.value : null;
 
   return (
     <Suspense fallback={<LoadingRegion label="Loading finances" />}>

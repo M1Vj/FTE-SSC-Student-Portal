@@ -9,13 +9,16 @@ import { saveAttendanceFixture } from "./helpers/attendance-fixtures";
 const attendanceEndpoint = "/api/admin/event-attendance";
 const paymentsEndpoint = "/api/admin/payments";
 const sandboxRoster = [
-  { studentId: "S-SETTINGS-001", name: "Synthetic Student One" },
-  { studentId: "S-SETTINGS-002", name: "Synthetic Student Two" },
-  { studentId: "S-SETTINGS-003", name: "Synthetic Student Three" },
+  { studentId: "S-SETTINGS-001", name: "Synthetic Student One", program: "", year: "" },
+  { studentId: "S-SETTINGS-002", name: "Synthetic Student Two", program: "BSIT", year: "2" },
+  { studentId: "S-SETTINGS-003", name: "Synthetic Student Three", program: "BSEd", year: "1" },
 ];
-const priorRoster = [sandboxRoster[0], { studentId: "OLD-1", name: "Synthetic Older Student" }];
-const payableRows = (rows: (typeof sandboxRoster)[number][], field = "") =>
-  rows.map((row) => ({ ...row, program: field, year: field }));
+const priorRoster = [
+  { ...sandboxRoster[0], program: "A", year: "A" },
+  { studentId: "OLD-1", name: "Synthetic Older Student", program: "A", year: "A" },
+];
+// The student roster has no program or year for the first student, so the saved ones stay.
+const replacedRoster = [priorRoster[0], ...sandboxRoster.slice(1)];
 
 async function post(page: Page, path: string, data: unknown) {
   const response = await page.request.post(path, { headers: { Origin: sandboxOrigin }, data });
@@ -24,14 +27,14 @@ async function post(page: Page, path: string, data: unknown) {
 }
 
 async function previewRoster(block: Locator, counts: string) {
-  const useRoster = block.getByRole("button", { name: "Use Settings roster (3)", exact: true });
+  const useRoster = block.getByRole("button", { name: "Use student roster (3)", exact: true });
   await expect(useRoster).toBeVisible();
   await expect
     .poll(async () => (await useRoster.boundingBox())?.height ?? 0)
     .toBeGreaterThanOrEqual(44);
   await useRoster.click();
   await expect(useRoster).toHaveCount(0);
-  const preview = block.getByRole("region", { name: "Settings roster preview" });
+  const preview = block.getByRole("region", { name: "student roster preview" });
   await expect(preview.getByRole("status")).toHaveText(counts);
   await expect(preview.getByRole("columnheader", { name: "Student ID" })).toBeVisible();
   await expect(preview.getByRole("columnheader", { name: "Name" })).toBeVisible();
@@ -52,7 +55,7 @@ async function expectNoRosterOverflow(page: Page, block: Locator) {
 }
 
 async function expectRosterTargets(block: Locator) {
-  const preview = block.getByRole("region", { name: "Settings roster preview" });
+  const preview = block.getByRole("region", { name: "student roster preview" });
   for (const control of [
     preview.getByRole("button", { name: "Discard", exact: true }),
     preview.getByRole("button", { name: "Add roster", exact: true }),
@@ -135,7 +138,7 @@ test.describe("Reuse the Settings roster", () => {
     const updated = await save();
     expect(updated.ok(), await updated.text()).toBe(true);
     const reopened = await page.request.get(`${attendanceEndpoint}?code=${event.code}`);
-    expect((await reopened.json()).event.roster).toEqual(sandboxRoster);
+    expect((await reopened.json()).event.roster).toEqual(replacedRoster);
 
     await page.getByRole("button", { name: "Edit event", exact: true }).click();
     await fallback.getByText("Paste or upload a CSV instead", { exact: true }).click();
@@ -180,20 +183,20 @@ test.describe("Reuse the Settings roster", () => {
     await preview.getByRole("button", { name: "Add roster", exact: true }).click();
     await expect(dialog).toBeHidden();
     const added = await read();
-    expect(added.roster).toEqual(payableRows(sandboxRoster));
+    expect(added.roster).toEqual(sandboxRoster);
 
     await post(page, `${paymentsEndpoint}/upgrade`, {
       action: "roster",
       payableId: payable.id,
       version: added.version,
-      roster: payableRows(priorRoster, "A"),
+      roster: priorRoster,
     });
     await page.reload();
     await page.getByRole("button", { name: "Replace roster", exact: true }).click();
     preview = await previewRoster(dialog, "Adds 2 · Removes 1 · Keeps 1");
     await preview.getByRole("button", { name: "Replace roster", exact: true }).click();
     await expect(dialog).toBeHidden();
-    expect((await read()).roster).toEqual(payableRows(sandboxRoster));
+    expect((await read()).roster).toEqual(replacedRoster);
     await page.getByRole("button", { name: "Replace roster", exact: true }).click();
     await dialog.getByText("Paste or upload a CSV instead", { exact: true }).click();
     await page.setViewportSize({ width: 320, height: 900 });

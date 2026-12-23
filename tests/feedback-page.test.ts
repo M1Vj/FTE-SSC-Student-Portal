@@ -13,8 +13,8 @@ vi.mock("@/domain/supabase-board-repository", () => ({
   },
 }));
 
-const { default: FeedbackPage } = await import("../app/(public)/feedback/page");
-const { FeedbackDialogTrigger } = await import("../app/(public)/feedback/feedback-client");
+const { default: FeedbackPage } = await import("../app/(site)/(public)/feedback/page");
+const { FeedbackDialogTrigger } = await import("../app/(site)/(public)/feedback/feedback-client");
 
 describe("feedback page initial portal links (#450)", () => {
   it.each([

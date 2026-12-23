@@ -4,8 +4,8 @@ type StudentCsvColumn = (typeof STUDENT_CSV_COLUMNS)[number];
 export const STUDENT_CSV_HEADER = STUDENT_CSV_COLUMNS.join(",");
 export const STUDENT_CSV_TEMPLATE = [
   STUDENT_CSV_HEADER,
-  '2026-00001,"Dela Cruz, Juan",BSIT,2',
-  "2026-00002,Maria Santos,BSEd,1",
+  '23-1-00241,"Dela Cruz, Juan",BSIT,2',
+  "23-1-00242,Maria Santos,BSEd,1",
 ].join("\r\n");
 
 const HEADER_ALIASES: Record<string, StudentCsvColumn> = {
@@ -22,10 +22,17 @@ const HEADER_ALIASES: Record<string, StudentCsvColumn> = {
   program: "program",
   course: "program",
   degreeprogram: "program",
+  degree: "program",
+  programcourse: "program",
+  courseprogram: "program",
+  programcode: "program",
+  programname: "program",
   year: "year",
   yearlevel: "year",
   yr: "year",
   yrlevel: "year",
+  yearlvl: "year",
+  yrlvl: "year",
   level: "year",
 };
 

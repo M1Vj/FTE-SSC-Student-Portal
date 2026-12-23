@@ -185,11 +185,6 @@
   color: var(--adm-ink);
 }
 
-.admin-shell .evt-editor .project-editor-toprow .evt-delete-action {
-  justify-content: center;
-  padding-inline: 12px;
-}
-
 @media (max-width: 1023.98px) {
   .admin-shell .evt-editor {
     --evt-scroll-gap: 60px;

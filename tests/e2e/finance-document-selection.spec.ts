@@ -191,7 +191,10 @@ for (const width of [1440, 390]) {
       const rows = page.locator("#documents [data-public-document]");
       const normal = await rows.evaluateAll((elements) => elements.map((el) => el.id));
       const focusedAction = page.locator("#receipts-OR-2026-040 button");
+      if (width === 390)
+        await page.getByRole("button", { name: /^Show all \d+ documents$/ }).click();
       await focusedAction.focus();
+      await expect(focusedAction).toBeFocused();
       for (const category of ["Student support", "Training"]) {
         await page.evaluate((category) => {
           window.dispatchEvent(
@@ -218,6 +221,33 @@ for (const width of [1440, 390]) {
       await expect(page.locator("#documents .linked-mark")).toHaveCount(0);
       expect(await rows.evaluateAll((elements) => elements.map((el) => el.id))).toEqual(normal);
       await expect(focusedAction).toBeFocused();
+    });
+
+    test("clearing a selection keeps focus on a row that returns below the phone preview", async ({
+      page,
+    }) => {
+      test.skip(width !== 390, "Only the phone list starts shortened");
+      await page.goto("/#documents");
+      await page.locator('[data-public-shell-ready="true"]').waitFor();
+      await page.getByRole("button", { name: /^Arrange documents:/ }).click();
+      await page.getByRole("menuitemradio", { name: /Title A/ }).click();
+      const row = page.locator("#receipts-OR-2026-040");
+      const showAll = page.getByRole("button", { name: /^Show all \d+ documents$/ });
+      await expect(row).toBeHidden();
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent("fte-ssc:category-select", {
+            detail: { category: "Student support", previewDocuments: true },
+          }),
+        ),
+      );
+      await expect(showAll).toBeVisible();
+      await row.getByRole("button").focus();
+      await expect(row.getByRole("button")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#documents .linked-mark")).toHaveCount(0);
+      await expect(row.getByRole("button")).toBeFocused();
+      await expect(showAll).toHaveCount(0);
     });
   });
 }

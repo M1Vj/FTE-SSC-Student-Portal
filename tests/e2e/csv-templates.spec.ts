@@ -32,7 +32,7 @@ async function checkTemplate(
     const example = (await code.innerText()).split("\n");
     expect(example).toHaveLength(3);
     expect(example[0]).toBe(expectedHeader);
-    for (const row of example.slice(1)) expect(row).toMatch(/^\d{4}-\d{5},.+/);
+    for (const row of example.slice(1)) expect(row).toMatch(/^\d{2}-\d-\d{5},.+/);
     expectedFileContent = example.join("\r\n");
   }
 
@@ -170,30 +170,37 @@ test("payment roster and class cash offer CSV templates and map legacy headers",
   await expect(fields.getByRole("checkbox", { name: "Collect Section" })).toHaveCount(0);
 });
 
-test("Settings student roster offers a matching CSV template", async ({ page }) => {
-  expect(await adminLogin(page)).toBe(true);
-  await page.route("**/api/admin/settings/roster", async (route) => {
-    const action = route.request().postDataJSON()?.action;
-    if (action !== "bootstrap" && action !== "reload") return route.fallback();
-    await route.fulfill({
-      json: {
-        sessionKey: "a".repeat(64),
-        result: {
-          termId: "term-e2e",
-          templateId: "template-e2e",
-          termLabel: "Synthetic term",
-          roster: { revision: 1, identities: [], memberships: [] },
-          pendingHandles: [],
+for (const [kind, header, profiles] of [
+  ["with details", "Student ID,Name,Program,Year", {}],
+  ["without details", "student_id,name,source_note", undefined],
+] as const)
+  test(`Settings student roster ${kind} offers a matching CSV template`, async ({ page }) => {
+    expect(await adminLogin(page)).toBe(true);
+    await page.route("**/api/admin/settings/roster", async (route) => {
+      const action = route.request().postDataJSON()?.action;
+      if (action !== "bootstrap" && action !== "reload") return route.fallback();
+      await route.fulfill({
+        json: {
+          sessionKey: "a".repeat(64),
+          result: {
+            termId: "term-e2e",
+            templateId: "template-e2e",
+            termLabel: "Synthetic term",
+            roster: { revision: 1, identities: [], memberships: [], profiles },
+            pendingHandles: [],
+          },
         },
-      },
+      });
     });
+    await page.goto("/admin/ui-kit?rosterHarness=1&transport=http");
+    await page.getByRole("button", { name: "Import list", exact: true }).click();
+    const importer = page.getByRole("dialog", { name: "Import list", exact: true });
+    await importer.getByText("Need a template?", { exact: true }).click();
+    await checkTemplate(
+      page,
+      importer,
+      header,
+      "student-roster-template.csv",
+      "Import up to 2,000 students at a time and 5,000 per term.",
+    );
   });
-  await page.goto("/admin/ui-kit?rosterHarness=1");
-  await checkTemplate(
-    page,
-    page.locator('[aria-label="Import from Excel or CSV"]'),
-    "student_id,name,source_note",
-    "student-roster-template.csv",
-    "Up to 2,000 students per batch and 5,000 per term.",
-  );
-});

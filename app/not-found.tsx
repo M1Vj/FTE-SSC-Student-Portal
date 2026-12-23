@@ -1,3 +1,4 @@
+import "./(site)/public-styles";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -16,7 +17,7 @@ export default function NotFound() {
         The link may be outdated, or the publication was archived. Start from the Student Portal or
         browse all projects and events.
       </p>
-      <p style={{ marginTop: "1rem", display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+      <p style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
         <Link className="button button-primary" href="/">
           Back to home
         </Link>

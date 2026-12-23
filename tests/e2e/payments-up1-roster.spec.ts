@@ -272,7 +272,7 @@ test.describe("Payments roster import and section report", () => {
     await page.goto(`/admin/payments/${p.id}/report`);
     await expect(page.getByText("Programs & years (1)")).toBeVisible();
     await expect(
-      page.getByText("Import a roster of expected payers to see who hasn't paid yet.", {
+      page.getByText("No roster yet. Import a list of expected payers to see who hasn't paid.", {
         exact: true,
       }),
     ).toBeVisible();

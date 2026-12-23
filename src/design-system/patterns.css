@@ -462,76 +462,6 @@
   margin: 0 0 14px;
   font-weight: 600;
 }
-/* Round 15 ONE named exception: .attendance-pill is a summary meter
-   ("% meeting attendance"), not a status-taxonomy badge, so its hues stay
-   local. Radius still binds the pill canonical (9999px; visually identical
-   to 999px, no visual change); hues, weight, and size untouched. */
-.officer-more-info {
-  border: 1px solid #d7e5fb;
-  border-radius: var(--ds-radius-media);
-  background: #eef4ff;
-  padding: 18px;
-}
-.officer-more-info h3 {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #122c55;
-}
-.officer-more-info > p {
-  display: flex;
-  flex-direction: column;
-  color: #0759ff;
-  margin: 10px 0;
-  font-size: 12px;
-}
-.officer-more-info p span {
-  display: flex;
-  flex-direction: column;
-  color: #4e6390;
-  font-size: 12px;
-}
-.officer-more-info p b {
-  color: #16346b;
-  margin-bottom: 2px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.officer-more-info a {
-  color: #0759ff;
-  text-decoration: underline;
-}
-.officer-more-info-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin: 0;
-}
-.officer-more-info-grid > div {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-  align-content: start;
-}
-.officer-more-info-grid dt {
-  color: #16346b;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.officer-more-info-grid dd {
-  margin: 0;
-  color: #4e6390;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.officer-more-info-grid dd a {
-  color: #0759ff;
-  text-decoration: underline;
-  overflow-wrap: anywhere;
-}
 /* Round 15: .public-officer-status-absent deleted — provably unreferenced.
    AttendanceStatus = Present|Late|Excused|Unexcused (no Absent value), and
    Absent labels render via .public-officer-status-unrecorded + inline ds
@@ -550,11 +480,6 @@
   border-radius: var(--ds-radius-pill);
   background: linear-gradient(90deg, #0759ff, #2b85ff);
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@media (max-width: 640px) {
-  .officer-more-info-grid {
-    grid-template-columns: 1fr;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .public-officer-attendance-progress > i {
@@ -653,34 +578,6 @@ dialog.public-officer-attendance-dialog {
   border-radius: var(--ds-radius-media);
   overflow: hidden;
   background: #fff;
-}
-.public-officer-attendance-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--ds-type-label-size);
-}
-.public-officer-attendance-table th {
-  text-align: left;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ds-ink-muted, #64749b);
-  background: #f2f6fe;
-  padding: 10px 14px;
-}
-.public-officer-attendance-table td {
-  padding: 12px 14px;
-  border-top: 1px solid var(--ds-border-default, #dce7f7);
-  vertical-align: middle;
-}
-.public-officer-attendance-table .public-officer-meeting-copy strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-.public-officer-attendance-table .public-officer-meeting-copy > span {
-  color: var(--ds-ink-muted);
-  font-size: 12px;
 }
 .public-officer-status {
   display: inline-flex;
@@ -871,14 +768,6 @@ dialog.public-officer-attendance-dialog {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-
-  .public-officer-attendance-table th {
-    padding: 8px;
-  }
-
-  .public-officer-attendance-table td {
-    padding: 10px 8px;
-  }
 }
 @media (min-width: 768px) and (max-width: 1023px) {
   .public-project-gallery-grid:not([data-visible-count="2"])
@@ -967,14 +856,6 @@ dialog.public-officer-attendance-dialog {
    Officers 3D Perspective Scroll Stage, Full-Bleed Cards, and FLIP Morph
    Reference: officers section.html
    ========================================================================== */
-
-:root {
-  --officer-card-w: clamp(310px, 30vw, 424px);
-  /* Bind card height to the viewport as well as the width: the active card
-     scales to ~1.05 and sits under the fixed header, so on short viewports
-     (e.g. 700px) a pure width-derived height clips the attendance block. */
-  --officer-card-h: clamp(480px, min(50vw, 78svh - 96px), 610px);
-}
 
 .officers-section {
   min-height: 0;
@@ -1123,6 +1004,8 @@ dialog.public-officer-attendance-dialog {
 }
 
 #officersRail .officer-card.is-active {
+  --deck-transform: translate3d(-50%, -50%, 0);
+  z-index: 1;
   box-shadow:
     0 46px 110px rgba(8, 39, 102, 0.25),
     0 3px 0 rgba(255, 255, 255, 0.72) inset;
@@ -1249,71 +1132,6 @@ dialog.public-officer-attendance-dialog {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.18);
 }
 
-/* More info editorial action */
-#officersRail .officer-card .more-info {
-  position: absolute;
-  top: 25px;
-  right: 27px;
-  bottom: auto;
-  left: auto;
-  z-index: 8;
-  padding: 6px 0 7px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: #fff;
-  font-size: 12px;
-  line-height: 1;
-  letter-spacing: 0.015em;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
-  gap: 7px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  transition:
-    transform 0.25s cubic-bezier(0.2, 0.75, 0.15, 1),
-    color 0.25s;
-}
-
-#officersRail .officer-card .more-info::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.78);
-  transform: scaleX(0.34);
-  transform-origin: right;
-  transition:
-    transform 0.34s cubic-bezier(0.2, 0.75, 0.15, 1),
-    background 0.25s;
-}
-
-#officersRail .officer-card .more-info:hover {
-  background: transparent;
-  transform: translateY(-1px);
-}
-
-#officersRail .officer-card .more-info:hover::after {
-  transform: scaleX(1);
-  background: #fff;
-}
-
-#officersRail .officer-card .more-info svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  transition: transform 0.25s cubic-bezier(0.2, 0.75, 0.15, 1);
-}
-
-#officersRail .officer-card .more-info:hover svg {
-  transform: translate(2px, -2px);
-}
-
 /* Attendance row on card */
 #officersRail .officer-card .attendance-row {
   position: relative;
@@ -1357,40 +1175,12 @@ dialog.public-officer-attendance-dialog {
   color: #fff;
 }
 
-/* Attendance progress track */
-#officersRail .officer-card .attendance-track {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.19);
-  overflow: hidden;
-  z-index: 2;
-}
-
-#officersRail .officer-card .attendance-track span {
-  display: block;
-  height: 100%;
-  width: var(--progress, 100%);
-  border-radius: inherit;
-  background: linear-gradient(90deg, #8db7ff, #fff);
-  transform-origin: left;
-}
-
 /* Hermite curve visibility (no !important on opacity/transform so leaf inline
    writes in officers.engine.ts win without ancestor CSS-variable recalcs). */
-#officersRail .officer-card.is-active .attendance-row,
-#officersRail .officer-card.is-active .attendance-track {
+#officersRail .officer-card.is-active .attendance-row {
   opacity: var(--attendance-opacity, 1);
   visibility: visible !important;
   transform: translate3d(0, var(--attendance-y, 0px), 0);
-  transition: none !important;
-}
-
-#officersRail .officer-card .attendance-track span {
-  transform: scaleX(var(--attendance-fill, 1));
   transition: none !important;
 }
 
@@ -1398,11 +1188,6 @@ dialog.public-officer-attendance-dialog {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
-}
-
-#officersRail .officer-card:not(.is-active) .attendance-track,
-#officersRail .officer-card:not(.is-active) .more-info {
-  display: none !important;
 }
 
 /* Temporary name legibility scrim */
@@ -2064,7 +1849,7 @@ dialog.public-officer-attendance-dialog .dialog-term strong {
 
 @media (prefers-reduced-motion: reduce) {
   #officersRail .officer-card {
-    transform: var(--deck-transform) !important;
+    /* Keep the engine’s static positions. Only the transitions should stop. */
     transition: none !important;
   }
   .rail-footer .progress-line span,

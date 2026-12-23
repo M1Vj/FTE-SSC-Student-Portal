@@ -33,21 +33,25 @@ export function PaymentOptions({
         <div className="pay-admin-stack">
           {extraFields.map((f, index) => (
             <div key={f.id} className="pay-admin-subcard">
-              <TextField
-                label="Field label"
-                value={f.label}
-                onChange={(e) => extraPatch(index, { label: e.target.value })}
-                required
-              />
-              <SelectField
-                label="Field type"
-                value={f.type}
-                onChange={(e) => extraPatch(index, { type: e.target.value as ExtraField["type"] })}
-              >
-                <option value="text">Text</option>
-                <option value="select">Select</option>
-                <option value="checkbox">Checkbox</option>
-              </SelectField>
+              <FormGrid pairs>
+                <TextField
+                  label="Field label"
+                  value={f.label}
+                  onChange={(e) => extraPatch(index, { label: e.target.value })}
+                  required
+                />
+                <SelectField
+                  label="Field type"
+                  value={f.type}
+                  onChange={(e) =>
+                    extraPatch(index, { type: e.target.value as ExtraField["type"] })
+                  }
+                >
+                  <option value="text">Text</option>
+                  <option value="select">Select</option>
+                  <option value="checkbox">Checkbox</option>
+                </SelectField>
+              </FormGrid>
               {f.type === "select" && (
                 <TextField
                   label="Choices (comma separated)"

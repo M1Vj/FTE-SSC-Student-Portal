@@ -37,8 +37,7 @@
 
 /* Dates and time ranges never wrap: a date broken across two lines reads as
    two different meetings in the scannable column. */
-.meetings-time-cell,
-.meetings-date-cell {
+.meetings-time-cell {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -76,18 +75,19 @@
   margin: 0;
 }
 
+.meetings-form-intro {
+  margin: 0;
+  color: var(--adm-ink-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .meetings-form-hint,
 .meetings-field-warning,
 .meetings-save-status {
   font-size: 12px;
   line-height: 16px;
   color: var(--adm-ink-muted);
-  margin: 0;
-}
-
-.meetings-saved-mark {
-  font-size: 12px;
-  line-height: 16px;
   margin: 0;
 }
 
@@ -521,7 +521,6 @@
   min-width: 0;
 }
 
-.meet-agenda-list,
 .meetings-agenda-list,
 .meetings-attendance-list {
   display: grid;
@@ -531,7 +530,6 @@
   list-style: none;
 }
 
-.meet-agenda-row,
 .meetings-agenda-list > li {
   display: flex;
   align-items: center;
@@ -563,13 +561,6 @@
 .meetings-agenda-actions {
   display: flex;
   gap: 4px;
-}
-
-.meet-agenda-empty {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--adm-ink-muted);
-  margin: 0;
 }
 
 .meetings-attendance-panel {
@@ -709,7 +700,6 @@
   margin: 0;
 }
 
-.meetings-correction-actions,
 .meetings-review-actions {
   display: flex;
   gap: 12px;
@@ -725,23 +715,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
-}
-
-.meet-correction-confirm {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.meet-unlock-summary {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--adm-ink-muted);
-  margin: 0 0 12px;
 }
 
 @media (max-width: 767px) {

@@ -221,7 +221,7 @@ it("opens setup for a clearance officer while the desk is unavailable", async ()
   m.access.mockResolvedValue({ isSuperAdmin: false, sections: ["dashboard", "clearance"] });
   m.release.mockReturnValue(true);
   await expect(ClearancePage()).rejects.toThrow("redirect:/admin/clearance/setup");
-  expect(renderToStaticMarkup(await SetupPage())).toContain('href="/admin/settings/roster"');
+  expect(renderToStaticMarkup(await SetupPage())).toContain('href="/admin/roster"');
 });
 
 it("denies desk and setup to a signed-in officer without Clearance", async () => {
@@ -268,7 +268,7 @@ it.each([
 
     const html = renderToStaticMarkup(page);
     expect(html).not.toContain('href="/admin/clearance/setup/offices"');
-    expect(html).toContain('href="/admin/settings/roster">Settings → Student roster</a>');
+    expect(html).toContain('href="/admin/roster">Student roster</a>');
     expect(html).toContain('<h2 tabindex="-1">Set up clearance</h2>');
     expect(html).not.toContain("<h1");
     if (isSuperAdmin) {
@@ -282,37 +282,33 @@ it.each([
   },
 );
 
-it("gates the setup roster link on Settings access or hasRosterOperatorAccess(session)", async () => {
-  // Officer without isSuperAdmin, without "settings" section, and hasRosterOperatorAccess -> false
+it("links to the roster only for operators, whatever other sections they have", async () => {
+  // Officer without isSuperAdmin, and hasRosterOperatorAccess -> false
   m.access.mockResolvedValueOnce({ isSuperAdmin: false, sections: ["dashboard", "clearance"] });
   m.operator.mockResolvedValueOnce(officerSession);
   m.rosterAccess.mockResolvedValueOnce(false);
   const deniedHtml = renderToStaticMarkup(await SetupPage());
   expect(m.rosterAccess).toHaveBeenCalledWith(officerSession);
-  expect(deniedHtml).not.toContain('href="/admin/settings/roster"');
-  expect(deniedHtml).toContain("Settings → Student roster");
+  expect(deniedHtml).not.toContain('href="/admin/roster"');
+  expect(deniedHtml).toContain("Student roster");
   expect(deniedHtml).toContain('<h2 tabindex="-1">Set up clearance</h2>');
 
-  // Officer without isSuperAdmin, without "settings" section, and hasRosterOperatorAccess -> true
+  // Officer without isSuperAdmin, and hasRosterOperatorAccess -> true
   m.access.mockResolvedValueOnce({ isSuperAdmin: false, sections: ["dashboard", "clearance"] });
   m.operator.mockResolvedValueOnce(officerSession);
   m.rosterAccess.mockResolvedValueOnce(true);
   const allowedHtml = renderToStaticMarkup(await SetupPage());
   expect(m.rosterAccess).toHaveBeenLastCalledWith(officerSession);
-  expect(allowedHtml).toContain('href="/admin/settings/roster">Settings → Student roster</a>');
+  expect(allowedHtml).toContain('href="/admin/roster">Student roster</a>');
 
-  // Officer without isSuperAdmin, WITH "settings" section access renders link without calling hasRosterOperatorAccess
-  m.rosterAccess.mockClear();
+  // Settings access no longer opens the roster.
   m.access.mockResolvedValueOnce({
     isSuperAdmin: false,
     sections: ["dashboard", "settings", "clearance"],
   });
   m.operator.mockResolvedValueOnce(officerSession);
-  const settingsSectionHtml = renderToStaticMarkup(await SetupPage());
-  expect(m.rosterAccess).not.toHaveBeenCalled();
-  expect(settingsSectionHtml).toContain(
-    'href="/admin/settings/roster">Settings → Student roster</a>',
-  );
+  m.rosterAccess.mockResolvedValueOnce(false);
+  expect(renderToStaticMarkup(await SetupPage())).not.toContain('href="/admin/roster"');
 });
 
 it("passes deskAvailable to ClearanceOperatorSetup for super-admins or officers with desk access", async () => {

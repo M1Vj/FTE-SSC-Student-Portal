@@ -548,7 +548,7 @@ export function FinancesClient({
           />
         }
         secondary={
-          <Button type="button" onClick={downloadCsv}>
+          <Button type="button" className="fin-download" onClick={downloadCsv}>
             Download CSV
           </Button>
         }

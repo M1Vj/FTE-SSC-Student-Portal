@@ -24,7 +24,10 @@
 .reference-shell .public-service-page .event-crumb a {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
   min-height: 44px;
+  margin-inline: -4px;
+  padding-inline: 4px;
   color: var(--ds-action-link-ink);
 }
 .reference-shell.reference-shell .public-service-page .event-index-heading {
@@ -74,8 +77,82 @@
   min-height: 52px;
   padding-block: 12px;
   line-height: 1.5;
-  background: var(--ds-service-action);
-  color: var(--ds-action-primary-ink);
+}
+@media (hover: hover) {
+  .reference-shell
+    .public-service-page.pay-site
+    .pay-button:not(.pay-button--secondary, .pay-copy, :disabled):hover,
+  .reference-shell
+    .public-service-page
+    .ea-public
+    button:not(.ea-link-button, .ea-secondary-button, .ea-excuse-secondary, :disabled):hover {
+    background: var(--ds-action-primary-bg-hover);
+  }
+}
+/* One set of field controls for payments and attendance. */
+.reference-shell.reference-shell
+  .public-service-page
+  :is(.pay-form, .ea-public)
+  :is(input, select, textarea) {
+  font-weight: 500;
+}
+.reference-shell .public-service-page :is(.pay-form, .ea-public) select {
+  appearance: none;
+  padding-inline-end: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%2364748b' stroke-width='2'/%3E%3C/svg%3E");
+  background-position: right 14px center;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+[data-theme="dark"] .reference-shell .public-service-page :is(.pay-form, .ea-public) select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23a9c9ff' stroke-width='2'/%3E%3C/svg%3E");
+}
+.reference-shell.reference-shell
+  .public-service-page
+  :is(.pay-form, .ea-public)
+  input[type="file"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 6px;
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-base);
+  color: var(--ds-ink-strong);
+  font-size: 14px;
+}
+.reference-shell.reference-shell
+  .public-service-page
+  :is(.pay-form, .ea-public)
+  input[type="file"]:not([aria-invalid="true"]) {
+  border-color: var(--ds-control-border);
+}
+.public-service-page input[type="file"]::file-selector-button {
+  min-height: 36px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-control-border);
+  border-radius: 8px;
+  background: var(--ds-surface-page);
+  color: var(--ds-action-link-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.reference-shell .public-service-page :is(.pay-check, .ea-consent) {
+  align-items: flex-start;
+  gap: 10px;
+}
+.reference-shell .public-service-page :is(.pay-check, .ea-consent) input {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ds-action-link-ink);
+}
+/* Focused fields and messages must clear the sticky header. */
+.public-service-page :is(input, select, textarea, [role="alert"]) {
+  scroll-margin-block: 120px 24px;
 }
 .public-service-list {
   display: grid;

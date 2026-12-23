@@ -213,21 +213,31 @@ export function parseRoster(input: unknown): RosterCheck {
       row: 0,
       message: `This list has ${plural(rows.length)} students. The limit is ${plural(ROSTER_MAX_STUDENTS)} per collection.`,
     });
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const students: RosterStudent[] = [];
   for (const { row, value, skip } of rows) {
     if (skip) continue;
     const student = rosterStudent(value);
+    const typedId = String((value as Record<string, unknown> | null)?.studentId ?? "")
+      .trim()
+      .toUpperCase();
     if (typeof student === "string") {
       problems.push({ row, message: student });
-      const id = normalizeStudentId(
-        String((value as Record<string, unknown> | null)?.studentId ?? ""),
-      );
-      if (/^[A-Z0-9-]+$/.test(id)) seen.add(id);
-    } else if (seen.has(student.studentId))
-      problems.push({ row, message: `${student.studentId} appears twice` });
+      const id = normalizeStudentId(typedId);
+      if (/^[A-Z0-9-]+$/.test(id) && !seen.has(id)) seen.set(id, typedId);
+      continue;
+    }
+    const earlier = seen.get(student.studentId);
+    if (earlier !== undefined)
+      problems.push({
+        row,
+        message:
+          earlier === typedId
+            ? `${typedId} appears twice`
+            : `${typedId} and ${earlier} are the same student ID`,
+      });
     else {
-      seen.add(student.studentId);
+      seen.set(student.studentId, typedId);
       students.push(student);
     }
   }

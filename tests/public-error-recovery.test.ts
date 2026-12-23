@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { expect, it, vi } from "vitest";
-import PublicError from "../app/(public)/error";
-import TermProjectsError from "../app/(public-details)/publication/[term]/projects/(index)/error";
+import PublicError from "../app/(site)/(public)/error";
+import TermProjectsError from "../app/(site)/(public-details)/publication/[term]/projects/(index)/error";
 
 const jsdomModule = process.env.FTE_JSDOM_MODULE;
 
@@ -26,7 +26,10 @@ const recoveryCases = [
 
 it("wires term-qualified Projects listing to the shared public error boundary without widening to [slug]", () => {
   expect(TermProjectsError).toBe(PublicError);
-  const projectsDir = resolve(process.cwd(), "app/(public-details)/publication/[term]/projects");
+  const projectsDir = resolve(
+    process.cwd(),
+    "app/(site)/(public-details)/publication/[term]/projects",
+  );
   expect(existsSync(resolve(projectsDir, "(index)/page.tsx"))).toBe(true);
   expect(existsSync(resolve(projectsDir, "(index)/error.tsx"))).toBe(true);
   expect(existsSync(resolve(projectsDir, "page.tsx"))).toBe(false);

@@ -21,9 +21,6 @@ vi.mock("@/server/admin/reader", () => ({ adminReader: { for: state.reader } }))
 vi.mock("@/server/admin/get-store", () => ({
   getAdminStore: () => ({ getOptionListUsage: async () => null }),
 }));
-vi.mock("@/server/admin/settings-roster-access", () => ({
-  getSettingsRosterAccess: async () => ({ canManageRoster: false }),
-}));
 vi.mock("@/components/admin/settings/account-setup-client", () => ({
   AccountSetupClient: "account-client",
 }));

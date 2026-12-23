@@ -5,6 +5,7 @@ import {
   mapRosterSheetRows,
   MAX_ROSTER_FILE_BYTES,
   parseRosterFileBytes,
+  parseRosterPaste,
   scanXmlElements,
   type XmlScanMetrics,
 } from "../src/domain/roster-file-parser";
@@ -136,6 +137,83 @@ describe("roster file import", () => {
   ])("detects the columns of %s (%j)", async (name, contents, studentName) => {
     const { rows } = await read(Buffer.from(contents), name, "Upload note");
     expect(rows[0]).toMatchObject({ studentId: "01", name: studentName, evidence: "Upload note" });
+  });
+
+  it("offers a template with details that reads back complete, and keeps the short one", async () => {
+    const template = buildRosterCsvTemplate(true);
+    expect(template.split("\r\n")[0]).toBe("Student ID,Name,Program,Year");
+    expect((await read(Buffer.from(template))).rows).toMatchObject([
+      { studentId: "23-1-00241", name: "Dela Cruz, Juan", program: "BSEd-English", year: "3" },
+      { studentId: "23-1-00242", name: "Santos, Maria", program: "BEEd", year: "1" },
+    ]);
+    expect(buildRosterCsvTemplate().split("\r\n")[0]).toBe("student_id,name,source_note");
+  });
+
+  it.each([
+    "Student ID,Name,Program,Year",
+    "Student No.,Full Name,Course,Year Level",
+    "Student ID,Name,Degree Program,Yr Level",
+    "Student ID,Name,Program/Course,Year",
+    "student_id,name,program_code,year_level",
+  ])("keeps program and year under %s", async (headings) => {
+    const { rows } = await read(Buffer.from(headings + "\n23-1-90001,Ana Go,Education,2nd"));
+    expect(rows).toMatchObject([
+      { studentId: "23-1-90001", name: "Ana Go", program: "Education", year: "2nd" },
+    ]);
+  });
+
+  it.each([
+    ["no header row", "23-1-90001,Ana Go,BSEd,2\n23-1-90002,Leo Uy,BEEd,3", false, 2],
+    ["unfamiliar headings", "Code,Learner,Degree taken,Lvl.\n23-1-90001,Ana Go,BSEd,2", true, 1],
+    ["a row number first", "1,23-1-90001,Ana Go,BSEd,2\n2,23-1-90002,Leo Uy,BEEd,3", false, 2],
+  ])("suggests columns from the cells with %s", async (_, text, hasHeader, total) => {
+    const { book, rows } = await read(Buffer.from(text));
+    expect(book.suggestedMapping.hasHeader).toBe(hasHeader);
+    expect(rows).toHaveLength(total);
+    expect(rows[0]).toMatchObject({
+      studentId: "23-1-90001",
+      name: "Ana Go",
+      program: "BSEd",
+      year: "2",
+    });
+  });
+
+  it("leaves unclear columns for the officer instead of guessing", async () => {
+    const mapping = async (text: string) => (await read(Buffer.from(text))).book.suggestedMapping;
+    // Two columns of small numbers.
+    expect(await mapping("23-1-90001,Ana Go,1,2\n23-1-90002,Leo Uy,2,1")).toMatchObject({
+      programColumn: -1,
+      yearColumn: -1,
+    });
+    expect(await mapping("Student ID,Name,Section\n23-1-90001,Ana Go,2")).toMatchObject({
+      yearColumn: -1,
+    });
+    // A first student with a mistyped year is never taken for a header row.
+    expect(await mapping("23-1-90001,Ana Go,TBA\n23-1-90002,Leo Uy,2")).toMatchObject({
+      hasHeader: false,
+    });
+    // Without a name column, the program must not become the name.
+    expect(await mapping("Student ID,Program,Year\n23-1-90001,BSEd,2")).toMatchObject({
+      studentIdColumn: 0,
+      fullNameColumn: -1,
+      programColumn: 1,
+      yearColumn: 2,
+    });
+  });
+
+  it("reads a pasted list by headings or in the documented order", () => {
+    const paste = (text: string) => {
+      const book = parseRosterPaste(text);
+      return mapRosterSheetRows(book.sheets[0], book.suggestedMapping).rows;
+    };
+    const student = { studentId: "23-1-90001", name: "Go, Ana", program: "Education", year: "II" };
+    expect(paste("23-1-90001\tGo, Ana\tEducation\tII")).toMatchObject([student]);
+    expect(
+      paste("Yr Level\tName\tID\tDegree Program\nII\tGo, Ana\t23-1-90001\tEducation"),
+    ).toMatchObject([student]);
+    expect(paste('23-1-90001,"Go, Ana",Education,II')).toMatchObject([student]);
+    expect(() => paste('23-1-90001\t"Ana')).toThrow("Close the quotation mark");
+    expect(() => paste("x".repeat(4 * 1024 * 1024 + 1))).toThrow("choose a file");
   });
 
   it("reads multiple sheets, sparse and self-closing cells, rich text, and split names", async () => {

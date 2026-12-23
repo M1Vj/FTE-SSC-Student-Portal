@@ -9,11 +9,13 @@ import { PassCard } from "@/components/event-attendance/pass-card";
 import { formatAdminDate } from "../shared/format-date";
 import { formatAdminSessionWindow, formatManila } from "@/components/event-attendance/format";
 import { RosterCsvFallback } from "../shared/roster-csv-fallback";
+import { keepRosterDetails } from "@/domain/settings-roster-reuse";
 import { SettingsRosterChoice } from "../shared/settings-roster-choice";
 import {
   loadSettingsRoster,
   loadSettingsRosterSummary,
 } from "@/server/admin/actions/attendance-settings-roster";
+import { EVENT_STATUS_LABELS } from "./event-status-labels";
 import { PrivacyEditor } from "./privacy-editor";
 import {
   absenteeCaption,
@@ -47,7 +49,9 @@ import {
   FileField,
   CheckboxField,
   Dialog,
+  LoadingRegion,
   usePageTitle,
+  useUnsavedChangesGuard,
 } from "../ui";
 const endpoint = "/api/admin/event-attendance";
 const unknownSaveOutcome = "Could not confirm the save. Check the event list before retrying.";
@@ -132,9 +136,11 @@ export function EventAttendanceAdmin({
   defaultPrivacyNotice: PrivacyNotice;
 }) {
   usePageTitle({ title: "Event attendance" });
-  const [events, setEvents] = useState<AttendanceEvent[]>([]);
+  const [events, setEvents] = useState<AttendanceEvent[] | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [editor, setEditor] = useState<AttendanceEventInput | null>(null);
+  const [editorBaseline, setEditorBaseline] = useState("");
+  useUnsavedChangesGuard(editor !== null && JSON.stringify(editor) !== editorBaseline);
   const [editing, setEditing] = useState<AttendanceEvent | null>(null);
   const [view, setView] = useState("attendees");
   const [sessionId, setSessionId] = useState("");
@@ -143,7 +149,7 @@ export function EventAttendanceAdmin({
   const [absence, setAbsence] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [saveError, setSaveError] = useState<{ message: string } | null>(null);
+  const [saveError, setSaveError] = useState<{ message: string; fieldId?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(0);
@@ -152,7 +158,7 @@ export function EventAttendanceAdmin({
   const [removeError, setRemoveError] = useState("");
   const [liveRows, setLiveRows] = useState<{ key: string; data: RowPage } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const [registrations, setRegistrations] = useState<Registration[]>([]);
+  const [registrations, setRegistrations] = useState<Registration[] | null>(null);
   const [replacement, setReplacement] = useState<PassReceipt>();
   const [page, setPage] = useState(0);
   const selectedCode = detail?.event.code;
@@ -192,7 +198,9 @@ export function EventAttendanceAdmin({
         if (live) setEvents(data.events);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (!live) return;
+        setEvents([]);
+        setError(e.message);
       });
     return () => {
       live = false;
@@ -288,6 +296,12 @@ export function EventAttendanceAdmin({
       await loadDetail(code);
       setEditor(null);
       setView("attendees");
+      setQuery("");
+      setProgram("");
+      setAbsence("");
+      setPage(0);
+      setRegistrations(null);
+      setReplacement(undefined);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -365,6 +379,7 @@ export function EventAttendanceAdmin({
         message: invalid.validity.valueMissing
           ? `${label} is required.`
           : `${label}: ${invalid.validationMessage}`,
+        fieldId: invalid.id,
       });
       return;
     }
@@ -385,7 +400,10 @@ export function EventAttendanceAdmin({
         loadDetail(saved.code),
       ]);
       if (listResult.status === "rejected") {
-        setEvents((current) => [saved, ...current.filter((event) => event.id !== saved.id)]);
+        setEvents((current) => [
+          saved,
+          ...(current ?? []).filter((event) => event.id !== saved.id),
+        ]);
       }
       setEditor(null);
       if (detailResult.status === "fulfilled") {
@@ -406,6 +424,15 @@ export function EventAttendanceAdmin({
       saveInFlight.current = false;
       setSaving(false);
     }
+  }
+  function openEditor(next: AttendanceEventInput, source: AttendanceEvent | null) {
+    setEditor(next);
+    setEditorBaseline(JSON.stringify(next));
+    setEditing(source);
+    setRosterText("");
+    setError("");
+    setSaveError(null);
+    setMessage("");
   }
   function updateRoster(roster: StudentIdentity[]) {
     setEditor((e) => (e ? { ...e, roster } : e));
@@ -466,20 +493,14 @@ export function EventAttendanceAdmin({
         <p className="ea-admin-subtitle">
           Student event check-ins · separate from officer meeting attendance.
         </p>
-        <Button
-          variant="primary"
-          disabled={saving}
-          onClick={() => {
-            setEditor(newEvent(defaultPrivacyNotice));
-            setEditing(null);
-            setRosterText("");
-            setError("");
-            setSaveError(null);
-            setMessage("");
-          }}
-        >
-          New attendance event
-        </Button>
+        {!editor && (
+          <Button
+            variant={event ? "secondary" : "primary"}
+            onClick={() => openEditor(newEvent(defaultPrivacyNotice), null)}
+          >
+            New attendance event
+          </Button>
+        )}
       </div>
       {error && (
         <p role="alert" className="ea-error-banner">
@@ -549,9 +570,11 @@ export function EventAttendanceAdmin({
                 setEditor({ ...editor, status: e.target.value as AttendanceEventInput["status"] })
               }
             >
-              <option value="draft">Draft</option>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
+              {Object.entries(EVENT_STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </SelectField>
             <PrivacyEditor
               value={editor.privacyNotice}
@@ -712,7 +735,7 @@ export function EventAttendanceAdmin({
                   loadSummary={loadSettingsRosterSummary}
                   loadRoster={loadSettingsRoster}
                   onApply={({ rows }) => {
-                    updateRoster(rows);
+                    updateRoster(keepRosterDetails(editor.roster, rows).rows);
                     return null;
                   }}
                 />
@@ -754,13 +777,26 @@ export function EventAttendanceAdmin({
                   {editor.roster.length} students. Import replaces the roster after saving.
                 </p>
                 <div className="ea-admin-actions">
-                  <Button type="button" onClick={() => setEditor({ ...editor, roster: [] })}>
+                  <Button
+                    type="button"
+                    disabled={!editor.roster.length}
+                    onClick={() => setEditor({ ...editor, roster: [] })}
+                  >
                     Clear roster
                   </Button>
                 </div>
               </div>
             </fieldset>
-            {saveAlert}
+            {saveAlert && (
+              <div className="ea-save-error">
+                {saveAlert}
+                {saveError?.fieldId && (
+                  <Button onClick={() => document.getElementById(saveError.fieldId!)?.focus()}>
+                    Go to field
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="ea-admin-actions ea-form-footer">
               <Button type="submit" variant="primary" loading={saving}>
                 {saving ? "Saving…" : "Save event"}
@@ -784,22 +820,24 @@ export function EventAttendanceAdmin({
           title="Attendance events"
           description="Draft links stay hidden. Open an event to manage check-ins."
         >
-          {events.length ? (
-            <div className="ea-admin-event-list">
+          {events === null ? (
+            <LoadingRegion label="Loading attendance events" />
+          ) : events.length ? (
+            <ul className="ea-event-list">
               {events.map((e) => (
-                <div key={e.id} className="ea-event-list-row">
-                  <div className="ea-event-title">
-                    <Button onClick={() => open(e.code)}>{e.title}</Button>
-                    <StatusChip tone={e.status === "open" ? "success" : "neutral"}>
-                      {e.status}
-                    </StatusChip>
-                  </div>
+                <li key={e.id} className="ea-event-list-row">
+                  <button type="button" className="ea-event-open" onClick={() => open(e.code)}>
+                    {e.title}
+                  </button>
+                  <StatusChip tone={e.status === "open" ? "success" : "neutral"}>
+                    {EVENT_STATUS_LABELS[e.status]}
+                  </StatusChip>
                   <time className="ea-event-list-date" dateTime={e.date}>
                     {formatAdminDate(e.date)}
                   </time>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <KitEmptyState
               variant="true-empty"
@@ -834,7 +872,7 @@ export function EventAttendanceAdmin({
               <span className="ea-event-title">
                 {event.title}{" "}
                 <StatusChip tone={event.status === "open" ? "success" : "neutral"}>
-                  {event.status}
+                  {EVENT_STATUS_LABELS[event.status]}
                 </StatusChip>
               </span>
             }
@@ -853,23 +891,34 @@ export function EventAttendanceAdmin({
                 onDeleted={() => {
                   activeCode.current = undefined;
                   setDetail(null);
-                  setEvents((rows) => rows.filter((row) => row.id !== event.id));
+                  setEvents((rows) => (rows ?? []).filter((row) => row.id !== event.id));
                   setMessage("Attendance event deleted.");
                 }}
               />
             }
           >
+            {draft && (
+              <p className="ea-section-hint ea-draft-note">
+                To scan attendance or share the student link, choose Edit event. Set Event status to
+                Open and save.
+              </p>
+            )}
             <div className="ea-admin-actions ea-detail-actions">
+              {!draft && (
+                <ButtonLink variant="primary" href={`/admin/event-attendance/${event.code}/scan`}>
+                  Open officer scanner
+                </ButtonLink>
+              )}
               <Button
                 onClick={() => {
                   const cloned = structuredClone(event);
-                  setEditor({
-                    ...cloned,
-                    fields: cloned.fields.filter((f) => IDENTITY_FIELDS.includes(f)),
-                  });
-                  setEditing(event);
-                  setRosterText("");
-                  setSaveError(null);
+                  openEditor(
+                    {
+                      ...cloned,
+                      fields: cloned.fields.filter((f) => IDENTITY_FIELDS.includes(f)),
+                    },
+                    event,
+                  );
                 }}
               >
                 Edit event
@@ -877,16 +926,6 @@ export function EventAttendanceAdmin({
               <ButtonLink href={`${endpoint}?code=${event.code}&export=csv`}>
                 Download CSV
               </ButtonLink>
-              {draft ? (
-                <p>
-                  To scan attendance or share the student link, choose Edit event. Set Event status
-                  to Open and save.
-                </p>
-              ) : (
-                <ButtonLink href={`/admin/event-attendance/${event.code}/scan`}>
-                  Open officer scanner
-                </ButtonLink>
-              )}
               <Button onClick={() => loadDetail(event.code).catch((e) => setError(e.message))}>
                 Refresh attendee table
               </Button>
@@ -996,7 +1035,15 @@ export function EventAttendanceAdmin({
                           Showing up to 100 matches. Narrow the search for larger lists.
                         </p>
                         <div className="ea-registration-list">
-                          {registrations.map((r) => (
+                          {registrations?.length === 0 && (
+                            <KitEmptyState
+                              variant="no-matches"
+                              embedded
+                              title="No registrations found"
+                              body="Students appear here after they register for this event."
+                            />
+                          )}
+                          {registrations?.map((r) => (
                             <form
                               key={r.id}
                               className="ea-admin-form ea-registration-item"
@@ -1027,14 +1074,17 @@ export function EventAttendanceAdmin({
                                 {r.student.studentId} · {r.student.name} · {r.student.program}
                               </p>
                               <TextField
-                                label={`Reissue reason for ${r.student.studentId}`}
+                                label="Reissue reason"
+                                aria-label={`Reissue reason for ${r.student.studentId}`}
                                 name="reason"
                                 required
                                 minLength={3}
                                 maxLength={500}
                               />
                               <div className="ea-admin-actions">
-                                <Button type="submit">Reissue {r.student.studentId}</Button>
+                                <Button type="submit" aria-label={`Reissue ${r.student.studentId}`}>
+                                  Reissue
+                                </Button>
                               </div>
                             </form>
                           ))}
@@ -1187,71 +1237,76 @@ export function EventAttendanceAdmin({
                               )
                             : `${session?.title}: ${pageData?.present ?? detail.records.filter((r) => r.sessionId === sessionId).length} present · no expected roster`}
                         </p>
-                        <div className="ea-admin-table">
-                          <table aria-describedby="attendance-session-summary">
-                            <thead>
-                              <tr>
-                                <th>Student ID</th>
-                                <th>Name</th>
-                                <th>Program</th>
-                                <th>Status / time (Manila)</th>
-                                <th>Source</th>
-                                <th>Correction</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {visibleRows.map((row) => {
-                                const cell = row.sessions.find((s) => s.sessionId === sessionId);
-                                const r = cell?.record;
-                                return (
-                                  <tr key={row.student.studentId}>
-                                    <td>{row.student.studentId}</td>
-                                    <td>{row.student.name ?? "—"}</td>
-                                    <td>{row.student.program ?? "—"}</td>
-                                    <td>
-                                      {cell?.status === "Excused" ? (
-                                        <>
-                                          <StatusChip tone="info">Excused</StatusChip>
-                                          {cell.excuseRef && (
-                                            <span className="ea-hint ea-excuse-ref">
-                                              {" "}
-                                              Excuse {cell.excuseRef}
-                                            </span>
-                                          )}
-                                        </>
-                                      ) : r ? (
-                                        formatManila(r.checkedAt)
-                                      ) : cell?.status === "Absent" && warnings.length ? (
-                                        "Not recorded (provisional)"
-                                      ) : (
-                                        cell?.status
-                                      )}
-                                      {!row.required && (
-                                        <>
-                                          {" "}
-                                          <StatusChip tone="muted">Not required</StatusChip>
-                                        </>
-                                      )}
-                                    </td>
-                                    <td>{r?.source ?? "—"}</td>
-                                    <td>
-                                      {r && (
-                                        <Button
-                                          onClick={() => {
-                                            setRemoveError("");
-                                            setRemoveId(r.id);
-                                          }}
-                                        >
-                                          Remove {row.student.studentId}
-                                        </Button>
-                                      )}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
+                        {totalRows > 0 && (
+                          <div className="ea-admin-table">
+                            <table aria-describedby="attendance-session-summary">
+                              <thead>
+                                <tr>
+                                  <th>Student ID</th>
+                                  <th>Name</th>
+                                  <th>Program</th>
+                                  <th>Status / time (Manila)</th>
+                                  <th>Source</th>
+                                  <th>Correction</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {visibleRows.map((row) => {
+                                  const cell = row.sessions.find((s) => s.sessionId === sessionId);
+                                  const r = cell?.record;
+                                  return (
+                                    <tr key={row.student.studentId}>
+                                      <td>{row.student.studentId}</td>
+                                      <td>{row.student.name ?? "—"}</td>
+                                      <td>{row.student.program ?? "—"}</td>
+                                      <td>
+                                        {cell?.status === "Excused" ? (
+                                          <>
+                                            <StatusChip tone="info">Excused</StatusChip>
+                                            {cell.excuseRef && (
+                                              <span className="ea-hint ea-excuse-ref">
+                                                {" "}
+                                                Excuse {cell.excuseRef}
+                                              </span>
+                                            )}
+                                          </>
+                                        ) : r ? (
+                                          formatManila(r.checkedAt)
+                                        ) : cell?.status === "Absent" && warnings.length ? (
+                                          "Not recorded (provisional)"
+                                        ) : (
+                                          cell?.status
+                                        )}
+                                        {!row.required && (
+                                          <>
+                                            {" "}
+                                            <StatusChip tone="muted">Not required</StatusChip>
+                                          </>
+                                        )}
+                                      </td>
+                                      <td>{r?.source ?? "—"}</td>
+                                      <td>
+                                        {r && (
+                                          <Button
+                                            size="sm"
+                                            variant="danger-ghost"
+                                            aria-label={`Remove ${row.student.studentId}`}
+                                            onClick={() => {
+                                              setRemoveError("");
+                                              setRemoveId(r.id);
+                                            }}
+                                          >
+                                            Remove
+                                          </Button>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                         {!totalRows && (
                           <KitEmptyState
                             variant={query || program || absence ? "no-matches" : "true-empty"}
@@ -1296,42 +1351,55 @@ export function EventAttendanceAdmin({
                     )}
                     {view === "summary" && (
                       <Card title="Per-student summary">
-                        <div className="ea-admin-table">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Student ID</th>
-                                <th>Name</th>
-                                {event.sessions.map((s) => (
-                                  <th key={s.id}>{s.title}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {visibleRows.map((row) => (
-                                <tr key={row.student.studentId}>
-                                  <td>{row.student.studentId}</td>
-                                  <td>{row.student.name ?? "—"}</td>
-                                  {row.sessions.map((s) => (
-                                    <td key={s.sessionId}>
-                                      {s.status === "Excused" ? (
-                                        <StatusChip tone="info">Excused</StatusChip>
-                                      ) : s.status === "Not required" ? (
-                                        <StatusChip tone="muted">Not required</StatusChip>
-                                      ) : s.record ? (
-                                        formatManila(s.record.checkedAt)
-                                      ) : s.status === "Absent" && warnings.length ? (
-                                        "Not recorded (provisional)"
-                                      ) : (
-                                        s.status
-                                      )}
-                                    </td>
+                        {visibleRows.length === 0 ? (
+                          <KitEmptyState
+                            variant={query || program ? "no-matches" : "true-empty"}
+                            embedded
+                            title={query || program ? "No students match" : "No students yet"}
+                            body={
+                              query || program
+                                ? "Clear the search and filters in Attendees to see everyone."
+                                : "Check-in records and expected roster entries appear here."
+                            }
+                          />
+                        ) : (
+                          <div className="ea-admin-table">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Student ID</th>
+                                  <th>Name</th>
+                                  {event.sessions.map((s) => (
+                                    <th key={s.id}>{s.title}</th>
                                   ))}
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              </thead>
+                              <tbody>
+                                {visibleRows.map((row) => (
+                                  <tr key={row.student.studentId}>
+                                    <td>{row.student.studentId}</td>
+                                    <td>{row.student.name ?? "—"}</td>
+                                    {row.sessions.map((s) => (
+                                      <td key={s.sessionId}>
+                                        {s.status === "Excused" ? (
+                                          <StatusChip tone="info">Excused</StatusChip>
+                                        ) : s.status === "Not required" ? (
+                                          <StatusChip tone="muted">Not required</StatusChip>
+                                        ) : s.record ? (
+                                          formatManila(s.record.checkedAt)
+                                        ) : s.status === "Absent" && warnings.length ? (
+                                          "Not recorded (provisional)"
+                                        ) : (
+                                          s.status
+                                        )}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
                       </Card>
                     )}
                     {view === "manual" && (
@@ -1364,25 +1432,26 @@ export function EventAttendanceAdmin({
                         </form>
                       </Card>
                     )}
-                    {(view === "attendees" || view === "absentees" || view === "summary") && (
-                      <div className="ea-admin-actions ea-pagination">
-                        <Button
-                          aria-label="Previous page"
-                          disabled={page === 0}
-                          onClick={() => setPage((p) => p - 1)}
-                        >
-                          Previous
-                        </Button>
-                        <span className="ea-pagination__page">Page {page + 1}</span>
-                        <Button
-                          aria-label="Next page"
-                          disabled={(page + 1) * 100 >= totalRows}
-                          onClick={() => setPage((p) => p + 1)}
-                        >
-                          Next
-                        </Button>
-                      </div>
-                    )}
+                    {["attendees", "absentees", "summary"].includes(view) &&
+                      (page > 0 || totalRows > 100) && (
+                        <div className="ea-admin-actions ea-pagination">
+                          <Button
+                            aria-label="Previous page"
+                            disabled={page === 0}
+                            onClick={() => setPage((p) => p - 1)}
+                          >
+                            Previous
+                          </Button>
+                          <span className="ea-pagination__page">Page {page + 1}</span>
+                          <Button
+                            aria-label="Next page"
+                            disabled={(page + 1) * 100 >= totalRows}
+                            onClick={() => setPage((p) => p + 1)}
+                          >
+                            Next
+                          </Button>
+                        </div>
+                      )}
                   </>
                 ) : null,
             }))}

@@ -1,17 +1,21 @@
-# Inactive durable roster draft storage
+# Durable roster drafts
 
-This increment implements only immutable draft-plan staging and recovery, not student identity or membership import. `/admin/clearance` remains setup-only. No migration, grant, pool configuration or live route is activated.
+The release-gated Settings endpoint uses `createRosterSetup` in `roster-setup.ts`. The standalone `roster-plan-store.ts` adapter remains a separate implementation. The connected path calls `clearance_roster_setup_stage` through the operator transaction.
 
-The server-only plan builder reuses the reviewed ID parser and requires global touched-ID references, explicit evidence attestations and target membership preconditions. Plans and previews must have been issued by their trusted server functions and remain unchanged. A browser-supplied/rehashed plan or preview is rejected. Stage verifies retained source rows and source digest agree, then retains the complete original-row/correction/exclusion audit beside the planned insertions. A candidate or stored draft is not identity proof, attendance/payment evidence, clearance eligibility or import authorization.
+## From review to draft
 
-## Durable storage and receipts
+**Review and save** shows the proposed changes and requests a [preview](clearance-roster-preview.md). The officer supplies a source note and checks the exact IDs. Each retained source position needs an attestation. Evidence supplied for an individual row takes precedence. **Save** records a recovery handle in the browser before sending the stage request.
 
-The inactive migration defines private RLS-protected draft and audit tables. All table access and RPC execution are revoked from public, anonymous, authenticated and service roles. It seeds no access grants. Stage requires verified session assertions plus current term read/configure grants, locks applicable officer epoch/grants, stores the exact payload bytes and SHA-256, and appends audit in the same transaction. Actor/term/request is unique. Identical retries return the same draft; changed payload conflicts. Drafts expire after 24 hours; expiry does not delete audit or authorize a new import.
+The server repeats preview under current authority, rejects unresolved rows and checks term capacity, directory revision and membership preconditions. It builds the plan from reviewed source rows and attestations. The client cannot submit an arbitrary plan. The private plan and audit include the original source, corrections, exclusions and supporting evidence. Treat those records as sensitive.
 
-The adapter uses an already authorized exclusive pool, transaction-local authenticated role and verified session assertions, fixed parameterized RPC calls, query/lock timeouts and session rechecks before commit. It never creates credentials or expands database access. Responses require expected mode, UUID, expiry, digest and scope. Unknown/mismatched results roll back. A COMMIT attempt failure always discards the checkout, even if rollback succeeds, because outcome may be uncertain. No automatic stage retry occurs. Recover uses the same actor/term/request and returns stored, expired or not_found with automatic retry forbidden; not_found does not prove an earlier request cannot still commit.
+The database journals the handle and original request IDs, stages the plan and reads the resulting review in one transaction. The payload is bounded to 2 MiB. It is bound to its SHA-256 digest, actor, term and stage request. A changed payload under the same request conflicts. The plan expires after 24 hours. Expiration preserves audit history. Staging alone changes no student membership.
 
-Process-local plan issuance is needed only before first staging. Once staged, authenticated recovery returns the stored exact payload after digest/scope verification; this does not reconstitute process-local mutation authority. A future import path must lock and revalidate a durable draft under current grants, revision and exact touched-key checks, and atomically commit identities/memberships/audit/receipt. No consume/import RPC is included here.
+## Term details
 
-## Verification limits and next gate
+With proposed migration `20261223010000_roster_term_profiles.sql`, the reviewed details travel with the retained rows. An acknowledged cross-term name difference requires a reason and evidence. PostgreSQL binds the verified name to the locked identity comparison and keeps the entered name in the term profile. It recomputes the digest before storage. The officer sees the entered name in the staged review. The generic recovery RPC refuses raw plans containing these acknowledgments because redaction would invalidate the digest.
 
-Tests exercise a synthetic pool and inspect migration source, not actual PostgreSQL syntax, row locking, transaction isolation, restart recovery or concurrency. Those require an authorized real database executor before application. Existing environment-admin revocation remains process-local; production cross-replica activation needs the inherited durable revocation gate resolved. Endpoint origin/rate/body limits, authorized global directory readers, durable evidence-retention policy, actual browser confirmation/expiry/lost-response QA and protected-production authorization remain required.
+The client checks the handle, source positions, IDs, names and profiles against the approved review before sending confirmation. Unexpected or uncertain results go to [inspection and recovery](clearance-roster-confirmation.md). Only [atomic application](clearance-roster-atomic-apply.md) changes the shared directory.
+
+## Verification boundary
+
+PGlite exercises the SQL and synthetic sessions. Verify concurrent claims, lock timeouts, transaction failures, restart recovery, evidence retention and access on authorized PostgreSQL before release.

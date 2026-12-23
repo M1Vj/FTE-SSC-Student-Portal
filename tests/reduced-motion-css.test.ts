@@ -77,7 +77,9 @@ describe("round-18 hero reduced-motion pin", () => {
 // Static source/CSS pin for the vertical officer deck. Scroll timing and
 // transform values still need a browser runtime check.
 describe("reference officer deck reduced-motion pin", () => {
-  const officersCss = readFileSync(resolve(process.cwd(), "styles/reference-officers.css"), "utf8");
+  const officersCss = ["styles/reference-officers-base.css", "styles/reference-officers.css"]
+    .map((path) => readFileSync(resolve(process.cwd(), path), "utf8"))
+    .join("\n");
   const officerEngineSource = readFileSync(
     resolve(process.cwd(), "src/components/public/officers/officers.engine.ts"),
     "utf8",

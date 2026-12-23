@@ -33,6 +33,7 @@ PAGE = Page(
                 Element("APR-105", Kind.EMPTY_STATE, "No pending requests", "Shows when the pending queue is empty.", source=CLIENT),
                 Element("APR-106", Kind.HEADING, "Reviewed requests", "Shows approved, declined, failed, and reconciled requests with their review details.", source=CLIENT),
                 Element("APR-107", Kind.EMPTY_STATE, "No reviewed requests", "Shows when the review history is empty.", source=CLIENT),
+                Element("APR-190", Kind.FEATURE, "Request card layout", "Sets the queue spacing, card frame and text sizes in both themes.", source="src/components/admin/approvals/approvals.module.css"),
                 Element("APR-108", Kind.LIST_ITEM, "Requested by", "Each request shows the item title, type and ID, requester, date and reason.", source=CARD),
                 Element("APR-120", Kind.BUTTON, "Item details", "Reveals the stable item ID, linked item ID when applicable, and captured term.", source=CARD),
                 Element("APR-121", Kind.LINK, "Open source in a new tab", "Opens the originating admin section for a request eligible for reconciliation.", saves=Saves.NAVIGATES, source=CARD),

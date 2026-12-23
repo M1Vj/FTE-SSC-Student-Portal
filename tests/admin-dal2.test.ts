@@ -366,7 +366,7 @@ describe("lane DAL2 queued server changes", () => {
   it("S1 reports a failed global sign-out on the access page while still clearing cookies", async () => {
     officerRevoke.session = { id: "officer-1" };
     officerRevoke.result = { ok: false, error: { code: "upstream_error", message: "boom" } };
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
 
     let target: string | null = null;
     try {
@@ -390,7 +390,7 @@ describe("lane DAL2 queued server changes", () => {
       mode: "sandbox",
       data: { id: "officer-1", sessionEpoch: 2 },
     };
-    const { logout } = await import("../app/(public)/access/actions");
+    const { logout } = await import("../app/(site)/(public)/access/actions");
 
     let target: string | null = null;
     try {

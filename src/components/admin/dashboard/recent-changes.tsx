@@ -40,11 +40,12 @@ export function RecentChanges({
       header={{
         title: "Recent activity",
         help: "dashboard.activity",
-        end: (
-          <button type="button" className="dash-head-link" onClick={() => setOpen(true)}>
-            View all
-          </button>
-        ),
+        end:
+          all.length > 0 ? (
+            <button type="button" className="dash-head-link" onClick={() => setOpen(true)}>
+              View all
+            </button>
+          ) : undefined,
       }}
       tourTarget="dashboard-activity"
       label="Recent activity"

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   Suspense,
   useCallback,
@@ -215,6 +215,13 @@ function PublicNavigationFallback({
   );
 }
 
+function moveHeaderGlow(event: ReactPointerEvent<HTMLElement>) {
+  const header = event.currentTarget;
+  const rect = header.getBoundingClientRect();
+  header.style.setProperty("--header-x", `${((event.clientX - rect.left) / rect.width) * 100}%`);
+  header.style.setProperty("--header-y", `${((event.clientY - rect.top) / rect.height) * 100}%`);
+}
+
 function PublicNavigation({
   terms,
   currentTerm,
@@ -373,7 +380,7 @@ function PublicNavigation({
       const sideGap = viewport <= 820 ? 14 : 28;
       const targetWidth =
         viewport <= 1120 ? Math.max(306, viewport - sideGap) : Math.min(1160, viewport - sideGap);
-      const fullPad = Math.max(22, (viewport - 1520) / 2 + 22);
+      const fullPad = viewport < 360 ? 16 : Math.max(22, (viewport - 1520) / 2 + 22);
       const nextGeometry = `${viewport}:${progress}`;
       if (geometry !== nextGeometry) {
         const gap = (viewport - targetWidth) / 2;
@@ -925,6 +932,7 @@ function PublicNavigation({
         )
           return;
         event.currentTarget.dataset.pointerActive = "true";
+        moveHeaderGlow(event);
       }}
       onPointerMove={(event) => {
         if (
@@ -932,15 +940,7 @@ function PublicNavigation({
           !window.matchMedia("(hover: hover) and (pointer: fine)").matches
         )
           return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty(
-          "--header-x",
-          `${((event.clientX - rect.left) / rect.width) * 100}%`,
-        );
-        event.currentTarget.style.setProperty(
-          "--header-y",
-          `${((event.clientY - rect.top) / rect.height) * 100}%`,
-        );
+        moveHeaderGlow(event);
       }}
       onPointerLeave={(event) => {
         delete event.currentTarget.dataset.pointerActive;

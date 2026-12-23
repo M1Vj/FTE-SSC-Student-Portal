@@ -6,21 +6,20 @@ provides the shared photograph fallback. No additional package is required.
 
 ## Load order
 
-[The root layout](../../app/layout.tsx) owns the global import order. The
-example below shows the beginning of that list: tokens and motion come before
-the first public styles, followed by shared controls and patterns. The root
-layout then loads the remaining section, reference, responsive, and polish styles:
+Later sheets override earlier ones at equal specificity, so each part of the site
+loads its sheets in a fixed order:
 
-```tsx
-import "../styles/globals.css";
-import "../src/design-system/tokens.css";
-import "../src/design-system/motion.css";
-import "../styles/public-experience.css";
-import "../styles/public-project-motion.css";
-import "../src/design-system/components.css";
-import "../src/design-system/patterns.css";
-import "../src/design-system/events.css";
-```
+1. [The root layout](../../app/layout.tsx) loads `globals.css`, `tokens.css` and
+   `root-shared.css` on every route, including Admin and the clearance slip.
+2. [`public-styles.ts`](<../../app/(site)/public-styles.ts>) adds the public
+   sheets, starting with `motion.css`. Only `app/(site)/layout.tsx`, the parent of every
+   public, payment and attendance page, and the root 404 import it. A second layout
+   would load a late copy that overrides page styles after client navigation.
+3. The home page adds `reference-officers.css`, project stories add `stories.css`
+   and payment pages add `payments.css`, then `payments-student.css`.
+
+`reference-officers-base.css` and `stories-base.css` hold the few officer and story
+rules that a later public sheet overrides. Keep those with the public sheets.
 
 Do not import these files from a feature stylesheet. `tokens.css` defines the
 foundations, `motion.css` adds scoped focus and opt-in interaction recipes, and

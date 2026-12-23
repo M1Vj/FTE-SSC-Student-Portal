@@ -291,7 +291,7 @@ describe.skipIf(!jsdomModule)("operator bootstrap request ownership", () => {
     );
     expect(container.querySelector("fieldset")).toBeNull();
     const recovery = container.querySelector('nav[aria-label="Clearance setup recovery"]');
-    const roster = recovery?.querySelector('a[href="/admin/settings/roster"]');
+    const roster = recovery?.querySelector('a[href="/admin/roster"]');
     expect(roster?.textContent).toBe("Open student roster");
     expect(roster?.classList.contains("admin-kit-button--primary")).toBe(true);
     expect(recovery?.querySelectorAll("a")).toHaveLength(2);

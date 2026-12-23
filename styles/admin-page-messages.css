@@ -1,15 +1,11 @@
 .admin-shell .msg-page {
   display: grid;
-  gap: 12px;
+  gap: var(--adm-region-gap);
   min-width: 0;
 }
 
 .admin-shell .msg-page > * {
   min-width: 0;
-}
-
-.admin-shell .msg-page > .adm-list-page {
-  gap: 12px;
 }
 
 [data-theme="dark"]
@@ -27,12 +23,6 @@
   .admin-shell .msg-page .adm-page-toolbar-wrap .adm-filter-button__label {
     display: inline;
   }
-}
-
-/* The kit focuses the heading to announce each view. It is not a control;
-   keep focus there without painting an input-shaped box around the title. */
-.admin-shell .msg-page .adm-dialog__head h2[tabindex="-1"]:focus-visible {
-  outline: none;
 }
 
 .admin-shell .msg-load-error {
@@ -415,8 +405,7 @@
 
 /* Rows of actions and one-line status text under a control. */
 .admin-shell .msg-note-actions,
-.admin-shell .msg-reason-actions,
-.admin-shell .msg-reload-row {
+.admin-shell .msg-reason-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

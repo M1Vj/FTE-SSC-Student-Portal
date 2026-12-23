@@ -927,7 +927,7 @@ test("wired admin access rejects bad credentials without persisting a session", 
     local: Object.fromEntries(Object.entries(localStorage)),
     session: Object.fromEntries(Object.entries(sessionStorage)),
   }));
-  // Residual r33: sign-in is wired (access-entry.tsx + app/(public)/access/actions.ts) — a bad
+  // Residual r33: sign-in is wired (access-entry.tsx + app/(site)/(public)/access/actions.ts) — a bad
   // password round-trips to the server, surfaces a server message, and sets no session cookie.
   // The exact message varies with server config (unavailable vs. wrong credentials), so assert presence.
   await page.locator(".public-access-entry input[autocomplete='username']").fill("admin");
@@ -1336,7 +1336,7 @@ test.describe("Editorial chapters spending explorer", () => {
 });
 
 test("public loading and error boundaries do not nest a second main landmark", () => {
-  for (const file of ["app/(public)/loading.tsx", "app/(public)/error.tsx"]) {
+  for (const file of ["app/(site)/(public)/loading.tsx", "app/(site)/(public)/error.tsx"]) {
     const source = readFileSync(resolve(process.cwd(), file), "utf8");
     expect(source).not.toMatch(/<main\b/);
     if (file.endsWith("loading.tsx")) {

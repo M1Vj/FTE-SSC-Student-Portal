@@ -462,7 +462,6 @@ export function ClearanceWorkspace({
     <section className="clearance-desk" aria-label="Clearance workspace" aria-busy={busy}>
       <header className="clearance-desk__header">
         <div>
-          <p className="clearance-desk__eyebrow">OFFICER WORKSPACE</p>
           <h2>Clearance desk</h2>
           <p>
             {termLabel} · {templateLabel}

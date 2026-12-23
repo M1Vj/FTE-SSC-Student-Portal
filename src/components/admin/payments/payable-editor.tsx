@@ -91,7 +91,11 @@ export function PayableEditor({
     identityFields: payable.identityFields.filter((f) => Object.hasOwn(IDENTITY_FIELDS, f.key)),
   };
   const [p, setP] = useState(initialPayable),
-    [saveError, setSaveError] = useState<{ message: string; mapping?: true } | null>(null),
+    [saveError, setSaveError] = useState<{
+      message: string;
+      mapping?: true;
+      fieldId?: string;
+    } | null>(null),
     [busy, setBusy] = useState(false);
   const [variantError, setVariantError] = useState("");
   const [savedStatus, setSavedStatus] = useState(payable.id ? payable.status : null);
@@ -261,6 +265,7 @@ export function PayableEditor({
         invalid.labels?.[0]?.textContent?.replace(/\*\s*$/, "").trim();
       setSaveError({
         message: label ? `${label}. ${invalid.validationMessage}` : invalid.validationMessage,
+        fieldId: invalid.id,
       });
       return;
     }
@@ -311,7 +316,12 @@ export function PayableEditor({
     }
   }
   const editor = (
-    <form noValidate onSubmit={save} className="pay-admin-stack pay-editor">
+    <form
+      noValidate
+      onSubmit={save}
+      className="pay-admin-stack pay-editor"
+      data-show-invalid={saveError?.fieldId ? "" : undefined}
+    >
       <fieldset
         ref={fields}
         disabled={busy}
@@ -428,16 +438,18 @@ export function PayableEditor({
             onChange={(e) => patch({ instructions: e.target.value })}
             maxLength={5000}
           />
-          <NumberField
-            label="Usually verified within (days, optional)"
-            min={1}
-            max={60}
-            value={p.verifyWithinDays ?? ""}
-            onChange={(e) =>
-              patch({ verifyWithinDays: e.target.value === "" ? null : Number(e.target.value) })
-            }
-            hint="Shown to payers as “Officers usually check payments within N days.” Leave blank to show no promise."
-          />
+          <FormGrid pairs>
+            <NumberField
+              label="Usually verified within (days, optional)"
+              min={1}
+              max={60}
+              value={p.verifyWithinDays ?? ""}
+              onChange={(e) =>
+                patch({ verifyWithinDays: e.target.value === "" ? null : Number(e.target.value) })
+              }
+              hint="Shown to payers as “Officers usually check payments within N days.” Leave blank to show no promise."
+            />
+          </FormGrid>
         </Card>
         <Card id="pay-pricing" title="Pricing and quantities">
           <FormGrid pairs>
@@ -752,56 +764,60 @@ export function PayableEditor({
             maxLength={400}
             hint="Payers see this next to the privacy checkbox. Leave blank to use the sample text. Get council approval before opening this payable."
           />
-          <SelectField
-            label="Privacy action"
-            value={p.privacyBasis ?? "consent"}
-            hint="Use notice acknowledgement only when the institution has approved a legal basis other than consent."
-            onChange={(e) =>
-              patch({
-                privacyBasis: e.target.value as "consent" | "notice",
-                privacyApproved: false,
-              })
-            }
-          >
-            <option value="consent">Ask for consent</option>
-            <option value="notice">Acknowledge notice</option>
-          </SelectField>
-          <TextareaField
-            className="pay-editor-growing"
-            label="Why we can collect this data"
-            aria-label="Approved basis and assistance route — Why we can collect this data"
-            value={p.privacyBasisNotice ?? ""}
-            onChange={(e) => patch({ privacyBasisNotice: e.target.value })}
-            required={p.status === "open"}
-            maxLength={1000}
-            hint="State why the institution allows this collection, including any educational data. For example, explain how payers can ask for help, withdraw consent or appeal."
-          />
-          <TextareaField
-            className="pay-editor-growing"
-            label="Recipients and service providers"
-            value={p.privacyRecipients ?? ""}
-            onChange={(e) => patch({ privacyRecipients: e.target.value })}
-            required={p.status === "open"}
-            maxLength={1000}
-            hint="Name the people and services allowed to receive the data, including hosting and database providers."
-          />
-          <TextField
-            label="Full privacy notice URL"
-            type="url"
-            value={p.privacyNoticeUrl ?? ""}
-            onChange={(e) => patch({ privacyNoticeUrl: e.target.value })}
-            required={p.status === "open"}
-            maxLength={1500}
-            hint="Use a public HTTPS link. The notice should name the institution responsible, explain the purpose and rights, and say how to complain or withdraw consent."
-          />
-          <TextField
-            label="Council privacy contact"
-            value={p.privacyContact}
-            onChange={(e) => patch({ privacyContact: e.target.value })}
-            required={p.status === "open"}
-            hint="Give the name of the person or council office responsible for privacy and a working email address or phone number."
-            maxLength={500}
-          />
+          <FormGrid pairs>
+            <SelectField
+              label="Privacy action"
+              value={p.privacyBasis ?? "consent"}
+              hint="Use notice acknowledgement only when the institution has approved a legal basis other than consent."
+              onChange={(e) =>
+                patch({
+                  privacyBasis: e.target.value as "consent" | "notice",
+                  privacyApproved: false,
+                })
+              }
+            >
+              <option value="consent">Ask for consent</option>
+              <option value="notice">Acknowledge notice</option>
+            </SelectField>
+          </FormGrid>
+          <FormGrid pairs>
+            <TextareaField
+              className="pay-editor-growing"
+              label="Why we can collect this data"
+              aria-label="Approved basis and assistance route — Why we can collect this data"
+              value={p.privacyBasisNotice ?? ""}
+              onChange={(e) => patch({ privacyBasisNotice: e.target.value })}
+              required={p.status === "open"}
+              maxLength={1000}
+              hint="State why the institution allows this collection, including any educational data. For example, explain how payers can ask for help, withdraw consent or appeal."
+            />
+            <TextareaField
+              className="pay-editor-growing"
+              label="Recipients and service providers"
+              value={p.privacyRecipients ?? ""}
+              onChange={(e) => patch({ privacyRecipients: e.target.value })}
+              required={p.status === "open"}
+              maxLength={1000}
+              hint="Name the people and services allowed to receive the data, including hosting and database providers."
+            />
+            <TextField
+              label="Full privacy notice URL"
+              type="url"
+              value={p.privacyNoticeUrl ?? ""}
+              onChange={(e) => patch({ privacyNoticeUrl: e.target.value })}
+              required={p.status === "open"}
+              maxLength={1500}
+              hint="Use a public HTTPS link. The notice should name the institution responsible, explain the purpose and rights, and say how to complain or withdraw consent."
+            />
+            <TextField
+              label="Council privacy contact"
+              value={p.privacyContact}
+              onChange={(e) => patch({ privacyContact: e.target.value })}
+              required={p.status === "open"}
+              hint="Give the name of the person or council office responsible for privacy and a working email address or phone number."
+              maxLength={500}
+            />
+          </FormGrid>
           <TextareaField
             className="pay-editor-growing"
             label="Retention and rights notice"
@@ -838,29 +854,31 @@ export function PayableEditor({
               ? "You can associate a payable with variants to a term. Only fixed-price payables qualify for automatic clearance review."
               : "Only fixed-price payables qualify for automatic clearance review."}
           </p>
-          <SelectField
-            label="Academic term for clearance"
-            value={p.termId ?? ""}
-            disabled={clearanceTerms === null}
-            onChange={(e) => {
-              const termId = e.target.value || null;
-              patch({ termId, councilId: termId ? "fte-ssc" : null });
-              setMappingConfirmed(false);
-              if (saveError?.mapping) setSaveError(null);
-            }}
-          >
-            <option value="">Unassigned to clearance</option>
-            {p.termId && !clearanceTerms?.some((term) => term.id === p.termId) && (
-              <option value={p.termId}>
-                Existing association: {p.termId} (not available in term list)
-              </option>
-            )}
-            {clearanceTerms?.map((term) => (
-              <option key={term.id} value={term.id}>
-                {term.label} ({term.id})
-              </option>
-            ))}
-          </SelectField>
+          <FormGrid pairs>
+            <SelectField
+              label="Academic term for clearance"
+              value={p.termId ?? ""}
+              disabled={clearanceTerms === null}
+              onChange={(e) => {
+                const termId = e.target.value || null;
+                patch({ termId, councilId: termId ? "fte-ssc" : null });
+                setMappingConfirmed(false);
+                if (saveError?.mapping) setSaveError(null);
+              }}
+            >
+              <option value="">Unassigned to clearance</option>
+              {p.termId && !clearanceTerms?.some((term) => term.id === p.termId) && (
+                <option value={p.termId}>
+                  Existing association: {p.termId} (not available in term list)
+                </option>
+              )}
+              {clearanceTerms?.map((term) => (
+                <option key={term.id} value={term.id}>
+                  {term.label} ({term.id})
+                </option>
+              ))}
+            </SelectField>
+          </FormGrid>
           {clearanceTerms === null && (
             <p role="status">
               Academic terms could not be loaded. You can save other edits and keep the current
@@ -904,9 +922,16 @@ export function PayableEditor({
       </fieldset>
       <div className="pay-editor-save">
         {saveError && !saveError.mapping && (
-          <p ref={saveAlert} role="alert" tabIndex={-1} className="pay-error">
-            {saveError.message}
-          </p>
+          <div className="pay-editor-save-error">
+            <p ref={saveAlert} role="alert" tabIndex={-1} className="pay-error">
+              {saveError.message}
+            </p>
+            {saveError.fieldId && (
+              <Button onClick={() => document.getElementById(saveError.fieldId!)?.focus()}>
+                Go to field
+              </Button>
+            )}
+          </div>
         )}
         <div className="pay-editor-save-row">
           <p className="pay-editor-save-status" aria-live="polite">

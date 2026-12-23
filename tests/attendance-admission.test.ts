@@ -67,7 +67,7 @@ vi.mock("next/link", () => ({
     createElement("a", { href }, children),
 }));
 
-vi.mock("../app/(public)/access/actions", () => ({
+vi.mock("../app/(site)/(public)/access/actions", () => ({
   logout: async () => {
     mockServer.logoutCalls += 1;
   },

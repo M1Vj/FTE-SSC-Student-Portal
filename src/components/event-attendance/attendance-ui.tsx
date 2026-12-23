@@ -7,7 +7,10 @@ import {
   type IdentityField,
   type PublicAttendanceEvent,
 } from "@/domain/event-attendance";
-import type { StudentDetailPlaceholders } from "@/domain/student-detail-placeholders";
+import {
+  STUDENT_DETAIL_PLACEHOLDER_LABELS,
+  type StudentDetailPlaceholders,
+} from "@/domain/student-detail-placeholders";
 
 export function AttendanceBreadcrumb({ detail }: { detail: string }) {
   return (
@@ -80,11 +83,19 @@ export function AttendanceAlert({
   );
 }
 
-type IdentityInput = IdentityField | "studentId";
+export type IdentityInput = IdentityField | "studentId";
+
+/** The field a "must follow the format" message is about, so it can be shown beside that field. */
+export function formatErrorField(message: string, fields: readonly IdentityInput[]) {
+  return fields.find((field) =>
+    message.startsWith(`${STUDENT_DETAIL_PLACEHOLDER_LABELS[field]} must follow`),
+  );
+}
 
 export function IdentityFields({
   fields,
   errorId,
+  error = "",
   invalid = [],
   values,
   nameHint,
@@ -92,14 +103,17 @@ export function IdentityFields({
 }: {
   fields: IdentityInput[];
   errorId?: string;
+  /** Pass the form's message so a format error renders under its own field. */
+  error?: string;
   invalid?: readonly IdentityInput[];
   values?: Record<string, string>;
   nameHint?: string;
   placeholders?: Partial<StudentDetailPlaceholders>;
 }) {
+  const inlineField = formatErrorField(error, fields);
   return fields.map((field) => {
     const isName = field === "name";
-    const hasError = invalid.includes(field);
+    const hasError = field === inlineField || invalid.includes(field);
     const description = [isName && nameHint, hasError && errorId].filter(Boolean).join(" ");
     return (
       <div className="ea-input-field" key={field}>
@@ -120,6 +134,9 @@ export function IdentityFields({
             Enter your full name as listed in your school or event records, including your middle
             name if listed. Use the same name order.
           </p>
+        )}
+        {field === inlineField && errorId && (
+          <AttendanceAlert id={errorId} message={error} focusOnMessage={false} />
         )}
       </div>
     );

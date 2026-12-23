@@ -329,9 +329,15 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
   return (
     <section className="ea-public ea-excuse">
       <AttendanceHeader event={event} />
-      <h2 className="ea-excuse-title">Check your excuse</h2>
-      <p>Enter your excuse code and student ID. Personal details stay masked.</p>
-      <form className="ea-form" aria-label="Check excuse status" onSubmit={(e) => void lookup(e)}>
+      <form
+        className="ea-form ea-panel"
+        aria-label="Check excuse status"
+        onSubmit={(e) => void lookup(e)}
+      >
+        <div>
+          <h2 className="ea-excuse-title">Check your excuse</h2>
+          <p>Enter your excuse code and student ID. Personal details stay masked.</p>
+        </div>
         <label>
           Excuse code
           <input
@@ -390,7 +396,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
         </button>
       </form>
       {receipt && result && (
-        <section className="ea-confirm" aria-label="Excuse status">
+        <section className="ea-confirm ea-panel" aria-label="Excuse status">
           <p className="ea-excuse-state">
             Status: <strong>{receipt.status}</strong>
           </p>
@@ -432,7 +438,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                 onSubmit={(e) => void appeal(e)}
               >
                 {appealError && (
-                  <p role="alert" tabIndex={-1} ref={appealAlertRef} className="ea-excuse-alert">
+                  <p role="alert" tabIndex={-1} ref={appealAlertRef} className="ea-alert">
                     {appealError}
                   </p>
                 )}

@@ -2,12 +2,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { sessionOpen, type PublicAttendanceEvent } from "@/domain/event-attendance";
 import {
-  STUDENT_DETAIL_PLACEHOLDER_LABELS,
   validateStudentDetailsAgainstPlaceholders,
   type StudentDetailPlaceholders,
 } from "@/domain/student-detail-placeholders";
 import { AttendancePrivacyNotice } from "./privacy-notice";
-import { AttendanceAlert, focusAttendance, IdentityFields } from "./attendance-ui";
+import {
+  AttendanceAlert,
+  focusAttendance,
+  formatErrorField,
+  IdentityFields,
+} from "./attendance-ui";
 import { formatSessionWindow } from "./format";
 type Confirmation = {
   duplicate: boolean;
@@ -32,11 +36,13 @@ export function PinCheckIn({
   const [selected, setSelected] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const returning = useRef(false);
+  const sending = useRef(false);
   const fields = ["studentId" as const, ...event.fields];
   const eligible = event.sessions.filter((s) => sessionOpen({ ...event, roster: [] }, s, now));
   const sessionId = eligible.some((s) => s.id === selected) ? selected : (eligible[0]?.id ?? "");
   const sessionError = /session window|session was not found/i.test(error);
   const pinError = /\bpin\b/i.test(error);
+  const formatError = !!formatErrorField(error, fields);
 
   useEffect(() => {
     if (result || returning.current) focusAttendance(heading.current);
@@ -45,7 +51,7 @@ export function PinCheckIn({
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !sessionId) return;
+    if (sending.current || !sessionId) return;
     const data = new FormData(e.currentTarget);
     const student = Object.fromEntries(fields.map((key) => [key, String(data.get(key) ?? "")]));
     const placeholderError = validateStudentDetailsAgainstPlaceholders(
@@ -58,6 +64,7 @@ export function PinCheckIn({
       return;
     }
     setError("");
+    sending.current = true;
     setBusy(true);
     try {
       const response = await fetch(`/api/event-attendance/${event.code}`, {
@@ -92,6 +99,7 @@ export function PinCheckIn({
     } catch {
       setError("We couldn't reach the server. Check your connection and try again.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -199,15 +207,13 @@ export function PinCheckIn({
             Enter the six-digit PIN currently displayed by your officer. It changes every 45
             seconds.
           </p>
+          {pinError && <AttendanceAlert id="ea-pin-error" message={error} />}
           <IdentityFields
             fields={fields}
             values={identity}
-            invalid={fields.filter(
-              (field) =>
-                (field === "studentId" && /student id/i.test(error)) ||
-                error.startsWith(`${STUDENT_DETAIL_PLACEHOLDER_LABELS[field]} must follow`),
-            )}
+            invalid={!formatError && /student id/i.test(error) ? ["studentId"] : []}
             errorId="ea-pin-error"
+            error={error}
             placeholders={studentPlaceholders}
           />
           <div className="ea-honeypot" aria-hidden="true">
@@ -221,7 +227,7 @@ export function PinCheckIn({
             consentId="ea-pin-consent"
             errorId={/consent checkbox/i.test(error) ? "ea-pin-error" : undefined}
           />
-          <AttendanceAlert id="ea-pin-error" message={error} />
+          {!pinError && !formatError && <AttendanceAlert id="ea-pin-error" message={error} />}
           <button disabled={busy || !sessionId} type="submit">
             {busy ? "Checking in…" : "Check in"}
           </button>

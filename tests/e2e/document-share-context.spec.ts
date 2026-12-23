@@ -19,6 +19,9 @@ for (const width of [1440, 390]) {
     });
     await page.goto("/#documents");
     await page.locator('[data-public-shell-ready="true"]').waitFor();
+    if (width <= 768) {
+      await page.getByRole("button", { name: /^Show all \d+ documents$/ }).click();
+    }
     const termSlug = await page.locator("#documents[data-term]").getAttribute("data-term");
     const triggers = page
       .locator(

@@ -8,6 +8,9 @@ async function openViewer(page: Page) {
     const scope = document.getElementById("public-documents-scope");
     return scope && Object.keys(scope).some((key) => key.startsWith("__reactFiber"));
   });
+  if (await page.evaluate(() => matchMedia("(max-width: 768px)").matches)) {
+    await page.getByRole("button", { name: /^Show all \d+ documents$/ }).click();
+  }
   const trigger = page.getByRole("button", {
     name: "View document for First Semester Financial Report",
     exact: true,

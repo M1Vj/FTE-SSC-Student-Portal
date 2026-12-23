@@ -61,7 +61,7 @@ _PUBLIC_SHELL = "src/components/public/public-shell.tsx#PublicShell"
 _ACCESS_ENTRY = "src/components/public/access-entry.tsx#AccessEntry"
 _ACCESS_FORM = "src/components/public/access-form.tsx#AccessForm"
 _LOGIN_DIALOG = "src/components/public/admin-login-dialog.tsx#AdminLoginTrigger"
-_LOGIN_ACTION = "app/(public)/access/actions.ts#login"
+_LOGIN_ACTION = "app/(site)/(public)/access/actions.ts#login"
 
 
 _skip = _element(
@@ -103,7 +103,7 @@ _help_button = _element(
 _test_chip = _element(
     Kind.CHIP,
     "Test mode",
-    "No top-bar chip. Test mode is the first row of the account menu (amber dot plus an explanation line) and an 8px amber dot on the avatar.",
+    "No top-bar chip. Test mode is the first row of the account menu, with an explanation line, and part of the account button's accessible name.",
     _SHELL,
     options=["Changes stay on this computer and don't reach the live site."],
 )
@@ -122,7 +122,7 @@ _help_button = _element(Kind.ICON_BUTTON, "Help", "Opens the page help menu with
 _help_tour = _element(Kind.MENU_ITEM, "Take the tour of this page", "Replays the guided tour for the current page.", _SHELL)
 _help_purpose = _element(Kind.MENU_ITEM, "What this page is for", "Opens a dialog with the page purpose and its help topics.", _SHELL)
 _help_tours_toggle = _element(Kind.MENU_ITEM, "Turn tours off", "Switches first-visit guided tours off or on for this browser.", _SHELL, options=["Turn tours off", "Turn tours on"])
-_test_chip = _element(Kind.CHIP, "Test mode", "Marks sandbox writes with the first account-menu row and an avatar dot; the top bar carries no Test mode text.", _SHELL, options=["These changes don't affect the public site."])
+_test_chip = _element(Kind.CHIP, "Test mode", "Marks sandbox writes with the first account-menu row; the top bar carries no Test mode text.", _SHELL, options=["These changes don't affect the public site."])
 _term = _element(Kind.BUTTON, "Term", "A ghost button with a calendar icon and the short term label; links to the Settings Terms tab when the user may open Settings, otherwise plain text. Phones keep only the semester part visually while the year stays screen-reader-only and the full label sits on the control's accessible name.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/settings?tab=terms"])
 _theme = _element(
     Kind.ICON_BUTTON,
@@ -153,13 +153,14 @@ _mobile_more = _element(
 _more_close = _element(Kind.ICON_BUTTON, "Close dialog", "Closes the More navigation sheet.", _SHELL, options=["type=button"])
 _more_messages = _element(Kind.LINK, "Messages", "Opens /admin/messages and closes the sheet after navigation is accepted.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/messages"])
 _more_meetings = _element(Kind.LINK, "Meetings", "Opens /admin/meetings and closes the sheet after navigation is accepted.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/meetings"])
+_sidebar_roster = _element(Kind.LINK, "Student roster", "Opens /admin/roster. Shown to council admins and officers with Clearance.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/roster"])
 _more_officers = _element(Kind.LINK, "Officers", "Opens /admin/officers and closes the sheet after navigation is accepted.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/officers"])
 _more_settings = _element(Kind.LINK, "Settings", "Opens /admin/settings and closes the sheet after navigation is accepted.", _SHELL, saves=Saves.NAVIGATES, options=["/admin/settings"])
 _more_public = _element(Kind.LINK, "View public site", "Opens the Student Portal and closes the sheet after navigation is accepted.", _SHELL, saves=Saves.NAVIGATES, options=["/"])
-_more_signout = _element(Kind.BUTTON, "Sign out", "Uses the same offline attendance safeguards as the account menu before submitting sign-out.", _SHELL, saves=Saves.NAVIGATES, options=["app/(public)/access/actions.ts#logout"])
+_more_signout = _element(Kind.BUTTON, "Sign out", "Uses the same offline attendance safeguards as the account menu before submitting sign-out.", _SHELL, saves=Saves.NAVIGATES, options=["app/(site)/(public)/access/actions.ts#logout"])
 _account_signed_in = _element(Kind.TEXT, "Signed in as {email or username}", "Shows the email from the verified session when present, otherwise the username.", _SHELL)
 _account_public = _element(Kind.LINK, "View public site", "Opens the Student Portal.", _SHELL, saves=Saves.NAVIGATES, options=["/"])
-_account_signout = _element(Kind.BUTTON, "Sign out", "Asks for explicit confirmation before discarding unsynced or review-needed attendance. If offline data cannot be cleared, sign-out stops so the administrator can retry.", _SHELL, saves=Saves.NAVIGATES, options=["app/(public)/access/actions.ts#logout"])
+_account_signout = _element(Kind.BUTTON, "Sign out", "Asks for explicit confirmation before discarding unsynced or review-needed attendance. If offline data cannot be cleared, sign-out stops so the administrator can retry.", _SHELL, saves=Saves.NAVIGATES, options=["app/(site)/(public)/access/actions.ts#logout"])
 
 for _guarded_link in (
     _brand,
@@ -170,6 +171,7 @@ for _guarded_link in (
     _sidebar_records,
     _sidebar_meetings,
     _sidebar_officers,
+    _sidebar_roster,
     _sidebar_settings,
     _mobile_dashboard,
     _mobile_finances,
@@ -404,6 +406,7 @@ PAGE = Page(
                 _sidebar_meetings,
                 _sidebar_setup,
                 _sidebar_officers,
+                _sidebar_roster,
                 _sidebar_settings,
                 _rail_toggle,
                 _breadcrumb,

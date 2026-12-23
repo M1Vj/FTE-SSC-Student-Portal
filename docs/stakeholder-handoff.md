@@ -10,10 +10,10 @@ Complete the steps for your assigned role. Record the result of each step you ch
 
 ## Student roster
 
-- [ ] **Roster operator.** Open **Settings → Student roster**. If you don’t have Settings access, select **Open student roster** on the **Clearance setup** page. From the signing desk, select **Clearance setup** to get there. Confirm the term, choose the approved Excel or CSV file and preview the roster. Fix rows flagged in the preview.
-- [ ] Select **Stage roster for review**. Check the term, import mode and staged rows. Use **Confirm roster import** only for the approved batch. Wait for **Roster import applied** and check the saved roster before using it.
-- [ ] If the import succeeded but the list did not refresh, select **Check saved roster**. Do not import the file again.
-- [ ] If the result is uncertain, select **Check original roster result**. Keep the original batch details until the result is clear.
+- [ ] **Roster operator.** Open **Student roster** in the menu, below **Officers**. From the signing desk, select **Clearance setup** to get there. Confirm the term, choose **Import list** and the approved Excel or CSV file, then check the preview. Fix flagged rows.
+- [ ] Select **Review and save**. Check the added, edited and archived students, then select **Save** only for the approved batch. Wait for **Changes saved** and check the list before using it.
+- [ ] If the save succeeded but the list did not refresh, open **More actions** and choose **Refresh list**. Do not save the list again.
+- [ ] If the result is uncertain, select **Check save result**. Keep the original batch details until the result is clear.
 
 ## Event attendance
 
@@ -25,7 +25,7 @@ Complete the steps for your assigned role. Record the result of each step you ch
 
 - [ ] **Payments officer.** Open **Payments** and choose the correct payable. For a new payable, check its term, amount and collection details before saving.
 - [ ] Match submitted proof, amount and reference to the council's account history before selecting **Verify payment**. For cash, check the payer and amount before using **Record cash**. Check the saved payment or receipt before moving on.
-- [ ] **Closeout operator.** Review the **Section report** and reconcile the collection before closing it. Record any unresolved differences for the next operator.
+- [ ] **Closeout operator.** Review the **Program & year report** and reconcile the collection before closing it. Record any unresolved differences for the next operator.
 
 ## Clearance
 

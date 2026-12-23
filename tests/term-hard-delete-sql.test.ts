@@ -13,7 +13,8 @@ const termColumnsSql = `
     select attrelid as relation, attnum
     from pg_attribute where attrelid = 'public.academic_terms'::regclass and attname = 'id'
   ), cascades(relation, attnum) as (
-    select relation, attnum from term_key
+    (select relation, attnum from term_key
+    union select attrelid,attnum from pg_attribute where attrelid='public.clearance_roster_memberships'::regclass and attname='term_id')
     union
     select fk.conrelid, fk.conkey[array_position(fk.confkey, parent.attnum)]
     from cascades parent join pg_constraint fk on fk.confrelid = parent.relation
@@ -108,6 +109,12 @@ describe.skipIf(!pgliteModule)("term hard-delete cascade in PGlite", () => {
         ),
       ].map(([, table, column]) => `${table}.${column}`),
     );
+    // The RPC explicitly removes memberships. Their composite key owns profiles.
+    expect(explicit.has("clearance_roster_memberships.term_id")).toBe(true);
+    expect(
+      (await scopedColumns()).find((row) => row.table_name === "clearance_roster_term_profiles")
+        ?.cascades,
+    ).toBe(true);
     const uncovered = async () =>
       (await scopedColumns())
         .filter((row) => !row.cascades)
@@ -147,6 +154,8 @@ describe.skipIf(!pgliteModule)("term hard-delete cascade in PGlite", () => {
             values (subject,term,'read');
           insert into public.clearance_roster_import_grants values (subject,term,true);
           insert into public.clearance_roster_memberships(term_id,student_id) values (term,'STUDENT-1');
+          insert into public.clearance_roster_term_profiles(term_id,student_id,profile)
+            values (term,'STUDENT-1',jsonb_build_object('name','Sample student','year','2','program','BEEd','archived',true));
           insert into public.clearance_template_versions(template_id,revision,term_id,definition)
             values (term,1,term,'{}');
           insert into public.clearance_configuration_heads values (term,term,1);
@@ -187,7 +196,14 @@ describe.skipIf(!pgliteModule)("term hard-delete cascade in PGlite", () => {
             values (subject,term,'roster',plan_key,digest,1,0,1);
           insert into public.clearance_roster_import_audit
             (plan_id,actor,term_id,request_id,payload_digest,revision,source_audit,attestations,inserted_identities,inserted_memberships)
-            values (plan_key,subject,term,'roster',digest,1,'{}','[]','[]','[]');
+            values (plan_key,subject,term,'roster',digest,1,
+              '{"retainedRows":[{"row":1,"input":{"studentId":"STUDENT-1"},"profile":{"name":"Historical name","year":"1","program":"BEEd","archived":false}}],"excludedRows":[]}',
+              '[{"row":1,"studentId":"STUDENT-1"}]','[]','[]');
+          -- Restoring the historical audit must not replay it over the latest details.
+          update public.clearance_roster_term_profiles
+            set profile='{"name":"Sample student","year":"2","program":"BEEd","archived":true}',
+                updated_at='2026-12-01T00:00:00Z'
+            where term_id=term and student_id='STUDENT-1';
           insert into public.clearance_roster_recovery_journal(handle,actor,session_scope,term_id,stage_id,application_id)
             values (gen_random_uuid(),subject,'test-scope',term,gen_random_uuid(),gen_random_uuid());
           insert into public.admin_deletion_approvals(target,term_id,reason,owner_id,requested_by)

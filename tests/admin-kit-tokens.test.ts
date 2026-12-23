@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * SHIPPED stylesheets — not constants written next to the assertions.
  *
  * The test parses custom properties out of src/design-system/tokens.css,
- * styles/reference-fidelity.css and styles/admin-kit.css in cascade order,
+ * styles/root-shared.css and styles/admin-kit.css in cascade order,
  * resolves var() chains across those files plus color-mix()/rgb(), and
  * asserts the contrast floors on the resolved values. Any token that cannot
  * be resolved (rename, typo, unhandled function) throws, so the test FAILS
@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 
 const FILES = [
   "src/design-system/tokens.css",
-  "styles/reference-fidelity.css",
+  "styles/root-shared.css",
   "styles/admin-kit.css",
 ] as const;
 

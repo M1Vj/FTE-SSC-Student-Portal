@@ -11,12 +11,19 @@ import {
 } from "@/domain/student-detail-placeholders";
 import { formatManila, formatSessionWindow } from "./format";
 import { AttendancePrivacyNotice } from "./privacy-notice";
-import { AttendanceAlert, focusAttendance, IdentityFields } from "./attendance-ui";
+import {
+  AttendanceAlert,
+  focusAttendance,
+  formatErrorField,
+  IdentityFields,
+  type IdentityInput,
+} from "./attendance-ui";
 import { handOffExcuseReference } from "./excuse-status-handoff";
 
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const REASON_MIN = 20;
 const REASON_MAX = 1000;
+const EXCUSE_FIELDS: IdentityInput[] = ["studentId", "name"];
 
 type Receipt = { reference: string; status: string };
 
@@ -116,9 +123,11 @@ export function StudentExcuse({
   const [busy, setBusy] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [copied, setCopied] = useState("");
+  const sending = useRef(false);
   const doneRef = useRef<HTMLHeadingElement>(null);
   const retention = event.attachmentRetentionDays ?? 30;
   const status = `/attend/${event.code}/excuse/status`;
+  const formatError = !!formatErrorField(error, EXCUSE_FIELDS);
 
   useEffect(() => {
     if (receipt) focusAttendance(doneRef.current);
@@ -126,18 +135,11 @@ export function StudentExcuse({
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     const form = new FormData(e.currentTarget);
     const sessionIds = form.getAll("sessionIds").map(String);
     const file = form.get("attachment");
     let chosen = file instanceof File && file.size ? file : null;
-    const badFile = excuseFileError(chosen, true);
-    setFileError(badFile);
-    if (badFile) return;
-    if (!sessionIds.length) {
-      setSessionError("Choose at least one session.");
-      return;
-    }
     const placeholderError = validateStudentDetailsAgainstPlaceholders(
       {
         studentId: String(form.get("studentId") ?? ""),
@@ -151,8 +153,23 @@ export function StudentExcuse({
       focusAttendance(document.getElementById(`ea-field-${placeholderError.field}`), "center");
       return;
     }
+    if (!sessionIds.length) {
+      setError("");
+      setSessionError("Choose at least one session.");
+      // A repeated message does not re-run the alert's own focus effect.
+      focusAttendance(document.getElementById("ea-excuse-sessions-error"), "center");
+      return;
+    }
+    const badFile = excuseFileError(chosen, true);
+    setFileError(badFile);
+    if (badFile) {
+      setSessionError("");
+      focusAttendance(document.getElementById("ea-excuse-file-error"), "center");
+      return;
+    }
     setSessionError("");
     setError("");
+    sending.current = true;
     setBusy(true);
     try {
       if (chosen) {
@@ -199,6 +216,7 @@ export function StudentExcuse({
     } catch (err) {
       setError(friendlyError(err instanceof Error ? err.message : "We couldn't send your excuse."));
     } finally {
+      sending.current = false;
       setBusy(false);
       setCompressing(false);
     }
@@ -282,12 +300,17 @@ export function StudentExcuse({
           Submit an excuse
         </h2>
         <IdentityFields
-          fields={["studentId", "name"]}
-          invalid={[
-            ...(/student id/i.test(error) ? ["studentId" as const] : []),
-            ...(/full name/i.test(error) ? ["name" as const] : []),
-          ]}
+          fields={EXCUSE_FIELDS}
+          invalid={
+            formatError
+              ? []
+              : [
+                  ...(/student id/i.test(error) ? ["studentId" as const] : []),
+                  ...(/full name/i.test(error) ? ["name" as const] : []),
+                ]
+          }
           errorId="ea-excuse-submit-error"
+          error={error}
           nameHint="ea-excuse-name-hint"
           placeholders={studentPlaceholders}
         />
@@ -380,7 +403,7 @@ export function StudentExcuse({
           errorId={/consent checkbox/i.test(error) ? "ea-excuse-submit-error" : undefined}
         />
         {compressing && <p role="status">Compressing file…</p>}
-        <AttendanceAlert id="ea-excuse-submit-error" message={error} />
+        <AttendanceAlert id="ea-excuse-submit-error" message={formatError ? "" : error} />
         <p className="ea-hint" id="ea-excuse-review-hint">
           An attendance officer reviews your excuse. Save your excuse code after you submit. Use it
           with your student ID to check the decision on the status page.

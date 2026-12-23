@@ -464,6 +464,7 @@ export function getLinkedDocumentsForCategory(
 
 function DocumentRow({
   item,
+  afterPreview,
   selected,
   isLinked,
   linkColor,
@@ -474,6 +475,7 @@ function DocumentRow({
   rowRef,
 }: {
   item: LibraryDocument;
+  afterPreview: boolean;
   selected: boolean;
   isLinked: boolean;
   linkColor?: string;
@@ -490,6 +492,7 @@ function DocumentRow({
       id={itemAnchor(item)}
       className={`record-row public-document-library-row${selected ? " is-selected spotlight" : ""}${isLinked ? " linked" : ""}${flashed ? " public-document-flash" : ""}`}
       data-public-document="true"
+      data-after-preview={afterPreview || undefined}
       data-document-kind={item.kind}
       data-document-reference={item.prefix === "receipts" ? "receipt" : item.prefix}
       data-document-id={item.id}
@@ -558,6 +561,8 @@ const subscribeToHydration = () => () => undefined;
 const getHydratedSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
 
+const MOBILE_PREVIEW_ROWS = 6;
+
 export function DocumentsLibrary({
   publication,
   term,
@@ -572,6 +577,7 @@ export function DocumentsLibrary({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<DocumentSort>("date-desc");
   const [sortOpen, setSortOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const mounted = useSyncExternalStore(
     subscribeToHydration,
     getHydratedSnapshot,
@@ -756,12 +762,24 @@ export function DocumentsLibrary({
   const shownSelectedCount = filteredItems.filter(
     (item) => isLinkedDocument(item) || isSelectedDocument(item),
   ).length;
+  // Keep linked rows together, and every row mounted for printing and no-script readers.
+  const previewCount = Math.max(MOBILE_PREVIEW_ROWS, shownSelectedCount);
+  const previewOnly =
+    !showAll && !query && effectiveScope === "all" && orderedItems.length > previewCount;
 
   useLayoutEffect(() => {
     const focused = reorderFocusRef.current;
     reorderFocusRef.current = null;
     if (focused?.isConnected) focused.focus({ preventScroll: true });
   }, [financeCategory, selection]);
+
+  // Reordering can move a focused row below the mobile preview, so show the whole list first.
+  const keepRowFocus = useCallback(() => {
+    const focused = document.activeElement;
+    const inList = focused instanceof HTMLElement && !!listRef.current?.contains(focused);
+    reorderFocusRef.current = inList ? focused : null;
+    if (inList && focused !== listRef.current) setShowAll(true);
+  }, []);
 
   const currentSortOption = useMemo(
     () =>
@@ -785,6 +803,7 @@ export function DocumentsLibrary({
       highlightTimerRef.current = null;
     }
     setScope("all");
+    setShowAll(false);
     setQuery("");
     setSelection(null);
     setSelectedDocument(null);
@@ -869,6 +888,7 @@ export function DocumentsLibrary({
       if (parsed.id) setShowEmptyRecovery(false);
 
       const item = resolveDocumentHashSelection(publication, window.location.hash, settings);
+      if (item) setShowAll(true);
       setScope(item ? "all" : (parsed.scope ?? scopeForKind(parsed.kind)));
       setQuery("");
       setSelection((current) =>
@@ -948,11 +968,7 @@ export function DocumentsLibrary({
       if (document.activeElement?.classList.contains("public-documents-clear-selection")) {
         listRef.current?.focus({ preventScroll: true });
       }
-      reorderFocusRef.current =
-        document.activeElement instanceof HTMLElement &&
-        listRef.current?.contains(document.activeElement)
-          ? document.activeElement
-          : null;
+      keepRowFocus();
       setFinanceCategory(null);
       setSelection(null);
       setClearLeaving(false);
@@ -968,7 +984,7 @@ export function DocumentsLibrary({
       clearTimerRef.current = null;
       finishClear();
     }, 190);
-  }, [financeCategory, selection, clearLeaving]);
+  }, [financeCategory, selection, clearLeaving, keepRowFocus]);
 
   useEffect(
     () => () => {
@@ -983,11 +999,7 @@ export function DocumentsLibrary({
       const customEvent = event as CustomEvent<FundsCategorySelectEventDetail>;
       const parsed = parseFundsCategorySelectEvent(customEvent.detail);
       if (parsed) {
-        reorderFocusRef.current =
-          document.activeElement instanceof HTMLElement &&
-          listRef.current?.contains(document.activeElement)
-            ? document.activeElement
-            : null;
+        keepRowFocus();
         setSelection(null);
         setMissingHashSelection(false);
         setShowEmptyRecovery(false);
@@ -1011,7 +1023,7 @@ export function DocumentsLibrary({
       window.removeEventListener("fte-ssc:category-select", handleCategorySelect);
       clearTimeout(pulseTimer);
     };
-  }, []);
+  }, [keepRowFocus]);
 
   useEffect(() => {
     if (!highlightAnchor && !missingHashSelection) return;
@@ -1388,6 +1400,7 @@ export function DocumentsLibrary({
           aria-label="Document list"
           tabIndex={0}
           data-documents-scroll="true"
+          data-preview={previewOnly || undefined}
           data-document-scope={effectiveScope}
           onKeyDown={(event) => {
             if (event.key === "Escape" && (financeCategory !== null || selection !== null)) {
@@ -1407,11 +1420,12 @@ export function DocumentsLibrary({
                 <span>Date</span>
                 <span className="public-documents-column-action">File</span>
               </div>
-              {orderedItems.map((item) => {
+              {orderedItems.map((item, index) => {
                 return (
                   <DocumentRow
                     key={`${item.prefix}-${item.id}`}
                     item={item}
+                    afterPreview={index >= previewCount}
                     selected={isSelectedDocument(item)}
                     isLinked={isLinkedDocument(item)}
                     linkColor={activeCategoryColor}
@@ -1442,6 +1456,22 @@ export function DocumentsLibrary({
             </p>
           )}
         </div>
+        {previewOnly && (
+          <button
+            type="button"
+            aria-controls="records"
+            className="ds-button ds-button--quiet public-documents-show-all"
+            onClick={() => {
+              const nextRow = listRef.current?.querySelector<HTMLElement>(
+                "[data-after-preview] button",
+              );
+              setShowAll(true);
+              requestAnimationFrame(() => nextRow?.focus());
+            }}
+          >
+            Show all {orderedItems.length} documents
+          </button>
+        )}
       </div>
 
       <DocumentViewerDialog

@@ -35,24 +35,34 @@ export default async function AdminDashboardPage() {
     !access.isSuperAdmin && access.sections.length === 1 && access.sections[0] === "dashboard";
   // Fetch only permitted sections; unpermitted sections stay hidden.
   // Audit is filtered to the officer's sections so no other tab leaks.
-  const [messages, projects, expenses, records, meetings, funds, org, officers, rawAudit] =
-    await Promise.all([
-      access.sections.includes("messages") ? reader.listMessages() : Promise.resolve([]),
-      access.sections.includes("projects") ? reader.listProjects() : Promise.resolve([]),
-      access.sections.includes("finances") ? reader.listExpenses() : Promise.resolve([]),
-      access.sections.includes("records") ? reader.listRecords() : Promise.resolve([]),
-      access.sections.includes("meetings") ? reader.listMeetings() : Promise.resolve([]),
-      access.sections.includes("finances")
-        ? reader.getFundsSummary()
-        : Promise.resolve({ availableCents: 0 }),
-      fixtureRepository.getOrg(),
-      access.sections.includes("officers") ? reader.listOfficers() : Promise.resolve([]),
-      // A wider window than the block shows, so a restricted officer whose newest
-      // entries are all off-limits still gets permitted ones instead of an empty
-      // feed. The feed still renders at most AUDIT_FEED_ROWS rows after filtering.
-      reader.listAudit(AUDIT_WINDOW, true),
-    ]);
-  const currentTerm = await reader.getCurrentTerm();
+  const [
+    messages,
+    projects,
+    expenses,
+    records,
+    meetings,
+    funds,
+    org,
+    officers,
+    rawAudit,
+    currentTerm,
+  ] = await Promise.all([
+    access.sections.includes("messages") ? reader.listMessages() : Promise.resolve([]),
+    access.sections.includes("projects") ? reader.listProjects() : Promise.resolve([]),
+    access.sections.includes("finances") ? reader.listExpenses() : Promise.resolve([]),
+    access.sections.includes("records") ? reader.listRecords() : Promise.resolve([]),
+    access.sections.includes("meetings") ? reader.listMeetings() : Promise.resolve([]),
+    access.sections.includes("finances")
+      ? reader.getFundsSummary()
+      : Promise.resolve({ availableCents: 0 }),
+    fixtureRepository.getOrg(),
+    access.sections.includes("officers") ? reader.listOfficers() : Promise.resolve([]),
+    // A wider window than the block shows, so a restricted officer whose newest
+    // entries are all off-limits still gets permitted ones instead of an empty
+    // feed. The feed still renders at most AUDIT_FEED_ROWS rows after filtering.
+    reader.listAudit(AUDIT_WINDOW, true),
+    reader.getCurrentTerm(),
+  ]);
   const period = dashboardPeriodLabel(currentTerm, org.period);
   // Filter first, then take the window, so the feed is never short because a
   // busy neighbour's entries crowded out the ones this officer may read.

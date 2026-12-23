@@ -116,6 +116,10 @@
   max-width: 100%;
 }
 
+.hint + .feedback {
+  margin-top: var(--ds-space-3);
+}
+
 .row > .feedback {
   flex-basis: 100%;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { login } from "../../../app/(public)/access/actions";
+import { login } from "../../../app/(site)/(public)/access/actions";
 
 function displayLoginMessage(message: string, emailConfigured: boolean): string {
   if (message === "Check your email and password.") {

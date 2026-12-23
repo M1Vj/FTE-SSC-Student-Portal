@@ -16,7 +16,7 @@ vi.mock("../src/lib/supabase/service-role", () => ({
   readServiceRoleKey: () => (settings.service ? "SEEDED-SERVICE-SECRET" : null),
 }));
 
-import PaymentsPage from "../app/pay/page";
+import PaymentsPage from "../app/(site)/pay/page";
 import { listPayables, paymentRemote } from "../src/server/payments/store";
 import { paymentFixtures } from "../src/domain/payments-fixture";
 

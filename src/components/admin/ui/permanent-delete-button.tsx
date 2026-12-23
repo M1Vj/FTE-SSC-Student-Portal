@@ -258,7 +258,6 @@ function DeleteConfirmation({
               type="submit"
               form={formId}
               variant="danger"
-              className="adm-permanent-delete-submit"
               loading={pending}
               disabled={pending || confirmation !== expected || !isReasonValid(reason)}
             >

@@ -120,9 +120,32 @@
 }
 
 .reference-shell .public-information-page .public-information-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
   color: var(--ds-action-link-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+
+.reference-shell .public-project-story-breadcrumb a {
+  min-width: 44px;
+}
+
+.not-found-page,
+.reference-shell [data-public-main] > .main-content:is([role="status"], [data-public-error]) {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 42rem;
+  padding-block: clamp(32px, 8vh, 96px);
+  overflow-wrap: anywhere;
+}
+
+.not-found-page > p,
+.reference-shell [data-public-main] > .main-content:is([role="status"], [data-public-error]) > p {
+  margin: 0;
 }
 
 @media (max-width: 767px) {

@@ -25,11 +25,6 @@
   font-weight: 700;
   text-decoration: none;
 }
-.admin-shell .admin-ui-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .admin-shell .admin-ui-card,
 .admin-shell .admin-ui-stat {
   padding: 24px;
@@ -195,8 +190,7 @@
   color: var(--adm-danger);
   font-weight: 700;
 }
-.admin-shell .admin-ui-check-row,
-.admin-shell .admin-ui-switch-row {
+.admin-shell .admin-ui-check-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -210,66 +204,6 @@
   width: 20px;
   height: 20px;
   accent-color: #005ad4;
-}
-.admin-shell .admin-ui-switch-row input {
-  appearance: none;
-  position: relative;
-  width: 44px;
-  height: 28px;
-  margin: 0;
-  border: 1px solid var(--admin-line);
-  border-radius: 10px;
-  background: var(--admin-muted);
-  cursor: pointer;
-}
-.admin-shell .admin-ui-switch-row input::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 7px;
-  background: #fff;
-  transition: transform 180ms var(--ds-motion-ease-emphasized);
-}
-.admin-shell .admin-ui-switch-row input:checked {
-  background: #005ad4;
-}
-.admin-shell .admin-ui-switch-row input:checked::after {
-  transform: translateX(16px);
-}
-.admin-shell .admin-ui-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 4px 9px;
-  border: 1px solid var(--admin-line);
-  border-radius: var(--control-chip-radius);
-  background: var(--admin-surface-soft);
-  color: var(--admin-ink);
-  font-size: 11px;
-  font-weight: 700;
-}
-.admin-shell .admin-ui-badge--success {
-  background: var(--ds-status-completed-bg);
-  color: var(--ds-status-completed-ink);
-  border-color: var(--ds-status-completed-border);
-}
-.admin-shell .admin-ui-badge--warning {
-  background: var(--ds-status-ongoing-bg);
-  color: var(--ds-status-ongoing-ink);
-  border-color: var(--ds-status-ongoing-border);
-}
-.admin-shell .admin-ui-badge--danger {
-  background: var(--ds-status-unexcused-bg);
-  color: var(--ds-status-unexcused-ink);
-  border-color: var(--ds-status-unexcused-border);
-}
-.admin-shell .admin-ui-badge--info {
-  background: var(--ds-status-published-bg);
-  color: var(--ds-status-published-ink);
-  border-color: var(--ds-status-published-border);
 }
 .admin-shell .admin-ui-tabs__strip {
   display: flex;
@@ -442,15 +376,6 @@
 .admin-shell .admin-ui-preview strong {
   color: var(--admin-ink);
 }
-.admin-shell .admin-ui-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-  border-top: 1px solid var(--adm-border);
-  padding-top: 16px;
-}
 @media (max-width: 640px) {
   .admin-shell .admin-ui-page-header {
     align-items: stretch;
@@ -522,8 +447,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .admin-shell .admin-ui-button,
-  .admin-shell .admin-ui-switch-row input::after {
+  .admin-shell .admin-ui-button {
     transition: none;
   }
   .admin-shell .admin-ui-button:not(:disabled):hover {

@@ -194,6 +194,20 @@ describe("finance page load and authorization boundaries", () => {
       expect(result.props.children.props.dataDegraded).toContain("did not load");
     },
   );
+  it("a finance officer without Projects access still gets the ledger", async () => {
+    // The scoped reader throws before it returns a promise.
+    pageReads.listProjects.mockImplementation(() => {
+      throw Object.assign(new Error("Forbidden"), { code: "forbidden" });
+    });
+    const { default: page } = await import("../app/(admin)/admin/finances/page");
+    const result = (await page()) as ReactElement<{
+      children: ReactElement<{ dataDegraded: string | null; projects: unknown[] }>;
+    }>;
+    expect(result.props.children.props.projects).toEqual([]);
+    expect(result.props.children.props.dataDegraded).toBe(
+      dataHealthNotice({ projectsOk: false, settingsOk: true, projectsForbidden: true }),
+    );
+  });
   it("a restricted officer cannot trigger financial reads", async () => {
     pageReads.access.mockRejectedValue({ code: "forbidden" });
     const { default: page } = await import("../app/(admin)/admin/finances/page");

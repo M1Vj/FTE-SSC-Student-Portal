@@ -21,7 +21,6 @@ import {
   ConfirmDialog,
   Dialog,
   FilterMenu,
-  InlineHint,
   KeyFigures,
   KitEmptyState,
   LoadError,
@@ -362,11 +361,6 @@ export function SectionReport({
             }
             secondaryActions={downloadActions}
           />
-          {!hasRoster && (
-            <InlineHint id="pay-roster-hint">
-              Import a roster of expected payers to see who hasn&apos;t paid yet.
-            </InlineHint>
-          )}
           <Surface
             label="Programs and years"
             variant="list"

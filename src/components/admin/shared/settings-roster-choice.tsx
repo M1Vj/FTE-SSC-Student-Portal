@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  keepRosterDetails,
   settingsRosterChanges,
+  type CurrentRosterStudent,
   type SettingsRoster,
   type SettingsRosterSummary,
 } from "@/domain/settings-roster-reuse";
 import type { AdminResult } from "@/server/admin/result";
 import { Button, ButtonLink, Surface } from "../ui";
+import { useAdminIdentity } from "../ui/admin-identity";
 import { formatAdminDate } from "./format-date";
 import styles from "./settings-roster.module.css";
 
@@ -19,11 +22,12 @@ export function SettingsRosterChoice({
   loadRoster,
   onApply,
 }: {
-  current: readonly { studentId: string }[];
+  current: readonly CurrentRosterStudent[];
   loadSummary: () => Promise<AdminResult<SettingsRosterSummary>>;
   loadRoster: () => Promise<AdminResult<SettingsRoster>>;
   onApply: (roster: SettingsRoster) => string | null | Promise<string | null>;
 }) {
+  const { isSuperAdmin } = useAdminIdentity();
   const [summary, setSummary] = useState<SettingsRosterSummary | null>(null);
   const [preview, setPreview] = useState<SettingsRoster | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +47,7 @@ export function SettingsRosterChoice({
         else setError(result.error.message);
       })
       .catch(() => {
-        if (active) setError("Could not load the Settings roster. Try again.");
+        if (active) setError("Could not load the student roster. Try again.");
       });
     return () => {
       active = false;
@@ -70,7 +74,7 @@ export function SettingsRosterChoice({
       setSummary({ count, updatedAt });
       if (rows.length || result.data.skippedIds?.length) setPreview(result.data);
     } catch {
-      setError("Could not load the Settings roster. Try again.");
+      setError("Could not load the student roster. Try again.");
     } finally {
       setBusy(false);
     }
@@ -100,18 +104,19 @@ export function SettingsRosterChoice({
   }
 
   const changes = preview && settingsRosterChanges(current, preview.rows);
+  const details = keepRosterDetails(current, preview?.rows ?? []);
   const replacing = current.length > 0;
   const skippedIds = preview?.skippedIds ?? [];
   const loaded = (preview?.rows.length ?? 0) + skippedIds.length;
   return (
     <div className={styles.choice}>
-      <Surface header={{ title: "Use the Settings roster" }}>
+      <Surface header={{ title: "Use the student roster" }}>
         {summary ? (
           summary.count > 0 ? (
             <>
               <p className={styles.muted}>
                 {formatCount(summary.count)} {summary.count === 1 ? "student" : "students"} from
-                Admin → Settings → Roster.
+                Student roster.
                 {summary.updatedAt && ` Updated ${formatAdminDate(summary.updatedAt)}.`}
               </p>
               {!preview && (
@@ -122,14 +127,18 @@ export function SettingsRosterChoice({
                   disabled={applying}
                   onClick={() => void showPreview()}
                 >
-                  {busy ? "Loading roster…" : `Use Settings roster (${formatCount(summary.count)})`}
+                  {busy ? "Loading roster…" : `Use student roster (${formatCount(summary.count)})`}
                 </Button>
               )}
             </>
           ) : (
             <>
-              <p className={styles.muted}>The Settings roster is empty.</p>
-              <ButtonLink href="/admin/settings?tab=roster">Open Settings → Roster</ButtonLink>
+              <p className={styles.muted}>
+                The student roster is empty.
+                {!isSuperAdmin &&
+                  " Ask a council admin or an officer with Clearance to add students."}
+              </p>
+              {isSuperAdmin && <ButtonLink href="/admin/roster">Open student roster</ButtonLink>}
             </>
           )
         ) : error ? (
@@ -143,16 +152,22 @@ export function SettingsRosterChoice({
           </Button>
         ) : (
           <p className={styles.muted} role="status">
-            Checking Settings roster…
+            Checking student roster…
           </p>
         )}
         {preview && changes && (
-          <div className={styles.preview} aria-label="Settings roster preview" role="region">
+          <div className={styles.preview} aria-label="student roster preview" role="region">
             <p ref={previewRef} role="status" tabIndex={-1} className={styles.summary}>
               Adds {formatCount(changes.adds)}
               {replacing &&
                 ` · Removes ${formatCount(changes.removes)} · Keeps ${formatCount(changes.keeps)}`}
             </p>
+            {details.kept > 0 && (
+              <p className={styles.muted}>
+                {formatCount(details.kept)} {details.kept === 1 ? "student keeps" : "students keep"}{" "}
+                the program or year already in this list. The student roster has none for them.
+              </p>
+            )}
             {preview.count > loaded && (
               <p className={styles.muted}>
                 Loaded {formatCount(loaded)} of {formatCount(preview.count)} students. The remaining{" "}
@@ -174,18 +189,22 @@ export function SettingsRosterChoice({
               </details>
             )}
             {preview.rows.length > 0 && (
-              <table aria-label="First students in the Settings roster">
+              <table aria-label="First students in the student roster">
                 <thead>
                   <tr>
                     <th scope="col">Student ID</th>
                     <th scope="col">Name</th>
+                    <th scope="col">Program</th>
+                    <th scope="col">Year</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {preview.rows.slice(0, 5).map(({ studentId, name }) => (
+                  {details.rows.slice(0, 5).map(({ studentId, name, program, year }) => (
                     <tr key={studentId}>
                       <td className={styles.id}>{studentId}</td>
                       <td>{name}</td>
+                      <td>{program || "—"}</td>
+                      <td>{year || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

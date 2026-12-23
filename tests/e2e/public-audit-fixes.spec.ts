@@ -52,6 +52,15 @@ for (const width of [390, 320]) {
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
+    await page.goto(`/?term=${pastTerm}`);
+    await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
+    await expect(trigger.locator(".term-selector-name-token")).toHaveText("Second Semester");
+    await expect(trigger).toHaveCSS("height", "44px");
+    expect(
+      await trigger
+        .locator(".term-selector-name-token")
+        .evaluate((token) => token.scrollWidth <= token.clientWidth),
+    ).toBe(true);
   });
 }
 
@@ -88,16 +97,29 @@ test("phone feedback button is an accessible 52px icon and opens the same dialog
   await page.keyboard.press("Escape");
   await expect(page.locator("#public-feedback-dialog")).toBeHidden();
   await expect(fab).toBeFocused();
-  const padding = await page
-    .locator("[data-public-main]")
-    .evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom));
-  expect(padding).toBeGreaterThanOrEqual(84);
+  const gap = await page
+    .locator("footer.public-footer")
+    .evaluate(
+      (footer) =>
+        footer.getBoundingClientRect().top -
+        document.querySelector("#officers")!.getBoundingClientRect().bottom,
+    );
+  expect(gap).toBe(40);
   await page.locator("footer.public-footer").scrollIntoViewIfNeeded();
   await page.evaluate(() =>
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
   );
   await expect(fab).toBeVisible();
   await expect(fab).toHaveCSS("pointer-events", "auto");
+  expect(
+    await page.locator("footer.public-footer a").evaluateAll((links) => {
+      const fab = document.querySelector("#feedback")!.getBoundingClientRect();
+      return links.every((link) => {
+        const box = link.getBoundingClientRect();
+        return box.right <= fab.left || box.bottom <= fab.top || box.left >= fab.right;
+      });
+    }),
+  ).toBe(true);
   await fab.click();
   await expect(page.locator("#public-feedback-dialog")).toBeVisible();
 });
@@ -230,8 +252,13 @@ for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
     const bars = page.locator("#funds .seg");
+    await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
+    await expectTouchSize(page.locator(".public-brand"));
+    const term = page.locator(".term-selector-name-token");
+    expect(await term.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await bars.count()).toBeGreaterThan(0);
     await bars.first().scrollIntoViewIfNeeded();
+    await expectTouchSize(page.locator(".public-brand"));
     for (const bar of await bars.all()) {
       await expectTouchSize(bar);
       const category = await bar.getAttribute("data-category");
@@ -247,6 +274,22 @@ for (const width of [390, 320]) {
       );
     }
     await expectTouchSize(page.locator('#projects button[data-filter="all"]'));
+    await page.locator("#officersRail").scrollIntoViewIfNeeded();
+    const active = page.locator("#officersRail .officer-card.is-active");
+    await expect
+      .poll(() =>
+        page
+          .locator('#officersRail .officer-card[aria-hidden="false"]')
+          .evaluateAll(
+            (cards) => new Set(cards.map((card) => card.getBoundingClientRect().left)).size,
+          ),
+      )
+      .toBeGreaterThan(1);
+    await expectTouchSize(active.locator(".officer-name-link"));
+    await active.locator(".officer-name-link").click();
+    await expectTouchSize(page.locator("dialog[open] .dialog-email[href]"));
+    await page.keyboard.press("Escape");
+    await expect(active.locator(".officer-name-link")).toBeFocused();
     await expectTouchSize(page.locator(".public-footer-brand"));
     await expectTouchSize(page.locator('.public-footer-links a[href^="/terms"]'));
     for (const route of ["/projects", "/events"]) {

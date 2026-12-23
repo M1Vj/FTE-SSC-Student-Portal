@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPublicDataMode, isSupabaseConfigured } from "@/lib/supabase/env";
 import { NO_PUBLIC_SITE_ACTIVITY } from "./site-activity";
@@ -138,7 +139,7 @@ export async function getSiteSettings(
 ): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) return (await getSiteSettingsWithSource(councilId)).settings;
   try {
-    const result = await cachedSiteSettings(councilId);
+    const result = await renderSiteSettings(councilId);
     if (
       result?.source !== "supabase" ||
       result.settings?.councilId !== councilId ||
@@ -164,6 +165,9 @@ const cachedSiteSettings = cachePublicRead(
     return result;
   },
 );
+
+// The layout and page share one lookup per council, only for this render.
+const renderSiteSettings = cache(cachedSiteSettings);
 
 /** Same as {@link getSiteSettings} plus the stale-source flag. */
 export async function getSiteSettingsWithSource(

@@ -11,26 +11,9 @@
   border-inline: 0;
 }
 
-.public-project-story[data-project-story-page] > * {
-  padding-inline: var(--ds-layout-gutter);
-}
-
 .public-project-story[data-project-story-page] .public-project-story-topline {
   flex-wrap: wrap;
   gap: var(--ds-space-2) var(--ds-space-4);
-}
-
-.public-project-story[data-project-story-page] .public-project-story-state {
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 10px;
-  background: #e1eaff;
-  color: var(--story-accent);
-  font-weight: 700;
-  font-size: 1rem;
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: normal;
 }
 
 .public-project-story[data-project-story-page] .public-project-story-masthead {
@@ -66,17 +49,6 @@
   object-fit: contain;
 }
 
-.public-project-story[data-project-story-page] .public-project-story-masthead h1 {
-  color: var(--story-ink);
-  font-weight: 800;
-  max-width: 24ch;
-  font-size: clamp(2rem, 4vw, 3.25rem);
-  line-height: 1.08;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-}
-
 .public-project-story[data-project-story-page] .page-summary {
   max-width: 58ch;
   font-size: clamp(1rem, 1.5vw, 1.125rem);
@@ -100,15 +72,6 @@
   min-width: 0;
 }
 
-.public-project-story[data-project-story-page] .public-project-detail-section {
-  background: white;
-  border: 0;
-  border-radius: 24px;
-  padding: clamp(20px, 3vw, 32px);
-  gap: var(--ds-space-3);
-  min-width: 0;
-}
-
 .public-project-story[data-project-story-page]
   .public-project-detail-section.public-project-story-related {
   background: transparent;
@@ -118,14 +81,6 @@
   padding: clamp(28px, 4vw, 48px) 0 0;
   box-shadow: none;
   gap: clamp(20px, 2.5vw, 28px);
-}
-
-.public-project-story[data-project-story-page] .public-project-detail-section h2 {
-  color: var(--story-ink);
-  font-weight: 800;
-  font-size: clamp(1.375rem, 2vw, 1.75rem);
-  line-height: 1.2;
-  letter-spacing: -0.025em;
 }
 
 .public-project-story[data-project-story-page] .public-project-progress-summary {
@@ -143,12 +98,6 @@
   display: grid;
   place-items: center;
 }
-
-.public-project-story[data-project-story-page] .public-project-progress-ring svg {
-  position: absolute;
-  inset: 0;
-  transform: rotate(-90deg);
-}
 .public-project-story[data-project-story-page] .public-project-progress-ring circle {
   fill: none;
   stroke-width: 8;
@@ -160,24 +109,12 @@
   stroke: var(--story-accent);
   stroke-linecap: round;
 }
-.public-project-story[data-project-story-page] .public-project-progress-ring strong {
-  font-size: 1.5rem;
-}
 .public-project-story[data-project-story-page] .public-project-progress-facts {
   display: grid;
   flex: 1;
   gap: 16px;
   min-width: 0;
   margin: 0;
-}
-.public-project-story[data-project-story-page] .public-project-progress-facts div {
-  padding: 14px;
-  border-radius: 12px;
-  background: #f3f7fd;
-}
-.public-project-story[data-project-story-page] .public-project-progress-facts dt {
-  font-size: 0.875rem;
-  color: var(--public-muted);
 }
 .public-project-story[data-project-story-page] .public-project-progress-facts dd {
   margin: 6px 0 0;
@@ -225,23 +162,6 @@
   }
 }
 
-.public-project-story[data-project-story-page]
-  :is(
-    .public-project-fact-row dt,
-    .public-project-photo-figure figcaption,
-    .public-project-detail-note,
-    .public-project-story-context,
-    .public-project-story-breadcrumb,
-    .public-project-story-rail-list a,
-    .public-project-story-back-link,
-    .public-project-objective-num
-  ) {
-  font-size: 1rem;
-  line-height: 1.5;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
 .public-project-story[data-project-story-page] .public-project-fact-row {
   gap: var(--ds-space-2) var(--ds-space-4);
   padding-block: var(--ds-space-3);
@@ -285,11 +205,6 @@
   min-height: 44px;
 }
 
-.public-project-story[data-project-story-page] :is(a, button, summary):focus-visible {
-  outline: var(--ds-focus-width) solid var(--ds-focus-color);
-  outline-offset: var(--ds-focus-offset);
-}
-
 @media (min-width: 768px) and (max-width: 899px) {
   .public-project-story[data-project-story-page] .public-project-story-cover {
     aspect-ratio: 2 / 1;
@@ -323,36 +238,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .public-project-story[data-project-story-page] *,
-  .public-project-story[data-project-story-page] *::before,
-  .public-project-story[data-project-story-page] *::after {
-    animation: none;
-    transition: none;
-    scroll-behavior: auto;
-  }
-}
-
 .reference-shell .public-project-story[data-project-story-page] {
   background: transparent;
   box-shadow: none;
   clip-path: none;
   padding-top: clamp(28px, 4vw, 48px);
-}
-
-.reference-shell .public-project-story[data-project-story-page] > * {
-  padding-inline: var(--section-edge);
-}
-
-.reference-shell .public-project-story[data-project-story-page] .public-project-story-breadcrumb {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  margin: 0;
-  color: #566986;
-  font-size: 13px;
-  font-weight: 650;
 }
 
 .reference-shell .public-project-story[data-project-story-page] .public-project-story-breadcrumb a {
@@ -422,15 +312,6 @@
   color: #526681;
   font-size: 13px;
   font-weight: 650;
-}
-
-.reference-shell .public-project-story[data-project-story-page] .public-project-story-masthead h1 {
-  max-width: 22ch;
-  color: var(--brand-ink);
-  font-size: clamp(2.7rem, 1.8rem + 2.7vw, 4.5rem);
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.055em;
 }
 
 .reference-shell .public-project-story[data-project-story-page] .page-summary {
@@ -834,12 +715,6 @@
     [aria-hidden="true"]:nth-last-child(2) {
     display: none;
   }
-  .reference-shell
-    .public-project-story[data-project-story-page]
-    .public-project-story-masthead
-    h1 {
-    font-size: clamp(2.45rem, 11vw, 3.4rem);
-  }
   .reference-shell .public-project-story[data-project-story-page] .public-project-story-hero-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 15px 0;
@@ -884,23 +759,6 @@
   .public-project-story-breadcrumb
   a {
   color: #a9caff;
-}
-[data-theme="dark"]
-  .reference-shell
-  .public-project-story[data-project-story-page]
-  .public-project-story-masthead
-  h1,
-[data-theme="dark"]
-  .reference-shell
-  .public-project-story[data-project-story-page]
-  .public-project-detail-section
-  h2,
-[data-theme="dark"]
-  .reference-shell
-  .public-project-story[data-project-story-page]
-  .public-project-story-hero-facts
-  dd {
-  color: #edf3fb;
 }
 [data-theme="dark"] .reference-shell .public-project-story[data-project-story-page] .page-summary {
   color: #b9c9dc;

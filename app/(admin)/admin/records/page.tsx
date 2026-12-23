@@ -47,7 +47,7 @@ async function RecordsLoader() {
           />
           {!!financeDocuments?.entries.length && (
             <Link
-              className="rec-finance-documents-link"
+              className="rec-finance-documents-link adm-t-body"
               href="/admin/finances#legacy-finance-documents"
             >
               Manage legacy finance documents

@@ -5,7 +5,7 @@ CHECKLIST = "docs/ADMIN-CHECKLIST.md"
 ADMIN_PROJECTS_API = "app/api/admin/projects/route.ts"
 SITE_SETTINGS_API = "app/api/admin/site-settings/route.ts"
 MESSAGE_ACTION = "src/server/admin/actions/messages.ts"
-ACCESS_ACTIONS = "app/(public)/access/actions.ts"
+ACCESS_ACTIONS = "app/(site)/(public)/access/actions.ts"
 AUTH_MODULE = "src/lib/auth/local-auth.ts"
 ADMIN_SESSION = "src/lib/auth/require-admin.ts"
 ADMIN_GUARD = "src/server/admin/guard.ts"
@@ -55,7 +55,7 @@ EMAIL_ACTIONS = "src/server/admin/actions/email.ts"
 FEEDBACK_MODULE = "src/server/admin/feedback.ts"
 FEEDBACK_CONTACTS = "src/server/admin/feedback-contacts.ts"
 FEEDBACK_ROUTE = "app/api/feedback/route.ts"
-SETUP_PAGE = "app/(public)/access/setup/page.tsx"
+SETUP_PAGE = "app/(site)/(public)/access/setup/page.tsx"
 SETUP_FORM = "src/components/public/access-setup-form.tsx"
 FINANCE_MODULE = "src/server/admin/finance.ts"
 DASHBOARD_MODULE = "src/server/admin/dashboard.ts"
@@ -155,7 +155,7 @@ PAGE = Page(
                     notes=[
                         "Officers, messages, records, expenses, meetings, terms, and account access continue using guarded Next.js server actions rather than app/api/admin HTTP routes.",
                         "POST /api/admin/clearance/setup rejects retired *_roster actions with HTTP 400; student roster operations live exclusively at POST /api/admin/settings/roster.",
-                        "The Settings Student roster and Email (SMTP) tabs use the existing Settings HTTP endpoints. Officer account management uses guarded server actions; selecting the Clearance section enables desk, sign-off and setup without a separate clearance access grant, and term rollover clears that section for departing officers. Environment-only super administrators cannot open operational Clearance; the direct page explains that a hosted officer or primary administrator account is required.",
+                        "The Student roster page and the Settings Email (SMTP) tab use the existing Settings HTTP endpoints. Officer account management uses guarded server actions; selecting the Clearance section enables desk, sign-off and setup without a separate clearance access grant, and term rollover clears that section for departing officers. Environment-only super administrators cannot open operational Clearance; the direct page explains that a hosted officer or primary administrator account is required.",
                         "The clearance_office_administration function was removed, including its execute grants. Historical office assignment and grant tables remain for audit. The migration deactivates every active legacy Clearance grant. The old setup URL remains as a compatibility redirect.",
                     ],
                 ),
@@ -658,7 +658,7 @@ PAGE = Page(
                     kind=Kind.LIST,
                     label="Public route templates in the 13-page lock",
                     does="Lists the public route templates named by the visual-lock checklist.",
-                    source=_source("app/(public)/page.tsx"),
+                    source=_source("app/(site)/(public)/page.tsx"),
                     options=[
                         "/",
                         "/board-team",
@@ -872,6 +872,12 @@ PAGE = Page(
                     "Validates public feedback with a honeypot and per-address throttles, stores it as New, and notifies the council.",
                     FEEDBACK_ROUTE,
                     notes=["Covered by tests/api-feedback.test.ts. The public dialog keeps one request pending across close/reopen, preserves a newer edited draft when an earlier request completes, and reports sent versus unconfirmed status without automatic retry. Client lifecycle coverage is in tests/feedback-double-submit.test.ts and tests/feedback-mounted-lifecycle.test.ts; native-browser acceptance is separate."],
+                ),
+                _resource(
+                    "X-190",
+                    "Admin input validation",
+                    "Checks and trims every admin form value, including amounts and dates in Manila time, before a store write.",
+                    STORE_VALIDATION,
                 ),
                 _resource(
                     "X-154",

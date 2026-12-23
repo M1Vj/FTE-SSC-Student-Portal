@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const root = process.cwd();
 const read = (filePath: string) => readFileSync(resolve(root, filePath), "utf8");
 
-const pageSource = read("app/(public-details)/events/[slug]/page.tsx");
+const pageSource = read("app/(site)/(public-details)/events/[slug]/page.tsx");
 const pageEventsCss = read("styles/events.css");
 const dsEventsCss = read("src/design-system/events.css");
 

@@ -11,6 +11,7 @@ const routes = [
   "/admin/records",
   "/admin/meetings",
   "/admin/messages",
+  "/admin/roster",
   "/admin/settings",
 ] as const;
 

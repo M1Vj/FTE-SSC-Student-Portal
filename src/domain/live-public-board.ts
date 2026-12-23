@@ -428,7 +428,9 @@ async function resolveCachedTermRead<Result extends PublicBoardResult | PublicEv
   requestedTermSlug: string | undefined,
   read: (termSlug?: string) => Promise<Result>,
 ): Promise<Result> {
-  const requested = (await publishedTerms()).find((term) => term.slug === requestedTermSlug);
+  const requested = (await livePublicBoardRepository.getPublishedTerms()).find(
+    (term) => term.slug === requestedTermSlug,
+  );
   const result = await read(requested?.slug);
   if (requestedTermSlug === undefined || requested) return result;
   return {

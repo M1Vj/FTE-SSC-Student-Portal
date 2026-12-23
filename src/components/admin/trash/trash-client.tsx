@@ -527,36 +527,38 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           onChange: setQuery,
         }}
         filter={
-          <FilterMenu
-            activeCount={kinds.length + terms.length}
-            onClear={() => {
-              setKinds([]);
-              setTerms([]);
-            }}
-            groups={[
-              {
-                id: "kind",
-                label: "Type",
-                type: "checkbox",
-                options: kindOptions,
-                value: kinds,
-                onChange: (value) => setKinds(Array.isArray(value) ? value : [value]),
-              },
-              ...(termOptions.length
-                ? [
-                    {
-                      id: "term",
-                      label: "Term",
-                      type: "checkbox" as const,
-                      options: termOptions,
-                      value: terms,
-                      onChange: (value: string | string[]) =>
-                        setTerms(Array.isArray(value) ? value : [value]),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          items.length === 0 ? undefined : (
+            <FilterMenu
+              activeCount={kinds.length + terms.length}
+              onClear={() => {
+                setKinds([]);
+                setTerms([]);
+              }}
+              groups={[
+                {
+                  id: "kind",
+                  label: "Type",
+                  type: "checkbox",
+                  options: kindOptions,
+                  value: kinds,
+                  onChange: (value) => setKinds(Array.isArray(value) ? value : [value]),
+                },
+                ...(termOptions.length
+                  ? [
+                      {
+                        id: "term",
+                        label: "Term",
+                        type: "checkbox" as const,
+                        options: termOptions,
+                        value: terms,
+                        onChange: (value: string | string[]) =>
+                          setTerms(Array.isArray(value) ? value : [value]),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )
         }
         secondaryActions={
           items.length

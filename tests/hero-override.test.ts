@@ -15,7 +15,7 @@ import { DEFAULT_SITE_SETTINGS } from "@/domain/site-settings";
 import { visiblePublicLinks } from "@/components/public/public-shell";
 import { fixturePublicBoardRepository } from "@/domain/public-board-fixture";
 
-const page = readFileSync("app/(public)/page.tsx", "utf8");
+const page = readFileSync("app/(site)/(public)/page.tsx", "utf8");
 
 async function renderHero(headline?: string) {
   const board = await fixturePublicBoardRepository.getPublicBoard();

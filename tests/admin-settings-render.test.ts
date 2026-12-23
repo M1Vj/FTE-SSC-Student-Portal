@@ -7,7 +7,6 @@ import type { SettingsCapabilities } from "@/components/admin/settings/settings-
 const capabilities = (overrides: Partial<SettingsCapabilities> = {}): SettingsCapabilities => ({
   canManageTerms: false,
   canManageAccounts: false,
-  canManageRoster: false,
   canManageEmail: false,
   ...overrides,
 });
@@ -35,7 +34,7 @@ describe("settings initial render", () => {
         auditUnavailable: false,
         terms: [],
         termsUnavailable: false,
-        capabilities: capabilities({ canManageRoster: true }),
+        capabilities: capabilities(),
         allowCorrections: false,
       }),
     );
@@ -43,7 +42,7 @@ describe("settings initial render", () => {
     expect(html).toMatch(/role="tabpanel"[^>]*aria-labelledby="[^"]+-tab-homepage"[^>]*hidden=""/);
     expect(html).not.toMatch(/role="tab"[^>]*>Terms<\/button>/);
     expect(html).not.toContain('id="terms"');
-    expect(html).toMatch(/role="tab"[^>]*aria-label="Student roster"[^>]*>Roster<\/button>/);
+    expect(html).not.toContain("Student roster");
   });
 
   it("renders every administration tab in order on Home without mounting supplied panels", async () => {
@@ -59,11 +58,9 @@ describe("settings initial render", () => {
         capabilities: capabilities({
           canManageTerms: true,
           canManageAccounts: true,
-          canManageRoster: true,
           canManageEmail: true,
         }),
         accountsPanel: createElement("div", null, "Accounts sentinel"),
-        rosterPanel: createElement("div", null, "Roster sentinel"),
         emailPanel: createElement("div", null, "Email sentinel"),
         allowCorrections: false,
       }),
@@ -76,7 +73,6 @@ describe("settings initial render", () => {
       "Lists",
       "Attendance privacy",
       "Officer accounts",
-      "Student roster",
       "Email (SMTP)",
       "History",
     ]);
@@ -87,13 +83,11 @@ describe("settings initial render", () => {
       "Lists",
       "Privacy",
       "Accounts",
-      "Roster",
       "Email",
       "History",
     ]);
     expect(html).not.toContain("Workspace administration");
     expect(html).not.toContain("Accounts sentinel");
-    expect(html).not.toContain("Roster sentinel");
     expect(html).not.toContain("Email sentinel");
     expect(html).toMatch(/<textarea[^>]*id="settings-heroHeadline"[^>]*>/);
   });

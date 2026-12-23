@@ -495,7 +495,12 @@ test("phone tab bar with a More menu", async ({ page }) => {
     await expect(sheet.getByRole("link", { name })).toBeVisible();
   }
   const setup = sheet.getByRole("list", { name: "Setup", exact: true });
-  await expect(setup.getByRole("link")).toHaveText(["Officers", "Settings", /^Trash/]);
+  await expect(setup.getByRole("link")).toHaveText([
+    "Officers",
+    "Student roster",
+    "Settings",
+    /^Trash/,
+  ]);
   const trash = setup.getByRole("link", { name: /^Trash(?: \(\d+ items?\))?$/ });
   await expect(trash).toHaveAttribute("href", "/admin/trash");
   const publicLink = sheet.getByRole("link", { name: "View public site", exact: true });

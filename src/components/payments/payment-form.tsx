@@ -177,10 +177,6 @@ function transactionReferencePlaceholder(kind: PaymentMethod["kind"] | undefined
   return "Reference number";
 }
 
-function inlineFieldError(id: string) {
-  return /^(?:identity|extra)-/.test(id) || id === "transactionReference" || id === "proof";
-}
-
 function proofPrecheckError(file: File | null | undefined) {
   if (!file || !file.size) return "";
   const mime = file.type.trim().toLowerCase();
@@ -224,6 +220,8 @@ export function PaymentForm({
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>("full");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  // `busy` only updates on re-render, so a second submit in the same tick needs a ref.
+  const sending = useRef(false);
   const [result, setResult] = useState<PublicPaymentResult | null>(null);
   const [recovered, setRecovered] = useState(false);
   const [amountErrors, setAmountErrors] = useState({ contribution: "", paid: "" });
@@ -473,7 +471,8 @@ export function PaymentForm({
 
   function handleRemoveCart(variantId: string) {
     if (!cartEnabled) return;
-    const target = cart.find((item) => item.variantId === variantId);
+    const index = cart.findIndex((item) => item.variantId === variantId);
+    const target = cart[index];
     cartTouched.current = true;
     setCart((old) => removeCartItem(old, variantId));
     setQuantityEdited(true);
@@ -481,6 +480,15 @@ export function PaymentForm({
     setError("");
     setAmountErrors((old) => ({ ...old, paid: "" }));
     setCartFeedback(target ? `Removed ${cartItemLabel(target.options)} from order.` : "");
+    // The pressed button is gone, so hand focus to the next line or back to the picker.
+    requestAnimationFrame(() => {
+      const form = formRef.current;
+      const remaining = form?.querySelectorAll<HTMLButtonElement>(".pay-cart-remove");
+      (
+        remaining?.[Math.min(index, remaining.length - 1)] ??
+        form?.querySelector<HTMLButtonElement>(".pay-cart-add")
+      )?.focus({ preventScroll: true });
+    });
   }
 
   function startOver() {
@@ -506,6 +514,40 @@ export function PaymentForm({
     setFormKey((k) => k + 1);
   }
 
+  function requiredFieldMessage(input: HTMLInputElement | HTMLSelectElement) {
+    if (input.name === "consent") return "Agree to the privacy notice to continue.";
+    if (input.type === "checkbox") return "Tick this box to continue.";
+    if (input.type === "file") return "Add a screenshot of your receipt.";
+    if (input.validity.typeMismatch) return "Enter a valid email address.";
+    const label =
+      input.getAttribute("aria-label") ?? input.labels?.[0]?.firstChild?.textContent?.trim();
+    return label ? `Complete the ${label} field.` : "Complete this field.";
+  }
+
+  /** The first student-form problem in page order, so focus never jumps past an earlier one. */
+  function firstProblem(form: HTMLFormElement) {
+    for (const input of form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      "input, select",
+    )) {
+      if (input.name === "proof") {
+        const message = proofPrecheckError((input as HTMLInputElement).files?.[0]);
+        if (message) return { input, message, proof: true };
+      }
+      if (input.matches(":invalid") && input.id !== "pay-quantity")
+        return { input, message: requiredFieldMessage(input), proof: false };
+      const identity = p.identityFields.find((f) => input.name === `identity-${f.key}`);
+      const mismatch =
+        identity &&
+        validateStudentDetailAgainstPlaceholder(
+          identity.key,
+          input.value,
+          studentPlaceholders?.[identity.key] ?? "",
+        );
+      if (mismatch) return { input, message: mismatch, proof: false };
+    }
+    return null;
+  }
+
   function inlineError(id: string) {
     return fieldError?.id === id ? (
       <PaymentErrorNotice id="pay-field-error" inline focus={false}>
@@ -528,65 +570,21 @@ export function PaymentForm({
     const blockedBySelection = cartActive
       ? !!cartValidationError
       : selectionUnavailable || !!quantityError;
-    if (busy || (blockedBySelection && !recoveringStock)) return;
+    if (sending.current || (blockedBySelection && !recoveringStock)) return;
     const source = event.currentTarget;
     const data = new FormData(source);
     setError("");
     setFieldError(null);
     let proof = data.get("proof");
-    if (!cash && proof instanceof File) {
-      const precheck = proofPrecheckError(proof);
-      if (precheck) {
-        setProofError(precheck);
-        if (proofError) document.getElementById("pay-proof-error")?.focus();
-        return;
-      }
-    }
     if (!cash) {
-      const invalid = Array.from(
-        source.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-          "input:invalid, select:invalid",
-        ),
-      ).find(
-        (input) =>
-          input.id !== "pay-quantity" && input.id !== "pay-contribution" && input.name !== "paid",
-      );
-      if (invalid) {
-        const fieldLabel =
-          invalid.getAttribute("aria-label") ??
-          invalid.labels?.[0]?.firstChild?.textContent?.trim();
-        const message =
-          invalid.name === "consent"
-            ? "Agree to the privacy notice to continue."
-            : invalid.validity.typeMismatch
-              ? "Enter a valid email address."
-              : fieldLabel
-                ? `Complete the ${fieldLabel} field.`
-                : "Complete this field.";
-        setFieldError({ id: invalid.id || invalid.name, message });
-        if (inlineFieldError(invalid.id || invalid.name)) {
-          invalid.focus({ preventScroll: true });
-          invalid.scrollIntoView({ block: "center" });
-        }
+      const problem = firstProblem(source);
+      if (problem) {
+        const { input, message } = problem;
+        if (problem.proof) setProofError(message);
+        else setFieldError({ id: input.id || input.name, message });
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: "center" });
         return;
-      }
-      for (const f of p.identityFields) {
-        const value = String(data.get(`identity-${f.key}`) ?? "");
-        const mismatch = validateStudentDetailAgainstPlaceholder(
-          f.key,
-          value,
-          studentPlaceholders?.[f.key] ?? "",
-        );
-        if (mismatch) {
-          const id = `identity-${f.key}`;
-          setFieldError({ id, message: mismatch });
-          const input = source.elements.namedItem(id);
-          if (input instanceof HTMLInputElement) {
-            input.focus({ preventScroll: true });
-            input.scrollIntoView({ block: "center" });
-          }
-          return;
-        }
       }
     }
     let paidCents = 0;
@@ -624,8 +622,8 @@ export function PaymentForm({
         ).current?.focus();
       return;
     }
+    sending.current = true;
     setBusy(true);
-    setError("");
     try {
       const identity = Object.fromEntries(
         p.identityFields.map((f) => [f.key, String(data.get(`identity-${f.key}`) ?? "")]),
@@ -765,6 +763,7 @@ export function PaymentForm({
           `${e instanceof Error ? e.message : "Could not submit payment. Please try again."}`,
         );
     } finally {
+      sending.current = false;
       setBusy(false);
       setCompressing(false);
       setUpload(null);
@@ -1199,9 +1198,11 @@ export function PaymentForm({
                   required={f.required}
                   defaultChecked={fields[`extra-${f.id}`] === "on"}
                 />
-                {f.label}
-                {f.required ? " *" : ""}
-                {inlineError(`extra-${f.id}`)}
+                <span>
+                  {f.label}
+                  {f.required ? " *" : ""}
+                  {inlineError(`extra-${f.id}`)}
+                </span>
               </>
             ) : (
               <>
@@ -1492,6 +1493,7 @@ export function PaymentForm({
             )}
           </PrivacyDisclosure>
         )}
+        {inlineError("pay-consent")}
       </section>
       <label className="pay-honeypot" aria-hidden="true">
         Website
@@ -1515,9 +1517,6 @@ export function PaymentForm({
                 : "Checking your submission…"}
           </span>
         </div>
-      )}
-      {fieldError && !inlineFieldError(fieldError.id) && (
-        <PaymentErrorNotice id="pay-field-error">{fieldError.message}</PaymentErrorNotice>
       )}
       {error && (
         <PaymentErrorNotice key={error}>

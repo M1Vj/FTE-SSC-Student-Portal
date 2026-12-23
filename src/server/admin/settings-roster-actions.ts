@@ -13,7 +13,7 @@ export async function loadRosterForSection(namespace: RosterNamespace, limit: nu
   try {
     return ok<SettingsRoster>(access.mode, await readSettingsRoster(access.mode, limit));
   } catch {
-    return fail("upstream_error", "Could not load the Settings roster. Try again.");
+    return fail("upstream_error", "Could not load the student roster. Try again.");
   }
 }
 

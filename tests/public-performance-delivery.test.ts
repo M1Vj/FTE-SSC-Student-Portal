@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
@@ -26,11 +26,70 @@ describe("public performance delivery", () => {
     expect(read("app/layout.tsx")).toContain("/fonts/plus-jakarta-sans-latin-wght-normal.woff2");
   });
 
-  it("preserves root style inheritance for public, admin and not-found routes", () => {
-    expect(read("app/layout.tsx")).toContain('import "../styles/public-experience.css"');
-    expect(read("app/layout.tsx")).toContain('import "../src/design-system/stories.css"');
-    expect(read("app/(public)/layout.tsx")).not.toContain('import "../../styles/');
+  const sheets = (path: string) =>
+    [...read(path).matchAll(/^import "(?:\.\.\/)+([^"]+\.css)";$/gm)].map((match) => match[1]);
+
+  it("gives every route the shared styles and only public routes the public sheets", () => {
+    expect(sheets("app/layout.tsx")).toEqual([
+      "styles/globals.css",
+      "src/design-system/tokens.css",
+      "styles/root-shared.css",
+    ]);
+    const shared = read("styles/root-shared.css");
+    for (const rule of [
+      "--public-ink: var(--ds-ink-strong);",
+      "--ds-brand-royal: #061847;",
+      "dialog::backdrop {",
+      ".fte-brand-mark {",
+      "@keyframes brand-mark-rise {",
+      ".public-loader .public-loader-caption {",
+    ]) {
+      expect(shared).toContain(rule);
+    }
     expect(read("next.config.ts")).not.toContain("cssChunking:");
+  });
+
+  it("keeps the public sheets in cascade order, ahead of component styles", () => {
+    expect(sheets("app/(site)/public-styles.ts")).toEqual([
+      "src/design-system/motion.css",
+      "styles/public-experience.css",
+      "styles/public-project-motion.css",
+      "src/design-system/components.css",
+      "src/design-system/patterns.css",
+      "src/design-system/events.css",
+      "src/design-system/stories-base.css",
+      "src/design-system/reference-shell.css",
+      "styles/reference-fidelity.css",
+      "styles/reference-officers-base.css",
+      "styles/reference-hero-handoff.css",
+      "styles/responsive-layout-fixes.css",
+      "styles/public-section-system.css",
+      "styles/public-showcase.css",
+      "styles/public-dialogs.css",
+      "styles/event-hero-card.css",
+      "styles/public-polish.css",
+      "styles/public-footer.css",
+      "styles/public-mobile-memory.css",
+      "styles/public-design-polish.css",
+    ]);
+    expect(read("app/(site)/layout.tsx")).toMatch(/^import "\.\/public-styles";\n/);
+    expect(read("app/not-found.tsx")).toMatch(/^import "\.\/\(site\)\/public-styles";\n/);
+    // A second layout importing them would load a late copy that overrides page styles.
+    const importers = readdirSync("app", { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".tsx"))
+      .filter((file) => read(`app/${file}`).includes('/public-styles"'));
+    expect(importers.sort()).toEqual(["(site)/layout.tsx", "not-found.tsx"]);
+    expect(read("app/(site)/(public)/page.tsx")).toMatch(
+      /^import "\.\.\/\.\.\/\.\.\/styles\/reference-officers\.css";\n/,
+    );
+    expect(sheets("app/(site)/(public-details)/projects/[slug]/page.tsx")).toEqual([
+      "src/design-system/stories.css",
+      "styles/reference-projects.css",
+    ]);
+    expect(sheets("app/(site)/pay/layout.tsx")).toEqual([
+      "styles/payments.css",
+      "styles/payments-student.css",
+    ]);
   });
 
   it("never lets caches store admin, access or API responses", async () => {

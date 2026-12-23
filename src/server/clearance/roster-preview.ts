@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  profileShape,
+  checkRosterProfiles,
+  type RosterProfile,
+} from "../../domain/student-roster-profile";
 import { createHash } from "node:crypto";
 import {
   previewRosterImport,
@@ -9,7 +14,7 @@ import { ClearanceAccessError, requireClearanceAccess } from "./access";
 
 export type RosterResolution = {
   row: number;
-  action: "correct_id" | "exclude";
+  action: "correct_id" | "exclude" | "same_student";
   studentId?: string;
   reason: string;
   evidenceReference: string;
@@ -20,8 +25,13 @@ export type RosterPreviewInput = {
   resolutions: readonly RosterResolution[];
   /** Required for changes; obtained from a prior unmodified preview of this source. */
   expectedSourceDigest?: string;
+  details?: { revision: number; profiles: (RosterProfile | null)[]; editing: boolean[] };
 };
 export type RosterPreviewDependencies = {
+  compareNames?(
+    rows: { row: number; studentId: string; name: string }[],
+    revision: string,
+  ): Promise<Set<number>>;
   authenticatedSubject(): Promise<string | null>;
   readGrants(subject: string, termId: string): Promise<unknown>;
   /** Must return a complete authorized term directory, not an arbitrary client snapshot. */
@@ -86,19 +96,37 @@ export async function previewScopedRoster(
       (row.name?.length ?? 0) > 200
     )
       throw new RosterPreviewError("Invalid source row.", 400);
-    return { studentId: row.studentId, name: row.name };
+    return { studentId: row.studentId, name: row.name?.trim() };
   });
   if (rows.length > 5000) throw new RosterPreviewError("Too many source rows.", 400);
+  const details = input.details === undefined ? undefined : structuredClone(input.details);
+  if (
+    details !== undefined &&
+    (!details ||
+      Object.keys(details).length !== 3 ||
+      !Array.isArray(details.editing) ||
+      details.editing.length !== rows.length ||
+      details.editing.some((v) => typeof v !== "boolean") ||
+      !Number.isSafeInteger(details.revision) ||
+      details.revision < 0 ||
+      !Array.isArray(details.profiles) ||
+      details.profiles.length !== rows.length ||
+      details.profiles.some((p) => p !== null && !profileShape(p)))
+  )
+    throw new RosterPreviewError("Invalid roster details.", 400);
+  for (const p of details?.profiles ?? []) if (p) p.name = p.name.trim();
   const decisions = Array.from(input.resolutions, (d) => {
     if (
       !d ||
       !Number.isSafeInteger(d.row) ||
       d.row < 1 ||
       d.row > rows.length ||
-      !["correct_id", "exclude"].includes(d.action) ||
+      !["correct_id", "exclude", "same_student"].includes(d.action) ||
       !bounded(d.reason, 500) ||
       !bounded(d.evidenceReference, 200) ||
-      (d.action === "correct_id" ? !bounded(d.studentId, 64) : d.studentId !== undefined)
+      (d.action === "correct_id" || (d.action === "same_student" && d.studentId !== undefined)
+        ? !bounded(d.studentId, 64)
+        : d.studentId !== undefined)
     )
       throw new RosterPreviewError(
         "Each decision needs a source row, reason and identity evidence reference.",
@@ -143,6 +171,8 @@ export async function previewScopedRoster(
     !Array.isArray(directory.references)
   )
     throw new ClearanceAccessError(503);
+  if (details && String(details.revision) !== directory.revision)
+    throw new RosterPreviewError("Directory changed.", 409);
   let baseline;
   try {
     baseline = previewRosterImport(rows, directory.references);
@@ -157,6 +187,7 @@ export async function previewScopedRoster(
         actor: access.actor,
         revision: directory.revision,
         references: directory.references,
+        details,
         rows,
       }),
     )
@@ -173,14 +204,14 @@ export async function previewScopedRoster(
     return [
       {
         sourceRow: index + 1,
-        row: decision?.action === "correct_id" ? { ...row, studentId: decision.studentId } : row,
+        row: decision?.studentId !== undefined ? { ...row, studentId: decision.studentId } : row,
       },
     ];
   });
   // Keep the original-source digest stable when an explicit correction adds a
   // previously unrequested ID, while checking authorized directory entries.
   let correctedDirectory = directory;
-  if (decisions.some((d) => d.action === "correct_id")) {
+  if (decisions.some((d) => d.studentId !== undefined)) {
     correctedDirectory = await dependencies.readDirectory(
       access.actor,
       termId,
@@ -208,6 +239,28 @@ export async function previewScopedRoster(
     retained.map((r) => r.row),
     correctedDirectory.references,
   ).map((row, index) => ({ ...row, row: retained[index].sourceRow }));
+  checkRosterProfiles(
+    reviewed,
+    correctedDirectory.references,
+    details,
+    new Set(decisions.filter((d) => d.studentId !== undefined).map((d) => d.row)),
+  );
+  const candidates = reviewed.flatMap((r) =>
+    r.status === "new_id_candidate"
+      ? [{ row: r.row, studentId: r.normalizedId!, name: r.input.name! }]
+      : [],
+  );
+  const conflicts =
+    candidates.length && dependencies.compareNames
+      ? await dependencies.compareNames(candidates, directory.revision)
+      : new Set<number>();
+  for (const row of reviewed) {
+    const acknowledged = byRow.get(row.row)?.action === "same_student";
+    if (conflicts.has(row.row) !== acknowledged) {
+      row.status = "needs_review";
+      row.problems.push(acknowledged ? "same_student_unneeded" : "verified_name_conflict");
+    }
+  }
   const fresh = await requireClearanceAccess(termId, dependencies);
   if (fresh.actor !== access.actor || !fresh.canConfigure) throw new ClearanceAccessError(403);
   const result = {
@@ -216,6 +269,7 @@ export async function previewScopedRoster(
     sourceDigest,
     directoryRevision: directory.revision,
     baseline,
+    ...(details ? { details } : {}),
     reviewed,
     decisions: decisions.map((d) => ({ ...d, actor: access.actor })),
     excludedRows: decisions.filter((d) => d.action === "exclude").map((d) => d.row),

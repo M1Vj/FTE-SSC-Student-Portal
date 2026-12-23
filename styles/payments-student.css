@@ -1,0 +1,25 @@
+/* Student payment pages only. These tie with public rules such as .event-index h1, so they must
+   load after them. payments.css cannot promise that: Admin loads it too, possibly first. */
+
+[data-theme="dark"] .pay-site h1,
+[data-theme="dark"] .pay-site h2,
+[data-theme="dark"] .pay-site h3 {
+  color: var(--ds-ink-strong);
+}
+.pay-intro {
+  max-width: 760px;
+  margin-bottom: 32px;
+}
+.pay-intro h1 {
+  font-size: clamp(30px, 5vw, 48px);
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  margin: 12px 0 20px;
+}
+.pay-site a:not(.pay-button) {
+  color: var(--ds-action-link-ink);
+}
+.pay-site :focus-visible {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: 3px;
+}

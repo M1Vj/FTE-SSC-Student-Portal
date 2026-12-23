@@ -1,25 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as attendance from "@/server/admin/actions/attendance-settings-roster";
 import * as payments from "@/server/admin/actions/payment-settings-roster";
-import { settingsRosterFingerprint, settingsRosterChanges } from "@/domain/settings-roster-reuse";
+import {
+  keepRosterDetails,
+  settingsRosterFingerprint,
+  settingsRosterChanges,
+} from "@/domain/settings-roster-reuse";
 import { parseRoster } from "@/domain/payments-up1";
 
-const { guard, read, change } = vi.hoisted(() => ({
+const { guard, read, change, records } = vi.hoisted(() => ({
   guard: vi.fn(),
   read: vi.fn(),
   change: vi.fn(),
+  records: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/admin/guard", () => ({ guardMutation: guard }));
 vi.mock("@/server/admin/settings-roster-reader", () => ({ readSettingsRoster: read }));
-vi.mock("@/server/payments/upgrade-store", () => ({ changeCollection: change }));
+vi.mock("@/server/payments/upgrade-store", () => ({
+  changeCollection: change,
+  collectionRecords: records,
+}));
 
 const roster = {
   count: 3,
   rows: [
-    { studentId: "S-1", name: "Ana" },
-    { studentId: "S-2", name: "Ben" },
-    { studentId: "S-3", name: "Cia" },
+    { studentId: "S-1", name: "Ana", program: "BSIT", year: "2" },
+    { studentId: "S-2", name: "Ben", program: "", year: "" },
+    { studentId: "S-3", name: "Cia", program: "BSEd", year: "" },
   ],
 };
 const denied = { ok: false, error: { code: "forbidden", message: "No section access." } };
@@ -29,6 +37,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   guard.mockResolvedValue({ ok: true, mode: "sandbox", data: { actor: "officer" } });
   read.mockResolvedValue(roster);
+  records.mockResolvedValue({ version: 2, roster: [] });
 });
 
 describe.each([
@@ -80,7 +89,7 @@ it("omits only attendance names over 120 characters and returns their IDs separa
   expect(await payments.loadSettingsRoster()).toMatchObject({ ok: true, data: { count: 3, rows } });
 });
 
-it("uses validated Settings rows for payment, preserving blank identity fields and strict CSV", async () => {
+it("saves program and year with expected payers and keeps CSV strict", async () => {
   expect(
     await payments.importSettingsRoster(payableId, 2, await settingsRosterFingerprint(roster)),
   ).toMatchObject({ ok: true });
@@ -90,7 +99,7 @@ it("uses validated Settings rows for payment, preserving blank identity fields a
     "roster",
     { version: 2 },
     "officer",
-    roster.rows.map((row) => ({ ...row, program: "", year: "" })),
+    roster.rows,
   );
   expect(parseRoster([{ studentId: "S-1", name: "Ana" }]).problems).toHaveLength(1);
   expect(parseRoster("studentId,name,program,year\nS-1,Ana,,").problems).toHaveLength(1);
@@ -107,4 +116,54 @@ it("refuses a changed source preview or a revoked payment grant before saving", 
   expect(await payments.importSettingsRoster(payableId, 2, fingerprint)).toEqual(denied);
   expect(read).toHaveBeenCalledTimes(1);
   expect(change).not.toHaveBeenCalled();
+});
+
+it("keeps a program or year the payable already has when the student roster has none", async () => {
+  records.mockResolvedValue({
+    version: 2,
+    roster: [
+      { studentId: "S-1", name: "Ana", program: "OLD", year: "1" },
+      { studentId: "S-2", name: "Ben", program: "BSBA", year: "3" },
+      { studentId: "S-3", name: "Cia", program: "OLD", year: "4" },
+    ],
+  });
+  await payments.importSettingsRoster(payableId, 2, await settingsRosterFingerprint(roster));
+  expect(records).toHaveBeenCalledExactlyOnceWith(payableId);
+  expect(change.mock.calls[0]![4]).toEqual([
+    roster.rows[0],
+    { ...roster.rows[1], program: "BSBA", year: "3" },
+    { ...roster.rows[2], year: "4" },
+  ]);
+});
+
+it.each([{ program: "BSCS" }, { year: "3" }])(
+  "asks for a new preview when %j changes",
+  async (edit) => {
+    const fingerprint = await settingsRosterFingerprint(roster);
+    read.mockResolvedValue({
+      ...roster,
+      rows: [{ ...roster.rows[0], ...edit }, ...roster.rows.slice(1)],
+    });
+    expect(await payments.importSettingsRoster(payableId, 2, fingerprint)).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+    expect(change).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps a saved program and year only when the student roster has none", () => {
+  const saved = [
+    { studentId: "23-1-90241", program: "BSIT", year: "2" },
+    { studentId: "23-1-90242", program: "BSIT", year: "2" },
+  ];
+  const incoming = [
+    { studentId: "23-1-90241", name: "Ana", program: "", year: "" },
+    { studentId: "23-1-90242", name: "Ben", program: "BSEd", year: "3" },
+    { studentId: "23-1-90243", name: "Cara", program: "", year: "" },
+  ];
+  expect(keepRosterDetails(saved, incoming)).toEqual({
+    rows: [{ ...incoming[0], program: "BSIT", year: "2" }, incoming[1], incoming[2]],
+    kept: 1,
+  });
 });

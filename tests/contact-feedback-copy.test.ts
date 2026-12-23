@@ -9,7 +9,7 @@ vi.mock("@/domain/supabase-board-repository", () => ({
   },
 }));
 
-const { default: ContactPage } = await import("../app/(public)/contact/page");
+const { default: ContactPage } = await import("../app/(site)/(public)/contact/page");
 
 it("Given the contact page, students are directed to the form that delivers feedback", async () => {
   const html = renderToStaticMarkup(await ContactPage({}));

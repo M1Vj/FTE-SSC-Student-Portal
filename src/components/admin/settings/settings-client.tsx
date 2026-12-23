@@ -85,7 +85,6 @@ type SettingsClientProps = Readonly<{
   termsUnavailable: boolean;
   capabilities: SettingsCapabilities;
   accountsPanel?: ReactNode;
-  rosterPanel?: ReactNode;
   emailPanel?: ReactNode;
   allowCorrections: boolean;
   initialTab: SettingsTab;
@@ -141,7 +140,6 @@ function SettingsForm({
   termsUnavailable,
   capabilities,
   accountsPanel,
-  rosterPanel,
   emailPanel,
   allowCorrections,
   initialTab,
@@ -177,6 +175,10 @@ function SettingsForm({
       const hash =
         url.hash.slice(1) ||
         (url.pathname === "/admin/settings" && !url.searchParams.has("tab") ? fallback : "");
+      if (hash === "student-roster") {
+        router.replace("/admin/roster");
+        return;
+      }
       const tab = settingsHashTab(hash);
       if (!tab || resolveSettingsTab(tab, capabilities) !== tab) return;
       const card = document.getElementById(hash);
@@ -784,7 +786,7 @@ function SettingsForm({
                 <fieldset
                   id="settings-amountMasking"
                   aria-describedby="amount-privacy-help"
-                  style={{ border: 0, padding: 0, margin: 0 }}
+                  className="admin-settings-choices"
                 >
                   <legend className="sr-only">Public peso amounts</legend>
                   {(
@@ -795,16 +797,7 @@ function SettingsForm({
                       ["off", "Show full amounts"],
                     ] as const
                   ).map(([value, label]) => (
-                    <label
-                      key={value}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 12,
-                        minHeight: 44,
-                        cursor: "pointer",
-                      }}
-                    >
+                    <label key={value}>
                       <input
                         type="radio"
                         name="amountMasking"
@@ -959,7 +952,6 @@ function SettingsForm({
           ),
           accounts:
             activeTab === "accounts" ? <div id="officer-accounts">{accountsPanel}</div> : null,
-          roster: activeTab === "roster" ? <div id="student-roster">{rosterPanel}</div> : null,
           email: activeTab === "email" ? emailPanel : null,
           history: (
             <>

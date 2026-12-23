@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 const root = process.cwd();
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 
-const storiesCss = read("src/design-system/stories.css");
+const storiesCss =
+  read("src/design-system/stories-base.css") + read("src/design-system/stories.css");
 const publicExperienceCss = read("styles/public-experience.css");
 const publicPolishCss = read("styles/public-polish.css");
 const pubfPolishSpec = read("tests/e2e/pubf-polish.spec.ts");

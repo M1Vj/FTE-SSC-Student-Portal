@@ -5,9 +5,9 @@ import { helpContent } from "./help-content";
 
 export const conciseHelp: Record<string, string> = {
   "finances.balance":
-    "Opening funds plus inflows, minus spending and commitments. Approved private expenses count too.",
+    "Opening funds plus inflows, minus spending and the Semestral Budget. Approved private expenses count too.",
   "dashboard.balance":
-    "Opening funds plus inflows, minus spending and commitments. Approved private expenses count too.",
+    "Opening funds plus inflows, minus spending and the Semestral Budget. Approved private expenses count too.",
   "finances.committed":
     "Money set aside for approved plans. It reduces the balance available to spend.",
   "projects.new-slug":

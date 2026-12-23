@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const officersCss = readFileSync(resolve(process.cwd(), "styles/reference-officers.css"), "utf8");
+const officersCss = ["styles/reference-officers-base.css", "styles/reference-officers.css"]
+  .map((path) => readFileSync(resolve(process.cwd(), path), "utf8"))
+  .join("\n");
 const patternsCss = readFileSync(resolve(process.cwd(), "src/design-system/patterns.css"), "utf8");
 const sectionSystemCss = readFileSync(
   resolve(process.cwd(), "styles/public-section-system.css"),

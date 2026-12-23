@@ -63,8 +63,8 @@ const ROUTE_TITLES: Array<{
     parent: { label: "Events", href: "/admin/events" },
   },
   { match: (p) => p === "/admin/officers", title: "Officers" },
+  { match: (p) => p === "/admin/roster", title: "Student roster" },
   { match: (p) => p === "/admin/settings", title: "Settings" },
-  { match: (p) => p === "/admin/settings/roster", title: "Student roster" },
   { match: (p) => p === "/admin/ui-kit", title: "UI kit" },
 ];
 

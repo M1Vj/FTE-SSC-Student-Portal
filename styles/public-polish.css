@@ -1,6 +1,6 @@
 /* PUBF public-site polish (items P7, P8, P9, P10, P14).
  * Single override layer, imported ONCE at the end of the CSS imports in
- * app/layout.tsx. Do not add page layout here; each section cites the rule
+ * app/(site)/public-styles.ts. Do not add page layout here; each section cites the rule
  * it corrects. Spacing steps follow the 4/8/12/16/20/24/32/40 scale. */
 
 /* P7: All-spending category select centres its text.
@@ -390,14 +390,11 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
     display: none;
   }
 
-  .reference-shell [data-public-main] {
-    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-  }
-
   .reference-shell :is(.all-projects-crumb, .event-crumb) a {
     display: inline-flex;
     align-items: center;
-    min-width: 44px;
+    margin-inline: -4px;
+    padding-inline: 4px;
     min-height: 44px;
   }
 
@@ -407,8 +404,23 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
     min-width: 44px;
     min-height: 44px;
   }
+}
 
-  .public-experience #funds .bar-wrap {
+@media (hover: none), (pointer: coarse), (max-width: 768px) {
+  .public-experience #funds .funds-explorer-allocation.focus-layout {
+    grid-template-columns: 58px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+
+  .public-experience #funds .bar-side {
+    align-self: stretch;
+  }
+
+  .public-experience #funds .bar-side .bar-wrap {
+    flex: 1;
+    width: 58px;
+    height: auto;
+    min-height: min-content;
     overflow: visible;
   }
 
@@ -420,7 +432,7 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
     place-items: center;
     align-content: center;
     flex: var(--w) 1 0;
-    min-height: 0;
+    min-height: 46px;
     width: 100%;
     padding-block: 1px;
   }

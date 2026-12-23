@@ -8,6 +8,9 @@ export type RosterImportProblem =
   | "invalid_name"
   | "duplicate_import_id"
   | "ambiguous_reference_id"
+  | "invalid_profile"
+  | "verified_name_conflict"
+  | "same_student_unneeded"
   | "name_conflict"
   | "payment_id_incompatible";
 export type RosterImportPreviewRow = {

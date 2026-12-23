@@ -29,7 +29,7 @@ to inspect. Administrative controls remain visually and structurally separate.
 - One canonical mock fixture powers every page and all derived totals.
 - A future Supabase adapter can implement the repository interfaces without
   changing page components. Row-level security is a release requirement.
-- Plus Jakarta Sans is self-hosted through `next/font`.
+- Plus Jakarta Sans is self-hosted from `public/fonts` and declared in `styles/globals.css`.
 - No production analytics, authentication, or data mutation is invented here.
 
 ## Initial route map

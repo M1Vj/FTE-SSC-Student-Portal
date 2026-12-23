@@ -55,8 +55,11 @@
   background: var(--adm-panel-surface, var(--adm-surface));
 }
 
-.admin-shell .dash-grid .adm-surface__header-start {
-  min-height: 2.75rem;
+/* Recent activity shares a row with Spending, whose header holds two lines. */
+@media (min-width: 64rem) {
+  .admin-shell .dash-activity:not(.dash-span-full) .adm-surface__header-start {
+    min-height: 2.875rem;
+  }
 }
 
 .admin-shell .dash-meetings .adm-surface__header {
@@ -141,7 +144,7 @@
 
 .admin-shell .dash-meetings-more {
   margin: 0;
-  padding-block-start: var(--ds-space-2);
+  padding-block: var(--ds-space-4) var(--ds-space-2);
 }
 
 .admin-shell .dash-quiet {
@@ -151,6 +154,16 @@
   margin: 0;
   text-align: center;
   padding: 16px;
+}
+
+/* An empty card is stretched to its neighbour, so centre its one line. */
+.admin-shell .dash-grid .adm-surface:has(> .adm-surface__body > .dash-quiet) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.admin-shell .dash-grid .adm-surface__body:has(> .dash-quiet) {
+  align-content: center;
+  display: grid;
 }
 
 .admin-shell .dash-todo-list {
@@ -264,7 +277,7 @@
   padding-block: var(--ds-space-2);
 }
 
-.admin-shell .dash-meeting-list > li:first-child > .dash-meeting-item {
+.admin-shell .dash-meeting-item:first-child {
   border-block-start: 0;
 }
 
@@ -410,6 +423,8 @@
 }
 
 .admin-shell .dash-head-link {
+  /* The 44px target overlaps the header padding instead of growing the header. */
+  margin-block: -0.6875rem;
   align-items: center;
   color: var(--adm-primary);
   display: inline-flex;
@@ -532,7 +547,7 @@
   padding-block: var(--ds-space-2);
 }
 
-.admin-shell .dash-activity-list > li:first-child > .dash-activity-row {
+.admin-shell .dash-activity-row:first-child {
   border-block-start: 0;
 }
 
@@ -565,26 +580,6 @@
 }
 
 @media (max-width: 47.9375rem) {
-  .admin-shell .dash-spending .adm-surface__header-end {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-
-  .admin-shell .dash-spend-head {
-    gap: var(--ds-space-4);
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .admin-shell .dash-spend-head .dash-balance {
-    justify-content: flex-start;
-    justify-items: start;
-    text-align: start;
-  }
-
-  .admin-shell .dash-spend-head .dash-balance__label {
-    justify-content: flex-start;
-  }
   .admin-shell .dash-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -614,6 +609,27 @@
 }
 
 @container (max-width: 37.4375rem) {
+  .admin-shell .dash-spending .adm-surface__header-end {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .admin-shell .dash-spend-head {
+    gap: var(--ds-space-4);
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance {
+    justify-content: flex-start;
+    justify-items: start;
+    text-align: start;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance__label {
+    justify-content: flex-start;
+  }
+
   .admin-shell .dash-spend-list {
     row-gap: var(--ds-space-4);
   }

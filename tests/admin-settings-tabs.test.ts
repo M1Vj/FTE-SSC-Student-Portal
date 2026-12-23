@@ -17,7 +17,6 @@ import {
 const capabilities = (overrides: Partial<SettingsCapabilities> = {}): SettingsCapabilities => ({
   canManageTerms: false,
   canManageAccounts: false,
-  canManageRoster: false,
   canManageEmail: false,
   ...overrides,
 });
@@ -90,7 +89,6 @@ describe("settings tab routing and shared draft", () => {
         capabilities({
           canManageTerms: true,
           canManageAccounts: true,
-          canManageRoster: true,
           canManageEmail: true,
         }),
       ).map((tab) => tab.id),
@@ -101,7 +99,6 @@ describe("settings tab routing and shared draft", () => {
       "lists",
       "attendance-privacy",
       "accounts",
-      "roster",
       "email",
       "history",
     ]);
@@ -111,13 +108,9 @@ describe("settings tab routing and shared draft", () => {
     expect(resolveSettingsTab("accounts", capabilities({ canManageAccounts: true }))).toBe(
       "accounts",
     );
-    expect(resolveSettingsTab("roster", capabilities({ canManageRoster: true }))).toBe("roster");
     expect(resolveSettingsTab("email", capabilities({ canManageEmail: true }))).toBe("email");
     expect(
-      resolveSettingsTab(
-        "email",
-        capabilities({ canManageTerms: true, canManageAccounts: true, canManageRoster: true }),
-      ),
+      resolveSettingsTab("email", capabilities({ canManageTerms: true, canManageAccounts: true })),
     ).toBe("homepage");
     expect(resolveSettingsTab("history", capabilities())).toBe("history");
   });
@@ -138,7 +131,7 @@ describe("settings tab routing and shared draft", () => {
     expect(settingsHashTab("lists")).toBe("lists");
     expect(settingsHashTab("attendance-privacy")).toBe("attendance-privacy");
     expect(settingsHashTab("officer-accounts")).toBe("accounts");
-    expect(settingsHashTab("student-roster")).toBe("roster");
+    expect(settingsHashTab("student-roster")).toBeNull();
     expect(settingsHashTab("email-smtp")).toBe("email");
     expect(settingsHashTab("other")).toBeNull();
   });

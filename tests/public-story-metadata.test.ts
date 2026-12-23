@@ -25,12 +25,12 @@ vi.mock("@/components/public/event-context", async () => ({
     ).fixturePublicBoardRepository.getPublicEvent(slug, query.term),
   }),
 }));
-import { generateMetadata as projectMetadata } from "../app/(public-details)/projects/[slug]/page";
-import { generateMetadata as eventMetadata } from "../app/(public-details)/events/[slug]/page";
-import { generateMetadata as homeMetadata } from "../app/(public)/page";
-import { generateMetadata as aliasMetadata } from "../app/(public-details)/publication/[term]/projects/[slug]/page";
-import { generateMetadata as eventAliasMetadata } from "../app/(public-details)/publication/[term]/events/[slug]/page";
-import { generateMetadata as homeAliasMetadata } from "../app/(public-details)/publication/[term]/page";
+import { generateMetadata as projectMetadata } from "../app/(site)/(public-details)/projects/[slug]/page";
+import { generateMetadata as eventMetadata } from "../app/(site)/(public-details)/events/[slug]/page";
+import { generateMetadata as homeMetadata } from "../app/(site)/(public)/page";
+import { generateMetadata as aliasMetadata } from "../app/(site)/(public-details)/publication/[term]/projects/[slug]/page";
+import { generateMetadata as eventAliasMetadata } from "../app/(site)/(public-details)/publication/[term]/events/[slug]/page";
+import { generateMetadata as homeAliasMetadata } from "../app/(site)/(public-details)/publication/[term]/page";
 import { PUBLIC_BOARD_FIXTURE } from "@/domain/public-board-fixture";
 import sitemap from "../app/sitemap";
 

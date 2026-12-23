@@ -330,10 +330,10 @@ describe("Student standalone excuse navigation and review hint", () => {
     );
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-describedby="ea-excuse-review-hint"/);
     expect(html).toContain(`href="/attend/${event.code}/excuse/status"`);
-    expect(read("app/attend/[code]/excuse/page.tsx")).toContain(
+    expect(read("app/(site)/attend/[code]/excuse/page.tsx")).toContain(
       'requestedMode="excuse" focusOnLoad={false}',
     );
-    expect(read("app/attend/[code]/page.tsx")).not.toContain("focusOnLoad={false}");
+    expect(read("app/(site)/attend/[code]/page.tsx")).not.toContain("focusOnLoad={false}");
   });
 });
 

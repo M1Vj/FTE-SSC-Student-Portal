@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin", useRouter: () => ({}) }));
-vi.mock("../app/(public)/access/actions", () => ({ logout: vi.fn() }));
+vi.mock("../app/(site)/(public)/access/actions", () => ({ logout: vi.fn() }));
 vi.mock("@/components/public/theme-provider", () => ({
   usePublicTheme: () => ({ resolved: "light", toggle: vi.fn() }),
 }));

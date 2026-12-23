@@ -43,23 +43,18 @@
   .admin-shell .fin-top-grid > * > .adm-surface {
     height: 100%;
   }
-  .admin-shell .fin-top-grid .adm-surface__header {
-    align-items: flex-start;
-  }
 }
 
 .admin-shell .fin-top-grid p {
   overflow-wrap: anywhere;
 }
 
-#legacy-finance-documents .adm-surface__header:has([aria-expanded="false"]) {
-  padding-block: 12px;
+#legacy-finance-documents .adm-surface__header {
+  flex-wrap: nowrap;
 }
 
-#legacy-finance-documents
-  .adm-surface__header:has([aria-expanded="false"])
-  + .adm-surface__body:empty {
-  padding: 0;
+#legacy-finance-documents .adm-surface__header-end {
+  flex: none;
 }
 
 #fin-expense-form .adm-form-grid--pairs > :last-child:nth-child(odd) {
@@ -73,6 +68,35 @@
 .fin-public-funds__term,
 .fin-public-funds__total {
   margin: 0;
+}
+
+.fin-public-funds__term {
+  color: var(--adm-ink-muted);
+}
+
+.fin-public-funds__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(7.25rem, 26%), 1fr));
+  gap: 12px 16px;
+  margin: 16px 0 0;
+}
+
+.fin-public-funds__summary > div {
+  min-width: 0;
+}
+
+.fin-public-funds__summary dt {
+  color: var(--adm-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.fin-public-funds__summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .fin-public-funds__fields {
@@ -242,6 +266,8 @@
 }
 
 .admin-shell .fin-surface .adm-key-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(9.5rem, auto));
   align-items: start;
   column-gap: 24px;
   row-gap: 10px;
@@ -259,13 +285,19 @@
 .admin-shell .fin-figure-scope {
   color: var(--adm-ink-muted);
   margin-top: 2px;
-  max-width: 26ch;
+  /* Wraps inside its column instead of widening it. */
+  inline-size: 0;
+  min-inline-size: 100%;
   font-size: 0.75rem;
   line-height: 1.35;
 }
 
 .admin-shell .fin-surface .adm-surface__footer {
   flex: 0 0 auto;
+}
+
+.admin-shell .adm-reason-summary > .fin-detail-note:last-child {
+  margin-block-end: 16px;
 }
 
 .admin-shell .fin-version-actions {
@@ -290,7 +322,6 @@
 }
 
 .admin-shell .fin-detail-note,
-.admin-shell .fin-attachment-note,
 .admin-shell .fin-degraded-note {
   margin: 12px 0 0;
   overflow-wrap: anywhere;
@@ -300,39 +331,6 @@
   color: var(--adm-ink-muted);
 }
 
-/* Visual F1: active-filter tokens never grow unbounded. The primary bound is
-   one token per value (collapsing to "N selected" past 2); this cap is
-   defense-in-depth so a long single value clips instead of overflowing. */
-.admin-shell .adm-active-tokens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.admin-shell .adm-active-token {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 12rem;
-  overflow: hidden;
-  white-space: nowrap;
-  /* Council V2-M1: tokens are real chips (one token border, no literals),
-     not bare text with a dangling x. */
-  border: 1px solid var(--adm-border);
-  border-radius: var(--adm-chip-radius);
-  background: var(--adm-surface);
-  padding: 4px 4px 4px 8px;
-}
-.admin-shell .adm-active-token button {
-  flex-shrink: 0;
-}
-/* Coarse pointers get a 44px remove target (V2-m1). */
-@media (pointer: coarse) {
-  .admin-shell .adm-active-token button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
 /* Council V2-M2: scroll fades appear only while content overflows that edge
    (alpha masks, no colour). The client sets the attributes from metrics. */
 .admin-shell .fin-figures-scroll {
@@ -390,9 +388,6 @@
   .admin-shell .fin-figures-scroll[data-scroll-end] {
     mask-image: none;
   }
-  .admin-shell .fin-surface .adm-surface__header {
-    padding-inline: 12px;
-  }
   .admin-shell .fin-surface .adm-surface__header-end,
   .admin-shell .fin-figures-scroll {
     width: 100%;
@@ -413,14 +408,29 @@
   }
   .admin-shell .fin-surface .fin-figure-scope {
     grid-column: 1 / -1;
-    max-width: none;
+  }
+  /* Icon-only on phones, so the primary action shares the row. */
+  .admin-shell .fin-page .adm-page-toolbar-wrap .adm-page-toolbar__controls {
+    gap: 4px;
+  }
+  .admin-shell .adm-page-toolbar .fin-download {
+    inline-size: var(--adm-control-h);
+    padding: 0;
+  }
+  .admin-shell .fin-download > span:not(.admin-kit-button__icon) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .admin-shell .fin-surface .adm-key-figures__value {
     font-size: clamp(12px, 3.8vw, 16px);
     line-height: 24px;
   }
   .admin-shell .fin-surface .adm-key-figures__label {
-    min-height: 32px;
+    min-height: 24px;
     white-space: normal;
   }
   .admin-shell .fin-surface .adm-key-figures__label .adm-help-tip {

@@ -243,17 +243,21 @@ describe("public server speed, caching, and invalidation", () => {
   it("sets ISR revalidation and dynamic boundaries on public and payment routes", () => {
     const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 
-    expect(read("app/(public)/page.tsx")).toContain("export const revalidate = 300;");
-    expect(read("app/(public)/page.tsx")).toContain('export const dynamic = "force-static";');
-    expect(read("app/pay/layout.tsx")).not.toContain('dynamic = "force-dynamic"');
-    expect(read("app/pay/page.tsx")).toContain("export const revalidate = 60;");
-    expect(read("app/pay/page.tsx")).not.toContain('dynamic = "force-static"');
-    expect(read("app/pay/status/page.tsx")).toContain("export const revalidate = 300;");
-    expect(read("app/pay/[slug]/page.tsx")).toContain('export const dynamic = "force-dynamic";');
-    expect(read("app/pay/receipt/[reference]/page.tsx")).toContain(
+    expect(read("app/(site)/(public)/page.tsx")).toContain("export const revalidate = 300;");
+    expect(read("app/(site)/(public)/page.tsx")).toContain(
+      'export const dynamic = "force-static";',
+    );
+    expect(read("app/(site)/pay/layout.tsx")).not.toContain('dynamic = "force-dynamic"');
+    expect(read("app/(site)/pay/page.tsx")).toContain("export const revalidate = 60;");
+    expect(read("app/(site)/pay/page.tsx")).not.toContain('dynamic = "force-static"');
+    expect(read("app/(site)/pay/status/page.tsx")).toContain("export const revalidate = 300;");
+    expect(read("app/(site)/pay/[slug]/page.tsx")).toContain(
       'export const dynamic = "force-dynamic";',
     );
-    expect(read("app/(public-details)/events/[slug]/page.tsx")).toContain(
+    expect(read("app/(site)/pay/receipt/[reference]/page.tsx")).toContain(
+      'export const dynamic = "force-dynamic";',
+    );
+    expect(read("app/(site)/(public-details)/events/[slug]/page.tsx")).toContain(
       "export const revalidate = 300;",
     );
   });

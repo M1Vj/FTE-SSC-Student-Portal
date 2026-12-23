@@ -225,7 +225,7 @@ PAGE = Page(
                         _element("176", Kind.LINK, "Officers", "Open Officers.", SHELL_FILE, saves=Saves.NAVIGATES),
                         _element("177", Kind.LINK, "Settings", "Open Settings.", SHELL_FILE, saves=Saves.NAVIGATES),
                         _element("178", Kind.LINK, "View public site ↗", "Open the public site.", SHELL_FILE, saves=Saves.NAVIGATES),
-                        _element("179", Kind.BUTTON, "Sign out", "Sign out of the Council account and open /access.", SHELL_FILE, saves=Saves.NAVIGATES, notes=["The form calls the logout server action, which revokes the session and redirects to /access."], evidence=["app/(public)/access/actions.ts#logout"]),
+                        _element("179", Kind.BUTTON, "Sign out", "Sign out of the Council account and open /access.", SHELL_FILE, saves=Saves.NAVIGATES, notes=["The form calls the logout server action, which revokes the session and redirects to /access."], evidence=["app/(site)/(public)/access/actions.ts#logout"]),
                         _element("180", Kind.BUTTON, "Close menu", "Close the Admin navigation dialog.", RESPONSIVE_DIALOG_FILE, saves=Saves.ON_SCREEN_ONLY),
                     ],
                 ),
@@ -240,7 +240,7 @@ PAGE = Page(
                     children=[
                         _element("181", Kind.TEXT, "Signed in as {identity}", "Show the current account identity.", SHELL_FILE),
                         _element("182", Kind.LINK, "View public site ↗", "Open the public site.", SHELL_FILE, saves=Saves.NAVIGATES),
-                        _element("183", Kind.BUTTON, "Sign out", "Sign out of the Council account and open /access.", SHELL_FILE, saves=Saves.NAVIGATES, notes=["The form calls the logout server action, which revokes the session and redirects to /access."], evidence=["app/(public)/access/actions.ts#logout"]),
+                        _element("183", Kind.BUTTON, "Sign out", "Sign out of the Council account and open /access.", SHELL_FILE, saves=Saves.NAVIGATES, notes=["The form calls the logout server action, which revokes the session and redirects to /access."], evidence=["app/(site)/(public)/access/actions.ts#logout"]),
                         _element("184", Kind.BUTTON, "Close account menu", "Close the Council account dialog.", RESPONSIVE_DIALOG_FILE, saves=Saves.ON_SCREEN_ONLY),
                     ],
                 ),

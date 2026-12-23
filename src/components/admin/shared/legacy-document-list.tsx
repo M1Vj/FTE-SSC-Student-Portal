@@ -36,8 +36,7 @@ export function LegacyDocumentList({
           title,
           end: catalog?.entries.length ? (
             <Button
-              className={styles.target}
-              variant="ghost"
+              variant="secondary"
               disabled={!hydrated}
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}

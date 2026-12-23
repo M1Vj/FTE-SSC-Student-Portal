@@ -483,7 +483,7 @@ ADMIN_PREFIXES = (
     "src/components/admin/",
     "app/api/admin/",
     "src/server/admin/",
-    "app/(public)/access/",
+    "app/(site)/(public)/access/",
     "src/components/public/access-entry.tsx",
     "src/components/public/access-form.tsx",
     "src/components/public/admin-login-dialog.tsx",

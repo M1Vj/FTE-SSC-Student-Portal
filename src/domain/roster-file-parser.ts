@@ -1,3 +1,5 @@
+import { readStudentId, STUDENT_ID_EXAMPLE } from "./student-id";
+import { studentCsvColumn } from "./student-roster-csv";
 import { MAX_ROSTER_PREVIEW_ROWS } from "./student-roster-import";
 
 export const MAX_ROSTER_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -28,6 +30,8 @@ export type RosterColumnMapping = {
   firstNameColumn: number;
   middleNameColumn: number;
   suffixColumn: number;
+  programColumn: number;
+  yearColumn: number;
   evidenceColumn: number;
 };
 
@@ -42,6 +46,9 @@ export type MappedRosterRow = {
   sourceLine: number;
   studentId: string;
   name: string;
+  /** Undefined when no column was chosen. */
+  program?: string;
+  year?: string;
   evidence: string;
 };
 
@@ -1752,9 +1759,10 @@ function detectCsvDelimiter(text: string, preferTab: boolean): "," | ";" | "\t" 
   return bestScore > 0 ? best : ",";
 }
 
-function parseDelimitedText(
+export function parseDelimitedText(
   text: string,
   delimiter: "," | ";" | "\t",
+  keepBlankRows = false,
 ): { rows: string[][]; columnCount: number; truncated: boolean } {
   const input = text.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
@@ -1767,7 +1775,7 @@ function parseDelimitedText(
   const pushRow = () => {
     currentRow.push(cell);
     cell = "";
-    if (currentRow.some((c) => c.trim().length > 0)) {
+    if (keepBlankRows || currentRow.some((c) => c.trim().length > 0)) {
       if (rows.length >= MAX_STORED_SHEET_ROWS) {
         truncated = true;
         currentRow = [];
@@ -1813,7 +1821,10 @@ function parseDelimitedText(
   }
 
   if (inQuotes) throw new RosterFileParseError("This CSV file has an unclosed quoted field.");
-  if (!truncated && (cell.length > 0 || currentRow.length > 0)) {
+  if (
+    !truncated &&
+    (cell.length > 0 || currentRow.length > 0 || (keepBlankRows && input.endsWith('"')))
+  ) {
     pushRow();
   }
 
@@ -1829,6 +1840,7 @@ const ID_HEADERS = new Set([
   "studentnumber",
   "studentno",
   "studentnum",
+  "studentidnumber",
   "schoolid",
   "lrn",
   "usn",
@@ -1868,11 +1880,91 @@ function normalizeHeader(cell: string): string {
 function looksLikeStudentId(value: string): boolean {
   const trimmed = value.trim();
   return (
-    trimmed.length > 0 &&
-    trimmed.length <= 40 &&
-    /\d/.test(trimmed) &&
-    /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(trimmed)
+    readStudentId(trimmed) !== null ||
+    (trimmed.length > 0 &&
+      trimmed.length <= 40 &&
+      /\d/.test(trimmed) &&
+      /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(trimmed))
   );
+}
+
+const looksLikeYear = (value: string) =>
+  /^(?:(?:year\s*)?[1-6]|(?:[1-6](?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth)\s*(?:year|yr\.?))$/i.test(
+    value,
+  );
+// Degree names and codes only: "BSEd-English", "BEEd", "AB English", "Bachelor of ...".
+const looksLikeProgram = (value: string) =>
+  /^(?:(?:[Bb]achelor|BACHELOR)\b.*|(?:(?:AB|BA|BS)|BS[A-Z][A-Za-z]{0,6}|B[A-Za-z]{1,5}E[Dd])(?:[\s.(/-].*)?)$/.test(
+    value,
+  );
+
+/** The one free column whose every filled cell passes. Two candidates are a guess, so neither wins. */
+function onlyColumnOf(
+  sheet: ParsedRosterSheet,
+  startRow: number,
+  test: (value: string, column: number) => boolean,
+): number {
+  let found = -1;
+  for (let column = 0; column < sheet.columnCount; column += 1) {
+    let filled = false;
+    let matches = true;
+    for (let r = startRow; matches && r < sheet.rows.length; r += 1) {
+      const value = (sheet.rows[r][column] ?? "").trim();
+      if (!value) continue;
+      filled = true;
+      matches = test(value, column);
+    }
+    if (!filled || !matches) continue;
+    if (found >= 0) return -1;
+    found = column;
+  }
+  return found;
+}
+
+type StudentColumns = Omit<RosterColumnMapping, "programColumn" | "yearColumn">;
+
+function withDetailColumns(sheet: ParsedRosterSheet, columns: StudentColumns): RosterColumnMapping {
+  const headings = columns.hasHeader ? sheet.rows[columns.headerRowIndex] : null;
+  const startRow = headings ? columns.headerRowIndex + 1 : 0;
+  const firstStudentColumn = Math.min(columns.studentIdColumn, columns.fullNameColumn);
+  const taken = new Set([
+    columns.studentIdColumn,
+    ...(columns.nameMode === "full"
+      ? [columns.fullNameColumn]
+      : [
+          columns.lastNameColumn,
+          columns.firstNameColumn,
+          columns.middleNameColumn,
+          columns.suffixColumn,
+        ]),
+    columns.evidenceColumn,
+  ]);
+  const find = (field: "program" | "year", test: (value: string, column: number) => boolean) => {
+    const named = headings
+      ? Array.from(headings, (cell) => studentCsvColumn(cell ?? "")).findIndex(
+          (known, column) => known === field && !taken.has(column),
+        )
+      : -1;
+    const column =
+      named >= 0
+        ? named
+        : onlyColumnOf(sheet, startRow, (value, c) => !taken.has(c) && test(value, c));
+    taken.add(column);
+    return column;
+  };
+  return {
+    ...columns,
+    programColumn: find("program", looksLikeProgram),
+    // Small numbers can also be sections, semesters or row numbers.
+    yearColumn: find(
+      "year",
+      (value, column) =>
+        looksLikeYear(value) &&
+        (headings
+          ? /year|yr|level|lvl/i.test(headings[column] ?? "")
+          : column > firstStudentColumn),
+    ),
+  };
 }
 
 export function detectRosterColumns(sheet: ParsedRosterSheet, sheetIndex = 0): RosterColumnMapping {
@@ -1938,42 +2030,63 @@ export function detectRosterColumns(sheet: ParsedRosterSheet, sheetIndex = 0): R
       bestMatch.fullNameColumn < 0 &&
       bestMatch.lastNameColumn >= 0 &&
       bestMatch.firstNameColumn >= 0;
-    const fallbackId =
+    const headings = sheet.rows[bestRowIndex];
+    // A column headed Program or Year is never a stand-in for the ID or name.
+    const standIn = (column: number) =>
+      column < sheet.columnCount && !studentCsvColumn(headings[column] ?? "") ? column : -1;
+    const idColumn =
       bestMatch.studentIdColumn >= 0
         ? bestMatch.studentIdColumn
-        : bestMatch.fullNameColumn === 0
-          ? 1
-          : 0;
-    const fallbackName =
-      bestMatch.fullNameColumn >= 0 ? bestMatch.fullNameColumn : fallbackId === 0 ? 1 : 0;
+        : standIn(bestMatch.fullNameColumn === 0 ? 1 : 0);
+    const nameColumn =
+      bestMatch.fullNameColumn >= 0 ? bestMatch.fullNameColumn : standIn(idColumn === 0 ? 1 : 0);
 
-    return {
+    return withDetailColumns(sheet, {
       sheetIndex,
       hasHeader: true,
       headerRowIndex: bestRowIndex,
-      studentIdColumn: fallbackId < sheet.columnCount ? fallbackId : -1,
+      studentIdColumn: idColumn,
       nameMode: useSplit ? "split" : "full",
-      fullNameColumn: fallbackName < sheet.columnCount ? fallbackName : -1,
+      fullNameColumn: nameColumn,
       lastNameColumn: bestMatch.lastNameColumn,
       firstNameColumn: bestMatch.firstNameColumn,
       middleNameColumn: bestMatch.middleNameColumn,
       suffixColumn: bestMatch.suffixColumn,
       evidenceColumn: bestMatch.evidenceColumn,
-    };
+    });
   }
 
-  // No header row recognized: inspect first rows to infer ID vs Name columns.
-  const sample = sheet.rows.slice(0, 5);
-  let col0Ids = 0;
-  let col1Ids = 0;
-  for (const row of sample) {
-    if (looksLikeStudentId(row[0] ?? "")) col0Ids += 1;
-    if (looksLikeStudentId(row[1] ?? "")) col1Ids += 1;
+  // No heading was recognized: read the cells below the first row to tell the columns apart.
+  const cell = (row: string[], column: number) => (row[column] ?? "").trim();
+  const sample = sheet.rows.slice(0, 6);
+  const body = sample.length > 1 ? sample.slice(1) : sample;
+  const countIn = (rows: string[][], column: number, test: (value: string) => boolean) =>
+    rows.filter((row) => test(cell(row, column))).length;
+  let idCol = -1;
+  let mostIds = 0;
+  for (let c = 0; c < sheet.columnCount; c += 1) {
+    const ids = countIn(body, c, (value) => readStudentId(value) !== null);
+    if (ids > mostIds) {
+      idCol = c;
+      mostIds = ids;
+    }
   }
-  const idCol = col1Ids > col0Ids ? 1 : col0Ids === 0 && sheet.columnCount === 1 ? -1 : 0;
-  const nameCol = idCol === 0 ? (sheet.columnCount > 1 ? 1 : -1) : 0;
+  if (idCol < 0) {
+    const col0Ids = countIn(sample, 0, looksLikeStudentId);
+    const col1Ids = countIn(sample, 1, looksLikeStudentId);
+    idCol = col1Ids > col0Ids ? 1 : col0Ids === 0 && sheet.columnCount === 1 ? -1 : 0;
+  }
+  const looksLikeName = (value: string) => /\p{L}{2}/u.test(value) && !looksLikeProgram(value);
+  const nextToId = idCol === 0 ? (sheet.columnCount > 1 ? 1 : -1) : 0;
+  let nameCol = nextToId;
+  if (nextToId >= 0 && !countIn(body, nextToId, looksLikeName)) {
+    nameCol = Array.from({ length: sheet.columnCount }, (_, c) => c).findIndex(
+      (c) => c !== idCol && countIn(body, c, looksLikeName) > 0,
+    );
+    if (nameCol < 0 && !countIn(body, nextToId, looksLikeProgram)) nameCol = nextToId;
+  }
 
-  return {
+  const columns: StudentColumns = {
     sheetIndex,
     hasHeader: false,
     headerRowIndex: 0,
@@ -1986,6 +2099,18 @@ export function detectRosterColumns(sheet: ParsedRosterSheet, sheetIndex = 0): R
     suffixColumn: -1,
     evidenceColumn: -1,
   };
+  // Unfamiliar headings give themselves away when only the first row breaks a program or year column.
+  // A first row with digits in its ID may be a real student, so it always stays.
+  const first = sheet.rows[0] ?? [];
+  if (sheet.rows.length > 1 && idCol >= 0 && cell(first, idCol) && !/\d/.test(cell(first, idCol))) {
+    const free = (c: number) => c !== idCol && c !== nameCol;
+    const headed = [looksLikeProgram, looksLikeYear].some((test) => {
+      const column = onlyColumnOf(sheet, 1, (value, c) => free(c) && test(value));
+      return column >= 0 && cell(first, column) !== "" && !test(cell(first, column));
+    });
+    if (headed) return withDetailColumns(sheet, { ...columns, hasHeader: true });
+  }
+  return withDetailColumns(sheet, columns);
 }
 
 function cleanDisplayText(raw: string): string {
@@ -2033,6 +2158,8 @@ export function mapRosterSheetRows(
       name =
         mapping.fullNameColumn >= 0 ? cleanDisplayText(cells[mapping.fullNameColumn] ?? "") : "";
     }
+    const detail = (column: number) =>
+      column >= 0 ? cleanDisplayText(cells[column] ?? "") : undefined;
     const rowEvidence =
       mapping.evidenceColumn >= 0 ? cleanDisplayText(cells[mapping.evidenceColumn] ?? "") : "";
     if (!studentId && !name) {
@@ -2045,6 +2172,8 @@ export function mapRosterSheetRows(
         sourceLine: i + 1,
         studentId,
         name,
+        program: detail(mapping.programColumn),
+        year: detail(mapping.yearColumn),
         evidence: (rowEvidence || trimmedDefault).slice(0, 200),
       });
     }
@@ -2107,9 +2236,15 @@ export async function parseRosterFileBytes(
     throw new RosterFileParseError("Save the CSV file as UTF-8 and upload it again.");
   }
 
-  const format: RosterFileFormat = lowerName.endsWith(".tsv") ? "tsv" : "csv";
-  const delimiter = detectCsvDelimiter(text, format === "tsv");
-  const parsed = parseDelimitedText(text, delimiter);
+  return parseRosterText(text, fileName, lowerName.endsWith(".tsv") ? "tsv" : "csv");
+}
+
+function parseRosterText(
+  text: string,
+  fileName: string,
+  format: "csv" | "tsv",
+): ParsedRosterWorkbook {
+  const parsed = parseDelimitedText(text, detectCsvDelimiter(text, format === "tsv"));
   if (parsed.rows.length === 0) {
     throw new RosterFileParseError("This CSV file has no student rows.");
   }
@@ -2128,10 +2263,42 @@ export async function parseRosterFileBytes(
   };
 }
 
-export function buildRosterCsvTemplate(): string {
-  return [
-    "student_id,name,source_note",
-    '2026-00001,"Dela Cruz, Juan",Registrar Enrollment List AY 2026-2027',
-    '2026-00002,"Santos, Maria",Registrar Enrollment List AY 2026-2027',
-  ].join("\r\n");
+/** Cells copied from a spreadsheet. Without headings they follow ID, name, program, year. */
+export function parseRosterPaste(text: string): ParsedRosterWorkbook {
+  if (text.length > 4 * 1024 * 1024) {
+    throw new RosterFileParseError("Paste a shorter list, or choose a file instead.");
+  }
+  let book: ParsedRosterWorkbook;
+  try {
+    book = parseRosterText(text, "", text.includes("\t") ? "tsv" : "csv");
+  } catch (error) {
+    if (error instanceof RosterFileParseError && /unclosed quoted/.test(error.message)) {
+      throw new RosterFileParseError('Close the quotation mark (") in the pasted list.');
+    }
+    throw error;
+  }
+  const mapping = book.suggestedMapping;
+  if (!mapping.hasHeader && mapping.studentIdColumn === 0 && mapping.fullNameColumn === 1) {
+    const inOrder = (column: number, other: number) =>
+      column < book.sheets[0].columnCount && column !== other ? column : -1;
+    if (mapping.programColumn < 0) mapping.programColumn = inOrder(2, mapping.yearColumn);
+    if (mapping.yearColumn < 0) mapping.yearColumn = inOrder(3, mapping.programColumn);
+  }
+  return book;
+}
+
+export function buildRosterCsvTemplate(details = false): string {
+  return (
+    details
+      ? [
+          "Student ID,Name,Program,Year",
+          `${STUDENT_ID_EXAMPLE},"Dela Cruz, Juan",BSEd-English,3`,
+          '23-1-00242,"Santos, Maria",BEEd,1',
+        ]
+      : [
+          "student_id,name,source_note",
+          `${STUDENT_ID_EXAMPLE},"Dela Cruz, Juan",Registrar Enrollment List AY 2026-2027`,
+          '23-1-00242,"Santos, Maria",Registrar Enrollment List AY 2026-2027',
+        ]
+  ).join("\r\n");
 }

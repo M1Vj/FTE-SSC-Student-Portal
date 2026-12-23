@@ -1,6 +1,7 @@
 import type { TermExpense, TermProjectPublication, TermPublication } from "./public-board";
 import { resolveProjectCardMetaPublic, resolveProjectDetailsPublic } from "./public-board";
 import { readProjectReceipts } from "./project-receipts";
+import { formatMoney } from "./format-money";
 import { projectWithPublicSections } from "./project-public-details";
 
 export const AMOUNT_MASKING_MODES = ["leading", "thousands", "all", "off"] as const;
@@ -17,16 +18,9 @@ export function resolveAmountMasking(value: unknown): AmountMasking {
   return AMOUNT_MASKING_MODES.some((mode) => mode === value) ? (value as AmountMasking) : "leading";
 }
 
-const formatter = new Intl.NumberFormat("en-PH", {
-  style: "currency",
-  currency: "PHP",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 export function publicAmount(cents: number, mode: unknown = "leading"): PublicAmount {
   const masking = resolveAmountMasking(mode);
-  const full = formatter.format(cents / 100);
+  const full = formatMoney(cents);
   if (masking === "off") return { text: full, accessible: full, masked: false, cents };
   const [whole] = full.split(".");
   const digits = whole.replace(/\D/g, "");

@@ -47,9 +47,14 @@ export async function rosterSettingsHttpResponse(
     guard(request: Request, mutation?: boolean): Promise<void>;
     readSession(): Promise<OperatorSession | null>;
     recordActivity?(session: OperatorSession): Promise<void>;
-    open(session: OperatorSession): Promise<{
+    open(
+      session: OperatorSession,
+      profileCapable: boolean,
+    ): Promise<{
       readRosterState(): Promise<RosterState>;
-      roster: OperatorRosterService;
+      roster: OperatorRosterService & {
+        abandon?(handle: string, digest: string): Promise<unknown>;
+      };
     }>;
   },
 ): Promise<Response> {
@@ -84,6 +89,7 @@ export async function rosterSettingsHttpResponse(
       preview_roster: ["action", "sessionKey", "input"],
       stage_roster: ["action", "sessionKey", "handle", "input", "attestations"],
       inspect_roster: ["action", "sessionKey", "handle"],
+      abandon_roster: ["action", "sessionKey", "handle", "digest"],
       confirm_roster: [
         "action",
         "sessionKey",
@@ -96,7 +102,7 @@ export async function rosterSettingsHttpResponse(
     if (!Object.hasOwn(fields, value.action) || !exactOperatorFields(value, fields[value.action]))
       return fail(400);
     if (value.action !== "bootstrap" && value.sessionKey !== sessionKey) return fail(401);
-    const mutations = new Set(["stage_roster", "confirm_roster"]);
+    const mutations = new Set(["stage_roster", "confirm_roster", "abandon_roster"]);
     if (mutations.has(value.action)) await deps.guard(request, true);
     // Validate before loading private context. Unknown input never widens fixed scope.
     if (
@@ -110,7 +116,9 @@ export async function rosterSettingsHttpResponse(
     )
       return fail(400);
     if (
-      ["stage_roster", "inspect_roster", "confirm_roster"].includes(value.action) &&
+      ["stage_roster", "inspect_roster", "confirm_roster", "abandon_roster"].includes(
+        value.action,
+      ) &&
       !isOperatorUuid(value.handle)
     )
       return fail(400);
@@ -137,7 +145,10 @@ export async function rosterSettingsHttpResponse(
         value.confirmedImport !== true)
     )
       return fail(400);
-    const services = await deps.open(before);
+    const capable = request.headers.get("x-roster-profiles") === "1";
+    if (value.action === "abandon_roster" && (!capable || !isOperatorDigest(value.digest)))
+      return fail(400);
+    const services = await deps.open(before, capable);
     let result: unknown;
     switch (value.action) {
       case "bootstrap":
@@ -162,6 +173,10 @@ export async function rosterSettingsHttpResponse(
         break;
       case "inspect_roster":
         result = await services.roster.inspect(value.handle as string);
+        break;
+      case "abandon_roster":
+        if (!services.roster.abandon) return fail(400);
+        result = await services.roster.abandon(value.handle as string, value.digest as string);
         break;
       case "confirm_roster":
         result = await services.roster.confirm(value.handle as string, value.digest as string, {

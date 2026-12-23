@@ -325,6 +325,7 @@ PAGE = Page(
             does="Replays the guided tour of the records toolbar, register and detail dialog.",
             source="src/components/admin/help/tours/records.ts",
         ),
+        _el("R-document-list-layout", Kind.FEATURE, "Document list layout", "Sets the shared upload list's rows, hints and drag states.", "src/components/admin/shared/document-list.module.css"),
         _el("R-report-catalog", Kind.FEATURE, "Reports", "Lists the current term's standalone report entries. A council admin who confirms the exact title and gives a reason moves the entry to Trash for 7 days.", "src/components/admin/shared/legacy-document-list.tsx", saves=Saves.SAVES_TO_SITE, notes=["Deletion also removes project links that identify the same entry. The file URL is unchanged."], evidence=["src/server/admin/actions/legacy-documents.ts"]),
     ],
 )

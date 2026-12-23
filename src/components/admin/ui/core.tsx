@@ -395,7 +395,7 @@ export function PreviewBanner() {
   );
 }
 
-/** @deprecated v3: test mode belongs in the account menu and avatar dot. */
+/** @deprecated v3: test mode belongs in the account menu. */
 export function TestModeNotice({ reason }: { reason: string }) {
   return (
     <aside className="admin-kit-test-mode" role="status">

@@ -266,7 +266,7 @@ describe("public site activity (sandbox derivation + officer sign-in)", () => {
           secure: false,
         },
       ]);
-      const { login } = await import("../app/(public)/access/actions");
+      const { login } = await import("../app/(site)/(public)/access/actions");
       const form = new FormData();
       form.set("username", email);
       form.set("password", password);
@@ -293,7 +293,7 @@ describe("public site activity (sandbox derivation + officer sign-in)", () => {
       actionMocks.readAdminAccounts.mockReturnValue([
         { username: "e2e-admin", email: "e2e-admin@example.invalid", secure: false },
       ]);
-      const { login } = await import("../app/(public)/access/actions");
+      const { login } = await import("../app/(site)/(public)/access/actions");
       const form = new FormData();
       form.set("username", email);
       form.set("password", "wrong-password-12");

@@ -14,7 +14,7 @@ const tokens = read("src/design-system/tokens.css");
 const globals = read("styles/globals.css");
 const experience = read("styles/public-experience.css");
 const loading = read("src/components/public/route-pending-overlay.tsx");
-const errorPage = read("app/(public)/error.tsx");
+const errorPage = read("app/(site)/(public)/error.tsx");
 const documents = read("src/components/public/documents-library.tsx");
 const officers = read("src/components/public/officer-directory.tsx");
 
@@ -226,6 +226,7 @@ const clampPx = (clamp: string, viewport: number): number => {
 
 describe("type truth scale (resolved values, not identifiers)", () => {
   const hero = cssText(join(cssRoot, "styles", "reference-hero-handoff.css"));
+  const shared = cssText(join(cssRoot, "styles", "root-shared.css"));
   const fidelity = cssText(join(cssRoot, "styles", "reference-fidelity.css"));
 
   it("resolves body family to Jakarta (no Inter override survives)", () => {
@@ -237,7 +238,7 @@ describe("type truth scale (resolved values, not identifiers)", () => {
   });
 
   it("resolves hero h1 to the truth rule (Inter, 760, clamp math)", () => {
-    expect(hero).toMatch(/--font-display:\s*var\(--font-inter\)/);
+    expect(shared).toMatch(/--font-display:\s*var\(--font-inter\)/);
     expect(hero).toMatch(/\.event-hero h1\s*{[^}]*font-family:\s*var\(--font-display\)/ms);
     expect(hero).toContain("font-weight: 760");
     expect(hero).toContain("line-height: 0.9");

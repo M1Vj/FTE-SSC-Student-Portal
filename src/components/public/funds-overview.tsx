@@ -475,19 +475,24 @@ function waitForJourneyStage(duration: number, signal: AbortSignal): Promise<boo
   });
 }
 
+// Keep each swatch paired with readable percentage text, even when reordered.
 const CATEGORY_COLORS = [
-  "#0c5df4",
-  "#0d38c8",
-  "#287fee",
-  "#45a7ed",
-  "#19477f",
-  "#1457be",
-  "#78a5f7",
-  "#647188",
+  ["#0c5df4", "#fff"],
+  ["#0d38c8", "#fff"],
+  ["#287fee", "#071630"],
+  ["#45a7ed", "#071630"],
+  ["#19477f", "#fff"],
+  ["#1457be", "#fff"],
+  ["#78a5f7", "#071630"],
+  ["#647188", "#fff"],
 ] as const;
 
-function getCategoryColor(index: number): string {
+function categorySwatch(index: number) {
   return CATEGORY_COLORS[Math.max(0, index) % CATEGORY_COLORS.length];
+}
+
+function getCategoryColor(index: number): string {
+  return categorySwatch(index)[0];
 }
 
 export function FundsOverview({ publication, term, children }: FundsOverviewProps) {
@@ -1551,7 +1556,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                             const summaryIndex = categorySummaries.findIndex(
                               (c) => c.category === summary.category,
                             );
-                            const color = getCategoryColor(summaryIndex);
+                            const [color, ink] = categorySwatch(summaryIndex);
                             const segShare =
                               formatCategoryShareLabel(summary, true) ?? `${pct.toFixed(1)}%`;
                             const segAriaShare =
@@ -1565,6 +1570,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                                 style={
                                   {
                                     "--c": color,
+                                    "--share-ink": ink,
                                     "--w": pct,
                                     "--i": index,
                                   } as CSSProperties

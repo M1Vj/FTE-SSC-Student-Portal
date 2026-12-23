@@ -31,7 +31,7 @@ describe("attendance security and additive boundaries", () => {
     expect(sql).not.toContain("security definer");
   });
   it("check-in is noindex and absent from existing public registration files", () => {
-    expect(readFileSync("app/attend/[code]/page.tsx", "utf8")).toContain(
+    expect(readFileSync("app/(site)/attend/[code]/page.tsx", "utf8")).toContain(
       "index: false, follow: false",
     );
     expect(readFileSync("app/sitemap.ts", "utf8")).not.toContain("/attend");

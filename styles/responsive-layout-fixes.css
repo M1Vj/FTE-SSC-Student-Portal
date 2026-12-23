@@ -1,6 +1,6 @@
 /* Responsive layout fixes — narrow-viewport header containment.
  *
- * Scope: layout / overflow / breakpoint / touch-size ONLY. Zero font-* props.
+ * Keep header labels legible without compressing the touch targets.
  * Grounded in live measurement (dev :3107, viewports 320/390/768/1920):
  *  - .public-menu-trigger painted past the viewport edge at 320 (R=357) and
  *    390 (R=427) because the brand grid track stretched and starved actions.
@@ -83,28 +83,24 @@
 }
 
 @media (max-width: 380px) {
-  /* (g) Reclaim gap + decorative separator room for controls at tiny widths. */
-  .public-site-header .public-header-inner {
-    padding-inline: 0.75rem;
-    gap: 0.4rem;
-  }
-
-  .public-site-header .public-header-actions {
-    gap: 0.5rem;
-  }
-
+  /* Reclaim decorative separator room for controls at tiny widths. */
   .public-site-header .public-term-separator {
     display: none;
   }
 }
 
-@media (min-width: 360px) and (max-width: 380px) {
-  .public-site-header .public-header-actions {
-    gap: 6px;
+@media (max-width: 401px) {
+  .reference-shell .public-site-header .public-header-actions {
+    gap: 4px;
   }
 
-  .public-site-header :is(.term-selector-trigger, .term-selector-placeholder) {
+  .reference-shell .public-site-header :is(.term-selector-trigger, .term-selector-placeholder) {
+    max-width: 136px;
+    padding-inline: 6px;
     gap: 4px;
+  }
+  .reference-shell .public-site-header .term-selector-value {
+    font-size: 12px;
   }
 }
 /* Keep HEAD's outer box and header grid. Only the icon and hidden label

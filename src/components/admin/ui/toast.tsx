@@ -79,6 +79,23 @@ export function Toast({
   );
 }
 
+/** Space the toast must leave for bars pinned to the bottom edge. Bars are looked
+    up on every call: a save can navigate, and the next page brings its own bar. */
+export function measureToastClearance(shell: ParentNode, viewportHeight: number) {
+  let clearance = 0;
+  for (const bar of shell.querySelectorAll<HTMLElement>(
+    ".admin-tabbar, .project-editor-savebar, .admin-kit-form-actions",
+  )) {
+    if (getComputedStyle(bar).display === "none") continue;
+    if (bar.matches(".admin-kit-form-actions:not(.is-dirty)")) continue;
+    const rect = bar.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > viewportHeight / 2 && rect.top < viewportHeight) {
+      clearance = Math.max(clearance, viewportHeight - rect.top);
+    }
+  }
+  return clearance;
+}
+
 export function ToastProvider({
   children,
   position = "bottom-right",
@@ -208,31 +225,26 @@ export function ToastProvider({
     }
     const shell = region.closest(".admin-shell");
     if (!shell) return;
-    const bars = shell.querySelectorAll<HTMLElement>(
-      ".admin-tabbar, .project-editor-savebar, .admin-kit-form-actions",
-    );
+    let frame = 0;
     const measure = () => {
-      let clearance = 0;
-      const viewportHeight = window.innerHeight;
-      for (const bar of bars) {
-        if (getComputedStyle(bar).display === "none") continue;
-        if (bar.matches(".admin-kit-form-actions:not(.is-dirty)")) continue;
-        const rect = bar.getBoundingClientRect();
-        if (rect.height > 0 && rect.bottom > viewportHeight / 2 && rect.top < viewportHeight) {
-          clearance = Math.max(clearance, viewportHeight - rect.top);
-        }
-      }
+      frame = 0;
+      const clearance = measureToastClearance(shell, window.innerHeight);
       region.style.setProperty("--adm-toast-clearance", `${Math.ceil(clearance)}px`);
     };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
     measure();
-    const observer = new ResizeObserver(measure);
-    for (const bar of bars) observer.observe(bar);
-    window.addEventListener("scroll", measure, { passive: true });
-    window.addEventListener("resize", measure);
+    const observer = new ResizeObserver(schedule);
+    // The column outlives navigation; the content inside it is remounted per route.
+    observer.observe(shell.querySelector(".admin-main-column") ?? shell);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
     };
   }, [notices.length, position]);
 

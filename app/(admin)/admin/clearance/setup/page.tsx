@@ -35,10 +35,7 @@ export default async function ClearanceOperatorPage() {
         ? "/admin/clearance?view=desk"
         : null
       : "/admin/clearance";
-  const canManageRoster =
-    access.isSuperAdmin ||
-    access.sections.includes("settings") ||
-    (await hasRosterOperatorAccess(session));
+  const canManageRoster = access.isSuperAdmin || (await hasRosterOperatorAccess(session));
   return (
     <>
       {access.isSuperAdmin && (

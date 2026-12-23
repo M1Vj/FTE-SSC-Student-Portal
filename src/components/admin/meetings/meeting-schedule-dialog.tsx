@@ -236,7 +236,7 @@ export function MeetingScheduleDialog({
           className="meetings-form meetings-schedule-form"
         >
           {recordingPast ? (
-            <p className="meetings-field-warning">
+            <p className="meetings-form-intro">
               Record a meeting from the current academic term. Dates use Asia/Manila time; today’s
               meetings keep the Today label. Attendance starts as Not recorded. Earlier dates lock
               meeting details and agenda after saving. Recorded attendance corrections require
