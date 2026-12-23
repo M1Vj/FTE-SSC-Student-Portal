@@ -507,13 +507,14 @@ export function prepareSubmission(
   const identity: PaymentSubmission["identity"] = {};
   for (const f of p.identityFields) {
     if (!Object.hasOwn(IDENTITY_FIELDS, f.key)) continue;
-    const val = text(rawIdentity[f.key] ?? "", f.key === "studentId" ? 40 : 160, f.required);
-    if (f.key === "studentId") demand(/^[a-zA-Z0-9-]+$/.test(val), "Enter a valid student ID.");
+    const typed = text(rawIdentity[f.key] ?? "", f.key === "studentId" ? 40 : 160, f.required);
+    const val = f.key === "studentId" ? normalizeStudentId(typed) : typed;
+    if (f.key === "studentId") demand(/^[A-Z0-9-]+$/.test(val), "Enter a valid student ID.");
     if (f.key === "email" && val)
       demand(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), "Enter a valid email.");
     if (f.key === "mobile" && val)
       demand(/^\+?[\d ()-]{7,24}$/.test(val), "Enter a valid mobile number.");
-    identity[f.key] = f.key === "studentId" ? normalizeStudentId(val) : val;
+    identity[f.key] = val;
   }
   const rawExtras = record(v.extras ?? {});
   const extras: PaymentSubmission["extras"] = {};
