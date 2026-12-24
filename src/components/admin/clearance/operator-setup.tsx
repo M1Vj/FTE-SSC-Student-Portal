@@ -11,7 +11,8 @@ import type { OperatorBootstrap } from "../../../server/clearance/operator-http"
 import type { ClearanceInitializationPlan } from "../../../server/clearance/initialization";
 import { createOperatorClient } from "./operator-client";
 import { usePageTitle } from "../ui/page-title";
-import { ButtonLink } from "../ui/buttons";
+import { Button, ButtonLink } from "../ui/buttons";
+import { useUnsavedChangesGuard } from "../ui/guarded-link";
 import { SetupProgress, StepHeading, setupSteps, type SetupStep } from "./setup-progress";
 import {
   readRosterSetupRecovery,
@@ -155,6 +156,7 @@ function ClearanceOperatorSetupInner({
   const sessionKeyRef = useRef("");
   const lock = useRef(false);
   const mountEpoch = useRef(0);
+  const [accessAttempt, setAccessAttempt] = useState(0);
   const api = createOperatorClient(endpoint);
 
   useEffect(() => {
@@ -165,15 +167,7 @@ function ClearanceOperatorSetupInner({
     }
   }, [initId]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [dirty]);
+  useUnsavedChangesGuard(dirty || busy);
 
   useEffect(() => {
     const epochRef = mountEpoch;
@@ -213,7 +207,7 @@ function ClearanceOperatorSetupInner({
     return () => {
       if (epochRef.current === epoch) epochRef.current = epoch + 1;
     };
-  }, [endpoint]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [endpoint, accessAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const booted = boot !== null;
   useEffect(() => {
@@ -399,6 +393,14 @@ function ClearanceOperatorSetupInner({
       )}
       {!boot && error && (
         <nav aria-label="Clearance setup recovery" className="clearance-operator-setup__nav">
+          <Button
+            onClick={() => {
+              setError("");
+              setAccessAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Retry setup access
+          </Button>
           {canManageRoster && (
             <ButtonLink variant="primary" href="/admin/roster">
               Open student roster

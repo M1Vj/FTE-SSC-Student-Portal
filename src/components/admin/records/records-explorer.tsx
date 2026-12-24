@@ -140,11 +140,13 @@ function syncCommittedDetailHistory(
 
 export function RecordsExplorer({
   records,
+  term,
   today,
   allowCorrections = false,
   reports,
 }: {
   records: readonly AdminRecord[];
+  term?: { id: string; label: string };
   today: string;
   allowCorrections?: boolean;
   reports?: ReactNode;
@@ -696,6 +698,7 @@ export function RecordsExplorer({
         open={formOpen && selectedRecord === null}
         onOpenChange={setFormOpen}
         record={null}
+        term={term}
         types={allTypes}
         today={today}
         onSaved={savedRecord}

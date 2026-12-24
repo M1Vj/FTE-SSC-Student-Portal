@@ -36,8 +36,8 @@ export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
           data-testid="feedback-fab-missing-note"
           role="status"
         >
-          The feedback dialog is unavailable right now. You can still reach the council through the
-          plain <a href={`/contact${termQuery}`}>contact page</a>.
+          The form is unavailable right now. Visit the{" "}
+          <a href={`/contact${termQuery}`}>contact page</a> for other ways to reach the council.
         </p>
       ) : null}
     </>

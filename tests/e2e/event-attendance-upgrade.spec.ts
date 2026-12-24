@@ -769,6 +769,17 @@ test("Given pending excuses or prepared devices, fines stay PROVISIONAL until re
   await submit(event);
   expect((await detail(event)).fines.status).toBe("PROVISIONAL");
   await decide(event, false, 1);
+  expect((await detail(event)).fines.status).toBe("PROVISIONAL");
+  const closed = await postAttendanceFixture(admin.request, endpoint, {
+    headers,
+    data: {
+      action: "save",
+      code: event.code,
+      revision: event.revision,
+      event: { ...event, excuseDeadline: new Date(Date.now() - 1000).toISOString() },
+    },
+  });
+  expect(closed.ok()).toBe(true);
   expect((await detail(event)).fines.status).toBe("FINAL");
   const deviceId = randomUUID();
   const prepare = await admin.request.post(`${endpoint}/scanner`, {

@@ -32,8 +32,11 @@ export async function createExpenseAction(
     "transactedOn",
     "amount",
     "filePath",
+    "expectedTermId",
   ]);
   if (!fields.ok) return fail("invalid_input", "Expense input is invalid.", fields.fieldErrors);
+  const term = parseId(fields.value.expectedTermId, 128);
+  if (!term.ok) return fail("invalid_input", "Reload Finances and review the academic term.");
   const amount = parseMoneyText(fields.value.amount, "amount");
   if (!amount.ok) return fail("invalid_input", "Expense amount is invalid.", amount.fieldErrors);
   const candidate = Object.create(null) as Record<string, unknown>;
@@ -48,7 +51,10 @@ export async function createExpenseAction(
   if (!checked.ok) return fail("invalid_input", "Expense input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-expenses");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().createExpense(checked.value, guarded.data);
+  const result = await getAdminStore().createExpense(checked.value, {
+    ...guarded.data,
+    expectedTermId: term.value,
+  });
   if (result.ok) revalidateExpenses();
   return result;
 }

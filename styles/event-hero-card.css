@@ -2,6 +2,39 @@
   border-radius: var(--control-chip-radius, 10px);
 }
 
+.reference-shell .home-hero .event-hero-position {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid rgb(255 255 255 / 36%);
+  border-radius: var(--control-chip-radius, 10px);
+  background: rgb(6 24 71 / 80%);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.reference-shell .home-hero .event-hero-position:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px #08245c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .home-hero .event-hero-position {
+    display: none;
+  }
+}
+
 .reference-shell .home-hero .event-hero-story,
 .reference-shell.reference-shell .project-card-title-link > span:first-child,
 .reference-shell.reference-shell .all-projects-card:not([data-details-public="false"]) h2 {

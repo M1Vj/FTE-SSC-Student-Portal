@@ -184,13 +184,20 @@ export function MeetingScheduleDialog({
         if (!next) requestClose();
       }}
       title={confirmDiscard ? "Discard meeting draft?" : actionLabel}
+      initialFocus={confirmDiscard ? "cancel" : "title"}
+      focusView={confirmDiscard ? "discard" : "schedule"}
       description={
         confirmDiscard ? "Your unsaved meeting will be lost if you discard it." : undefined
       }
       footer={
         confirmDiscard ? (
           <div className="meetings-review-actions">
-            <Button type="button" variant="secondary" onClick={() => setConfirmDiscard(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              data-dialog-cancel
+              onClick={() => setConfirmDiscard(false)}
+            >
               Keep editing
             </Button>
             <Button
@@ -233,6 +240,8 @@ export function MeetingScheduleDialog({
           id="meeting-form"
           action={formAction}
           onSubmit={validate}
+          inert={pending}
+          aria-busy={pending}
           className="meetings-form meetings-schedule-form"
         >
           {recordingPast ? (

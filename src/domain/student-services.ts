@@ -44,6 +44,7 @@ export function attendanceActions(event: PublicAttendanceEvent, now: number) {
     ),
     pin: event.selfCheckIn === true && event.sessions.some((s) => sessionOpen(full, s, now)),
     excuse: event.status !== "draft" && now <= Date.parse(excuseDeadline(full)),
+    records: event.status !== "draft" && event.sessions.some((s) => now >= Date.parse(s.opensAt)),
   };
 }
 
@@ -62,7 +63,14 @@ export function eventAttendanceHref(
         ? event.actions.registration || event.actions.pin || event.actions.excuse
         : openRegistration(event, now)),
   );
-  return event ? `/attend/${event.code}` : null;
+  if (event) return `/attend/${event.code}`;
+  // Only full public metadata can establish past sessions. Never advertise a
+  // closed registration from a summary link, or crowd out an available task.
+  const past = events.find(
+    (item) =>
+      item.publicEventId === publicEventId && item.status !== "draft" && item.actions?.records,
+  );
+  return past ? `/attend/${past.code}?mode=registration` : null;
 }
 
 export async function loadStudentServices(

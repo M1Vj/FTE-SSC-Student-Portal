@@ -289,7 +289,8 @@ export function buildRecordsHref({
 }): string {
   const params = new URLSearchParams();
   if (q?.trim()) params.set("q", q);
-  if (types.length > 0) params.set("type", types.join(","));
+  const serialized = serializeRecordTypes(types);
+  if (serialized) params.set("type", serialized);
   if (status !== "All") params.set("status", status);
   if (sort !== "newest") params.set("sort", sort);
   if (page > 1) params.set("page", String(page));
@@ -306,9 +307,16 @@ export function buildRecordsHref({
 export function parseRecordTypes(value: string | null, known: readonly string[]): string[] {
   if (!value) return [];
   const allowed = new Set(known);
+  // Older links used a literal comma even inside one custom type. Preserve
+  // unambiguous single-type links while keeping valid legacy unions intact.
+  if (allowed.has(value) && value.split(",").some((part) => !allowed.has(part.trim()))) {
+    return [value];
+  }
   const seen = new Set<string>();
   for (const part of value.split(",")) {
-    const type = part.trim();
+    // URLSearchParams already decoded the outer query. Only unescape the
+    // two characters reserved by the inner comma-separated list.
+    const type = part.trim().replaceAll("%2C", ",").replaceAll("%25", "%");
     if (type && allowed.has(type) && !seen.has(type)) seen.add(type);
   }
   // Canonical order follows the known type list, so shared and bookmarked
@@ -317,7 +325,9 @@ export function parseRecordTypes(value: string | null, known: readonly string[])
 }
 
 export function serializeRecordTypes(types: readonly string[]): string | null {
-  return types.length > 0 ? types.join(",") : null;
+  return types.length
+    ? types.map((type) => type.replaceAll("%", "%25").replaceAll(",", "%2C")).join(",")
+    : null;
 }
 
 export type RecordViewState = {
@@ -662,30 +672,31 @@ export function buildRecordDeletePayload(
  * flight must repeat the same page instead of skipping ten events.
  */
 export function createRecordHistoryPager<T>(load: () => Promise<readonly T[]>) {
+  let generation = 0;
   let snapshot: readonly T[] | null = null;
   let offset = 0;
   let inflight: Promise<{ events: T[]; nextCursor: string | null }> | null = null;
   const next = (): Promise<{ events: T[]; nextCursor: string | null }> => {
     if (inflight) return inflight;
+    const started = generation;
     const page = (async () => {
-      snapshot ??= await load();
+      const eventsForView = snapshot ?? (await load());
+      if (generation !== started) return { events: [], nextCursor: null };
+      snapshot = eventsForView;
       const events = snapshot.slice(offset, offset + 10);
       offset += events.length;
       return { events, nextCursor: offset < snapshot.length ? String(offset) : null };
     })();
     inflight = page;
-    void page.then(
-      () => {
-        inflight = null;
-      },
-      () => {
-        inflight = null;
-      },
-    );
+    const release = () => {
+      if (inflight === page) inflight = null;
+    };
+    void page.then(release, release);
     return page;
   };
   return Object.assign(next, {
     reset: () => {
+      generation += 1;
       snapshot = null;
       offset = 0;
       inflight = null;

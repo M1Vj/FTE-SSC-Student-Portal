@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { focusAttendance } from "./attendance-ui";
-import { formatManilaTime as time } from "./format";
+import { formatManila as time } from "./format";
 
 type Session = {
   id: string;
@@ -10,13 +10,38 @@ type Session = {
   state: "recorded" | "not-scanned" | "not-started";
   checkedAt?: string;
 };
+function validTime(value: unknown) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isSnapshot(value: unknown): value is { checkedAt: string; sessions: Session[] } {
+  if (!value || typeof value !== "object") return false;
+  const { checkedAt, sessions } = value as { checkedAt?: unknown; sessions?: Session[] };
+  return (
+    validTime(checkedAt) &&
+    Array.isArray(sessions) &&
+    sessions.length > 0 &&
+    sessions.every(
+      (session) =>
+        typeof session?.id === "string" &&
+        session.id.trim() &&
+        typeof session.title === "string" &&
+        session.title.trim() &&
+        validTime(session.opensAt) &&
+        (session.state === "recorded"
+          ? validTime(session.checkedAt)
+          : session.state === "not-scanned" || session.state === "not-started"),
+    ) &&
+    new Set(sessions.map((session) => session.id)).size === sessions.length
+  );
+}
 /** Lets the pass holder confirm which sessions officers have recorded for them. */
 export function MyAttendance({ code, token }: { code: string; token: string }) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [checkedAt, setCheckedAt] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [staleReason, setStaleReason] = useState<"offline" | "error" | null>(null);
+  const [staleReason, setStaleReason] = useState<"offline" | "error" | "limit" | null>(null);
   const stale = staleReason !== null;
   const status = useRef<HTMLParagraphElement>(null);
   function showOffline() {
@@ -38,12 +63,26 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Attendance can't be checked right now.");
+      if (response.status === 429) {
+        setStaleReason(sessions ? "limit" : null);
+        setMessage("Too many checks. Wait a minute and try again.");
+        return;
+      }
+      if (response.status === 400) {
+        setSessions(null);
+        setCheckedAt("");
+        setStaleReason(null);
+        setMessage(
+          "We couldn't verify this pass. It may have been replaced. Ask an officer at the desk.",
+        );
+        return;
+      }
+      const body: unknown = await response.json();
+      if (!response.ok || !isSnapshot(body)) throw new Error();
       setSessions(body.sessions);
       setCheckedAt(body.checkedAt);
       setStaleReason(null);
-      const recorded = (body.sessions as Session[]).filter((s) => s.state === "recorded").length;
+      const recorded = body.sessions.filter((s) => s.state === "recorded").length;
       setMessage(
         `${recorded} of ${body.sessions.length} ${body.sessions.length === 1 ? "session" : "sessions"} recorded.`,
       );
@@ -66,6 +105,8 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
       statusMessage = `Checking again. ${previousResults}`;
     } else if (staleReason === "offline") {
       statusMessage = `You're offline. ${previousResults} Reconnect and check again.`;
+    } else if (staleReason === "limit") {
+      statusMessage = `${message} ${previousResults}`;
     } else {
       statusMessage = `Couldn't refresh. ${previousResults}`;
     }

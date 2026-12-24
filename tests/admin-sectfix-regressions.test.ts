@@ -104,9 +104,9 @@ describe("SECFIX H2: concurrent access-off and invite resend", () => {
       mod.updateAdminAccess(
         target,
         { active: false, sections: ["dashboard"] },
-        { ...CTX, reason: "Role ended; access revoked." },
+        { ...CTX, expectedUpdatedAt: stamp, reason: "Role ended; access revoked." },
       ),
-      mod.resendInvite(target, CTX),
+      mod.resendInvite(target, { ...CTX, expectedUpdatedAt: stamp }),
     ]);
     const outcomes = [first, second];
     expect(outcomes.filter((entry) => entry.ok)).toHaveLength(1);
@@ -206,6 +206,7 @@ describe("SECFIX M1: failed revocation fails closed", () => {
       id: "00000000-0000-4000-8000-000000000003",
       email: "unconfirmed@example.invalid",
       council_id: "fte-ssc",
+      version: 1,
       sections: ["dashboard"],
       active: true,
       session_epoch: 1,
@@ -317,10 +318,14 @@ describe("SECFIX M6: no account or email change without its audit", () => {
       const changed = await mod.updateAdminAccess(
         id,
         { active: false, sections: ["dashboard"] },
-        { ...CTX, reason: "Synthetic rollback reason for tests." },
+        {
+          ...CTX,
+          expectedUpdatedAt: before[0].updatedAt,
+          reason: "Synthetic rollback reason for tests.",
+        },
       );
       expect(changed.ok).toBe(false);
-      const resent = await mod.resendInvite(id, CTX);
+      const resent = await mod.resendInvite(id, { ...CTX, expectedUpdatedAt: before[0].updatedAt });
       expect(resent.ok).toBe(false);
       await mod.revokeOfficerSessions(id);
       expect(await mod.listAdminAccounts()).toEqual(before);
@@ -433,7 +438,7 @@ describe("SECFIX M6: no account or email change without its audit", () => {
     const result = await mod.updateAdminAccess(
       db.id as string,
       { active: false, sections: ["dashboard"] },
-      { ...CTX, reason: "Synthetic atomicity probe reason." },
+      { ...CTX, expectedUpdatedAt: stamp, reason: "Synthetic atomicity probe reason." },
     );
     expect(mutations).toMatchObject([
       {
@@ -587,6 +592,7 @@ describe("SECFIX fix round 2: ordering, preservation and mandatory CAS", () => {
     const resendFirst = await mod.resendInvite(id, {
       actor: "super-admin@example.test",
       requestId: "h2-reverse-resend",
+      expectedUpdatedAt: invited.data.account.updatedAt,
       reason: "H2 reverse resend probe.",
     });
     const offSecond = await mod.updateAdminAccess(
@@ -595,6 +601,9 @@ describe("SECFIX fix round 2: ordering, preservation and mandatory CAS", () => {
       {
         actor: "super-admin@example.test",
         requestId: "h2-reverse-off",
+        expectedUpdatedAt: resendFirst.ok
+          ? resendFirst.data.account.updatedAt
+          : invited.data.account.updatedAt,
         reason: "H2 reverse off probe, 10+ chars.",
       },
     );

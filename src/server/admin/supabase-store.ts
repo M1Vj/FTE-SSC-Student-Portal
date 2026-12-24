@@ -59,7 +59,13 @@ import type {
   AdminRecordStatus,
 } from "@/domain/admin-data";
 import { fail, failAfterMutation, ok, type AdminResult } from "./result";
-import { meetingStatus, type AdminStore, type AuditEntry, type MutationCtx } from "./store";
+import {
+  creationTermConflict,
+  meetingStatus,
+  type AdminStore,
+  type AuditEntry,
+  type MutationCtx,
+} from "./store";
 import type {
   AdminSettingsPatch,
   AdminSettingsValue,
@@ -1481,6 +1487,8 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Expense input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    const conflict = creationTermConflict(ctx, termId);
+    if (conflict) return conflict;
     const result = await this.request({
       path: "expenses?select=*",
       method: "POST",
@@ -1684,8 +1692,8 @@ export class SupabaseAdminStore implements AdminStore {
       : fail("upstream_error", "The voided expense could not be verified.");
   }
 
-  async listRecords(): Promise<readonly AdminRecord[]> {
-    const termId = await this.requiredCurrentTermId();
+  async listRecords(termId?: string): Promise<readonly AdminRecord[]> {
+    termId ??= await this.requiredCurrentTermId();
     const result = await this.request({
       path: `official_records?term_id=eq.${encodeURIComponent(termId)}&select=*&order=doc_date.desc,id.asc`,
       method: "GET",
@@ -1706,6 +1714,8 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Record input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    const conflict = creationTermConflict(ctx, termId);
+    if (conflict) return conflict;
     const year = manilaTodayISO().slice(0, 4);
     const id = `REC-${year}-${randomUUID().slice(0, 8)}`;
     const result = await this.request({

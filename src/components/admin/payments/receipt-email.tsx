@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PaymentSubmission } from "@/domain/payments";
 import { Button, ButtonLink, Card, StatusChip, usePageTitle } from "@/components/admin/ui";
 import { formatManila, maskEmail } from "@/components/payments/format";
@@ -67,15 +67,18 @@ function readDelivery(data: unknown): Delivery {
 export function ReceiptEmailCard({
   submission,
   reloadNonce = 0,
+  interruptedReceipts,
 }: {
   submission: Submission;
   reloadNonce?: number;
+  interruptedReceipts?: RefObject<Set<string>>;
 }) {
   return (
     <ReceiptEmailCardForSubmission
       key={JSON.stringify([submission.id, submission.version, submission.paymentStatus])}
       submission={submission}
       reloadNonce={reloadNonce}
+      interruptedReceipts={interruptedReceipts}
     />
   );
 }
@@ -83,15 +86,18 @@ export function ReceiptEmailCard({
 function ReceiptEmailCardForSubmission({
   submission,
   reloadNonce,
+  interruptedReceipts,
 }: {
   submission: Submission;
   reloadNonce: number;
+  interruptedReceipts?: RefObject<Set<string>>;
 }) {
   const [status, setStatus] = useState<ReceiptStatus>({ kind: "checking" });
   const [busy, setBusy] = useState(false);
   const [recheckingKnown, setRecheckingKnown] = useState(false);
   const [confirmUnconfirmedResend, setConfirmUnconfirmedResend] = useState(false);
   const [cooldownNotice, setCooldownNotice] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const mounted = useRef<object | null>(null);
   const reading = useRef<AbortController | null>(null);
@@ -153,6 +159,12 @@ function ReceiptEmailCardForSubmission({
         setConfirmUnconfirmedResend(false);
         setCooldownNotice(false);
         setStaleNotice(null);
+        if (delivery) {
+          interruptedReceipts?.current.delete(submission.id);
+          setInterrupted(false);
+        } else if (interruptedReceipts?.current.has(submission.id)) {
+          setInterrupted(true);
+        }
         setStatus({ kind: "known", delivery, setup });
       } catch {
         if (mounted.current === instance && !controller.signal.aborted && loadSeq.current === seq) {
@@ -166,7 +178,7 @@ function ReceiptEmailCardForSubmission({
         if (mounted.current === instance && loadSeq.current === seq) setRecheckingKnown(false);
       }
     },
-    [endpoint, submission.id],
+    [endpoint, submission.id, interruptedReceipts],
   );
 
   useEffect(() => {
@@ -250,6 +262,7 @@ function ReceiptEmailCardForSubmission({
           throw new Error("Receipt delivery status unavailable");
         }
         const delivery = readDelivery(payload);
+        interruptedReceipts?.current.delete(submission.id);
         if (mounted.current !== instance) return;
         const message =
           "error" in payload && typeof payload.error === "string" && payload.error.trim().length > 0
@@ -259,6 +272,7 @@ function ReceiptEmailCardForSubmission({
         setConfirmUnconfirmedResend(false);
         setCooldownNotice(false);
         setStaleNotice(message);
+        setInterrupted(false);
         setStatus({ kind: "known", delivery, setup: status.setup });
         return;
       }
@@ -267,6 +281,7 @@ function ReceiptEmailCardForSubmission({
       const delivery = readDelivery(payload);
       // A send response must describe the attempt; absence here is not a confirmed GET.
       if (!delivery) throw new Error("Receipt delivery status unavailable");
+      interruptedReceipts?.current.delete(submission.id);
       if (mounted.current !== instance) return;
       const cooldownBlocked =
         payload !== null &&
@@ -280,10 +295,13 @@ function ReceiptEmailCardForSubmission({
       setConfirmUnconfirmedResend(false);
       setStaleNotice(null);
       setCooldownNotice(cooldownBlocked);
+      setInterrupted(false);
       setStatus({ kind: "known", delivery, setup: status.setup });
     } catch {
+      interruptedReceipts?.current.add(submission.id);
       if (mounted.current === instance) {
         if (stillOwnsFocus()) restoreFocus.current = "retry";
+        setInterrupted(true);
         setConfirmUnconfirmedResend(false);
         setCooldownNotice(false);
         setStaleNotice(null);
@@ -305,7 +323,9 @@ function ReceiptEmailCardForSubmission({
         <p role="status" aria-atomic="true">
           {status.kind === "checking" || status.rechecking
             ? "Checking email status…"
-            : "Email status unavailable. Check the status before sending another copy."}
+            : interrupted
+              ? "Email status unavailable. The receipt may already have been sent. Check status before sending another copy."
+              : "Email status unavailable. Check the status before sending another copy."}
         </p>
         {status.kind === "unknown" && (
           <div ref={retryRegion}>
@@ -332,10 +352,15 @@ function ReceiptEmailCardForSubmission({
   const emailOff = requested && setup !== "ready";
   const canSend = verified && requested && !emailOff;
   const isUnconfirmedLostReply = delivery?.status === "sending" && delivery.unconfirmed === true;
+  const needsResendWarning = isUnconfirmedLostReply || (interrupted && !delivery);
   if (delivery?.status === "sent") {
     chip = { tone: "success", label: "Sent" };
     text = `Sent to ${email} on ${formatManila(delivery.at)}.`;
     action = canSend ? "resend" : null;
+  } else if (interrupted && !delivery) {
+    chip = { tone: "warning", label: "Unconfirmed" };
+    text =
+      "No send record was found after the interruption. The receipt may already have been sent.";
   } else if (isUnconfirmedLostReply) {
     chip = { tone: "warning", label: "Unconfirmed" };
     text =
@@ -383,7 +408,7 @@ function ReceiptEmailCardForSubmission({
       {!verified && delivery && (
         <p className="pay-admin-hint">Receipts are only sent for verified payments.</p>
       )}
-      {isUnconfirmedLostReply && (
+      {needsResendWarning && (
         <div className="pay-admin-actions">
           <Button
             size="sm"
@@ -406,7 +431,7 @@ function ReceiptEmailCardForSubmission({
           )}
         </div>
       )}
-      {isUnconfirmedLostReply && canSend && confirmUnconfirmedResend && (
+      {needsResendWarning && canSend && confirmUnconfirmedResend && (
         <div role="alert" className="pay-admin-note">
           <p>
             The first receipt may already have been accepted by the mail server. Sending another

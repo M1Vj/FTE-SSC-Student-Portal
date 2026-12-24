@@ -286,7 +286,19 @@ export async function deliverReceipt(
     await sendPaymentMail({
       to: emailAddress(s.identity.email),
       subject: `Council payment acknowledgement ${s.reference}`,
-      text: `${s.reference}\nCollection: ${s.payableTitle}\nVerified order value: ${money(s.totalCents)}\nStatus: ${receipt.paymentStatus}\n${receiptOrigin()}/pay/receipt/${encodeURIComponent(s.reference)}\nEnter your student ID on that page to check the current record.\n${receipt.amountNotice}\nThis does not confirm release of goods.`,
+      text: [
+        s.reference,
+        `Collection: ${s.payableTitle}`,
+        `${receipt.amountLabel}: ${money(receipt.totalCents)}`,
+        ...(receipt.fullTotalCents == null
+          ? []
+          : [`Full order value: ${money(receipt.fullTotalCents)}`]),
+        `Status: ${receipt.paymentStatus}`,
+        `${receiptOrigin()}/pay/receipt/${encodeURIComponent(s.reference)}`,
+        "Enter your student ID on that page to check the current record.",
+        receipt.amountNotice,
+        "This does not confirm release of goods.",
+      ].join("\n"),
     });
   } catch (error) {
     // Never persist SMTP/provider exception text: it can contain credentials or addresses.

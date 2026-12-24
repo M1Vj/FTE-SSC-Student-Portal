@@ -40,6 +40,7 @@ export function PublicFundsPanel({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState(funds);
+  const [seenVersion, setSeenVersion] = useState(funds?.updatedAt);
   const [draft, setDraft] = useState(() => (funds ? draftFrom(funds) : null));
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AdminError | null>(null);
@@ -52,6 +53,9 @@ export function PublicFundsPanel({
       <Surface header={{ title: "Public funds" }}>
         {termNote}
         <p role="status">Public funds could not load. Reload Finances to try again.</p>
+        <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+          Reload Finances
+        </Button>
       </Surface>
     );
 
@@ -66,7 +70,6 @@ export function PublicFundsPanel({
       ? null
       : publicAvailableCents(opening, inflow, spent, budget);
   const negative = available !== null && available < 0;
-  const reload = error?.code === "conflict" || error?.code === "upstream_error";
   const savedDraft = draftFrom(saved);
   const savedSpent = saved.spentOverrideCents ?? funds.publishedSpentCents;
   const summary = [
@@ -82,6 +85,20 @@ export function PublicFundsPanel({
   const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
     (field) => draft[field] !== savedDraft[field],
   );
+  // A route refresh may deliver another officer's edit. Never attach its
+  // version to a local draft, or replace a just-saved result with old props.
+  const freshVersion = funds.updatedAt !== seenVersion;
+  const staleDraft = freshVersion && funds.updatedAt !== saved.updatedAt && hasLocalEdits;
+  if (freshVersion && !pending && !staleDraft) {
+    setSeenVersion(funds.updatedAt);
+    if (funds.updatedAt !== saved.updatedAt) {
+      setSaved(funds);
+      setDraft(draftFrom(funds));
+      setSuccess(false);
+      setError(null);
+    }
+  }
+  const reload = staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
 
   function requestReload() {
     if (hasLocalEdits) {
@@ -219,7 +236,14 @@ export function PublicFundsPanel({
               </output>
             </p>
             {negative ? <p role="alert">{NEGATIVE_PUBLIC_BALANCE}</p> : null}
-            {error ? <p role="alert">{error.message}</p> : null}
+            {staleDraft ? (
+              <p role="alert">
+                Public funds changed while you were editing. Your edits are kept. Reload Finances to
+                review the latest amounts.
+              </p>
+            ) : error ? (
+              <p role="alert">{error.message}</p>
+            ) : null}
             {success ? <p role="status">Public funds saved.</p> : null}
             <div className="fin-public-funds__actions">
               <Button type="submit" variant="primary" disabled={pending || negative || reload}>

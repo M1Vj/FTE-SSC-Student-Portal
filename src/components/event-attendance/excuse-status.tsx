@@ -53,7 +53,9 @@ export function ExcuseResultBody({
     <>
       {latest?.reason && <p>Reason from the council: {latest.reason}</p>}
       <p>
-        {RESULT[receipt.status].body}
+        {receipt.status === "Rejected" && !receipt.canAppeal
+          ? "An appeal is unavailable. Check your status again or ask an officer at the council office."
+          : RESULT[receipt.status].body}
         {help}
       </p>
       <dl className="ea-excuse-summary">
@@ -152,7 +154,11 @@ async function post(code: string, body: Record<string, unknown>) {
     if (/not found|invalid/i.test(message)) throw new Error(LOOKUP_FAILED);
     throw new Error(message || "Something went wrong. Try again.");
   }
-  if (!isDisplayableReceipt(result)) {
+  if (
+    !isDisplayableReceipt(result) ||
+    result.reference !== body.reference ||
+    (body.action === "appeal" && result.status !== "Appealed")
+  ) {
     throw new Error(
       body.action === "appeal"
         ? APPEAL_UNCONFIRMED
@@ -178,9 +184,11 @@ export function ExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) 
 
 function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
   const [receipt, setReceipt] = useState<Receipt>();
+  const [previousPending, setPreviousPending] = useState(false);
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealError, setAppealError] = useState("");
   const [draft, setDraft] = useState("");
@@ -223,14 +231,28 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
     held.current = null;
     eligible.current = null;
     reentry.current = false;
+    setStudentId("");
     setDraft("");
     setAppealOpen(false);
     setCanOpenAppeal(false);
   }
 
+  function clearDetails() {
+    if (sending.current) return;
+    discardDraft();
+    lookupFocus.current = null;
+    setPreviousPending(false);
+    setReceipt(undefined);
+    setError("");
+    setAppealError("");
+    if (studentIdRef.current) studentIdRef.current.value = "";
+    if (codeRef.current) codeRef.current.value = "";
+    codeRef.current?.focus();
+  }
+
   async function lookup(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (sending.current) return;
     const form = new FormData(e.currentTarget);
     if (String(form.get("website") ?? "")) return;
     const enteredId = String(form.get("studentId") ?? "");
@@ -249,7 +271,9 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
       movedFocus = true;
     };
     startedWithFocus?.addEventListener("blur", rememberFocusMove, { once: true });
+    sending.current = true;
     setBusy(true);
+    setPreviousPending(false);
     setError("");
     setReceipt(undefined);
     setAppealOpen(false);
@@ -261,18 +285,26 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
         reference,
         studentId: id,
       });
-      setStudentId(id);
       const studentIdInput = studentIdRef.current;
+      if (
+        codeRef.current?.value.trim() !== reference ||
+        canonicalDraftId(studentIdInput?.value ?? "") !== submitted.id
+      ) {
+        discardDraft();
+        // A pending acknowledgement has no decision. Never show its code,
+        // student, sessions or council notes next to a different lookup.
+        if (result.status === "Submitted") setPreviousPending(true);
+        else
+          setError("Your lookup details changed. Check status again to see the matching decision.");
+        return;
+      }
       const unchanged =
         studentIdEdits.current === submittedEdit &&
         referenceEdits.current === submittedReferenceEdit;
-      const canOpen =
-        unchanged &&
-        result.reference === reference &&
-        result.status === "Rejected" &&
-        result.canAppeal;
+      const canOpen = unchanged && result.status === "Rejected" && result.canAppeal;
       if (!canOpen) discardDraft();
       if (canOpen) {
+        setStudentId(id);
         eligible.current = submitted;
         setCanOpenAppeal(true);
       }
@@ -290,13 +322,15 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
       setError(err instanceof Error ? err.message : LOOKUP_FAILED);
     } finally {
       startedWithFocus?.removeEventListener("blur", rememberFocusMove);
+      sending.current = false;
       setBusy(false);
     }
   }
 
   async function appeal(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !receipt || !appealOpen || !eligible.current) return;
+    if (sending.current || !receipt || !appealOpen || !eligible.current) return;
+    sending.current = true;
     setBusy(true);
     setAppealError("");
     try {
@@ -313,7 +347,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
       if (/only one appeal/i.test(message)) {
         discardDraft();
         setReceipt({ ...receipt, canAppeal: false });
-        setError("You already appealed this excuse. The decision is final.");
+        setError("Only one appeal is allowed. Check your status again for the latest decision.");
       } else {
         setAppealError(
           /appeal.*passed/i.test(message) ? "The time to appeal has passed." : message,
@@ -321,6 +355,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
         requestAnimationFrame(() => appealAlertRef.current?.focus());
       }
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -336,14 +371,22 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
       >
         <div>
           <h2 className="ea-excuse-title">Check your excuse</h2>
-          <p>Enter your excuse code and student ID. Personal details stay masked.</p>
+          <p>
+            Enter your excuse code and student ID. Your result may include a private message from
+            the council. Clear your details before returning a shared device.
+          </p>
         </div>
         <label>
           Excuse code
           <input
             ref={codeRef}
             name="reference"
+            readOnly={busy && appealOpen}
+            autoCapitalize="none"
             onInput={(e) => {
+              setReceipt(undefined);
+              setPreviousPending(false);
+              setError("");
               referenceEdits.current += 1;
               const key = eligible.current ?? held.current?.key;
               if (key && e.currentTarget.value.trim() !== key.reference) discardDraft();
@@ -362,7 +405,11 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
           <input
             ref={studentIdRef}
             name="studentId"
+            readOnly={busy && appealOpen}
             onInput={(e) => {
+              setReceipt(undefined);
+              setPreviousPending(false);
+              setError("");
               studentIdEdits.current += 1;
               const key = eligible.current ?? held.current?.key;
               const id = canonicalDraftId(e.currentTarget.value);
@@ -395,6 +442,13 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
           {busy && !appealOpen ? "Checking…" : "Check status"}
         </button>
       </form>
+      {previousPending && (
+        <section className="ea-confirm ea-panel" role="status">
+          <p>Previous lookup</p>
+          <h2>{RESULT.Submitted.heading}</h2>
+          <p>Your details changed. Check status again for the details now in the form.</p>
+        </section>
+      )}
       {receipt && result && (
         <section className="ea-confirm ea-panel" aria-label="Excuse status">
           <p className="ea-excuse-state">
@@ -447,6 +501,8 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                   <textarea
                     ref={statementRef}
                     name="statement"
+                    autoComplete="off"
+                    readOnly={busy}
                     required
                     minLength={20}
                     maxLength={1000}
@@ -462,7 +518,8 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                     aria-describedby="ea-excuse-appeal-hint"
                   />
                   <span className="ea-hint" id="ea-excuse-appeal-hint">
-                    Add anything the officer didn&apos;t know. You can only appeal once.
+                    Add anything the officer didn&apos;t know. Use 20–1,000 characters. You can only
+                    appeal once.
                   </span>
                 </label>
                 <div className="ea-excuse-actions">
@@ -472,6 +529,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                   <button
                     type="button"
                     className="ea-excuse-secondary"
+                    disabled={busy}
                     onClick={() => {
                       setAppealOpen(false);
                       setDraft("");
@@ -486,6 +544,9 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
           )}
         </section>
       )}
+      <button className="ea-link-button" type="button" disabled={busy} onClick={clearDetails}>
+        Clear details
+      </button>
       <p className="ea-hint">
         <a className="ea-excuse-link" href={`/attend/${event.code}?mode=excuse`}>
           Back to the excuse form

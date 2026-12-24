@@ -22,7 +22,11 @@ export function StudentServices({
           <p className="public-section-eyebrow">For students</p>
           <h2 id="services-title">Student services</h2>
           <p className="student-services-lede">
-            Pay council fees and get your event pass here. No account needed.
+            {state.showPayments && state.showAttendance
+              ? "Pay council fees and get your event pass here. No account needed."
+              : state.showPayments
+                ? "Pay council fees or check a payment. No account needed."
+                : "Get your event pass or submit an excuse. No account needed."}
           </p>
         </header>
         <div className="student-services-actions">

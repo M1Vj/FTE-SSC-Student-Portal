@@ -9,6 +9,7 @@ export type Row = RosterProfile &
   Saved & {
     id: string;
     duplicateSource?: boolean;
+    ambiguousReference?: boolean;
     sameStudent?: boolean;
     correction: string;
     reason: string;
@@ -98,6 +99,8 @@ export function issues(rows: Row[], saved: Set<string>) {
     const problems = checks[index].problems;
     const reasons: Partial<Record<Field, string>> = {};
     if (problems.includes("missing_id")) reasons.studentId = "Enter a student ID.";
+    else if (row.ambiguousReference)
+      reasons.studentId = "Matches multiple students. Check the exact ID or edit the saved row.";
     else if (row.duplicateSource || (!row.original && problems.includes("duplicate_import_id")))
       reasons.studentId = "This ID appears twice or more in your changes.";
     else if (!row.original && (saved.has(id) || savedIds.has(id)))

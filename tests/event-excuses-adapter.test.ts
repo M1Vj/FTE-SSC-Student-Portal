@@ -61,11 +61,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+function expiredAttachment() {
+  const { event } = fixture();
+  const id = randomUUID();
+  const excuse = {
+    id,
+    eventId: event.id,
+    createdAt: "2020-01-01T00:00:00Z",
+    status: "Approved",
+    decision: {
+      actor: "officer",
+      reason: "Approved.",
+      approved: true,
+      at: "2020-01-02T00:00:00Z",
+    },
+    attachment: { key: `${event.id}/${id}`, contentType: "application/pdf", size: 10 },
+  };
+  return { event, excuse };
+}
 describe("excuse Supabase transport boundaries with fake transport only", () => {
   it.each([false, true])(
     "purges metadata before private file deletion (RPC refuses: %s)",
     async (refuses) => {
-      const { event } = fixture();
+      const { event, excuse } = expiredAttachment();
       const calls: string[] = [];
       vi.stubGlobal(
         "fetch",
@@ -74,28 +92,68 @@ describe("excuse Supabase transport boundaries with fake transport only", () => 
           return new Response("{}");
         }),
       );
-      const excuse = {
-        id: randomUUID(),
-        eventId: event.id,
-        createdAt: "2020-01-01T00:00:00Z",
-        status: "Approved",
-        decision: {
-          actor: "officer",
-          reason: "Approved.",
-          approved: true,
-          at: "2020-01-02T00:00:00Z",
-        },
-        attachment: { key: `${event.id}/${randomUUID()}`, contentType: "application/pdf" },
-      };
       mock.db.mockImplementation(async (path) => {
         if (path.startsWith("event_attendance_excuses?")) return [{ data: excuse }];
         calls.push("purge-rpc");
-        return refuses ? { error: "Retention has not expired." } : {};
+        return refuses ? { error: "Retention has not expired." } : { ok: true };
       });
       const operation = purgeExpiredExcuseAttachments(event.code, "synthetic-officer");
       if (refuses) await expect(operation).rejects.toThrow("Retention has not expired.");
       else await expect(operation).resolves.toEqual({ removed: 1 });
       expect(calls).toEqual(refuses ? ["purge-rpc"] : ["purge-rpc", "delete-file"]);
+    },
+  );
+  it("never touches storage on ambiguous approval or a mismatched object key", async () => {
+    const { event, excuse } = expiredAttachment();
+    const fetch = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    mock.db.mockResolvedValueOnce([{ data: excuse }]).mockResolvedValueOnce({});
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer")).rejects.toThrow();
+    excuse.attachment.key = `${event.id}/${randomUUID()}`;
+    mock.db.mockResolvedValueOnce([{ data: excuse }]);
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer")).rejects.toThrow();
+    expect(mock.db).toHaveBeenCalledTimes(3);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("does not replay a purge or delete a file after a lost authorization response", async () => {
+    const { event, excuse } = expiredAttachment();
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    mock.db.mockResolvedValueOnce([{ data: excuse }]).mockRejectedValueOnce(new Error("Lost"));
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer")).rejects.toThrow(
+      /not confirmed/,
+    );
+    expect(mock.db).toHaveBeenCalledTimes(2);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it.each([
+    [503, 200, 200, true],
+    [0, 404, null, true],
+    [0, 503, null, false],
+    [503, 200, 503, false],
+    [403, null, null, false],
+  ] as const)(
+    "reconciles authorized deletion once (first %s, object info %s, retry %s)",
+    async (first, info, retry, success) => {
+      const { event, excuse } = expiredAttachment();
+      mock.db.mockResolvedValueOnce([{ data: excuse }]).mockResolvedValueOnce({ ok: true });
+      const fetch = vi.fn();
+      vi.stubGlobal("fetch", fetch);
+      if (first) fetch.mockResolvedValueOnce(new Response(null, { status: first }));
+      else fetch.mockRejectedValueOnce(new TypeError("Lost response"));
+      if (info) fetch.mockResolvedValueOnce(new Response(null, { status: info }));
+      if (retry) fetch.mockResolvedValueOnce(new Response(null, { status: retry }));
+      const operation = purgeExpiredExcuseAttachments(event.code, "officer");
+      if (success) await expect(operation).resolves.toEqual({ removed: 1 });
+      else await expect(operation).rejects.toThrow(/officer review/);
+      const path = `event-attendance-excuses/${excuse.attachment.key}`;
+      const base = "https://synthetic-storage.invalid/storage/v1/object";
+      expect(fetch.mock.calls.map(([url, init]) => [init.method, url])).toEqual([
+        ["DELETE", `${base}/${path}`],
+        ...(info ? [["GET", `${base}/info/${path}`]] : []),
+        ...(retry ? [["DELETE", `${base}/${path}`]] : []),
+      ]);
+      expect(mock.db).toHaveBeenCalledTimes(2);
     },
   );
   it.each([false, true])(

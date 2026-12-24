@@ -12,6 +12,8 @@ export const IDENTITY_FIELDS = {
 } as const;
 export type IdentityKey = keyof typeof IDENTITY_FIELDS;
 export type PaymentPlan = "full" | "half";
+export const HALF_PAYMENT_GUIDANCE =
+  "This amount is for one installment. Ask the council about any remaining balance before paying again.";
 export type PaymentStatus = "pending" | "verified" | "rejected" | "cancelled" | "refunded";
 export type FulfilmentStatus = "not_released" | "ready" | "claimed";
 export type PaymentMethod = {

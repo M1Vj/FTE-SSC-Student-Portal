@@ -45,7 +45,6 @@ export type EventRecoveryState =
   | {
       kind: "reload";
       message: string;
-      uncertainOutcome?: boolean;
     }
   | {
       kind: "create-unknown";

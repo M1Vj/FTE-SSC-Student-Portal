@@ -54,7 +54,29 @@ function targetKind(target: DeletionApprovalTarget) {
   return TARGET_NAMES[target.kind];
 }
 
-function sourceHref(target: DeletionApprovalTarget) {
+function capturedTermId({ target, termId }: DeletionApproval) {
+  return termId ?? (target.kind === "legacy-document" ? target.termId : undefined);
+}
+
+function sourceHref(target: DeletionApprovalTarget, termId?: string) {
+  // These routes resolve IDs in the current term. An older request may
+  // refer to a different record with the very same ID.
+  if (termId) {
+    switch (target.kind) {
+      case "officer":
+        return "/admin/officers?former=1";
+      case "meeting":
+        return "/admin/meetings?when=all";
+      case "project":
+        return "/admin/projects";
+      case "expense":
+        return "/admin/finances";
+      case "record":
+        return "/admin/records";
+      case "uploaded-document":
+        return `/admin/${target.parent.section}`;
+    }
+  }
   const id = encodeURIComponent(target.id);
   switch (target.kind) {
     case "legacy-document":
@@ -92,7 +114,8 @@ function sourceHref(target: DeletionApprovalTarget) {
 }
 
 export function ApprovalTargetIdentity({ request }: { request: DeletionApproval }) {
-  const { target, termId } = request;
+  const { target } = request;
+  const termId = capturedTermId(request);
   return (
     <dl className={styles.identity}>
       <div>
@@ -138,6 +161,7 @@ export function ApprovalCard({
     reconciliation,
   } = request;
   const headingId = approvalHeadingId(id);
+  const capturedTerm = capturedTermId(request);
   const statusChip =
     reconciliation?.disposition === "observed_deleted"
       ? { label: "Closed · deletion observed", tone: "info" as const }
@@ -241,7 +265,9 @@ export function ApprovalCard({
       {status === "processing" ? (
         <p className={styles.processing}>
           {canReconcile
-            ? "Match the item ID and term at the source. Check its History before closing this request."
+            ? capturedTerm
+              ? `The source list shows the current term. Verify term ${capturedTerm} and item ID ${target.id} in History. A missing item or a matching ID in another term does not prove deletion.`
+              : "Match the item ID at the source. Check its History before closing this request."
             : `Refresh requests to check for updates. You can reconcile after ${DELETION_RECONCILIATION_WAIT_MINUTES} minutes in Processing.`}
         </p>
       ) : null}
@@ -249,11 +275,11 @@ export function ApprovalCard({
         <div className={styles.actions}>
           <a
             className={styles.sourceLink}
-            href={sourceHref(target)}
+            href={sourceHref(target, capturedTerm)}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open source in a new tab
+            {capturedTerm ? "Open current-term list in a new tab" : "Open source in a new tab"}
           </a>
           <Button
             variant="secondary"

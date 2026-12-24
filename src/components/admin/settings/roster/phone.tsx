@@ -35,6 +35,7 @@ export function Phone({
   selected: Set<string>;
 }) {
   const [sheet, setSheet] = useState<Row | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [page, setPage] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -50,7 +51,13 @@ export function Phone({
   }
   const sheetId = sheet?.id;
   const readOnly = locked || !!(sheet?.original && !extended);
-  const focusField = adding ? "studentId" : jump && sheetId === jump.id ? jump.field : null;
+  const focusField = discarding
+    ? null
+    : adding
+      ? "studentId"
+      : jump && sheetId === jump.id
+        ? jump.field
+        : null;
   useLayoutEffect(() => {
     if (sheetId && focusField)
       document.querySelector<HTMLInputElement>('[data-phone-field="' + focusField + '"]')?.focus();
@@ -61,8 +68,21 @@ export function Phone({
     setAdding(isNew);
   }
   function close() {
+    setDiscarding(false);
     setSheet(null);
     dirty(false);
+  }
+  function requestClose() {
+    if (discarding) return setDiscarding(false);
+    if (sheet && !readOnly) {
+      const before = adding ? undefined : rows.find((row) => row.id === sheet.id);
+      if (
+        sheet.archived !== (before?.archived ?? false) ||
+        fields.some((field) => sheet[field] !== (before?.[field] ?? ""))
+      )
+        return setDiscarding(true);
+    }
+    close();
   }
   function finish(another: boolean) {
     if (!sheet) return;
@@ -123,61 +143,94 @@ export function Phone({
         <Dialog
           key={sheet.id}
           open
-          title={adding ? "Add student" : readOnly ? "Student details" : "Edit student"}
-          onOpenChange={close}
-          description={readOnly ? undefined : "Nothing is saved until you choose Review and save."}
+          title={
+            discarding
+              ? "Discard changes?"
+              : adding
+                ? "Add student"
+                : readOnly
+                  ? "Student details"
+                  : "Edit student"
+          }
+          onOpenChange={requestClose}
+          focusView={discarding ? "discard" : "edit"}
+          initialFocus={discarding ? "cancel" : "title"}
+          description={
+            readOnly || discarding
+              ? undefined
+              : "Nothing is saved until you choose Review and save."
+          }
           footer={
-            <>
-              <Button onClick={close}>{readOnly ? "Close" : "Cancel"}</Button>
-              {!readOnly && adding && (
-                <Button disabled={!entered(sheet)} onClick={() => finish(true)}>
-                  Add another
+            discarding ? (
+              <>
+                <Button data-dialog-cancel onClick={() => setDiscarding(false)}>
+                  Keep editing
                 </Button>
-              )}
-              {!readOnly && (
-                <Button variant="primary" disabled={!entered(sheet)} onClick={() => finish(false)}>
-                  {adding ? "Add to list" : "Keep changes"}
+                <Button variant="danger" onClick={close}>
+                  Discard changes
                 </Button>
-              )}
-            </>
+              </>
+            ) : (
+              <>
+                <Button onClick={requestClose}>{readOnly ? "Close" : "Cancel"}</Button>
+                {!readOnly && adding && (
+                  <Button disabled={!entered(sheet)} onClick={() => finish(true)}>
+                    Add another
+                  </Button>
+                )}
+                {!readOnly && (
+                  <Button
+                    variant="primary"
+                    disabled={!entered(sheet)}
+                    onClick={() => finish(false)}
+                  >
+                    {adding ? "Add to list" : "Keep changes"}
+                  </Button>
+                )}
+              </>
+            )
           }
         >
-          <div className="rg-fields">
-            {warning && (
-              <p className="rg-problem" role="alert">
-                {warning}
-              </p>
-            )}
-            {(extended ? fields : fields.slice(0, 2)).map((field) => (
-              <TextField
-                key={field}
-                label={labels[field]}
-                data-phone-field={field}
-                hint={
-                  field === "studentId" && !sheet.original
-                    ? "Year, semester, number: " + STUDENT_ID_EXAMPLE
-                    : undefined
-                }
-                value={sheet[field]}
-                readOnly={readOnly || !editable(sheet, field, extended)}
-                error={problems.get(sheet.id)?.[field]}
-                onChange={(event) => {
-                  dirty(true);
-                  setSheet({ ...sheet, [field]: event.currentTarget.value });
-                }}
-              />
-            ))}
-            {sheet.original && extended && !readOnly && (
-              <Button
-                onClick={() => {
-                  dirty(true);
-                  setSheet({ ...sheet, archived: !sheet.archived });
-                }}
-              >
-                {sheet.archived ? "Restore student" : "Archive student"}
-              </Button>
-            )}
-          </div>
+          {discarding ? (
+            <p>Changes made in this student form will be lost.</p>
+          ) : (
+            <div className="rg-fields">
+              {warning && (
+                <p className="rg-problem" role="alert">
+                  {warning}
+                </p>
+              )}
+              {(extended ? fields : fields.slice(0, 2)).map((field) => (
+                <TextField
+                  key={field}
+                  label={labels[field]}
+                  data-phone-field={field}
+                  hint={
+                    field === "studentId" && !sheet.original
+                      ? "Year, semester, number: " + STUDENT_ID_EXAMPLE
+                      : undefined
+                  }
+                  value={sheet[field]}
+                  readOnly={readOnly || !editable(sheet, field, extended)}
+                  error={problems.get(sheet.id)?.[field]}
+                  onChange={(event) => {
+                    dirty(true);
+                    setSheet({ ...sheet, [field]: event.currentTarget.value });
+                  }}
+                />
+              ))}
+              {sheet.original && extended && !readOnly && (
+                <Button
+                  onClick={() => {
+                    dirty(true);
+                    setSheet({ ...sheet, archived: !sheet.archived });
+                  }}
+                >
+                  {sheet.archived ? "Restore student" : "Archive student"}
+                </Button>
+              )}
+            </div>
+          )}
         </Dialog>
       )}
     </>

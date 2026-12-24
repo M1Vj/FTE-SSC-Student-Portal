@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateMeetingInput, CreateProjectInput } from "@/server/admin/validation";
+import { CURRENT_TERM_ID } from "@/domain/public-board-fixture";
 
 const actionMocks = vi.hoisted(() => ({
   guardMutation: vi.fn(async () => ({
@@ -55,6 +56,7 @@ function expenseInput(overrides: Record<string, unknown> = {}) {
 
 function expenseForm(amount: string, receipt = "OR-2026-901"): FormData {
   const form = new FormData();
+  form.set("expectedTermId", CURRENT_TERM_ID);
   form.set("receipt", receipt);
   form.set("description", "New laboratory materials");
   form.set("category", "Learning facilities");
@@ -681,7 +683,7 @@ describe("DAL-2 admin commands", () => {
       expect(afterDirectClear).toMatchObject({ details: { timeline: "" } });
       if (!afterDirectClear?.updatedAt) throw new Error("Expected direct-clear stamp");
 
-      // 6. Strict locked and unknown-version paths refuse unchanged reversed timelines.
+      // 6. Keep strict content validation. Hiding alone never writes the timeline.
       const strictSeed = await seedTimeline(legacy, afterDirectClear.updatedAt);
       if (!strictSeed.ok || !strictSeed.data.updatedAt) throw new Error("Expected strict stamp");
 
@@ -741,9 +743,25 @@ describe("DAL-2 admin commands", () => {
       (reasonField.props.onChange as (event: { currentTarget: { value: string } }) => void)({
         currentTarget: { value: "Temporarily hiding public details pending review." },
       });
-      const lockedVisibility = await submitForm(renderEditor(lockedProps));
-      expect(lockedVisibility.prevented).toBe(true);
-      expect(readTimelineErrors(renderEditor(lockedProps))["edit-end"]).toBe(orderError);
+      const patch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ error: "Conflict" }, { status: 409 }));
+      try {
+        const lockedVisibility = await submitForm(renderEditor(lockedProps));
+        expect(lockedVisibility.prevented).toBe(false);
+        expect(patch).toHaveBeenCalledTimes(1);
+        const [url, init] = patch.mock.calls[0]!;
+        expect(url).toBe("/api/admin/projects");
+        expect(init?.method).toBe("PATCH");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          id: expect.any(String),
+          expectedUpdatedAt: strictSeed.data.updatedAt,
+          detailsPublic: false,
+          reason: "Temporarily hiding public details pending review.",
+        });
+      } finally {
+        patch.mockRestore();
+      }
 
       resetEditorMount();
       const lockedCorrectionTree = renderEditor(lockedProps);

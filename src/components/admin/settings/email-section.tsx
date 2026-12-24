@@ -17,9 +17,9 @@ import {
   StatusChip,
   TextField,
   useAnnounce,
-  useUnsavedChangesGuard,
 } from "@/components/admin/ui";
 import { createEmailSettingsReadGate } from "./email-settings-read-gate";
+import { usePanelDraft } from "./panel-draft";
 
 type Config = {
   host: string;
@@ -33,18 +33,39 @@ type Config = {
 type Settings = {
   version: number;
   passwordSaved: boolean;
-  encryptionAvailable: boolean;
+  encryptionAvailable?: boolean;
   source: string;
   config: Partial<Config> | null;
 };
 export function isSettings(value: unknown): value is Settings {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
+  const config = v.config;
+  if (config !== null) {
+    if (!config || typeof config !== "object" || Array.isArray(config)) return false;
+    const fields = config as Record<string, unknown>;
+    for (const key of ["host", "username", "fromName", "fromAddress", "replyTo"]) {
+      if (key in fields && typeof fields[key] !== "string") return false;
+    }
+    if ("security" in fields && fields.security !== "tls" && fields.security !== "starttls")
+      return false;
+    if (
+      "port" in fields &&
+      (typeof fields.port !== "number" ||
+        !Number.isInteger(fields.port) ||
+        fields.port < 1 ||
+        fields.port > 65535)
+    )
+      return false;
+  }
   return (
     Number.isSafeInteger(v.version) &&
+    Number(v.version) >= 0 &&
     typeof v.passwordSaved === "boolean" &&
-    typeof v.source === "string" &&
-    (v.config === null || typeof v.config === "object")
+    (v.encryptionAvailable === undefined || typeof v.encryptionAvailable === "boolean") &&
+    (v.source === "database"
+      ? config !== null
+      : (v.source === "empty" || v.source === "environment") && config === null)
   );
 }
 type Draft = Omit<Config, "port"> & { port: string; password: string };
@@ -64,6 +85,25 @@ const stopEnter = (e: KeyboardEvent<HTMLInputElement>) => {
 };
 const SES_HOST = "email-smtp.ap-southeast-1.amazonaws.com";
 
+// Only a flag survives a tab change or interrupted submission. Never persist
+// the recipient, response, or mail configuration.
+const TEST_UNCONFIRMED = "fte-smtp-test-unconfirmed";
+function unconfirmedTest() {
+  try {
+    return window.sessionStorage.getItem(TEST_UNCONFIRMED) === "1";
+  } catch {
+    return false;
+  }
+}
+function markTest(pending: boolean) {
+  try {
+    if (pending) window.sessionStorage.setItem(TEST_UNCONFIRMED, "1");
+    else window.sessionStorage.removeItem(TEST_UNCONFIRMED);
+  } catch {
+    // The mounted view still remembers the outcome when storage is disabled.
+  }
+}
+
 export function EmailSettingsSection() {
   const announce = useAnnounce();
   const [settings, setSettings] = useState<Settings | null>(null),
@@ -75,8 +115,10 @@ export function EmailSettingsSection() {
     [saveError, setSaveError] = useState(""),
     [saving, setSaving] = useState(false),
     [testing, setTesting] = useState(false),
+    [unknownTest, setUnknownTest] = useState(unconfirmedTest),
     [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const replaceButton = useRef<HTMLButtonElement>(null);
+  const testInFlight = useRef(false);
   const [readGate] = useState(createEmailSettingsReadGate);
   const load = useCallback(async () => {
     const read = readGate.begin();
@@ -86,7 +128,7 @@ export function EmailSettingsSection() {
       if (!read.isCurrent()) return;
       if (r.status === 403) return setLoadState("denied");
       const v: unknown = await r.json();
-      if (!r.ok || !isSettings(v)) throw new Error();
+      if (!r.ok || !isSettings(v) || typeof v.encryptionAvailable !== "boolean") throw new Error();
       if (!read.canReplaceDraft()) return;
       setSettings(v);
       setDraft(draftFrom(v));
@@ -98,14 +140,27 @@ export function EmailSettingsSection() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
     void load();
-    return readGate.invalidate;
+    return () => {
+      readGate.invalidate();
+      testInFlight.current = false;
+    };
   }, [load, readGate]);
   const baseline = settings ? draftFrom(settings) : null;
   const dirty =
     !!draft &&
     !!baseline &&
     (Object.keys(draft) as (keyof Draft)[]).some((k) => draft[k] !== baseline[k]);
-  useUnsavedChangesGuard(dirty);
+  usePanelDraft(dirty, saving || testing);
+  const storedPassword = settings?.source === "database" && settings.passwordSaved;
+  const destinationChanged = !!(
+    storedPassword &&
+    draft &&
+    baseline &&
+    (draft.host.trim() !== baseline.host ||
+      Number(draft.port) !== Number(baseline.port) ||
+      draft.security !== baseline.security ||
+      draft.username.trim() !== baseline.username)
+  );
   const set = (key: keyof Draft, value: string) => {
     readGate.draftChanged();
     setDraft((d) => (d ? { ...d, [key]: value } : d));
@@ -123,13 +178,15 @@ export function EmailSettingsSection() {
     );
   }
   async function save() {
-    if (!draft || !settings || !settings.encryptionAvailable || saving) return;
+    if (!draft || !settings || !settings.encryptionAvailable || saving || testing) return;
     const next: typeof errors = {};
     if (!draft.host.trim()) next.host = "Enter the SMTP host.";
     const port = Number(draft.port);
     if (!Number.isInteger(port) || port < 1 || port > 65535)
       next.port = "Enter a port from 1 to 65535.";
     if (!draft.username.trim()) next.username = "Enter the SMTP username.";
+    if (!storedPassword && !draft.password)
+      next.password = "Enter an SMTP password for these settings.";
     if (!EMAIL.test(draft.fromAddress)) next.fromAddress = "Enter a valid from address.";
     if (draft.replyTo && !EMAIL.test(draft.replyTo))
       next.replyTo = "Enter a valid reply-to address, or leave it blank.";
@@ -143,6 +200,7 @@ export function EmailSettingsSection() {
     }
     setSaving(true);
     setSaveError("");
+    setTestResult(null);
     const sent = draft;
     try {
       const r = await fetch("/api/admin/settings/smtp", {
@@ -162,16 +220,25 @@ export function EmailSettingsSection() {
         }),
       });
       const v = await r.json();
-      if (!r.ok && v.code === "password_revoked") {
+      if (!r.ok && v?.code === "password_revoked") {
         // The saved password was cleared on purpose. Keep the draft, take the new version,
         // and never resend a secret automatically.
-        if (isSettings(v.settings)) setSettings(v.settings);
+        if (!isSettings(v.settings) || typeof v.settings.encryptionAvailable !== "boolean") {
+          throw new Error(
+            "The saved password was cleared. Reload to review the mail settings before saving again.",
+          );
+        }
+        setSettings(v.settings);
         setReplacing(true);
         setSaveError(`${v.error} Enter the new password and save again.`);
         return;
       }
-      if (!r.ok) throw new Error(v.error ?? "Couldn't save the email settings.");
-      if (!isSettings(v)) throw new Error("Reload this page to see the saved settings.");
+      if (!r.ok)
+        throw new Error(
+          typeof v?.error === "string" ? v.error : "Couldn't save the email settings.",
+        );
+      if (!isSettings(v) || typeof v.encryptionAvailable !== "boolean")
+        throw new Error("Reload this page to review the saved settings.");
       setSettings(v);
       setDraft((current) => ({
         ...draftFrom(v),
@@ -188,7 +255,9 @@ export function EmailSettingsSection() {
     }
   }
   async function sendTest() {
-    if (testing || testDisabledReason) return;
+    if (testInFlight.current || testing || testDisabledReason || unknownTest) return;
+    testInFlight.current = true;
+    markTest(true);
     setTesting(true);
     setTestResult(null);
     try {
@@ -198,40 +267,47 @@ export function EmailSettingsSection() {
         body: JSON.stringify({ action: "test" }),
       });
       const v = await r.json();
+      if (!testInFlight.current) return;
       if (!r.ok) {
         if (![400, 401, 403, 429].includes(r.status) || typeof v?.error !== "string")
           throw new Error();
         setTestResult({ ok: false, text: v.error });
-        return;
-      }
-      if (v?.status === "sent" && typeof v.recipient === "string") {
+      } else if (
+        v?.status === "sent" &&
+        typeof v.recipient === "string" &&
+        EMAIL.test(v.recipient)
+      ) {
         setTestResult({
           ok: true,
           text: `Test email sent to ${v.recipient}. Check the inbox and the spam folder.`,
         });
-      } else if (v?.status === "failed" && typeof v.reason === "string") {
+      } else if (v?.status === "unconfirmed") {
+        setUnknownTest(true);
+        return;
+      } else if (v?.status === "failed" && typeof v.reason === "string" && v.reason.trim()) {
         setTestResult({
           ok: false,
           text: `Test failed: ${v.reason}${/[.!?]$/.test(v.reason) ? "" : "."}`,
         });
       } else throw new Error();
+      markTest(false);
     } catch {
-      setTestResult({
-        ok: false,
-        text: "Test email delivery could not be confirmed. Check the inbox and spam folder before trying again.",
-      });
+      setUnknownTest(true);
     } finally {
+      testInFlight.current = false;
       setTesting(false);
     }
   }
   const presetInfo = SMTP_PRESETS.find((p) => p.name === preset);
-  const testDisabledReason = dirty
-    ? "Save your changes first. The test uses saved settings."
-    : settings?.source === "database" && !settings.encryptionAvailable
-      ? "Testing is unavailable until the site administrator configures server encryption."
-      : !settings?.passwordSaved
-        ? "Save a mail server and password before sending a test email."
-        : "";
+  const testDisabledReason = saving
+    ? "Wait for the save to finish before testing."
+    : dirty
+      ? "Save your changes first. The test uses saved settings."
+      : settings?.source === "database" && !settings.encryptionAvailable
+        ? "Testing is unavailable until the site administrator configures server encryption."
+        : !settings?.passwordSaved || settings.source === "empty"
+          ? "Save a mail server and password before sending a test email."
+          : "";
   return (
     <Card id="email-smtp" title="Email (SMTP)" description="Set up email for payment receipts.">
       {loadState === "loading" && <LoadingRegion label="Loading email settings" />}
@@ -263,7 +339,9 @@ export function EmailSettingsSection() {
               )
             ) : settings.source === "environment" ? (
               <>
-                <StatusChip tone="info">Using server settings</StatusChip>{" "}
+                <StatusChip tone="info">
+                  {settings.passwordSaved ? "Using server settings" : "Server password missing"}
+                </StatusChip>{" "}
                 <span>Save settings here to replace the server defaults.</span>
               </>
             ) : (
@@ -344,7 +422,13 @@ export function EmailSettingsSection() {
             </FormGrid>
           </FieldGroup>
           <FieldGroup title="Mail server credentials">
-            {settings.passwordSaved && !replacing && !draft.password ? (
+            {destinationChanged && !draft.password && (
+              <p role="alert" className="admin-email-error">
+                Saving a different host, port, security mode, or username clears the saved password
+                and stops email delivery unless you enter a replacement now.
+              </p>
+            )}
+            {storedPassword && !replacing && !draft.password ? (
               <div className="admin-email-stack">
                 <p>
                   <StatusChip tone="success">Password saved</StatusChip> The password is stored
@@ -366,22 +450,27 @@ export function EmailSettingsSection() {
                 </div>
               </div>
             ) : (
-              <div className="admin-email-stack">
+              <div className="admin-email-stack" data-smtp-field="password">
                 <TextField
                   id="smtp-password"
+                  error={errors.password}
                   type="password"
                   label="Password"
                   autoComplete="new-password"
                   hint={
-                    settings.passwordSaved
-                      ? "Leave blank to keep the saved password"
-                      : "No password saved. Gmail requires an app password."
+                    storedPassword
+                      ? destinationChanged
+                        ? "Enter the password for the new mail server settings."
+                        : "Leave blank to keep the saved password"
+                      : settings.source === "environment"
+                        ? "Enter a password to replace the server defaults. The server password cannot be reused here."
+                        : "No password saved. Gmail requires an app password."
                   }
                   value={draft.password}
                   onKeyDown={stopEnter}
                   onChange={(e) => set("password", e.target.value)}
                 />
-                {settings.passwordSaved && (
+                {storedPassword && !destinationChanged && (
                   <div>
                     <Button
                       size="sm"
@@ -440,7 +529,7 @@ export function EmailSettingsSection() {
             <PendingButton
               pending={saving}
               pendingLabel="Saving email settings"
-              disabled={!dirty || !settings.encryptionAvailable}
+              disabled={!dirty || !settings.encryptionAvailable || testing}
               aria-describedby={
                 !dirty || !settings.encryptionAvailable ? "admin-email-save-hint" : undefined
               }
@@ -448,6 +537,7 @@ export function EmailSettingsSection() {
             >
               Save email settings
             </PendingButton>
+            {testing && <p role="status">Wait for the test email result before saving changes.</p>}
             {(!dirty || !settings.encryptionAvailable) && (
               <p className="admin-email-hint" id="admin-email-save-hint">
                 {settings.encryptionAvailable
@@ -462,6 +552,7 @@ export function EmailSettingsSection() {
                 onClick={() => {
                   readGate.draftChanged();
                   setDraft(draftFrom(settings));
+                  setPreset("");
                   setReplacing(false);
                   setErrors({});
                   setSaveError("");
@@ -476,19 +567,35 @@ export function EmailSettingsSection() {
               <PendingButton
                 pending={testing}
                 pendingLabel="Sending test email"
-                disabled={!!testDisabledReason}
+                disabled={!!testDisabledReason || unknownTest}
                 onClick={() => void sendTest()}
               >
                 Send test email
               </PendingButton>
             </div>
             {testDisabledReason && <p className="admin-email-hint">{testDisabledReason}</p>}
+            {unknownTest && (
+              <>
+                <p role="alert" className="admin-email-error">
+                  Test email delivery could not be confirmed. Check the inbox and spam folder before
+                  trying again.
+                </p>
+                <Button
+                  onClick={() => {
+                    markTest(false);
+                    setUnknownTest(false);
+                  }}
+                >
+                  I checked the inbox
+                </Button>
+              </>
+            )}
             {testResult && (
               <p
                 role={testResult.ok ? "status" : "alert"}
                 className={testResult.ok ? "" : "admin-email-error"}
               >
-                {testResult.text}
+                {testResult.text} {dirty ? "This result applies to the saved settings only." : ""}
               </p>
             )}
           </FieldGroup>

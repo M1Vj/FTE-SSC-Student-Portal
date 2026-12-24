@@ -292,10 +292,7 @@ export function ReferenceProjectsCarousel({
     [publication.projects, filter, query],
   );
   const windowKey = JSON.stringify([term.slug, visible.map((project) => project.id)]);
-  const resetIndex = Math.max(
-    0,
-    visible.findIndex((project) => project.id === resetSelection),
-  );
+  const resetIndex = carouselSelectionIndex(visible, resetSelection);
   const [step, setStep] = useState(0);
   const initialSlot = visible.length + resetIndex;
   const [previousWindow, setPreviousWindow] = useState(windowKey);
@@ -343,28 +340,31 @@ export function ReferenceProjectsCarousel({
     if (!rail) return;
     const wheel = (event: WheelEvent) => {
       const delta = carouselWheelDelta(event, window.innerWidth);
-      if (delta === null) return;
+      if (delta === null || visible.length < 2) return;
       event.preventDefault();
-      if (performance.now() - wheelTime.current < 180 || visible.length < 2) return;
+      if (performance.now() - wheelTime.current < 180) return;
       wheelTime.current = performance.now();
       move(Math.sign(delta));
     };
     rail.addEventListener("wheel", wheel, { passive: false });
     return () => rail.removeEventListener("wheel", wheel);
   }, [move, visible.length]);
+  function currentProjectId() {
+    return visible[projectModulo(motionRef.current?.step() ?? resetIndex, visible.length)]?.id;
+  }
   function selectFilter(value: Filter) {
-    setResetSelection(undefined);
+    if (value === filter) return;
+    setResetSelection(currentProjectId());
     setFilter(value);
     setDetailsOpen(false);
   }
   function changeQuery(value: string) {
-    setResetSelection(undefined);
+    setResetSelection(currentProjectId());
     setQuery(value);
     setDetailsOpen(false);
   }
   function resetFilters() {
-    const selectedProjectId =
-      visible[projectModulo(motionRef.current?.step() ?? resetIndex, visible.length)]?.id;
+    const selectedProjectId = currentProjectId();
     const resetState = carouselResetState(publication.projects, selectedProjectId);
     setResetSelection(selectedProjectId);
     setFilter(resetState.filter);
@@ -476,7 +476,16 @@ export function ReferenceProjectsCarousel({
       aria-labelledby="projects-heading"
       data-term={term.slug}
       onKeyDown={(event) => {
-        if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+        if (
+          visible.length < 2 ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          (event.target as HTMLElement).closest("input, textarea, select")
+        )
+          return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           move(event.key === "ArrowLeft" ? -1 : 1);
@@ -594,9 +603,10 @@ export function ReferenceProjectsCarousel({
           role="region"
           aria-roledescription="carousel"
           aria-label="Projects carousel"
+          aria-keyshortcuts={visible.length > 1 ? "ArrowLeft ArrowRight" : undefined}
           data-step={step}
           onPointerDown={(event) => {
-            if (event.button === 0)
+            if (event.button === 0 && visible.length > 1)
               drag.current = {
                 id: event.pointerId,
                 x: event.clientX,

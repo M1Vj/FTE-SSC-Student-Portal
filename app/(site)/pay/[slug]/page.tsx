@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPayable, remainingVariantStock } from "@/server/payments/store";
 import { cachedPublicPayables } from "@/server/payments/public-cache";
@@ -6,6 +7,17 @@ import { payableAvailability, payablePrice } from "@/components/payments/format"
 import { PaymentForm } from "@/components/payments/payment-form";
 
 export const dynamic = "force-dynamic";
+
+function PaymentFollowUp() {
+  return (
+    <p>
+      Already paid? Keep your proof and contact the council before paying again.{" "}
+      <Link className="pay-task-link" href="/pay/status" prefetch={false}>
+        Check status with your PAY code
+      </Link>
+    </p>
+  );
+}
 
 async function lookupPayableBySlug(slug: string) {
   const cached = (await cachedPublicPayables()).find((candidate) => candidate.slug === slug);
@@ -38,6 +50,7 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
       <section className="pay-panel">
         <h1>Payments are unavailable</h1>
         <p>Please contact the council or try again later.</p>
+        <PaymentFollowUp />
       </section>
     );
   }
@@ -58,12 +71,16 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
         {p.description && <p className="pay-payable-description">{p.description}</p>}
         {open && online && !p.description && (
           <p className="pay-payable-hint">
-            Enter your details, pay using the instructions below, then submit proof.
+            Enter your details and submit proof of payment. If you already paid, use your existing
+            receipt.
           </p>
         )}
       </header>
       {open ? (
-        <PaymentForm payable={p} stock={stock} studentPlaceholders={studentPlaceholders} />
+        <>
+          <PaymentForm payable={p} stock={stock} studentPlaceholders={studentPlaceholders} />
+          {!online && <PaymentFollowUp />}
+        </>
       ) : (
         <section className="pay-panel">
           <h2>
@@ -72,6 +89,7 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
               : "Submissions are closed"}
           </h2>
           {p.privacyContact && <p>For payment questions or corrections: {p.privacyContact}</p>}
+          <PaymentFollowUp />
         </section>
       )}
       {(((!open || !online) && p.instructions) || p.coverUrl) && (

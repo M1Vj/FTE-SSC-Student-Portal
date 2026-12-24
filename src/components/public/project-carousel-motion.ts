@@ -1,6 +1,7 @@
 export const PROJECT_STEP_DURATION_MS = 1000;
 export const PROJECT_MOBILE_STEP_DURATION_MS = 480;
 export const PROJECT_STEP_EASE = "cubic-bezier(0.19, 1, 0.22, 1)";
+/** @deprecated Retained for consumers of the old timing API. Reduced motion snaps. */
 export const PROJECT_REDUCED_DURATION_MS = 180;
 
 export function projectCardCrossesViewport(
@@ -310,6 +311,17 @@ export function createProjectCarouselMotion(
     };
   };
   const retarget = () => {
+    if (reduced.matches) {
+      dragX = null;
+      dragSnapshot = null;
+      rail.scrollLeft = 0;
+      step = wanted;
+      geometry = projectDeckGeometry(count, modulo(step, count), collapsed, expanded, gap);
+      detailsOpen = false;
+      finish();
+      notify();
+      return;
+    }
     const drawn = dragSnapshot ?? snapshot();
     const fromX = dragX ?? drawn.x;
     const from = drawn.geometry;
@@ -352,12 +364,10 @@ export function createProjectCarouselMotion(
       finish();
       return;
     }
-    const duration = reduced.matches
-      ? PROJECT_REDUCED_DURATION_MS
-      : isUniformCardWidth()
-        ? PROJECT_MOBILE_STEP_DURATION_MS
-        : PROJECT_STEP_DURATION_MS;
-    const easing = reduced.matches ? "ease-out" : PROJECT_STEP_EASE;
+    const duration = isUniformCardWidth()
+      ? PROJECT_MOBILE_STEP_DURATION_MS
+      : PROJECT_STEP_DURATION_MS;
+    const easing = PROJECT_STEP_EASE;
     busy(true);
     const timelineTime = document.timeline.currentTime;
     const timelineStart = (typeof timelineTime === "number" ? timelineTime : performance.now()) - 1;

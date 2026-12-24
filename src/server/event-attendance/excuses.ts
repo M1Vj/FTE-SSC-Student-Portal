@@ -11,6 +11,7 @@ import {
 } from "@/domain/event-attendance";
 import {
   attachmentExpired,
+  canAppealExcuse,
   excuseDeadline,
   excuseHistory,
   excusePrivacyNotice,
@@ -23,7 +24,9 @@ import {
   deleteExcuseFile,
   getExcuseFile,
   parseExcuseFile,
+  purgeExcuseFile,
   putExcuseFile,
+  removeSandboxExcuseFile,
 } from "./excuse-attachments";
 
 export const EXCUSE_DESK = "Excuse could not be completed. Ask an officer at the desk.";
@@ -101,7 +104,7 @@ function publicReceipt(excuse: EventExcuse) {
     status: excuse.status,
     student: maskedSubmittedStudent({ studentId: excuse.student.studentId }),
     sessionIds: excuse.sessionIds,
-    canAppeal: excuse.status === "Rejected" && !excuse.appeal,
+    canAppeal: canAppealExcuse(excuse),
     decisions: publicExcuseDecisions(excuse),
   };
 }
@@ -241,8 +244,7 @@ export async function appealExcuse(code: string, input: Record<string, unknown>)
     (e) => e.eventId === loaded.id && e.reference === ref && e.student.studentId === id,
   );
   if (!e) throw new Error(EXCUSE_LOOKUP);
-  if (e.status !== "Rejected" || e.appeal)
-    throw new Error("Only one appeal of a rejected excuse is allowed.");
+  if (!canAppealExcuse(e)) throw new Error("Only one appeal of a rejected excuse is allowed.");
   e.status = "Appealed";
   e.appeal = { statement, at: new Date().toISOString() };
   e.revision++;
@@ -348,23 +350,37 @@ export async function readExcuseAttachment(code: string, id: string) {
   };
 }
 export async function purgeExpiredExcuseAttachments(code: string, actor: string) {
-  if (!actor) throw new Error("Administrator access is required.");
+  if (!actor.trim()) throw new Error("Administrator access is required.");
   const event = await eventFor(code);
+  const db = database();
   let removed = 0;
   for (const excuse of await listEventExcuses(event.id)) {
     if (!excuse.attachment || !attachmentExpired(event, excuse)) continue;
-    const db = database();
-    if (db)
-      unwrap(
-        await db<{ error?: string }>("rpc/mutate_event_excuse", "POST", {
-          p_code: code,
-          p_action: "purge-attachment",
-          p_payload: { id: excuse.id },
-          p_actor: actor,
-        }),
-      );
-    else {
-      const current = excuseMemory.entries.get(excuse.id)!;
+    const key = `${event.id}/${uuid(excuse.id)}`;
+    if (excuse.eventId !== event.id || excuse.attachment.key !== key)
+      throw new Error("Attachment does not match this excuse. Ask an officer to review it.");
+    if (db) {
+      const result = await db<{ ok?: boolean; error?: string }>("rpc/mutate_event_excuse", "POST", {
+        p_code: code,
+        p_action: "purge-attachment",
+        p_payload: { id: excuse.id },
+        p_actor: actor,
+      }).catch(() => null);
+      if (result?.error) throw new Error(result.error);
+      if (result?.ok !== true)
+        throw new Error("Attachment removal was not confirmed. Ask an officer to review it.");
+      await purgeExcuseFile(key);
+    } else {
+      // Recheck live state after listing. An appeal or correction may have intervened.
+      const current = excuseMemory.entries.get(excuse.id);
+      const currentEvent = memory.events.get(event.id);
+      if (
+        !currentEvent ||
+        current?.eventId !== event.id ||
+        current.attachment?.key !== key ||
+        !attachmentExpired(currentEvent, current)
+      )
+        continue;
       delete current.attachment;
       current.revision++;
       excuseMemory.audit.push({
@@ -375,8 +391,8 @@ export async function purgeExpiredExcuseAttachments(code: string, actor: string)
         snapshot: structuredClone(current),
         at: new Date().toISOString(),
       });
+      removeSandboxExcuseFile(key);
     }
-    await deleteExcuseFile(excuse.attachment);
     removed++;
   }
   return { removed };

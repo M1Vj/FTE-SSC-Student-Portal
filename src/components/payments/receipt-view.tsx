@@ -4,7 +4,7 @@ import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
 import type { paymentReceipt } from "@/domain/payments-up1";
 import { formatManila } from "./format";
-import { PAYMENT_CONNECTION_ERROR } from "./form-helpers";
+import { isPublicConfirmation, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
 import { PaymentErrorNotice } from "./payment-error";
 
@@ -20,6 +20,35 @@ type ReceiptError = {
 const NOT_FOUND =
   "We couldn't find a receipt for that code and student ID. Check both and try again.";
 const RECEIPT_UNAVAILABLE = "The receipt is unavailable right now. Try again in a moment.";
+
+function isReceiptFor(value: unknown, code: string | null): value is Receipt {
+  if (!isPublicConfirmation(value) || value.reference !== code) return false;
+  const verified =
+    value.paymentStatus === "Verified" &&
+    typeof value.verifiedAt === "string" &&
+    Number.isFinite(Date.parse(value.verifiedAt));
+  return (
+    value.validity === (verified ? "VALID" : "NOT VALID") &&
+    typeof value.checkedAt === "string" &&
+    Number.isFinite(Date.parse(value.checkedAt)) &&
+    typeof value.method === "string" &&
+    typeof value.studentId === "string" &&
+    typeof value.name === "string" &&
+    typeof value.councilContact === "string" &&
+    Array.isArray(value.lines) &&
+    value.lines.length > 0 &&
+    value.lines.every(
+      (line) =>
+        typeof line?.label === "string" &&
+        Number.isSafeInteger(line.quantity) &&
+        line.quantity > 0 &&
+        Number.isSafeInteger(line.unitCents) &&
+        line.unitCents >= 0 &&
+        Number.isSafeInteger(line.totalCents) &&
+        line.totalCents >= 0,
+    )
+  );
+}
 
 function validityOf(receipt: Receipt): Validity {
   if (receipt.validity === "VALID") return "valid";
@@ -228,6 +257,7 @@ export function ReceiptView({ reference }: { reference: string }) {
     try {
       const response = await fetch("/api/pay/receipt", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reference: code,
@@ -251,7 +281,7 @@ export function ReceiptView({ reference }: { reference: string }) {
         return;
       }
       const result = await response.json().catch(() => ({}));
-      if (!result?.receipt) {
+      if (!isReceiptFor(result?.receipt, code)) {
         const failure = classifyLookupHttpFailure(
           response.status,
           { unavailable: RECEIPT_UNAVAILABLE, notFound: NOT_FOUND },
@@ -299,6 +329,7 @@ export function ReceiptView({ reference }: { reference: string }) {
             Student ID
             <input
               ref={input}
+              readOnly={busy}
               name="studentId"
               required
               maxLength={40}

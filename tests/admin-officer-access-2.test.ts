@@ -32,7 +32,7 @@ describe("officer session epoch", () => {
     const updated = await mod.updateAdminAccess(
       invited.data.account.id,
       { sections: ["dashboard"] },
-      ctx,
+      { ...ctx, expectedUpdatedAt: (await mod.listAdminAccounts())[0].updatedAt },
     );
     expect(updated.ok).toBe(true);
 
@@ -54,7 +54,11 @@ describe("officer session epoch", () => {
     const changed = await mod.updateAdminAccess(
       invited.data.account.id,
       { active: false },
-      { ...ctx, reason: "Graduated this semester, access revoked" },
+      {
+        ...ctx,
+        expectedUpdatedAt: (await mod.listAdminAccounts())[0].updatedAt,
+        reason: "Graduated this semester, access revoked",
+      },
     );
     expect(changed.ok).toBe(true);
     expect(await mod.resolveOfficerSession(done.data.sessionToken)).toBeNull();
@@ -72,7 +76,10 @@ describe("officer session epoch", () => {
     );
     if (!invited.ok) throw new Error("invite failed");
     const first = invited.data.setupUrl.split("token=")[1] ?? "";
-    const resent = await mod.resendInvite(invited.data.account.id, ctx);
+    const resent = await mod.resendInvite(invited.data.account.id, {
+      ...ctx,
+      expectedUpdatedAt: invited.data.account.updatedAt,
+    });
     if (!resent.ok) throw new Error("resend failed");
     const second = resent.data.setupUrl.split("token=")[1] ?? "";
     expect(second).not.toBe(first);

@@ -22,7 +22,7 @@ import {
 } from "@/lib/auth/officer-session";
 import { ALL_ADMIN_SECTIONS, type AdminSection } from "@/components/admin/ui/sections";
 import { getAdminStore, getWriteCapability } from "./get-store";
-import { resolveRequestOrigin } from "@/lib/auth/request-origin";
+import { isAllowedRequestOrigin, resolveRequestOrigin } from "@/lib/auth/request-origin";
 import { primaryOwnsIdentifier } from "./primary-accounts";
 import { isExplicitSandbox } from "./data-mode";
 import { fail, ok, type AdminResult } from "./result";
@@ -123,8 +123,7 @@ export function __pendingSetupClaimsForTests(): number {
   return accountMutationChains.size;
 }
 
-// H2/M1: a stale writer retries against a fresh read (revocation always
-// lands); a resend never retries, so it can only conflict, never resurrect.
+// Only revocations retry after contention. Other edits need a fresh review.
 const ACCOUNT_WRITE_MAX_ATTEMPTS = 5;
 
 function chainAccountMutation<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -264,7 +263,7 @@ function parseStoredRow(value: unknown): StoredOfficerAccount | null {
     return null;
   }
   const epoch = typeof row.session_epoch === "number" ? row.session_epoch : 1;
-  const version = typeof row.version === "number" ? row.version : 1;
+  const version = typeof row.version === "number" ? row.version : 0;
   return {
     id: row.id,
     email: row.email,
@@ -278,8 +277,8 @@ function parseStoredRow(value: unknown): StoredOfficerAccount | null {
     lastSignInAt: typeof row.last_sign_in_at === "string" ? row.last_sign_in_at : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    // H2: rows written before the version migration read as generation 1.
-    version: Number.isSafeInteger(version) && version >= 1 ? version : 1,
+    // Missing generations cannot authorize a write, even against a first-generation row.
+    version: Number.isSafeInteger(version) && version >= 1 ? version : 0,
   };
 }
 
@@ -303,7 +302,7 @@ function copyStored(stored: StoredOfficerAccount): StoredOfficerAccount {
   return { ...stored, sections: [...stored.sections] };
 }
 
-async function findStoredByEmail(email: string): Promise<StoredOfficerAccount | null> {
+async function findStoredByEmail(email: string): Promise<StoredOfficerAccount | null | undefined> {
   const normalized = normalizeAdminEmail(email);
   if (!isLive()) {
     for (const stored of sandboxAccounts().values()) {
@@ -317,8 +316,9 @@ async function findStoredByEmail(email: string): Promise<StoredOfficerAccount | 
     `admin_accounts?email=eq.${encodeURIComponent(normalized)}&council_id=eq.${COUNCIL_ID}&select=*&limit=1`,
     "GET",
   );
-  if (!result.ok || !Array.isArray(result.data) || result.data.length !== 1) return null;
-  return parseStoredRow(result.data[0]);
+  if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return undefined;
+  if (result.data.length === 0) return null;
+  return parseStoredRow(result.data[0]) ?? undefined;
 }
 
 async function findStoredBySetupHash(hash: string): Promise<StoredOfficerAccount | null> {
@@ -343,7 +343,7 @@ async function findStoredBySetupHash(hash: string): Promise<StoredOfficerAccount
   return parseStoredRow(result.data[0]);
 }
 
-async function readStoredById(id: string): Promise<StoredOfficerAccount | null> {
+async function readStoredById(id: string): Promise<StoredOfficerAccount | null | undefined> {
   if (!isLive()) {
     const stored = sandboxAccounts().get(id) ?? null;
     return stored ? copyStored(stored) : null;
@@ -354,8 +354,10 @@ async function readStoredById(id: string): Promise<StoredOfficerAccount | null> 
     `admin_accounts?id=eq.${encodeURIComponent(id)}&council_id=eq.${COUNCIL_ID}&select=*&limit=1`,
     "GET",
   );
-  if (!result.ok || !Array.isArray(result.data) || result.data.length !== 1) return null;
-  return parseStoredRow(result.data[0]);
+  if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return undefined;
+  if (result.data.length === 0) return null;
+  const stored = parseStoredRow(result.data[0]);
+  return stored?.id === id && stored.version > 0 && stored.updatedAt.trim() ? stored : undefined;
 }
 
 type AccountAuditPayload = {
@@ -408,43 +410,59 @@ async function rpcSaveAccount(
     p_before: payload.before,
     p_after: payload.after,
   });
-  if (!result.ok) return { status: "error" };
-  if (!Array.isArray(result.data) || result.data.length !== 1) {
+  if (!result.ok) {
+    if (
+      expectedVersion === null &&
+      result.data &&
+      typeof result.data === "object" &&
+      "code" in result.data &&
+      result.data.code === "23505"
+    )
+      return { status: "conflict" };
+    return { status: "error" };
+  }
+  if (!Array.isArray(result.data) || result.data.length > 1) return { status: "error" };
+  if (result.data.length === 0) {
     // The function returns an empty set when the version moved (update) or
     // the row failed validation (insert). Updates report a conflict so a
     // stale writer retries or refuses instead of overwriting.
     return expectedVersion === null ? { status: "error" } : { status: "conflict" };
   }
   const saved = parseStoredRow(result.data[0]);
-  if (!saved) return { status: "error" };
+  if (
+    !saved ||
+    saved.id !== stored.id ||
+    !saved.updatedAt.trim() ||
+    saved.version !== (expectedVersion ?? 0) + 1
+  )
+    return { status: "error" };
   return { status: "ok", stored: saved };
+}
+
+// Keep the public sandbox version distinct even for simultaneous writes or clock rollback.
+function nextSandboxStamp(previous: string): string {
+  return new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString();
 }
 
 async function persistStored(
   stored: StoredOfficerAccount,
-  expectedUpdatedAt?: string,
-  audit?: AccountAuditPayload,
+  audit: AccountAuditPayload,
 ): Promise<"ok" | "conflict" | "error"> {
+  if (!stored.version) return "error";
   if (!isLive()) {
     // Sandbox candidate/publish (fix round 2): the caller passes an
     // unpublished candidate built from a fresh re-read. The audit runs
     // first; the map is only updated after the audit lands. A failed audit
     // publishes nothing, so a concurrent winner can never be rolled back.
     // The single mutation queue serializes same-process writers.
-    const baseVersion = audit?.before ? audit.before.version : stored.version - 1;
-    stored.version = Math.max(1, baseVersion + 1);
-    stored.updatedAt = new Date().toISOString();
-    if (audit && !(await recordAccountAudit(audit.action, stored, audit.before, audit.ctx))) {
+    stored.version += 1;
+    stored.updatedAt = nextSandboxStamp(stored.updatedAt);
+    if (!(await recordAccountAudit(audit.action, stored, audit.before, audit.ctx))) {
       return "error";
     }
     sandboxAccounts().set(stored.id, copyStored(stored));
     return "ok";
   }
-  if (!audit) {
-    logger.error("officer_account_audit_missing", { id: stored.id });
-    return "error";
-  }
-  void expectedUpdatedAt;
   const saved = await rpcSaveAccount(stored, stored.version, audit);
   if (saved.status !== "ok") return saved.status;
   // Adopt the database-assigned generation and stamp so the caller's public
@@ -458,25 +476,25 @@ async function persistStored(
 async function insertStored(
   stored: StoredOfficerAccount,
   audit: AccountAuditPayload,
-): Promise<boolean> {
+): Promise<"ok" | "conflict" | "error"> {
   if (!isLive()) {
     // Candidate/publish: audit first, publish only after it lands.
     stored.version = 1;
     stored.updatedAt = new Date().toISOString();
     if (!(await recordAccountAudit(audit.action, stored, audit.before, audit.ctx))) {
-      return false;
+      return "error";
     }
     sandboxAccounts().set(stored.id, copyStored(stored));
-    return true;
+    return "ok";
   }
   // M5: the app-generated id rides inside the RPC and the returned row is
   // the invite identity, so the result never refers to an id that was never
   // inserted. Change and audit commit together (M6).
   const saved = await rpcSaveAccount(stored, null, audit);
-  if (saved.status !== "ok") return false;
+  if (saved.status !== "ok") return saved.status;
   stored.version = saved.stored.version;
   stored.updatedAt = saved.stored.updatedAt;
-  return true;
+  return "ok";
 }
 
 function envOwnsEmail(email: string): boolean {
@@ -569,14 +587,14 @@ export function unlinkSandboxOfficerAccounts(
           ...current,
           officerId: officerId ?? null,
           version: current.version + 1,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nextSandboxStamp(current.updatedAt),
         });
       },
     );
     accounts.set(id, {
       ...account,
       officerId: null,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nextSandboxStamp(account.updatedAt),
       version: account.version + 1,
     });
   }
@@ -638,7 +656,6 @@ export async function inviteAdmin(
     account: OfficerAccountPublic;
     setupUrl: string;
     emailStatus: EmailStatus;
-    resent?: true;
   }>
 > {
   const checked = parseInviteAdminInput(input);
@@ -664,59 +681,14 @@ export async function inviteAdmin(
     return fail("upstream_error", "Primary account lookup is unavailable. No changes were saved.");
   }
   if (primaryOwned) return fail("conflict", OFFICER_GENERIC_CONFLICT);
-  const createOrRotate = async () => {
-    // DAL3c #16: a duplicate invite updates the existing account and rotates
-    // the link (resent-invite result) instead of creating a second account.
-    // A duplicate invite never reactivates an Off account (H2 fix round 2).
+  const create = async () => {
+    // Creation never edits access or rotates an existing setup link. Only a
+    // reviewed, version-bound resend may invalidate the previous link.
     const existing = await findStoredByEmail(email);
-    if (existing) {
-      let rotated: { account: OfficerAccountPublic; setupUrl: string } | null = null;
-      const outcome = await chainAccountMutation(existing.id, async () => {
-        const fresh = await readStoredById(existing.id);
-        if (!fresh) return fail("not_found", "Admin account was not found.");
-        if (!fresh.active) {
-          return fail(
-            "conflict",
-            "This access was turned off. Re-enable it before resending an invite.",
-          );
-        }
-        const before: StoredOfficerAccount = { ...fresh, sections: [...fresh.sections] };
-        if (typeof officerId === "string" || officerId === null)
-          fresh.officerId = officerId ?? null;
-        if (sections) fresh.sections = sections;
-        const token = newSetupToken();
-        fresh.setupTokenHash = hashSetupToken(token);
-        fresh.setupExpiresAt = new Date(Date.now() + OFFICER_SETUP_TTL_MS).toISOString();
-        // L3: a duplicate invite routes through the same atomic epoch update as
-        // an ordinary access edit, so removed privileges stop immediately.
-        // Resend never retries: a concurrent access-off wins and this conflicts.
-        fresh.sessionEpoch += 1;
-        const audit: AccountAuditPayload = { action: "account.resend", before, ctx };
-        const saved = await persistStored(fresh, before.updatedAt, audit);
-        if (saved === "conflict") {
-          return fail("conflict", "Someone changed this account. Reload and review.");
-        }
-        if (saved !== "ok") {
-          return fail(
-            "upstream_error",
-            "The invite could not be saved. Contact the administrator.",
-          );
-        }
-        rotated = { account: toPublic(fresh), setupUrl: `/access/setup?token=${token}` };
-        return ok(getWriteCapability().mode, { id: fresh.id });
-      });
-      if (!outcome.ok) return outcome;
-      if (!rotated)
-        return fail("upstream_error", "The invite could not be saved. Contact the administrator.");
-      const { account, setupUrl } = rotated;
-      const emailStatus = await inviteEmailStatus(email, setupUrl);
-      return ok(getWriteCapability().mode, {
-        account,
-        setupUrl,
-        emailStatus,
-        resent: true as const,
-      });
+    if (existing === undefined) {
+      return fail("upstream_error", "Account lookup is unavailable. No changes were saved.");
     }
+    if (existing) return fail("conflict", OFFICER_GENERIC_CONFLICT);
     const newToken = newSetupToken();
     const setupUrl = `/access/setup?token=${newToken}`;
     const now = new Date().toISOString();
@@ -735,11 +707,9 @@ export async function inviteAdmin(
       updatedAt: now,
       version: 1,
     };
-    const insert = () => insertStored(stored, { action: "account.invite", before: null, ctx });
-    const inserted = isLive()
-      ? await chainAccountMutation(`invite:${email}`, insert)
-      : await insert();
-    if (!inserted) {
+    const inserted = await insertStored(stored, { action: "account.invite", before: null, ctx });
+    if (inserted === "conflict") return fail("conflict", OFFICER_GENERIC_CONFLICT);
+    if (inserted !== "ok") {
       return fail("upstream_error", "The invite could not be saved. Contact the administrator.");
     }
     return ok(getWriteCapability().mode, {
@@ -749,8 +719,8 @@ export async function inviteAdmin(
     });
   };
   // Sandbox lookup and publication must share the normalized-email queue.
-  // Rotation then takes the existing account-ID queue and rereads the row.
-  return isLive() ? createOrRotate() : chainAccountMutation(`invite:${email}`, createOrRotate);
+  // The live database enforces uniqueness across processes.
+  return isLive() ? create() : chainAccountMutation(`invite:${email}`, create);
 }
 
 export type { UpdateAdminAccessInput } from "./validation";
@@ -760,15 +730,24 @@ export type EmailStatus = "sent" | "failed" | "not_configured" | "test_mode";
 
 async function inviteEmailStatus(email: string, setupUrl: string): Promise<EmailStatus> {
   if (!isLive()) return "test_mode";
-  const { getEmailSettings, sendEmail } = await import("./email");
-  const settings = await getEmailSettings();
-  if (!settings.keyConfigured) return "not_configured";
-  const sent = await sendEmail({
-    to: email,
-    subject: "Your council admin access",
-    text: `You were invited as a council admin. Set your password here: ${setupUrl}`,
-  });
-  return sent.ok ? "sent" : "failed";
+  try {
+    const { getEmailSettings, sendEmail } = await import("./email");
+    const settings = await getEmailSettings();
+    if (!settings.keyConfigured) return "not_configured";
+    const request = await headers();
+    const origin = request.get("origin");
+    if (!origin || !isAllowedRequestOrigin(origin, request.get("host"))) return "failed";
+    const link = new URL(setupUrl, origin).href;
+    const sent = await sendEmail({
+      to: email,
+      subject: "Your council admin access",
+      text: `You were invited as a council admin. Set your password here: ${link}`,
+    });
+    return sent.ok ? "sent" : "failed";
+  } catch {
+    // The account is already committed. Keep its link available for manual delivery.
+    return "failed";
+  }
 }
 
 export async function updateAdminAccess(
@@ -778,13 +757,26 @@ export async function updateAdminAccess(
 ): Promise<AdminResult<OfficerAccountPublic>> {
   const checked = parseUpdateAdminAccessInput(input);
   if (!checked.ok) return fail("invalid_input", "Access input is invalid.", checked.fieldErrors);
-  // H2/M1 fix round 2: sandbox serializes on the single mutation queue;
-  // live relies on the version CAS inside the RPC (no process-local lock).
-  // Turning access off retries past version conflicts so a concurrent
-  // resend can never win the race and leave a claimable invite behind.
-  const attemptAccess = async (): Promise<AdminResult<OfficerAccountPublic> | "retry"> => {
+  const expected = ctx.expectedUpdatedAt;
+  if (typeof expected !== "string" || !expected.trim())
+    return fail("conflict", "Reload and review this account before saving.");
+  // A submitted stale form must never overwrite a newer row. Only an
+  // already-reviewed revocation can follow a concurrent writer. In the
+  // sandbox the contention window starts when we enter the account queue.
+  const live = isLive();
+  const queued = live ? undefined : sandboxAccounts().get(id);
+  const queuedRevocation =
+    checked.value.active === false && queued?.active && queued.updatedAt === expected;
+  const attemptAccess = async (
+    retry: boolean,
+  ): Promise<AdminResult<OfficerAccountPublic> | "retry"> => {
     const fresh = await readStoredById(id);
+    if (fresh === undefined)
+      return fail("upstream_error", "Account lookup is unavailable. Reload and review.");
     if (!fresh) return fail("not_found", "Admin account was not found.");
+    const changed = fresh.updatedAt !== expected;
+    if (changed && !retry && !queuedRevocation)
+      return fail("conflict", "Someone changed this account. Reload and review.");
     const turningOff = checked.value.active === false && fresh.active;
     if (turningOff) {
       if (normalizeAdminEmail(ctx.actor) === fresh.email) {
@@ -802,7 +794,9 @@ export async function updateAdminAccess(
       ...fresh,
       sections: [...fresh.sections],
     };
-    if (checked.value.sections !== undefined) candidate.sections = checked.value.sections;
+    // Retry only the revocation. Never replay stale section grants.
+    if (!changed && !retry && checked.value.sections !== undefined)
+      candidate.sections = checked.value.sections;
     if (checked.value.active !== undefined) candidate.active = checked.value.active;
     const sectionsChanged =
       candidate.sections.length !== before.sections.length ||
@@ -817,8 +811,7 @@ export async function updateAdminAccess(
       candidate.setupTokenHash = null;
       candidate.setupExpiresAt = null;
     }
-    candidate.updatedAt = new Date().toISOString();
-    const accessSaved = await persistStored(candidate, before.updatedAt, {
+    const accessSaved = await persistStored(candidate, {
       action: "account.access",
       before,
       ctx,
@@ -827,22 +820,18 @@ export async function updateAdminAccess(
     if (accessSaved === "error") {
       return fail("upstream_error", "The account could not be saved. Contact the administrator.");
     }
-    return "retry";
+    return turningOff
+      ? "retry"
+      : fail("conflict", "Someone changed this account. Reload and review.");
   };
-  if (!isLive()) {
-    return chainAccountMutation(id, async () => {
-      for (let attempt = 0; attempt < ACCOUNT_WRITE_MAX_ATTEMPTS; attempt += 1) {
-        const result = await attemptAccess();
-        if (result !== "retry") return result;
-      }
-      return fail("conflict", "Someone changed this account. Reload and review.");
-    });
-  }
-  for (let attempt = 0; attempt < ACCOUNT_WRITE_MAX_ATTEMPTS; attempt += 1) {
-    const result = await attemptAccess();
-    if (result !== "retry") return result;
-  }
-  return fail("conflict", "Someone changed this account. Reload and review.");
+  const save = async () => {
+    for (let attempt = 0; attempt < ACCOUNT_WRITE_MAX_ATTEMPTS; attempt += 1) {
+      const result = await attemptAccess(attempt > 0);
+      if (result !== "retry") return result;
+    }
+    return fail("conflict", "Someone changed this account. Reload and review.");
+  };
+  return live ? save() : chainAccountMutation(id, save);
 }
 
 export async function resendInvite(
@@ -851,8 +840,9 @@ export async function resendInvite(
 ): Promise<
   AdminResult<{ account: OfficerAccountPublic; setupUrl: string; emailStatus: EmailStatus }>
 > {
-  // H2 fix round 2: a resend requires an Invited (not Off) account at write
-  // time and never retries past a version conflict, so a concurrent
+  if (typeof ctx.expectedUpdatedAt !== "string" || !ctx.expectedUpdatedAt.trim())
+    return fail("conflict", "Reload and review this account before resending.");
+  // A resend requires enabled access and never retries past a version conflict, so a concurrent
   // access-off always wins. Sandbox serializes on the mutation queue; live
   // relies on the RPC version CAS. Notification delivery happens after the
   // queue is released so a stalled mailer never blocks access-off/logout.
@@ -860,7 +850,11 @@ export async function resendInvite(
     AdminResult<{ candidate: StoredOfficerAccount; setupUrl: string }>
   > => {
     const stored = await readStoredById(id);
+    if (stored === undefined)
+      return fail("upstream_error", "Account lookup is unavailable. Reload and review.");
     if (!stored) return fail("not_found", "Admin account was not found.");
+    if (ctx.expectedUpdatedAt !== stored.updatedAt)
+      return fail("conflict", "Someone changed this account. Reload and review.");
     if (!stored.active) {
       return fail(
         "conflict",
@@ -873,8 +867,7 @@ export async function resendInvite(
     candidate.setupTokenHash = hashSetupToken(token);
     candidate.setupExpiresAt = new Date(Date.now() + OFFICER_SETUP_TTL_MS).toISOString();
     candidate.sessionEpoch += 1;
-    candidate.updatedAt = new Date().toISOString();
-    const resendSaved = await persistStored(candidate, before.updatedAt, {
+    const resendSaved = await persistStored(candidate, {
       action: "account.resend",
       before,
       ctx,
@@ -1004,7 +997,7 @@ export async function completeSetup(
       return;
     }
     candidate.version = before.version + 1;
-    candidate.updatedAt = candidate.lastSignInAt;
+    candidate.updatedAt = nextSandboxStamp(before.updatedAt);
     sandboxAccounts().set(candidate.id, candidate);
     const { issueOfficerSession } = await import("@/lib/auth/officer-session");
     const sessionToken = issueOfficerSession(candidate.id, candidate.sessionEpoch);
@@ -1115,7 +1108,7 @@ export async function recordOfficerSignIn(id: string): Promise<void> {
     if (!stored) return;
     const next = { ...stored };
     next.lastSignInAt = new Date().toISOString();
-    next.updatedAt = next.lastSignInAt;
+    next.updatedAt = nextSandboxStamp(stored.updatedAt);
     sandboxAccounts().set(id, next);
     return;
   }
@@ -1154,8 +1147,7 @@ export async function revokeOfficerSessions(
     const before = { ...stored, sections: [...stored.sections] };
     const candidate: StoredOfficerAccount = { ...stored, sections: [...stored.sections] };
     candidate.sessionEpoch += 1;
-    candidate.updatedAt = new Date().toISOString();
-    const saved = await persistStored(candidate, before.updatedAt, {
+    const saved = await persistStored(candidate, {
       action: "account.revoke",
       before,
       ctx: auditCtx,

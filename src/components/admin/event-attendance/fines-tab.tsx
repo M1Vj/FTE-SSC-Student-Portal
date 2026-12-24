@@ -21,6 +21,7 @@ export type FinesReport = {
   status: "PROVISIONAL" | "FINAL";
   generatedAt: string;
   reasons: string[];
+  advisory?: string;
   authorityReference: string;
   rows: {
     student: StudentIdentity;
@@ -160,7 +161,9 @@ export function FinesTab({
           </Button>
         </div>
       )}
-      <Card title={final ? "Everything is settled" : "What's left before this is final"}>
+      {fines.advisory && <p role="note">{fines.advisory}</p>}
+      <Card title={final ? "Checks at report time" : "What's left before this is final"}>
+        {!final && fines.reasons.length > 0 && <p>{fines.reasons.join(" ")}</p>}
         <ul className="ea-fines-checks">
           {checks.map((c) => (
             <li key={c.text} className={c.ok ? "is-ok" : "is-open"}>

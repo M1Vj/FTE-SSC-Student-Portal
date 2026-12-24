@@ -98,7 +98,7 @@ import type {
   MutationCtx,
   VersionedAdminOfficer as AdminOfficer,
 } from "./store";
-import { meetingStatus } from "./store";
+import { creationTermConflict, meetingStatus } from "./store";
 import {
   captureFeedbackContacts,
   recordFeedbackContact,
@@ -1746,6 +1746,8 @@ export class SandboxAdminStore implements AdminStore {
     const checked = parseCreateExpense(input, sandboxOptionValues("financeCategories", undefined));
     if (!checked.ok) return validationFailure("Expense input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
+    const conflict = creationTermConflict(ctx, state.termData?.activeTermId ?? CURRENT_TERM_ID);
+    if (conflict) return conflict;
     if (state.expenses.some((expense) => expense.receipt === checked.value.receipt)) {
       return fail("conflict", "That receipt number is already in use.");
     }
@@ -1876,14 +1878,20 @@ export class SandboxAdminStore implements AdminStore {
     return ok(this.mode, stampExpense(updated));
   }
 
-  async listRecords(): Promise<readonly AdminRecord[]> {
-    return getCurrentTermState().records.map((record) => stampRecord(record));
+  async listRecords(termId?: string): Promise<readonly AdminRecord[]> {
+    // Sandbox version stamps are keyed to the current term. Retry a raced page load.
+    const state = getCurrentTermState();
+    if (termId !== undefined && termId !== state.termData?.activeTermId)
+      throw new Error("The academic term changed. Reload Records.");
+    return state.records.map((record) => stampRecord(record));
   }
 
   async createRecord(input: CreateRecordInput, ctx: MutationCtx) {
     const checked = parseCreateRecord(input, sandboxOptionValues("documentTypes", undefined));
     if (!checked.ok) return validationFailure("Record input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
+    const conflict = creationTermConflict(ctx, state.termData?.activeTermId ?? CURRENT_TERM_ID);
+    if (conflict) return conflict;
     const id = nextId(allTermItems(state, "records"), "REC");
     const record: AdminRecord = { id, ...checked.value, status: "Draft" };
     state.records.unshift(record);

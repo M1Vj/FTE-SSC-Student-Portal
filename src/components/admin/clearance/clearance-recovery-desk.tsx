@@ -31,8 +31,6 @@ export type ClearanceRecoveryDeskProps = Omit<
   onAdmit: (
     request: SignoffRequest | ManualVerificationRequest | RevokeSignoffRequest,
   ) => Promise<boolean>;
-  /** Keeps page navigation from discarding unresolved operations. */
-  onRecoveryBlockedChange?: (blocked: boolean) => void;
 };
 
 const checking = "Checking this student's last save before enabling clearance actions.";
@@ -41,19 +39,14 @@ const waiting =
 const unavailable =
   "We could not safely confirm this student's save status. Actions remain locked. Check the original save status to try the read-only check again.";
 
-/** No production route mounts this component yet. Each authorized identity/scope
- * gets an isolated subtree; no request payload is persisted in browser storage. */
+/** Each authorized identity/scope gets an isolated subtree. No request payload
+ * is persisted in browser storage. */
 export function ClearanceRecoveryDesk(props: ClearanceRecoveryDeskProps) {
   if (!props.sessionKey.trim()) return <p role="alert">Sign in again before opening clearance.</p>;
   return <RecoverySession key={props.sessionKey} {...props} />;
 }
 
-function RecoverySession({
-  onInspectFence,
-  onAdmit,
-  onRecoveryBlockedChange,
-  ...props
-}: ClearanceRecoveryDeskProps) {
+function RecoverySession({ onInspectFence, onAdmit, ...props }: ClearanceRecoveryDeskProps) {
   const [initial] = useState(() => structuredClone(props.initialCases));
   const live = useRef(false);
   const generation = useRef(0);
@@ -66,9 +59,7 @@ function RecoverySession({
   );
   const [restored, setRestored] = useState<ClearanceCase[]>(initial);
   const [blocked, setBlocked] = useState<string[]>(() => initial.map((item) => item.id));
-  useEffect(() => {
-    onRecoveryBlockedChange?.(blocked.length > 0);
-  }, [blocked, onRecoveryBlockedChange]);
+  // Read failures lock individual cases. Only local operations can pin the page.
   const setFence = (id: string, message: string) => {
     ready.current.delete(id);
     if (!live.current) return;
@@ -92,7 +83,7 @@ function RecoverySession({
         !Number.isSafeInteger(fence.observedVersion) ||
         fence.observedVersion < 0
       ) {
-        setFence(id, waiting);
+        setFence(id, fence.status === "pending" ? waiting : unavailable);
         throw Error("Save remains unconfirmed");
       }
       const after = await props.onRefresh(id);
@@ -160,7 +151,7 @@ function RecoverySession({
       throw Error("Clearance actions are locked");
     inFlight.current.add(id);
     leases.current.set(id, (leases.current.get(id) ?? 0) + 1);
-    setFence(id, waiting);
+    setFence(id, "Saving this decision. Wait for confirmation before taking another action.");
     try {
       // Freeze original inputs: callbacks cannot change the command after admission.
       const original = structuredClone(request);
@@ -176,6 +167,9 @@ function RecoverySession({
       // Leave the fence closed until a fresh inspection/projection. No automatic
       // replay; the workspace alone validates receipt and optional save-and-next.
       return receipt;
+    } catch (error) {
+      if (live.current && generation.current === epoch) setFence(id, waiting);
+      throw error;
     } finally {
       inFlight.current.delete(id);
     }
@@ -190,11 +184,15 @@ function RecoverySession({
       throw Error("Resolution unavailable");
     inFlight.current.add(id);
     leases.current.set(id, (leases.current.get(id) ?? 0) + 1);
-    setFence(id, waiting);
+    setFence(id, "Checking the pending request. Clearance actions remain locked.");
     try {
       const result = await action();
       if (!live.current || generation.current !== epoch) throw Error("Session changed");
+      setFence(id, "Refresh status before making another decision for this student.");
       return result;
+    } catch (error) {
+      if (live.current && generation.current === epoch) setFence(id, unavailable);
+      throw error;
     } finally {
       inFlight.current.delete(id);
     }

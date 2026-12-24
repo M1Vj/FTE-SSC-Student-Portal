@@ -24,16 +24,25 @@ export async function createRecordAction(
   _previous: AdminResult<AdminRecord> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminRecord>> {
-  const fields = parseFormData(formData, ["title", "type", "docDate", "filePath"]);
+  const fields = parseFormData(formData, [
+    "title",
+    "type",
+    "docDate",
+    "filePath",
+    "expectedTermId",
+  ]);
   if (!fields.ok) return fail("invalid_input", "Record input is invalid.", fields.fieldErrors);
-  const checked = parseCreateRecord(
-    fields.value,
-    typeof fields.value.type === "string" ? [fields.value.type] : [],
-  );
+  const { expectedTermId, ...input } = fields.value;
+  const term = parseId(expectedTermId, 128);
+  if (!term.ok) return fail("invalid_input", "Reload Records and review the academic term.");
+  const checked = parseCreateRecord(input, typeof input.type === "string" ? [input.type] : []);
   if (!checked.ok) return fail("invalid_input", "Record input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-records");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().createRecord(checked.value, guarded.data);
+  const result = await getAdminStore().createRecord(checked.value, {
+    ...guarded.data,
+    expectedTermId: term.value,
+  });
   if (result.ok) revalidateRecords();
   return result;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type QrScanner from "qr-scanner";
 import type { PublicAttendanceEvent, AttendanceRecord } from "@/domain/event-attendance";
 import {
@@ -61,6 +61,8 @@ import {
 import { createScannerPause } from "./scanner-pause";
 import { FIELD_LABELS, WALKIN_REASONS } from "@/domain/event-attendance";
 const endpoint = "/api/admin/event-attendance/scanner";
+const clearReadError =
+  "Offline data was cleared, but current local status could not be re-checked. Reopen or check pending scans before leaving this device.";
 type Result = {
   kind: "recorded" | "duplicate" | "pending" | "error";
   message: string;
@@ -145,6 +147,18 @@ function summarizeQueue(attempts: readonly QueuedAttempt[]) {
   const pending = attempts.filter((attempt) => !attempt.ack).length;
   return { pending, review: attempts.length - pending };
 }
+// Do not settle any part of a batch until every submitted attempt has one known outcome.
+function matchesBatch(acks: unknown, batch: readonly QueuedAttempt[]): acks is SyncAck[] {
+  if (!Array.isArray(acks) || acks.length !== batch.length) return false;
+  const remaining = new Set(batch.map((attempt) => attempt.attemptId));
+  return acks.every(
+    (ack) =>
+      ack &&
+      remaining.delete(ack.attemptId) &&
+      ["accepted", "already recorded", "rejected", "needs review"].includes(ack.status) &&
+      (ack.message === undefined || typeof ack.message === "string"),
+  );
+}
 const maxAdmissionIdLength = 256;
 function boundAdmissionHeader(value: unknown): string | undefined {
   return typeof value === "string" &&
@@ -202,6 +216,12 @@ async function scannerRequest<T>(url: string, body?: unknown, admissionId?: stri
     throw new RequestError(AUTH_SIGNIN_MESSAGE, 401);
   }
   const data = await response.json().catch(() => {
+    // A truncated rejection is still a rejection, even if the error message was lost.
+    if (!response.ok)
+      throw new RequestError(
+        response.status === 429 ? "Too many scans. Wait a moment." : "Attendance request failed.",
+        response.status,
+      );
     throw new TransportError(
       "Response interrupted. Your prepared queue will be used when possible.",
     );
@@ -292,7 +312,7 @@ export function EventScanner({
   const [cameraError, setCameraError] = useState<"" | "blocked" | "missing">("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<QueuedAttempt[]>([]);
-  const [queueCounts, setQueueCounts] = useState({ pending: 0, review: 0 });
+  const [queueCounts, setQueueCounts] = useState<ReturnType<typeof summarizeQueue> | null>(null);
   const [pendingReleaseCount, setPendingReleaseCount] = useState(0);
   const [sessionClosed, setSessionClosed] = useState(false);
   const [snapshot, setSnapshot] = useState<OfflineSnapshot>();
@@ -315,10 +335,31 @@ export function EventScanner({
     renewed: boolean;
   } | null>(null);
   const [clearingBusy, setClearingBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const prepareInFlight = useRef(false);
+  const undoInFlight = useRef(false);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const walkinInFlight = useRef(false);
   const [resolving, setResolving] = useState<QueuedAttempt | null>(null);
   const [walkin, setWalkin] = useState(false);
   const [walkinBusy, setWalkinBusy] = useState(false);
   const [walkinError, setWalkinError] = useState("");
+  const cameraPaused = Boolean(
+    findOpen ||
+    pendingSession ||
+    walkin ||
+    walkinBusy ||
+    resolving ||
+    discardPrompt ||
+    clearingBusy ||
+    undoBusy ||
+    (mode === "desk" && (query || lookupStatus)),
+  );
+  // A running decoder keeps its original callback across renders.
+  const pauseFrames = useRef(false);
+  useLayoutEffect(() => {
+    pauseFrames.current = cameraPaused;
+  }, [cameraPaused]);
   const [lastUndo, setLastUndo] = useState<{
     recordId: string;
     until: number;
@@ -567,6 +608,13 @@ export function EventScanner({
       applyScopeState(scope);
       return scope;
     } catch {
+      if (
+        live.current &&
+        session.isCurrent() &&
+        scopeEpoch.current === epoch &&
+        seq > scopeAppliedSeq.current
+      )
+        setQueueCounts(null);
       return null;
     }
   }, [actor, applyScopeState, event.code, session, settlementWriteGuard]);
@@ -693,11 +741,12 @@ export function EventScanner({
         if (!navigator.onLine || !canUseRoster() || !(await verifySession())) break;
         attempted += 1;
         try {
-          await request(endpoint, {
+          const result = await request<{ ok: boolean }>(endpoint, {
             action: "clear-device",
             code: event.code,
             deviceId: release.deviceId,
           });
+          if (result?.ok !== true) throw new Error("Device release was not confirmed.");
         } catch (e) {
           if (isAuthDenial(e)) {
             if (live.current && (await session.verify())) {
@@ -764,9 +813,19 @@ export function EventScanner({
     }
   }
   async function sync(options?: { manual?: boolean }) {
-    if (syncing.current || !canUseRoster()) return;
+    if (!canUseRoster()) return;
+    if (syncing.current) {
+      if (options?.manual) setNotice("Sync is already in progress.");
+      return;
+    }
     if (!navigator.onLine) {
-      await reconcileScope();
+      const scope = await reconcileScope();
+      if (options?.manual && canUseRoster())
+        setNotice(
+          scope
+            ? "Reconnect to sync. Keep this scanner open."
+            : "Could not check saved scans. Reopen this scanner before clearing data.",
+        );
       return;
     }
     if (!options?.manual && Date.now() < retryAt.current) {
@@ -819,10 +878,18 @@ export function EventScanner({
           if (options?.manual && live.current && session.isCurrent() && !denied.current) {
             setNotice("Cleared offline list released on the server.");
           }
+        } else if (options?.manual && canUseRoster()) {
+          setNotice((current) =>
+            typeof current === "string" && current.startsWith("Synced:")
+              ? current
+              : all.length
+                ? "No scans waiting to upload. Check the scans marked for review."
+                : "No scans waiting to upload.",
+          );
         }
         return;
       }
-      const data = await request<{ acks: SyncAck[] }>(endpoint, {
+      const data = await request<{ acks: unknown }>(endpoint, {
         action: "sync",
         code: event.code,
         attempts: batch.map(({ actor: _actor, code: _code, ack: _ack, ...attempt }) => {
@@ -833,6 +900,7 @@ export function EventScanner({
         }),
       });
       if (!session.isCurrent()) return;
+      if (!matchesBatch(data?.acks, batch)) throw new Error("Incomplete sync response.");
       await acknowledge(actor, event.code, data.acks, settlementWriteGuard);
       retry.current = 0;
       retryAt.current = 0;
@@ -1072,8 +1140,12 @@ export function EventScanner({
     );
     if (!registration) throw new Error("Not registered / revoked / wrong event in prepared list.");
     const session = s.sessions.find((s) => s.id === attemptSessionId);
-    const now = Date.now();
-    if (!session || now < Date.parse(session.opensAt) || now >= Date.parse(session.closesAt))
+    // A gateway timeout may have crossed the close boundary after the pass was scanned.
+    const captured = Date.parse(capturedAt);
+    if (
+      !session ||
+      !(captured >= Date.parse(session.opensAt) && captured < Date.parse(session.closesAt))
+    )
       throw new Error("Session is closed. Use a reasoned manual correction.");
     if (!snapshotStillValid()) {
       if (Date.now() >= expiresAtMs) handleSnapshotExpiry();
@@ -1122,14 +1194,31 @@ export function EventScanner({
       hint:
         saved === "recorded"
           ? "This student is in the last synced list."
-          : "Reconnect to sync this scan.",
+          : navigator.onLine
+            ? "Waiting for sync. Attendance is not confirmed yet."
+            : "Reconnect to sync this scan.",
       ...(student ? { student } : {}),
     });
     const validBeforePending = snapshotStillValid();
     if (!validBeforePending && Date.now() >= expiresAtMs) handleSnapshotExpiry();
     setResult(offlineResult(validBeforePending ? registration.student : undefined));
-    await refreshPending().catch(() => {});
+    const refreshed = await refreshPending().catch(() => null);
+    if (!refreshed && canUseRoster()) setQueueCounts(null);
     if (!validBeforePending || !canUseRoster() || !(await verifySession())) return undefined;
+    if (
+      saved === "queued" &&
+      refreshed?.some(
+        (row) =>
+          row.sessionId === attemptSessionId && row.registrationId === registration.id && row.ack,
+      )
+    ) {
+      setResult({
+        kind: "error",
+        message: "This scan needs review.",
+        hint: "Ask the event lead to check this scan before recording a correction.",
+      });
+      return;
+    }
     if (!snapshotStillValid()) {
       if (Date.now() >= expiresAtMs) handleSnapshotExpiry();
       setResult((current) =>
@@ -1147,6 +1236,7 @@ export function EventScanner({
   }
   async function scan(token?: string, registrationId?: string) {
     if (inFlight.current || !canUseRoster()) return;
+    const capturedAt = new Date().toISOString();
     inFlight.current = true;
     let busyActive = false;
     let outcome: FeedbackKind | null = null;
@@ -1213,6 +1303,24 @@ export function EventScanner({
             ack = undefined;
           } else {
             ack = recentScanAck(scanAck.current, token, selection.current, postNow);
+            const studentId = ack?.student?.studentId;
+            const registration = durable.snapshot.registrations.find(
+              (r) => r.student.studentId === studentId,
+            );
+            const queued = durable.attempts.find(
+              (a) => a.sessionId === selection.current && a.registrationId === registration?.id,
+            );
+            if (ack && queued) {
+              setResult({
+                kind: queued.ack ? "error" : "pending",
+                message: queued.ack ? "This scan needs review." : "Already scanned just now",
+                hint: queued.ack
+                  ? "Ask the event lead to check this scan before recording a correction."
+                  : "Waiting for sync. Attendance is not confirmed yet.",
+                student: ack.student,
+              });
+              return;
+            }
           }
         }
         if (ack) {
@@ -1233,7 +1341,6 @@ export function EventScanner({
       setBusy(true);
       setFindOpen(false);
       const attemptId = crypto.randomUUID();
-      const capturedAt = new Date().toISOString();
       outcome = "error";
       const attemptSessionId = selection.current;
       const acknowledge = (
@@ -1347,7 +1454,10 @@ export function EventScanner({
         }
         if (!canUseRoster() || !(await verifySession())) return;
         let failure = e;
-        if (e instanceof TransportError) {
+        if (
+          e instanceof TransportError ||
+          (e instanceof RequestError && [502, 503, 504].includes(e.status))
+        ) {
           try {
             await runOffline();
             return;
@@ -1387,12 +1497,18 @@ export function EventScanner({
       if (!(await verifySession())) return;
       const { default: Scanner } = await import("qr-scanner");
       if (!isCurrent() || !(await verifySession()) || !video.current) return;
-      const instance = new Scanner(video.current, (r) => void scan(r.data), {
-        preferredCamera: "environment",
-        maxScansPerSecond: 10,
-        returnDetailedScanResult: true,
-        highlightScanRegion: true,
-      });
+      const instance = new Scanner(
+        video.current,
+        (r) => {
+          if (isCurrent() && !pauseFrames.current) return scan(r.data);
+        },
+        {
+          preferredCamera: "environment",
+          maxScansPerSecond: 10,
+          returnDetailedScanResult: true,
+          highlightScanRegion: true,
+        },
+      );
       scanner.current = instance;
       await instance.start();
       if (!isCurrent() || !(await verifySession()) || scanner.current !== instance) {
@@ -1416,12 +1532,14 @@ export function EventScanner({
     if (clearing.current) return;
     clearing.current = true;
     setClearingBusy(true);
+    let cleared = false;
     try {
       if (!canUseRoster() || !(await verifySession())) {
         if (live.current) setDiscardPrompt(null);
         return;
       }
       await clearOffline(actor, event.code, confirmedDiscard, rosterWriteGuard);
+      cleared = true;
       if (!canUseRoster()) {
         if (live.current) setDiscardPrompt(null);
         return;
@@ -1429,6 +1547,9 @@ export function EventScanner({
       bumpScopeEpoch();
       setTrackedSnapshotExpiry();
       setDiscardPrompt(null);
+      setQueueCounts(null);
+      setPending([]);
+      setResolving(null);
       pendingSnapshotExpiry.current = false;
       snap.current = undefined;
       scanAck.current = undefined;
@@ -1495,17 +1616,19 @@ export function EventScanner({
       } else if (remaining.length > 0) {
         setNotice(
           attemptedOnlineDrain
-            ? "Offline data cleared locally, but the server could not release this device yet. Keep this page online or clear again later so the absentee list stops waiting for this phone."
-            : "Offline data cleared. Reconnect and clear again so the absentee list stops waiting for this phone.",
+            ? "Offline data cleared locally. Keep this page online or use Sync now to finish releasing the device."
+            : "Offline data cleared. Use Sync now when online to finish releasing the device. Reconnect and clear again only if you also want to remove newer data.",
         );
       } else if (attemptedOnlineDrain && !finalScope) {
-        setNotice(
-          "Offline data was cleared, but current local status could not be re-checked. Reopen or check pending scans before leaving this device.",
-        );
+        setNotice(clearReadError);
       } else {
         setNotice("Offline data cleared from this phone.");
       }
     } catch (e) {
+      if (cleared) {
+        if (canUseRoster()) setNotice(clearReadError);
+        return;
+      }
       if (e instanceof PendingOfflineEvidenceError && canUseRoster()) {
         await reconcileScope().catch(() => {});
         if (canUseRoster()) {
@@ -1609,8 +1732,10 @@ export function EventScanner({
     }
   }
   async function prepareOffline() {
+    if (prepareInFlight.current || !canUseRoster()) return;
     setMoreOpen(false);
-    if (!canUseRoster() || !(await verifySession())) return;
+    prepareInFlight.current = true;
+    setPreparing(true);
     const drainStalePrepare = async (): Promise<boolean> => {
       await reconcileScope();
       if (navigator.onLine && canUseRoster()) {
@@ -1695,6 +1820,7 @@ export function EventScanner({
       return { authHandled: false, capacityFull: false, compensated: true };
     };
     try {
+      if (!(await verifySession())) return;
       if (navigator.onLine && pendingReleasesRef.current.length > 0) {
         const preDrain = await drainPendingReleases({ waitIfBusy: true });
         if (!live.current || !(await session.verify())) return;
@@ -1846,16 +1972,20 @@ export function EventScanner({
         return;
       }
       if (canUseRoster()) setNotice(e as Error);
+    } finally {
+      prepareInFlight.current = false;
+      if (live.current) setPreparing(false);
     }
   }
   async function recordWalkin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (walkinBusy || !canUseRoster()) return;
+    if (walkinInFlight.current || !canUseRoster()) return;
     const data = new FormData(e.currentTarget);
     if (data.get("idChecked") !== "on") {
       setWalkinError("Check the student's physical school ID first.");
       return;
     }
+    walkinInFlight.current = true;
     setWalkinBusy(true);
     setWalkinError("");
     try {
@@ -1904,6 +2034,7 @@ export function EventScanner({
       );
       giveFeedback("error", feedbackRef.current);
     } finally {
+      walkinInFlight.current = false;
       if (live.current) setWalkinBusy(false);
     }
   }
@@ -1932,8 +2063,8 @@ export function EventScanner({
     );
 
   const nextSessionTitle = event.sessions.find((s) => s.id === pendingSession)?.title;
-  const pendingCount = queueCounts.pending;
-  const reviewCount = queueCounts.review;
+  const pendingCount = queueCounts?.pending;
+  const reviewCount = queueCounts?.review;
   const offlineReady = Boolean(
     snapshot &&
     snapshot.actor === actor &&
@@ -1947,14 +2078,17 @@ export function EventScanner({
   const queueStatus = (
     <div className="ea-scanner-queue" aria-live="polite">
       <p className="ea-scanner-pending">
-        Saved on this phone: {pendingCount} · Needs review: {reviewCount}
+        {queueCounts
+          ? `Saved on this phone: ${pendingCount} · Needs review: ${reviewCount}`
+          : "Saved scan counts unavailable. Check again before clearing data."}
       </p>
+      {preparing && <p>Preparing offline list…</p>}
       {!online && camera && <p className="ea-scanner-offline">{offlineNote}</p>}
-      {reviewCount > 0 && <p>Ask the event lead to review flagged scans.</p>}
+      {!!reviewCount && <p>Ask the event lead to review flagged scans.</p>}
       {pendingReleaseCount > 0 && (
         <p className="ea-scanner-release-pending">
           {online
-            ? "Cleared offline list is still waiting for server release. Stay online or use Clear offline data again."
+            ? "Cleared offline list is still waiting for server release. Stay online or use Sync now."
             : "Cleared offline list will finish releasing on the server when you reconnect."}
         </p>
       )}
@@ -1974,7 +2108,7 @@ export function EventScanner({
         <SelectField
           label="Scanner session"
           value={sessionId}
-          disabled={busy || accessDenied}
+          disabled={busy || walkinBusy || accessDenied}
           onChange={(e) => {
             if (inFlight.current || denied.current) return;
             setPendingSession(e.target.value);
@@ -1988,7 +2122,8 @@ export function EventScanner({
           ))}
         </SelectField>
         <p className="ea-scanner-session">
-          {camera ? "Scanning" : "Session:"} <strong>{sessionTitle}</strong>
+          {camera ? (cameraPaused ? "Scanning paused ·" : "Scanning") : "Session:"}{" "}
+          <strong>{sessionTitle}</strong>
           {(() => {
             const closes = event.sessions.find((s) => s.id === sessionId)?.closesAt;
             return closes
@@ -2068,7 +2203,7 @@ export function EventScanner({
         )}
         {!result && camera && (
           <p className="ea-scan-ready" aria-hidden="true">
-            Ready for next pass
+            {cameraPaused ? "Scanning paused" : "Ready for next pass"}
           </p>
         )}
         {result && (
@@ -2105,25 +2240,39 @@ export function EventScanner({
         {lastUndo && (
           <Button
             className="ea-scanner-undo"
+            disabled={undoBusy || busy || walkinBusy}
             onClick={async () => {
-              if (!canUseRoster() || !(await verifySession())) return;
+              if (
+                undoInFlight.current ||
+                inFlight.current ||
+                !canUseRoster() ||
+                Date.now() >= lastUndo.until
+              )
+                return;
+              undoInFlight.current = true;
+              setUndoBusy(true);
               const target = lastUndo;
               try {
-                await request(endpoint, {
+                if (!(await verifySession())) return;
+                const reply = await request<{ ok: boolean }>(endpoint, {
                   action: "undo",
                   code: event.code,
                   recordId: target.recordId,
                 });
+                if (reply?.ok !== true)
+                  throw new Error("Undo was not confirmed. Check attendance before retrying.");
                 if (!canUseRoster() || !(await verifySession())) return;
+                setCounts((c) => ({ ...c, [sessionId]: Math.max(0, (c[sessionId] ?? 1) - 1) }));
+                if (selection.current !== sessionId) return;
                 scanAck.current = undefined;
                 failedScan.current = undefined;
-                setLastUndo(null);
+                setNotice("");
+                setLastUndo((latest) => (latest === target ? null : latest));
                 setResult({
                   kind: "pending",
                   message: `Undone: ${target.name}`,
                   hint: "The undo is saved in the history.",
                 });
-                setCounts((c) => ({ ...c, [sessionId]: Math.max(0, (c[sessionId] ?? 1) - 1) }));
               } catch (e) {
                 if (isAuthDenial(e)) {
                   if (live.current && (await session.verify())) {
@@ -2132,7 +2281,15 @@ export function EventScanner({
                   }
                   return;
                 }
-                if (canUseRoster()) setNotice(e as Error);
+                if (canUseRoster())
+                  setNotice(
+                    e instanceof TransportError
+                      ? "Undo was not confirmed. Check attendance before retrying."
+                      : (e as Error),
+                  );
+              } finally {
+                undoInFlight.current = false;
+                if (live.current) setUndoBusy(false);
               }
             }}
           >
@@ -2190,7 +2347,9 @@ export function EventScanner({
           >
             Stop camera
           </Button>
-          <Button onClick={() => void prepareOffline()}>Prepare offline</Button>
+          <Button disabled={preparing || accessDenied} onClick={() => void prepareOffline()}>
+            Prepare offline
+          </Button>
           <Button
             onClick={() => {
               setMoreOpen(false);
@@ -2231,12 +2390,21 @@ export function EventScanner({
               required
               maxLength={120}
               onChange={(e) => {
-                if (!denied.current) setQuery(e.target.value);
+                if (denied.current) return;
+                searchSeq.current += 1;
+                setQuery(e.target.value);
+                setMatches([]);
+                setLookupStatus("");
+                setWalkin(false);
+                setWalkinError("");
               }}
             />
             <Button type="submit" disabled={searching || walkinBusy || accessDenied}>
               Search registrations
             </Button>
+            {camera && mode === "desk" && query && (
+              <p className="ea-hint">Clear the search field to resume camera scanning.</p>
+            )}
           </form>
           <p role="status">
             {lookupStatus === "complete"
@@ -2251,7 +2419,10 @@ export function EventScanner({
                 <span>
                   {r.student.studentId} · {r.student.name} · {r.student.program}
                 </span>
-                <Button disabled={busy || accessDenied} onClick={() => void scan(undefined, r.id)}>
+                <Button
+                  disabled={busy || undoBusy || walkinBusy || accessDenied}
+                  onClick={() => void scan(undefined, r.id)}
+                >
                   Record {r.student.studentId}
                 </Button>
               </div>
@@ -2300,7 +2471,12 @@ export function EventScanner({
                   {walkinError}
                 </p>
               )}
-              <PendingButton type="submit" pending={walkinBusy} pendingLabel="Recording">
+              <PendingButton
+                type="submit"
+                disabled={!online || accessDenied || busy || undoBusy}
+                pending={walkinBusy}
+                pendingLabel="Recording"
+              >
                 Record walk-in for {sessionTitle}
               </PendingButton>
             </form>
@@ -2322,7 +2498,9 @@ export function EventScanner({
             </Button>
             <Button
               variant="primary"
+              disabled={!nextSessionTitle || busy || walkinBusy}
               onClick={() => {
+                if (inFlight.current || walkinInFlight.current || !nextSessionTitle) return;
                 selection.current = pendingSession;
                 setSessionId(pendingSession);
                 setResult(null);
@@ -2352,7 +2530,7 @@ export function EventScanner({
           description={
             discardPrompt?.renewed
               ? "New unsynced or needs-review scans were saved on this phone before clearing finished. Cancel to sync first, or discard all remaining scans from this phone for good."
-              : `${discardPrompt?.error.message ?? ""} Discarding removes them from this phone for good.`
+              : `${queueCounts ? `${queueCounts.pending} waiting to upload · ${queueCounts.review} needing review. ` : ""}${discardPrompt?.error.message ?? ""} Discarding removes them from this phone for good.`
           }
           confirmLabel="Discard and clear"
           busy={clearingBusy}
@@ -2398,14 +2576,19 @@ export function EventScanner({
               };
             }
             try {
-              await request(endpoint, {
+              const reply = await request<{ ok: boolean }>(endpoint, {
                 action: "reconcile",
                 code: event.code,
                 attempt: target,
                 reason,
               });
               if (!session.isCurrent()) return;
+              if (reply?.ok !== true)
+                throw new Error(
+                  "Resolution was not confirmed. The scan is still saved for review.",
+                );
               await resolveAttempt(actor, event.code, target.attemptId, settlementWriteGuard);
+              scanAck.current = undefined;
               if (!live.current || !session.isCurrent()) return;
               await reconcileScope();
               if (!live.current || !session.isCurrent()) return;

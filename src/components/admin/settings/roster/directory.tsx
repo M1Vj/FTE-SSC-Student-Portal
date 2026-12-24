@@ -39,6 +39,32 @@ function useMedia(query: string) {
 }
 const defaults = { query: "", program: "", year: "", view: "active" };
 type Sort = { field: Field; descending: boolean; order: Map<string, number> };
+function filteredRows(
+  rows: Row[],
+  filters: typeof defaults,
+  sortBy?: Sort,
+  baseline?: Map<string, Row>,
+) {
+  const terms = searchTerms(filters.query);
+  const result = rows.filter((current) => {
+    if (filters.view === "changes" && !marker(current)) return false;
+    if (filters.view === "active" && current.archived) return false;
+    if (filters.view === "archived" && !current.archived) return false;
+    // Keep a cell in place as its text is edited, never across a roster refresh.
+    const before = baseline?.get(current.id);
+    const row = before && before.revision === current.revision ? before : current;
+    return (
+      (!filters.program || filters.program === row.program) &&
+      (!filters.year || filters.year === row.year) &&
+      isMatch(terms, row.name, row.studentId)
+    );
+  });
+  if (sortBy)
+    result.sort(
+      (left, right) => (sortBy.order.get(left.id) ?? -1) - (sortBy.order.get(right.id) ?? -1),
+    );
+  return result;
+}
 type Bulk = "year" | "program";
 const directions: Record<Field, [string, string]> = {
   studentId: ["low to high", "high to low"],
@@ -102,6 +128,7 @@ export function Directory({
   changes,
   extended,
   locked,
+  refreshRequired,
   apply,
   createRow,
   undo,
@@ -119,6 +146,7 @@ export function Directory({
   changes: Row[];
   extended: boolean;
   locked: boolean;
+  refreshRequired: boolean;
   apply: (updates: Row[]) => boolean;
   createRow: () => Row;
   undo: (redo: boolean) => void;
@@ -157,25 +185,11 @@ export function Directory({
   const [jump, setJump] = useState<Jump | null>(null);
   const [notice, notify] = useState("");
   const all = useMemo(() => combine(saved, changes), [saved, changes]);
-  const visible = useMemo(() => {
-    const terms = searchTerms(filters.query);
-    const result = all.filter((current) => {
-      const row = baseline.get(current.id) ?? current;
-      if (filters.view === "changes" && !marker(current)) return false;
-      if (filters.view === "active" && row.original?.archived) return false;
-      if (filters.view === "archived" && !row.original?.archived) return false;
-      return (
-        (!filters.program || filters.program === row.program) &&
-        (!filters.year || filters.year === row.year) &&
-        isMatch(terms, row.name, row.studentId)
-      );
-    });
-    if (sortBy)
-      result.sort(
-        (left, right) => (sortBy.order.get(left.id) ?? -1) - (sortBy.order.get(right.id) ?? -1),
-      );
-    return result;
-  }, [all, filters, sortBy, baseline]);
+  const visible = useMemo(
+    () => filteredRows(all, filters, sortBy, baseline),
+    [all, filters, sortBy, baseline],
+  );
+  const savedView = useMemo(() => filteredRows(saved, filters, sortBy), [saved, filters, sortBy]);
   const rows = useMemo(() => (locked ? visible : [insertion, ...visible]), [visible, locked]);
   const selection = locate(rows, requestedSelection);
   function select(range: Range) {
@@ -243,11 +257,12 @@ export function Directory({
         end: { row: rows.length - 1, column: columns.length - 1 },
       });
   }
-  function download() {
+  function download(draft: boolean) {
+    const records = draft ? visible : savedView;
     const link = document.createElement("a");
-    link.download = "student-roster.csv";
+    link.download = `student-roster-${draft ? "draft" : "saved"}-${filters.view}.csv`;
     link.href = URL.createObjectURL(
-      new Blob(["\ufeff", delimited(visible, ",", extended)], { type: "text/csv;charset=utf-8" }),
+      new Blob(["\ufeff", delimited(records, ",", extended)], { type: "text/csv;charset=utf-8" }),
     );
     link.click();
     URL.revokeObjectURL(link.href);
@@ -286,7 +301,7 @@ export function Directory({
         title={unsaved ? "No unsaved changes" : "No students match"}
         description={unsaved ? undefined : "Try another name or ID, or clear the filters."}
       >
-        <Button onClick={() => filter(defaults)}>Show active students</Button>
+        <Button onClick={() => filter({ ...defaults, view: "all" })}>Show all students</Button>
       </EmptyState>
     );
   }
@@ -403,7 +418,24 @@ export function Directory({
             actions={[
               ...(small && !locked ? [{ label: "Import list", onSelect: onImport }] : []),
               { label: "Select all", onSelect: selectAll, disabled: !visible.length },
-              { label: "Download CSV", onSelect: download, disabled: !visible.length },
+              ...(filters.view !== "changes"
+                ? [
+                    {
+                      label: "Download saved CSV",
+                      onSelect: () => download(false),
+                      disabled: refreshRequired || !savedView.length,
+                    },
+                  ]
+                : []),
+              ...(changes.length
+                ? [
+                    {
+                      label: "Download draft CSV",
+                      onSelect: () => download(true),
+                      disabled: refreshRequired || !visible.length,
+                    },
+                  ]
+                : []),
               { label: "Refresh list", onSelect: onRefresh },
             ]}
           />

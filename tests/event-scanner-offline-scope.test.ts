@@ -689,7 +689,10 @@ describe.skipIf(!jsdomModule)(
         await flushUi();
         expect(db.attempts()).toHaveLength(1);
         expect(container.textContent).toContain("Already scanned just now");
-        expect(container.textContent).toContain("Already counted: Alice Synthetic");
+        expect(container.textContent).toContain(
+          "Waiting for sync. Attendance is not confirmed yet.",
+        );
+        expect(container.textContent).not.toContain("Already counted:");
 
         // Reconnect, sync, and clear -> exact id1 released.
         await setOnline(true);

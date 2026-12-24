@@ -8,8 +8,10 @@ import { publicAmount } from "@/domain/amount-masking";
 import { PUBLIC_SETTING_FIELD_MAP } from "./public-field-map";
 import { manageTermAction } from "@/server/admin/actions/terms";
 import type { AdminTerm } from "@/domain/terms";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { SettingsTabs } from "./settings-tabs";
+import { PanelDraftContext, type PanelState } from "./panel-draft";
+import { syncUnsavedChangesCommittedHistory } from "../ui/guarded-link";
 import {
   dirtySettingsTabs,
   firstSettingsError,
@@ -26,6 +28,7 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -47,6 +50,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   ErrorSummary,
@@ -154,6 +158,28 @@ function SettingsForm({
     () => false,
   );
   const activeTab = initialTab;
+  const [panelState, setPanelState] = useState<PanelState>("clean");
+  const [discardTarget, setDiscardTarget] = useState<string | null>(null);
+  // A public draft survives tab changes. Back must restore the latest committed
+  // tab if the editor chooses Stay, even when the draft began on another tab.
+  const navigation = useRef<Parameters<typeof syncUnsavedChangesCommittedHistory>[0] | null>(null);
+  const navigate = useCallback(
+    (href: string) => {
+      navigation.current = {
+        priorEntries: [{ href: window.location.href, state: window.history.state }],
+        targetHref: new URL(href, window.location.href).href,
+      };
+      router.push(href, { scroll: false });
+    },
+    [router],
+  );
+  useEffect(() => {
+    const commit = navigation.current;
+    if (commit && commit.targetHref === window.location.href) {
+      syncUnsavedChangesCommittedHistory(commit);
+      navigation.current = null;
+    }
+  }, [activeTab]);
   const focusTarget = useRef<string | null>(null);
   const scrollTarget = useRef<string | null>(null);
   const changeTab = useCallback(
@@ -162,11 +188,15 @@ function SettingsForm({
       if (url.searchParams.get("tab") === tab && !url.hash) return;
       url.searchParams.set("tab", tab);
       url.hash = "";
-      router.push(`${url.pathname}${url.search}`, { scroll: false });
+      const href = `${url.pathname}${url.search}`;
+      if (panelState === "pending") return;
+      if (tab !== activeTab && panelState === "dirty") setDiscardTarget(href);
+      else navigate(href);
     },
-    [router],
+    [activeTab, navigate, panelState],
   );
 
+  const currentPanelState = useEffectEvent(() => panelState);
   useEffect(() => {
     const bootstrap = window as Window & { __fteSettingsHashBootstrap?: { take(): string } };
     const retainedHash = bootstrap.__fteSettingsHashBootstrap?.take() ?? "";
@@ -175,11 +205,27 @@ function SettingsForm({
       const hash =
         url.hash.slice(1) ||
         (url.pathname === "/admin/settings" && !url.searchParams.has("tab") ? fallback : "");
+      const tab = settingsHashTab(hash);
+      const state = currentPanelState();
+      if (state !== "clean" && (hash === "student-roster" || (tab && tab !== activeTab))) {
+        if (state === "dirty") {
+          if (hash === "student-roster") setDiscardTarget("/admin/roster");
+          else if (tab && resolveSettingsTab(tab, capabilities) === tab) {
+            url.searchParams.set("tab", tab);
+            setDiscardTarget(`${url.pathname}${url.search}${url.hash}`);
+          }
+        }
+        window.history.replaceState(
+          window.history.state,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        return;
+      }
       if (hash === "student-roster") {
         router.replace("/admin/roster");
         return;
       }
-      const tab = settingsHashTab(hash);
       if (!tab || resolveSettingsTab(tab, capabilities) !== tab) return;
       const card = document.getElementById(hash);
       if (card?.getClientRects().length) {
@@ -198,7 +244,7 @@ function SettingsForm({
     followHash(retainedHash);
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [router, capabilities]);
+  }, [router, capabilities, activeTab]);
 
   useEffect(() => {
     const id = scrollTarget.current;
@@ -259,7 +305,20 @@ function SettingsForm({
       previous: AdminResult<SiteSettings> | null,
       formData: FormData,
     ): Promise<AdminResult<SiteSettings>> => {
-      const result = await saveSiteSettingsAction(previous, formData);
+      let result: AdminResult<SiteSettings>;
+      try {
+        result = await saveSiteSettingsAction(previous, formData);
+      } catch (error) {
+        unstable_rethrow(error);
+        result = {
+          ok: false,
+          error: {
+            code: "upstream_error",
+            message:
+              "The save could not be confirmed. Copy your edits, then reload to check the saved settings before trying again.",
+          },
+        };
+      }
       if (result.ok) {
         setSavedBaseline(ensureAnnouncementsSection(copySettings(result.data)));
         setDraft(ensureAnnouncementsSection(copySettings(result.data)));
@@ -570,6 +629,7 @@ function SettingsForm({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={panelState === "pending"}
               onClick={() => changeTab(returnToSiteSettingsTab(dirtyTabs))}
             >
               Return to site settings
@@ -592,7 +652,8 @@ function SettingsForm({
         activeTab={activeTab}
         onChange={changeTab}
         capabilities={capabilities}
-        disabled={!hydrated || pending || resetAll}
+        disabled={!hydrated || pending || resetAll || panelState === "pending"}
+        panelDirty={panelState === "dirty"}
         dirty={dirtyTabs}
         renderSiteForm={renderSiteForm}
         panels={{
@@ -951,8 +1012,17 @@ function SettingsForm({
             </Card>
           ),
           accounts:
-            activeTab === "accounts" ? <div id="officer-accounts">{accountsPanel}</div> : null,
-          email: activeTab === "email" ? emailPanel : null,
+            activeTab === "accounts" ? (
+              <PanelDraftContext.Provider value={setPanelState}>
+                <div id="officer-accounts">{accountsPanel}</div>
+              </PanelDraftContext.Provider>
+            ) : null,
+          email:
+            activeTab === "email" ? (
+              <PanelDraftContext.Provider value={setPanelState}>
+                {emailPanel}
+              </PanelDraftContext.Provider>
+            ) : null,
           history: (
             <>
               <Card id="recent-changes" title="Recent changes">
@@ -999,8 +1069,8 @@ function SettingsForm({
                 className="admin-settings-reset-card"
               >
                 <p className="admin-settings-hint">
-                  Restore the default homepage, footer, amount privacy, and lists. Save changes to
-                  apply the reset.
+                  Restore the default homepage, footer, amount privacy, and student detail
+                  placeholders. Saved list options and the attendance privacy notice stay unchanged.
                 </p>
                 <Button
                   type="button"
@@ -1016,11 +1086,29 @@ function SettingsForm({
         }}
       />
 
+      <ConfirmDialog
+        open={!!discardTarget}
+        onOpenChange={(open) => {
+          if (!open) setDiscardTarget(null);
+        }}
+        title="Discard unsaved changes?"
+        description={
+          activeTab === "email"
+            ? "Switching sections discards your unsaved email settings."
+            : "Switching sections discards unsaved invitations and account edits."
+        }
+        confirmLabel="Discard and switch"
+        danger
+        onConfirm={() => {
+          if (discardTarget) navigate(discardTarget);
+          setDiscardTarget(null);
+        }}
+      />
       <Dialog
         open={resetOpen}
         onOpenChange={setResetOpen}
         title="Reset public homepage & lists?"
-        description="Restore default public text, homepage sections and visibility, amount privacy, and footer."
+        description="Restore default homepage text, sections and visibility, amount privacy, footer, and student detail placeholders. Saved list options and the attendance privacy notice stay unchanged."
         initialFocus="cancel"
         footer={
           <div className="admin-settings-dialog-actions">

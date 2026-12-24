@@ -12,6 +12,8 @@ import { ALL_ADMIN_SECTIONS, type AdminSection } from "@/components/admin/ui/sec
 import { Button, ButtonLink } from "@/components/admin/ui/buttons";
 import { Card } from "@/components/admin/ui/core";
 import { TextField } from "@/components/admin/ui/fields";
+import { ConfirmDialog } from "@/components/admin/ui/dialogs";
+import { usePanelDraft } from "./panel-draft";
 import { formatAdminDate } from "../shared/format-date";
 
 type Account = OfficerAccountPublic;
@@ -89,22 +91,35 @@ function sectionForm(form: HTMLFormElement) {
   return { source, data };
 }
 
+function hasDraft(form: HTMLFormElement) {
+  return Array.from(form.querySelectorAll<HTMLInputElement>("input[name]")).some((input) =>
+    input.type === "checkbox"
+      ? input.checked !== input.defaultChecked
+      : input.value !== input.defaultValue,
+  );
+}
+
 function AccountEditor({
   account,
   locked,
+  dirty,
+  onDirty,
   onWrite,
 }: {
   account: Account;
   locked: boolean;
+  dirty: boolean;
+  onDirty: (dirty: boolean) => void;
   onWrite: (action: () => Promise<WriteResult>) => Promise<void>;
 }) {
-  const form = useRef<HTMLFormElement>(null);
   const [regenerate, setRegenerate] = useState(false);
+  const [enabled, setEnabled] = useState(account.active);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked) return;
     const { source, data } = sectionForm(event.currentTarget);
     data.set("id", account.id);
+    data.set("expectedUpdatedAt", account.updatedAt);
     data.set("active", String(source.get("active") === "on"));
     const reason = String(source.get("reason") ?? "").trim();
     if (reason) data.set("reason", reason);
@@ -120,11 +135,11 @@ function AccountEditor({
             ? "Invited — password setup pending"
             : account.inviteExpiresAt
               ? "Setup link expired — regenerate to finish setup"
-              : "Active — password setup complete"}
+              : "Access enabled — no outstanding setup link"}
       </p>
       {account.inviteExpiresAt && (
         <p>
-          Setup link expires:{" "}
+          {account.setupPending ? "Setup link expires" : "Setup link expired"}:{" "}
           <time dateTime={account.inviteExpiresAt}>
             {formatAdminDate(account.inviteExpiresAt, { time: true })}
           </time>
@@ -136,37 +151,73 @@ function AccountEditor({
           ? formatAdminDate(account.lastSignInAt, { time: true })
           : "Not yet signed in"}
       </p>
-      <form ref={form} onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onChange={(event) => {
+          const changed = hasDraft(event.currentTarget);
+          if (changed) setRegenerate(false);
+          onDirty(changed);
+        }}
+      >
         <fieldset className="admin-settings-layout admin-accounts-fields" disabled={locked}>
           <Sections initial={account.sections} />
           <label className="admin-ui-check-row admin-accounts-check">
-            <input name="active" type="checkbox" defaultChecked={account.active} /> Account access
-            enabled
+            <input
+              name="active"
+              type="checkbox"
+              defaultChecked={account.active}
+              onChange={(event) => setEnabled(event.currentTarget.checked)}
+            />{" "}
+            Account access enabled
           </label>
           <TextField
             label="Reason for turning access off"
             name="reason"
+            required={account.active && !enabled}
             minLength={10}
             maxLength={500}
             hint="At least 10 characters when disabling access. Access changes sign this person out."
           />
+          {!account.active && enabled && (
+            <p role="status">
+              Enabling access does not send a setup link. If the officer still needs a password,
+              save first and then regenerate the link.
+            </p>
+          )}
+          {dirty && (
+            <p role="status">Save or discard your account edits before regenerating a link.</p>
+          )}
           <Button type="submit">Save account access</Button>
+          {dirty && (
+            <Button
+              onClick={(event) => {
+                event.currentTarget.form?.reset();
+                setEnabled(account.active);
+                setRegenerate(false);
+                onDirty(false);
+              }}
+            >
+              Discard account edits
+            </Button>
+          )}
           <label className="admin-ui-check-row admin-accounts-check">
             <input
               type="checkbox"
               checked={regenerate}
+              disabled={dirty || !account.active}
               onChange={(event) => setRegenerate(event.target.checked)}
             />{" "}
             I confirm a new setup link invalidates the previous link, signs this account out, and
             may email this person if email is configured.
           </label>
           <Button
-            disabled={!account.active || !regenerate}
+            disabled={!account.active || !regenerate || dirty}
             onClick={async () => {
-              if (locked || !regenerate || !account.active) return;
+              if (locked || !regenerate || !account.active || dirty) return;
               setRegenerate(false);
               const data = new FormData();
               data.set("id", account.id);
+              data.set("expectedUpdatedAt", account.updatedAt);
               await onWrite(() => resendInviteAction(null, data));
             }}
           >
@@ -193,6 +244,11 @@ export function AccountSetupClient({
   const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [accountRevisions, setAccountRevisions] = useState<Record<string, number>>({});
+  const [invitationDirty, setInvitationDirty] = useState(false);
+  const [edits, setEdits] = useState<Record<string, boolean>>({});
+  const [confirmRefresh, setConfirmRefresh] = useState(false);
+  const editingAccounts = Object.values(edits).some(Boolean);
+  usePanelDraft(invitationDirty || editingAccounts, phase === "pending" || refreshing);
   const unconfirmed = useSyncExternalStore(subscribeUnconfirmed, readUnconfirmed, () => false);
   const busy = useRef(false);
   const mounted = useRef(true);
@@ -216,14 +272,14 @@ export function AccountSetupClient({
     };
   }, []);
 
-  const write = async (action: () => Promise<WriteResult>) => {
+  const write = async (action: () => Promise<WriteResult>, inviting = false) => {
     if (busy.current || phase !== "ready" || unconfirmed) return;
     busy.current = true;
     markUnconfirmed(true);
     canReveal.current = true;
     setPhase("pending");
     setLink(null);
-    setMessage("");
+    setMessage(inviting ? "Creating invitation…" : "Saving account change…");
     setDeliveryMessage("");
     try {
       const result = await action();
@@ -233,7 +289,9 @@ export function AccountSetupClient({
           `${result.error.message} ${Object.values(result.error.fieldErrors ?? {}).join(" ")}`,
         );
         setPhase(
-          result.error.code === "upstream_error" || result.error.mutationApplied
+          result.error.code === "upstream_error" ||
+            result.error.code === "conflict" ||
+            result.error.mutationApplied
             ? "unknown"
             : "ready",
         );
@@ -242,6 +300,7 @@ export function AccountSetupClient({
         return;
       }
       const account = "account" in result.data ? result.data.account : result.data;
+      setEdits((current) => ({ ...current, [account.id]: false }));
       setAccounts((current) => [
         ...(current ?? []).filter((item) => item.id !== account.id),
         account,
@@ -251,17 +310,25 @@ export function AccountSetupClient({
         [account.id]: (current[account.id] ?? 0) + 1,
       }));
       if ("setupUrl" in result.data) {
-        if (canReveal.current && document.visibilityState !== "hidden")
+        const visible = canReveal.current && document.visibilityState !== "hidden";
+        if (visible)
           setLink({
             email: account.email,
             url: new URL(result.data.setupUrl, window.location.origin).href,
           });
-        invitationForm.current?.reset();
+        if (inviting) {
+          invitationForm.current?.reset();
+          setInvitationDirty(false);
+        }
         const delivery = result.data.emailStatus
           ? invitationDelivery[result.data.emailStatus]
           : "Email delivery could not be confirmed. Share the setup link securely if needed.";
-        setDeliveryMessage(delivery);
-        setMessage(`Setup link created. ${delivery}`);
+        const notice =
+          visible || result.data.emailStatus === "sent"
+            ? delivery
+            : "The setup link was hidden when you left the tab. Check whether the officer received it before regenerating it.";
+        if (inviting) setDeliveryMessage(notice);
+        setMessage(`Setup link created. ${notice}`);
       } else setMessage("Account access saved.");
       setPhase("ready");
       markUnconfirmed(false);
@@ -294,17 +361,19 @@ export function AccountSetupClient({
       return;
     }
     data.set("email", email);
-    await write(() => inviteAdminAction(null, data));
+    await write(() => inviteAdminAction(null, data), true);
   };
   const refresh = async () => {
     if (busy.current) return;
     busy.current = true;
     setRefreshing(true);
     setLink(null);
+    setDeliveryMessage("");
     try {
       const fresh = await refreshAccounts();
       if (!mounted.current) return;
       setAccounts(fresh);
+      setEdits({});
       setRevision((value) => value + 1);
       setPhase("review");
       setMessage(
@@ -330,21 +399,40 @@ export function AccountSetupClient({
         </div>
         <div className="admin-accounts-actions">
           <ButtonLink href="/admin/settings">Back to settings</ButtonLink>
-          <Button onClick={refresh} disabled={phase === "pending" || refreshing}>
+          <Button
+            onClick={() => {
+              if (editingAccounts) setConfirmRefresh(true);
+              else void refresh();
+            }}
+            disabled={phase === "pending" || refreshing}
+          >
             {refreshing ? "Refreshing list…" : "Refresh list"}
           </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmRefresh}
+        onOpenChange={setConfirmRefresh}
+        title="Discard unsaved account edits?"
+        description="Refreshing replaces edits to existing accounts. Your invitation draft stays here."
+        danger
+        confirmLabel="Discard and refresh"
+        onConfirm={() => {
+          setConfirmRefresh(false);
+          void refresh();
+        }}
+      />
       <p role="status" aria-live="polite">
         {message ||
           (accounts === null
             ? "Account list unavailable. Refresh to continue."
             : `${accounts.length} officer ${accounts.length === 1 ? "account" : "accounts"}`)}
       </p>
-      {(phase === "unknown" || (unconfirmed && phase !== "pending")) && (
+      {(phase === "unknown" || (unconfirmed && phase === "ready")) && (
         <p role="alert">
-          The current account state must be refreshed and reviewed before another change. An
-          invitation may already have been saved; repeating it rotates the setup link.
+          Refresh and review the current accounts before making another change.
+          {unconfirmed &&
+            " An invitation may already have been saved. Repeating it rotates the setup link."}
         </p>
       )}
       {phase === "review" && (
@@ -385,7 +473,14 @@ export function AccountSetupClient({
         </Card>
       )}
       <Card title="Invite an officer account">
-        <form ref={invitationForm} onSubmit={invite}>
+        <form
+          ref={invitationForm}
+          onSubmit={invite}
+          onChange={(event) => {
+            setInvitationDirty(hasDraft(event.currentTarget));
+            setDeliveryMessage("");
+          }}
+        >
           <fieldset className="admin-settings-layout admin-accounts-fields" disabled={locked}>
             <TextField
               label="Officer email"
@@ -422,6 +517,8 @@ export function AccountSetupClient({
             key={`${account.id}:${revision}:${accountRevisions[account.id] ?? 0}`}
             account={account}
             locked={locked}
+            dirty={!!edits[account.id]}
+            onDirty={(dirty) => setEdits((current) => ({ ...current, [account.id]: dirty }))}
             onWrite={write}
           />
         ))

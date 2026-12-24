@@ -29,6 +29,7 @@ import { correctEntityAction } from "@/server/admin/actions/corrections";
 import { loadEntityHistoryAction } from "@/server/admin/actions/history";
 import { isReasonValid } from "@/components/admin/ui/reason-dialog";
 import type { AdminProject } from "@/domain/admin-data";
+import { resolveProjectDetailsPublic } from "@/domain/public-board";
 import { updateProjectAction } from "@/server/admin/actions/projects";
 import {
   COMBINED_CONFLICT_RELOAD_NOTICE,
@@ -88,6 +89,24 @@ type ProjectHeading = Pick<AdminProject, "id" | "name" | "slug" | "status" | "pu
   version?: string;
 };
 type SaveActionState = { baseline: EditorDraft };
+
+function useProjectSave(
+  action: (previous: SaveActionState, submission: FormData) => Promise<SaveActionState>,
+  initial: SaveActionState,
+) {
+  const submittingRef = useRef(false);
+  const [state, dispatch, pending] = useActionState(
+    async (previous: SaveActionState, data: FormData) => {
+      try {
+        return await action(previous, data);
+      } finally {
+        submittingRef.current = false;
+      }
+    },
+    initial,
+  );
+  return [state, dispatch, pending, submittingRef] as const;
+}
 
 const PROJECT_FORM_FIELDS = [
   "id",
@@ -209,6 +228,7 @@ export function mergeSavedProjectFields(
     slugChanged: false,
     showSlugField: false,
     status: saved.status,
+    detailsPublic: resolveProjectDetailsPublic(saved.status, saved.detailsPublic),
     summary: saved.summary,
     description: saved.details.description ?? "",
     committee: saved.details.owner ?? "",
@@ -330,6 +350,11 @@ export function ProjectEditorClient({
   // Lane PROJ V2 (lesson 17): the stamp the form loaded. It is rendered
   // into a hidden field and sent back unchanged; refreshed after each save.
   const serverVersion = project.version ?? "";
+  const [publishedFrom, setPublishedFrom] = useState<string | null>(null);
+  const published = project.published || publishedFrom === serverVersion;
+  const [publishVersion, setPublishVersion] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const publishingRef = useRef(false);
   const initialSnapshot = projectPersistenceSnapshot(initial);
   const [version, setVersion] = useState(serverVersion);
   const [loadedServer, setLoadedServer] = useState({
@@ -358,7 +383,7 @@ export function ProjectEditorClient({
     if (error) pending.reject(error);
     else pending.resolve();
   }
-  const [saveState, formAction, isPending] = useActionState(
+  const [saveState, formAction, isPending, submittingRef] = useProjectSave(
     useCallback(
       async (previous: SaveActionState, submission: FormData): Promise<SaveActionState> => {
         const correctionReason = submission.get("_correctionReason");
@@ -407,7 +432,7 @@ export function ProjectEditorClient({
           return previous;
         }
 
-        const baselineLocked = project.published && previous.baseline.detailsPublic;
+        const baselineLocked = published && previous.baseline.detailsPublic;
         if (!correctingSave && baselineLocked && contentChanged) {
           setActionNotice(
             allowCorrections
@@ -581,8 +606,15 @@ export function ProjectEditorClient({
         }
         correctionInFlight.current = false;
         if (!result.ok) {
-          if (result.error.code === "conflict") setStampState({ kind: "stale" });
+          // A name collision can be corrected in this draft with the same version.
+          if (
+            result.error.code === "conflict" &&
+            !/name or slug is already in use/i.test(result.error.message)
+          )
+            setStampState({ kind: "stale" });
           const fieldErrors = mapFieldErrors(result.error.fieldErrors ?? {});
+          if (fieldErrors["edit-slug"])
+            setDraft((current) => ({ ...current, showSlugField: true }));
           setClientErrors(fieldErrors);
           setActionNotice(result.error.message);
           notify(`Could not save changes. ${result.error.message}`, { tone: "danger" });
@@ -715,15 +747,7 @@ export function ProjectEditorClient({
         if (correctingSave) settleCorrectionOutcome(null);
         return { baseline: nextBaseline };
       },
-      [
-        allowCorrections,
-        notify,
-        project.id,
-        project.published,
-        project.slug,
-        router,
-        stampState.kind,
-      ],
+      [allowCorrections, notify, project.id, published, project.slug, router, stampState.kind],
     ),
     { baseline: initial },
   );
@@ -753,7 +777,7 @@ export function ProjectEditorClient({
   const effectiveStampState = reconciled ? reconciled.stampState : stampState;
   const effectiveNotice = reconciled ? reconciled.notice : actionNotice;
 
-  const publicLocked = project.published && saveState.baseline.detailsPublic;
+  const publicLocked = published && saveState.baseline.detailsPublic;
   const stampRefreshing = effectiveStampState.kind === "refreshing";
   const stampBlocked =
     effectiveStampState.kind === "stale" || effectiveStampState.kind === "uncertain";
@@ -763,8 +787,13 @@ export function ProjectEditorClient({
   const supportedDirty = projectPersistenceSnapshot(draft) !== baselineSnapshot;
   const unsupportedChanges = unsupportedProjectChanges(saveState.baseline, draft);
   const errors = { ...clientErrors };
+  const lockedTimelineError =
+    publicLocked && !correcting && !!(errors["edit-start"] || errors["edit-end"]);
   const errorItems = Object.entries(errors).map(([fieldId, message]) => ({
-    fieldId,
+    fieldId:
+      lockedTimelineError && (fieldId === "edit-start" || fieldId === "edit-end")
+        ? "section-timeline"
+        : fieldId,
     label: fieldLabel(fieldId),
     message,
   }));
@@ -779,6 +808,12 @@ export function ProjectEditorClient({
   const visibilityChanged =
     draft.detailsPublic !== saveState.baseline.detailsPublic ||
     draft.cardMetaPublic !== saveState.baseline.cardMetaPublic;
+  // Cancel leaves the officer's draft intact. Mixing it with a visibility edit
+  // would block both normal saving and re-entry into correction mode.
+  const pausedCorrection = publicLocked && !correcting && dirty && !visibilityChanged;
+  // A successful rename moves the editor to a new route. A failed second
+  // (visibility) write would leave the switches and reason on the old route.
+  const renameWithVisibility = draft.slugChanged && visibilityChanged;
   const hidingPublicDetails =
     (!draft.detailsPublic && saveState.baseline.detailsPublic) ||
     (!draft.cardMetaPublic && saveState.baseline.cardMetaPublic);
@@ -793,7 +828,14 @@ export function ProjectEditorClient({
   );
 
   function submit(event: FormEvent<HTMLFormElement>) {
-    if (isPending || correctionInFlight.current || stampRefreshing) {
+    if (
+      isPending ||
+      submittingRef.current ||
+      correctionInFlight.current ||
+      stampRefreshing ||
+      renameWithVisibility ||
+      publishVersion !== null
+    ) {
       event.preventDefault();
       // The save control is disabled while the stamp refreshes, but an Enter
       // key can still submit: say so in place instead of swallowing it.
@@ -818,22 +860,36 @@ export function ProjectEditorClient({
       return;
     }
     const allowUnchangedLegacyOrder = canAllowUnchangedLegacyTimeline({
-      published: project.published,
+      published,
       publicLocked,
       correcting,
       version: effectiveVersion,
       supportedDirty,
       formHasTimeline: serialized.some(([name]) => name === "timeline"),
     });
-    const nextErrors = validateDraft(draft, saveState.baseline, { allowUnchangedLegacyOrder });
+    // A hide-only PATCH sends no content. Bad legacy dates must not force
+    // officers to keep a story public while they wait for a correction.
+    const hideOnly =
+      !correcting &&
+      hidingPublicDetails &&
+      (!draft.detailsPublic || saveState.baseline.detailsPublic) &&
+      (!draft.cardMetaPublic || saveState.baseline.cardMetaPublic) &&
+      projectContentPersistenceSnapshot(draft) ===
+        projectContentPersistenceSnapshot(saveState.baseline);
+    const nextErrors: FieldErrors = hideOnly
+      ? {}
+      : validateDraft(draft, saveState.baseline, { allowUnchangedLegacyOrder });
     if (hidingPublicDetails && !isReasonValid(visibilityReason)) {
       nextErrors["edit-visibility-reason"] = "Write a reason between 10 and 500 characters.";
     }
     if (Object.keys(nextErrors).length > 0) {
       event.preventDefault();
+      if (nextErrors["edit-slug"]) setDraft((current) => ({ ...current, showSlugField: true }));
       setClientErrors(nextErrors);
       if (!stampBlocked) setActionNotice("");
-      focusFirstError(nextErrors);
+      if (publicLocked && !correcting && (nextErrors["edit-start"] || nextErrors["edit-end"])) {
+        focusFirstError({ "section-timeline": "Timeline" });
+      } else focusFirstError(nextErrors);
       return;
     }
     if (!versionKnown || stampBlocked) {
@@ -863,6 +919,9 @@ export function ProjectEditorClient({
     if (correcting) {
       event.preventDefault();
       setReviewOpen(true);
+    } else {
+      // Two submissions can reach this handler before React paints pending.
+      submittingRef.current = true;
     }
   }
 
@@ -907,6 +966,7 @@ export function ProjectEditorClient({
 
   function discardChanges() {
     setDraft(saveState.baseline);
+    setReviewOpen(false);
     setClientErrors({});
     if (!stampBlocked) setActionNotice("");
     setVisibilityReason("");
@@ -917,10 +977,81 @@ export function ProjectEditorClient({
 
   // Declared before the actions that read it so the data flow reads top-down.
   const versionKnown = effectiveVersion.trim() !== "";
+  const publishDisabled =
+    dirty || isPending || !versionKnown || stampRefreshing || stampBlocked || publishing;
+  async function publishProject() {
+    if (
+      published ||
+      publishDisabled ||
+      publishVersion !== effectiveVersion ||
+      publishingRef.current
+    )
+      return;
+    const failures = validateDraft(saveState.baseline, saveState.baseline);
+    if (Object.keys(failures).length) {
+      setPublishVersion(null);
+      setClientErrors(failures);
+      setActionNotice("Fix the highlighted project details before publishing.");
+      focusFirstError(failures);
+      return;
+    }
+    // Publication is a separate versioned mutation. Never serialize content or
+    // visibility switches into a write that could make them public.
+    const fields = new FormData();
+    fields.set("id", project.id);
+    fields.set("version", publishVersion);
+    fields.set("published", "true");
+    publishingRef.current = true;
+    setPublishing(true);
+    const unknownOutcome = () => {
+      setStampState({ kind: "uncertain" });
+      setActionNotice("Publication could not be confirmed. Reload to check the saved project.");
+    };
+    try {
+      const result = await updateProjectAction(null, fields);
+      if (!result.ok) {
+        if (result.error.code === "upstream_error" || result.error.mutationApplied)
+          unknownOutcome();
+        else {
+          if (result.error.code === "conflict") setStampState({ kind: "stale" });
+          setActionNotice(result.error.message);
+        }
+        return;
+      }
+      if (
+        result.data.id !== project.id ||
+        result.data.published !== true ||
+        !result.data.updatedAt?.trim()
+      ) {
+        unknownOutcome();
+        return;
+      }
+      setVersion(result.data.updatedAt);
+      setPublishedFrom(serverVersion);
+      setActionNotice("");
+      notify(result.mode === "sandbox" ? "Project published in test mode" : "Project published", {
+        tone: "success",
+      });
+      router.refresh();
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "digest" in error &&
+        String(error.digest).startsWith("NEXT_REDIRECT")
+      )
+        throw error;
+      unknownOutcome();
+    } finally {
+      setPublishVersion(null);
+      setPublishing(false);
+      publishingRef.current = false;
+    }
+  }
 
   const saveDisabled = !canSubmitProjectSave({
     supportedDirty,
-    hasErrors: errorItems.length > 0,
+    hasErrors: errorItems.length > 0 || renameWithVisibility,
     pending: isPending,
     versionKnown,
     stampRefreshing,
@@ -941,7 +1072,7 @@ export function ProjectEditorClient({
       ? "This project arrived without its version. Reload to load it before saving."
       : "");
   const publicHref = projectPublicHref({
-    published: project.published,
+    published,
     savedDetailsPublic: saveState.baseline.detailsPublic,
     savedSlug: saveState.baseline.slug,
     publicPageReady,
@@ -955,11 +1086,12 @@ export function ProjectEditorClient({
   return (
     <div className="project-editor">
       <EditorToolbar
-        published={project.published}
+        published={published}
+        publicationPending={stampBlocked}
         publicHref={publicHref}
         history={<HistoryButton entityKind="project" entityId={project.id} load={loadHistory} />}
       >
-        {allowCorrections && publicLocked ? (
+        {allowCorrections && publicLocked && !correcting ? (
           <Button
             type="button"
             variant="ghost"
@@ -984,7 +1116,9 @@ export function ProjectEditorClient({
             label: project.name,
             version: effectiveVersion.trim() || undefined,
           }}
-          disabled={dirty || isPending || !versionKnown || stampRefreshing || stampBlocked}
+          disabled={
+            dirty || correcting || isPending || !versionKnown || stampRefreshing || stampBlocked
+          }
           returnHref="/admin/projects"
         />
       </EditorToolbar>
@@ -1006,14 +1140,18 @@ export function ProjectEditorClient({
             noValidate
             onSubmit={submit}
             onReset={(event) => event.preventDefault()}
-            aria-busy={isPending || undefined}
+            aria-busy={isPending || publishing || undefined}
           >
             {correcting ? (
               <CorrectionBanner
-                onCancel={() => {
-                  setCorrecting(false);
-                  setReviewOpen(false);
-                }}
+                onCancel={
+                  isPending
+                    ? undefined
+                    : () => {
+                        setCorrecting(false);
+                        setReviewOpen(false);
+                      }
+                }
               />
             ) : null}
             {serialized.map(([name, value], index) =>
@@ -1027,6 +1165,13 @@ export function ProjectEditorClient({
             <input type="hidden" name="_stampState" value={effectiveStampState.kind} />
 
             {errorItems.length > 0 ? <ErrorSummary errors={errorItems} /> : null}
+            {lockedTimelineError && visibilityChanged && !displayNotice && (
+              <p className="project-editor-notice" role="alert">
+                {allowCorrections
+                  ? "The saved timeline needs a correction. Discard the switch changes first. Choose Correct… to fix the timeline, then change visibility."
+                  : "The saved timeline needs a correction. Ask a super admin to enable corrections before changing visibility."}
+              </p>
+            )}
             {displayNotice ? (
               <p className="project-editor-notice" role="alert">
                 {displayNotice}
@@ -1059,7 +1204,7 @@ export function ProjectEditorClient({
               </p>
             ) : null}
 
-            <fieldset className="project-editor-fieldset" disabled={isPending}>
+            <fieldset className="project-editor-fieldset" disabled={isPending || publishing}>
               <Surface>
                 <div key={resetKey} className="project-editor-section-list">
                   <fieldset className="project-editor-fieldset">
@@ -1086,18 +1231,27 @@ export function ProjectEditorClient({
                               <path d="M10 9v5M10 6v1" />
                             </svg>
                             <p>
-                              Public details are locked.{" "}
-                              {allowCorrections
-                                ? "Choose Correct."
-                                : "Ask a super admin to enable corrections."}
+                              {pausedCorrection && allowCorrections
+                                ? "Your correction is paused. Resume or discard it before changing visibility."
+                                : allowCorrections
+                                  ? "Public details are locked. Choose Correct."
+                                  : "Public details are locked. Ask a super admin to enable corrections."}
                             </p>
                           </div>
                         ) : undefined
                       }
                     />
                   </fieldset>
-                  <fieldset className="project-editor-fieldset" disabled={correcting}>
-                    <VisibilitySection draft={draft} errors={errors} onChange={changeDraft}>
+                  <fieldset
+                    className="project-editor-fieldset"
+                    disabled={correcting || pausedCorrection}
+                  >
+                    <VisibilitySection
+                      draft={draft}
+                      errors={errors}
+                      onChange={changeDraft}
+                      published={published}
+                    >
                       {hidingPublicDetails ? (
                         <TextareaField
                           id="edit-visibility-reason"
@@ -1121,6 +1275,24 @@ export function ProjectEditorClient({
                           }}
                         />
                       ) : null}
+                      {!published && (
+                        <div>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={publishDisabled}
+                            aria-describedby={dirty ? "project-publish-prerequisite" : undefined}
+                            onClick={() => setPublishVersion(effectiveVersion)}
+                          >
+                            Publish project
+                          </Button>
+                          {dirty && (
+                            <p id="project-publish-prerequisite" className="project-editor-empty">
+                              Save or discard your changes before publishing.
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </VisibilitySection>
                   </fieldset>
                   <fieldset
@@ -1183,7 +1355,13 @@ export function ProjectEditorClient({
               tabIndex={-1}
             >
               <p className="project-editor-savebar__status" role="status">
-                {dirty ? "Unsaved changes" : "All saved"}
+                {dirty
+                  ? "Unsaved changes"
+                  : footerConflictMessage
+                    ? "Reload required"
+                    : stampRefreshing
+                      ? "Checking visibility…"
+                      : "All saved"}
               </p>
               {footerConflictMessage ? (
                 <div className="project-editor-savebar__error" role="alert">
@@ -1210,12 +1388,89 @@ export function ProjectEditorClient({
                 >
                   Discard
                 </Button>
-                <Button type="submit" variant="primary" disabled={saveDisabled}>
-                  {isPending ? "Saving…" : correcting ? "Review correction" : "Save changes"}
-                </Button>
+                {pausedCorrection && allowCorrections ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={isPending || !versionKnown || stampRefreshing || stampBlocked}
+                    onClick={() => setCorrecting(true)}
+                  >
+                    Resume correction
+                  </Button>
+                ) : (
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={saveDisabled}
+                    aria-describedby={renameWithVisibility ? "project-rename-notice" : undefined}
+                  >
+                    {isPending ? "Saving…" : correcting ? "Review correction" : "Save changes"}
+                  </Button>
+                )}
               </div>
+              {renameWithVisibility && (
+                <div className="project-editor-savebar__error" role="status">
+                  <p id="project-rename-notice">
+                    A new web address moves this editor. Save the address and visibility separately.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      changeDraft({ slug: saveState.baseline.slug, slugChanged: false })
+                    }
+                  >
+                    Restore saved address
+                  </Button>
+                </div>
+              )}
             </div>
           </form>
+          {publishVersion !== null && (
+            <Dialog
+              open
+              title="Publish this project?"
+              initialFocus="cancel"
+              size="sm"
+              onOpenChange={(open) => {
+                if (!open && !publishingRef.current) setPublishVersion(null);
+              }}
+              footer={
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    data-dialog-cancel=""
+                    disabled={publishing}
+                    onClick={() => setPublishVersion(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={publishDisabled || published || publishVersion !== effectiveVersion}
+                    loading={publishing}
+                    onClick={publishProject}
+                  >
+                    Publish project
+                  </Button>
+                </>
+              }
+            >
+              <p>
+                Publishing “{saveState.baseline.name}” makes its card available to students when the
+                term is public.
+                {saveState.baseline.detailsPublic
+                  ? " The separate page is enabled."
+                  : " The separate page stays hidden."}{" "}
+                Review the saved details and linked records before publishing.
+              </p>
+              {(published || stampBlocked || publishVersion !== effectiveVersion) && (
+                <p role="alert">The project changed. Cancel and review the latest version.</p>
+              )}
+            </Dialog>
+          )}
           <Dialog
             open={reviewOpen}
             onOpenChange={(open) => {
@@ -1277,7 +1532,12 @@ export function ProjectEditorClient({
             initialFocus="cancel"
             footer={
               <>
-                <Button type="button" variant="secondary" onClick={() => setOpenDialog("none")}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  data-dialog-cancel=""
+                  onClick={() => setOpenDialog("none")}
+                >
                   Keep editing
                 </Button>
                 <Button type="button" variant="danger" onClick={discardChanges}>

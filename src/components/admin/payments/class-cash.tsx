@@ -8,6 +8,7 @@ import {
 } from "@/domain/payments-csv";
 import { STUDENT_CSV_COLUMNS, STUDENT_CSV_TEMPLATE } from "@/domain/student-roster-csv";
 import { CsvImportGuide } from "../shared/csv-import-guide";
+import { paymentAction, UnconfirmedPayment } from "./api";
 import {
   IDENTITY_FIELDS,
   paymentCsvCell,
@@ -35,6 +36,7 @@ type Row = Student & {
   or: string;
   amount: string;
   reference?: string;
+  unconfirmed?: boolean;
   error?: string;
 };
 
@@ -62,6 +64,7 @@ export function ClassCash({
   const [methodId, setMethodId] = useState(cashMethods[0]?.id ?? "");
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
+  const recording = useRef(false);
   const [progress, setProgress] = useState("");
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -74,13 +77,14 @@ export function ClassCash({
     }
     return { variantId: "base", unitCents: p.pricing === "fixed" ? p.priceCents : p.minimumCents };
   };
-  const pending = (rows ?? []).filter((row) => row.paid && !row.reference);
+  const pending = (rows ?? []).filter((row) => row.paid && !row.reference && !row.unconfirmed);
+  const unconfirmed = (rows ?? []).filter((row) => row.unconfirmed);
   const totalCents = pending.reduce((sum, row) => {
     const order = classCashOrder(p, row);
     return "error" in order ? sum : sum + order.paidCents;
   }, 0);
   const recorded = (rows ?? []).filter((row) => row.reference);
-  const failed = (rows ?? []).filter((row) => row.error && !row.reference);
+  const failed = pending.filter((row) => row.error);
 
   function check() {
     const parsed = parseClassList(text);
@@ -122,7 +126,7 @@ export function ClassCash({
   }
 
   async function record() {
-    if (busy || !rows) return;
+    if (recording.current || !rows || !pending.length) return;
     const missingOr = pending.filter((row) => !row.or.trim());
     const badAmount = pending.filter((row) => "error" in classCashOrder(p, row));
     if (!attested || missingOr.length || badAmount.length) {
@@ -130,7 +134,8 @@ export function ClassCash({
         setRows((old) =>
           old
             ? old.map((r) => {
-                const order = r.paid && !r.reference ? classCashOrder(p, r) : null;
+                const order =
+                  r.paid && !r.reference && !r.unconfirmed ? classCashOrder(p, r) : null;
                 return order && "error" in order ? { ...r, error: order.error } : r;
               })
             : old,
@@ -145,12 +150,14 @@ export function ClassCash({
       requestAnimationFrame(() => statusRef.current?.focus());
       return;
     }
+    recording.current = true;
     setBusy(true);
     let done = 0;
     let errors = 0;
+    let interrupted = false;
     const work = rows
       .map((row, index) => ({ row, index }))
-      .filter(({ row }) => row.paid && !row.reference);
+      .filter(({ row }) => row.paid && !row.reference && !row.unconfirmed);
     for (const { row, index } of work) {
       setProgress(`Recording ${done + errors + 1} of ${work.length}…`);
       const order = classCashOrder(p, row);
@@ -162,28 +169,22 @@ export function ClassCash({
           .map((f) => [f.key, String(row[f.key as keyof Student] ?? "")]),
       );
       try {
-        const response = await fetch("/api/admin/payments", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "cash",
+        const payload = await paymentAction({
+          action: "cash",
+          payableId: p.id,
+          details: {
             payableId: p.id,
-            details: {
-              payableId: p.id,
-              payableVersion: p.version,
-              identity,
-              extras: {},
-              lines: [{ variantId, quantity: row.quantity, unitCents }],
-              methodId,
-              paidCents,
-              transactionReference: row.or.trim(),
-              consent: true,
-              website: "",
-            },
-          }),
+            payableVersion: p.version,
+            identity,
+            extras: {},
+            lines: [{ variantId, quantity: row.quantity, unitCents }],
+            methodId,
+            paidCents,
+            transactionReference: row.or.trim(),
+            consent: true,
+            website: "",
+          },
         });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error ?? "Could not record this payment.");
         done++;
         setRows((old) =>
           old
@@ -193,19 +194,33 @@ export function ClassCash({
             : old,
         );
       } catch (e) {
-        errors++;
-        const message = e instanceof Error ? e.message : "Could not record this payment.";
+        const uncertain = e instanceof UnconfirmedPayment;
+        const message = uncertain
+          ? "Unconfirmed. Check this OR / receipt number in Submissions before recording it again."
+          : e instanceof Error
+            ? e.message
+            : "Could not record this payment.";
         setRows((old) =>
-          old ? old.map((r, i) => (i === index ? { ...r, error: message } : r)) : old,
+          old
+            ? old.map((r, i) =>
+                i === index ? { ...r, error: message, unconfirmed: uncertain } : r,
+              )
+            : old,
         );
+        if (uncertain) {
+          interrupted = true;
+          break;
+        }
+        errors++;
       }
     }
+    recording.current = false;
     setBusy(false);
-    const message = `Recorded ${done} cash ${done === 1 ? "payment" : "payments"}.${errors ? ` ${errors} failed; fix them and press Retry.` : ""}`;
+    const message = `Recorded ${done} cash ${done === 1 ? "payment" : "payments"}.${errors ? ` ${errors} rejected. Check the row messages.` : ""}${interrupted ? ` Batch paused. One result is unconfirmed. ${work.length - done - errors - 1} not attempted.` : ""}`;
     setProgress(message);
     announce(message);
     requestAnimationFrame(() => statusRef.current?.focus());
-    if (done) onRecorded();
+    if (done || interrupted) onRecorded();
   }
 
   function downloadList() {
@@ -349,12 +364,19 @@ export function ClassCash({
         ) : (
           <div className="pay-admin-stack" aria-busy={busy}>
             <p tabIndex={-1} ref={summaryRef}>
-              {rows.length} students · {pending.length} ticked · {money(totalCents)} to record ·{" "}
+              {rows.length} students · {pending.length} to record · {money(totalCents)} ·{" "}
               {recorded.length} recorded
             </p>
+            {unconfirmed.length > 0 && (
+              <p role="alert" className="pay-admin-note">
+                {unconfirmed.length} unconfirmed. Close this list and search Submissions by receipt
+                number. Unconfirmed rows are locked and excluded from retries and downloads.
+              </p>
+            )}
             {cashMethods.length > 1 && (
               <SelectField
                 label="Cash method"
+                disabled={busy}
                 value={methodId}
                 onChange={(e) => setMethodId(e.target.value)}
               >
@@ -386,10 +408,10 @@ export function ClassCash({
                 </thead>
                 <tbody>
                   {rows.map((row, index) => {
-                    const locked = !!row.reference || busy;
+                    const locked = !!row.reference || !!row.unconfirmed || busy;
                     return (
                       <tr key={row.studentId} className={row.paid ? "is-ticked" : undefined}>
-                        <td>
+                        <td data-label="Paid">
                           <input
                             type="checkbox"
                             className="pay-class-check"
@@ -410,7 +432,7 @@ export function ClassCash({
                         </th>
                         {p.pricing === "variants" &&
                           p.optionGroups.map((g, gi) => (
-                            <td key={g.name}>
+                            <td key={g.name} data-label={g.name}>
                               <select
                                 aria-label={`${g.name} for ${row.name}`}
                                 value={row.options[gi]}
@@ -429,7 +451,7 @@ export function ClassCash({
                               </select>
                             </td>
                           ))}
-                        <td>
+                        <td data-label="Quantity">
                           <input
                             type="number"
                             min={1}
@@ -442,7 +464,7 @@ export function ClassCash({
                             }
                           />
                         </td>
-                        <td>
+                        <td data-label="OR / receipt no.">
                           <input
                             aria-label={`OR / receipt number for ${row.name}`}
                             value={row.or}
@@ -452,7 +474,7 @@ export function ClassCash({
                             onChange={(e) => patch(index, { or: e.target.value })}
                           />
                         </td>
-                        <td>
+                        <td data-label="Amount (PHP)">
                           <input
                             inputMode="decimal"
                             aria-label={`Amount received from ${row.name}`}
@@ -461,7 +483,7 @@ export function ClassCash({
                             onChange={(e) => patch(index, { amount: e.target.value })}
                           />
                         </td>
-                        <td>
+                        <td data-label="Result">
                           {row.reference ? (
                             <StatusChip tone="success">{row.reference}</StatusChip>
                           ) : row.error ? (

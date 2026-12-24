@@ -16,6 +16,7 @@ import {
   selectUpcomingMeetings,
   spendingByCategory,
 } from "@/components/admin/dashboard";
+import { Surface } from "@/components/admin/ui/surface";
 import { fixtureRepository } from "@/domain/repository";
 import { adminReader } from "@/server/admin/reader";
 import { filterAuditByAccess } from "@/server/admin/dashboard";
@@ -60,13 +61,13 @@ export default async function AdminDashboardPage() {
     // A wider window than the block shows, so a restricted officer whose newest
     // entries are all off-limits still gets permitted ones instead of an empty
     // feed. The feed still renders at most AUDIT_FEED_ROWS rows after filtering.
-    reader.listAudit(AUDIT_WINDOW, true),
+    reader.listAudit(AUDIT_WINDOW, true).catch(() => null),
     reader.getCurrentTerm(),
   ]);
   const period = dashboardPeriodLabel(currentTerm, org.period);
   // Filter first, then take the window, so the feed is never short because a
   // busy neighbour's entries crowded out the ones this officer may read.
-  const audit = filterAuditByAccess(rawAudit, access).slice(0, AUDIT_FEED_ROWS);
+  const audit = filterAuditByAccess(rawAudit ?? [], access).slice(0, AUDIT_FEED_ROWS);
   const upcoming = selectUpcomingMeetings(meetings, now);
   const attention = buildAttention({
     messages,
@@ -137,7 +138,28 @@ export default async function AdminDashboardPage() {
           </div>
         ) : null}
         <div className={visibility.showSpending ? "dash-activity" : "dash-activity dash-span-full"}>
-          <RecentChanges rows={recentRows} all={recentAll} />
+          {rawAudit === null ? (
+            <Surface
+              header={{
+                title: "Recent activity",
+                help: "dashboard.activity",
+                end: (
+                  <form action="/admin" method="get">
+                    <button className="dash-head-link" type="submit">
+                      Reload dashboard
+                    </button>
+                  </form>
+                ),
+              }}
+              tourTarget="dashboard-activity"
+            >
+              <p className="dash-quiet" role="status">
+                Recent activity is temporarily unavailable.
+              </p>
+            </Surface>
+          ) : (
+            <RecentChanges rows={recentRows} all={recentAll} />
+          )}
         </div>
       </div>
     </div>

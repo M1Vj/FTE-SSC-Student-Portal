@@ -16,6 +16,7 @@ export function SettingsTabs({
   onChange,
   capabilities,
   dirty,
+  panelDirty,
   panels,
   action,
   disabled,
@@ -25,6 +26,7 @@ export function SettingsTabs({
   onChange: (id: SettingsTab) => void;
   capabilities: SettingsCapabilities;
   dirty: Record<SiteSettingsTab, boolean>;
+  panelDirty?: boolean;
   panels: Record<SettingsTab, ReactNode>;
   action: ReactNode;
   disabled: boolean;
@@ -38,11 +40,13 @@ export function SettingsTabs({
     ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach((button, index) => {
       const item = items[index];
       if (!item) return;
-      const unsaved = isSiteSettingsTab(item.id) && dirty[item.id];
+      const unsaved = isSiteSettingsTab(item.id)
+        ? dirty[item.id]
+        : item.id === activeTab && !!panelDirty;
       button.setAttribute("aria-label", `${item.label}${unsaved ? ", unsaved changes" : ""}`);
       button.dataset.unsaved = String(unsaved);
     });
-  }, [items, dirty]);
+  }, [items, dirty, panelDirty, activeTab]);
 
   useLayoutEffect(() => {
     const button = ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');

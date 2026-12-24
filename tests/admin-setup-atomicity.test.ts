@@ -31,6 +31,7 @@ async function invite() {
   if (!result.ok) throw new Error("Fixture invite failed");
   return {
     id: result.data.account.id,
+    expectedUpdatedAt: result.data.account.updatedAt,
     token: new URL(result.data.setupUrl, "http://localhost:3002").searchParams.get("token")!,
   };
 }
@@ -65,17 +66,13 @@ describe("sandbox setup claims", () => {
       const second = accounts.inviteAdmin({ email: alias, sections: ["dashboard"] }, ctx);
       audit.resolve();
       const results = await Promise.all([first, second]);
-      expect(results.every((result) => result.ok)).toBe(true);
-      const rows = await accounts.listAdminAccounts();
-      expect(rows).toHaveLength(1);
-      expect(new Set(results.map((result) => (result.ok ? result.data.account.id : null)))).toEqual(
-        new Set([rows[0].id]),
-      );
-      if (!results[0].ok || !results[1].ok) throw new Error("Invite failed");
-      const token = (url: string) =>
-        new URL(url, "http://localhost:3002").searchParams.get("token")!;
-      expect((await accounts.peekSetupToken(token(results[0].data.setupUrl))).valid).toBe(false);
-      expect((await accounts.peekSetupToken(token(results[1].data.setupUrl))).valid).toBe(true);
+      expect(results[1]).toMatchObject({ ok: false, error: { code: "conflict" } });
+      if (!results[0].ok) throw new Error("First invite failed");
+      expect(await accounts.listAdminAccounts()).toEqual([results[0].data.account]);
+      const token = new URL(results[0].data.setupUrl, "http://localhost:3002").searchParams.get(
+        "token",
+      )!;
+      expect((await accounts.peekSetupToken(token)).valid).toBe(true);
       expect(accounts.__pendingSetupClaimsForTests()).toBe(0);
     },
   );
@@ -103,16 +100,23 @@ describe("sandbox setup claims", () => {
         ),
       ),
     );
-    expect(results.every((result) => result.ok)).toBe(true);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok && result.error.code === "conflict")).toHaveLength(
+      5,
+    );
     const rows = await accounts.listAdminAccounts();
     expect(rows).toHaveLength(1);
-    expect(rows[0].sessionEpoch).toBe(6);
+    expect(rows[0].sessionEpoch).toBe(1);
     expect(
       (
         await accounts.updateAdminAccess(
           rows[0].id,
           { active: false },
-          { ...ctx, reason: "Turn off the synthetic account access" },
+          {
+            ...ctx,
+            expectedUpdatedAt: rows[0].updatedAt,
+            reason: "Turn off the synthetic account access",
+          },
         )
       ).ok,
     ).toBe(true);
@@ -143,7 +147,7 @@ describe("sandbox setup claims", () => {
   });
 
   it("cannot reactivate access revoked while password hashing is pending", async () => {
-    const { id, token } = await invite();
+    const { id, token, expectedUpdatedAt } = await invite();
     const started = Promise.withResolvers<void>();
     const hash = Promise.withResolvers<string>();
     state.hash.mockImplementationOnce(() => {
@@ -157,7 +161,7 @@ describe("sandbox setup claims", () => {
         await accounts.updateAdminAccess(
           id,
           { active: false },
-          { ...ctx, reason: "Access revoked during setup" },
+          { ...ctx, expectedUpdatedAt, reason: "Access revoked during setup" },
         )
       ).ok,
     ).toBe(true);

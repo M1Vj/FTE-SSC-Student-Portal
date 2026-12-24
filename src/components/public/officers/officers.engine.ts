@@ -917,12 +917,19 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     rail,
     "wheel",
     (event) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || dialog.open) return;
+      if (
+        cards.length < 2 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        Math.abs(event.deltaX) <= Math.abs(event.deltaY) ||
+        dialog.open
+      )
+        return;
       event.preventDefault();
       wheelAccumulator += event.deltaX;
       clearTimeout(wheelTimer);
       if (Math.abs(wheelAccumulator) > 60) {
-        goTo(active + Math.sign(wheelAccumulator));
+        goTo(Math.round(targetProgress) + Math.sign(wheelAccumulator));
         wheelAccumulator = 0;
       }
       wheelTimer = window.setTimeout(() => {
@@ -932,18 +939,34 @@ export function initOfficersSection(root: HTMLElement, people: readonly OfficerD
     { passive: false },
   );
   onElement(rail, "keydown", (event) => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
+      return;
     if (event.key === "Escape" && pendingProfileIndex !== null) {
       pendingProfileIndex = null;
       event.preventDefault();
       return;
     }
-    const next = officerIndexForKey(event.key, active, cards.length);
+    const destination = Math.round(targetProgress);
+    if (event.key === "Enter" && (event.target === rail || event.target === cards[active])) {
+      event.preventDefault();
+      if (visualProgress === targetProgress) void openProfile(destination);
+      else pendingProfileIndex = destination;
+      return;
+    }
+    if (cards.length < 2) return;
+    const next = officerIndexForKey(event.key, destination, cards.length);
     if (next === null) return;
     event.preventDefault();
     goTo(next, true);
   });
-  if (previousButton) onElement(previousButton, "click", () => goTo(active - 1));
-  if (nextButton) onElement(nextButton, "click", () => goTo(active + 1));
+  onElement(rail, "focusout", (event) => {
+    if (!(event.relatedTarget instanceof Node) || !rail.contains(event.relatedTarget)) {
+      pendingProfileIndex = null;
+    }
+  });
+  if (previousButton)
+    onElement(previousButton, "click", () => goTo(Math.round(targetProgress) - 1));
+  if (nextButton) onElement(nextButton, "click", () => goTo(Math.round(targetProgress) + 1));
 
   // URL-bar resize bursts must not queue one full-deck render per event, and
   // height-only mobile browser-chrome resizes skip redundant deck recomputes.

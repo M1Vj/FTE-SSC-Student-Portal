@@ -48,7 +48,7 @@ Errors are `{error:string}`: HTTP 400 validation/deadline/proof/state errors; 42
 
 `GET /api/admin/event-attendance?code=...&export=fines` downloads formula-safe UTF-8 CSV. Required students with unexcused absences only; columns include missed session titles, server-computed PHP amount, authority reference, generated time and report status. Amount equals missed sessions × rate, capped per student when configured. Present sessions and Approved/Appeal approved sessions are excluded.
 
-PROVISIONAL while any session has not ended, any prepared device remains unreconciled (conservatively covers unsynced/needs-review attempts), or any excuse is Submitted/Appealed. Otherwise FINAL. Generated-at and metadata remain present even for zero fine rows. There is no Payments integration; the export explicitly says it can be linked after both branches merge.
+The report stays PROVISIONAL until sessions and the excuse submission window have closed, prepared devices are reconciled and officers have decided every submitted excuse or appeal. FINAL describes the records at the time of export. A rejected excuse can still be appealed. The report warns officers to refresh before collection, and filing an appeal makes the report provisional again. Even an empty export includes the generation time and warnings. Exporting does not create charges in Payments.
 
 ## Persistence and security boundaries
 

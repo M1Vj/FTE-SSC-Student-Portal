@@ -20,6 +20,8 @@ type Confirmation = {
   checkedAt: string;
   sessionTitle: string;
 };
+const unconfirmed =
+  "We couldn't confirm check-in. Ask an officer to check your attendance record before trying again.";
 export function PinCheckIn({
   event,
   now,
@@ -33,13 +35,16 @@ export function PinCheckIn({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [identity, setIdentity] = useState<Record<string, string>>();
-  const [selected, setSelected] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const returning = useRef(false);
   const sending = useRef(false);
   const fields = ["studentId" as const, ...event.fields];
-  const eligible = event.sessions.filter((s) => sessionOpen({ ...event, roster: [] }, s, now));
-  const sessionId = eligible.some((s) => s.id === selected) ? selected : (eligible[0]?.id ?? "");
+  const eligible = event.selfCheckIn
+    ? event.sessions.filter((s) => sessionOpen({ ...event, roster: [] }, s, now))
+    : [];
+  const [selected, setSelected] = useState(eligible[0]?.id ?? "");
+  const sessionId = eligible.some((s) => s.id === selected) ? selected : "";
+  const another = eligible.find((s) => s.id !== selected);
   const sessionError = /session window|session was not found/i.test(error);
   const pinError = /\bpin\b/i.test(error);
   const formatError = !!formatErrorField(error, fields);
@@ -82,12 +87,16 @@ export function PinCheckIn({
         }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !body) {
-        setError(
-          typeof body?.error === "string" && body.error
-            ? body.error
-            : "Check-in is temporarily unavailable. Ask an officer to check your attendance record.",
-        );
+      if (
+        !response.ok ||
+        typeof body?.duplicate !== "boolean" ||
+        typeof body.checkedAt !== "string" ||
+        !Number.isFinite(Date.parse(body.checkedAt)) ||
+        typeof body.studentId !== "string" ||
+        !/^••••.{0,2}$/u.test(body.studentId) ||
+        (body.name !== undefined && (typeof body.name !== "string" || !/^.•••$/u.test(body.name)))
+      ) {
+        setError(typeof body?.error === "string" && body.error ? body.error : unconfirmed);
         return;
       }
       setIdentity(student);
@@ -97,7 +106,7 @@ export function PinCheckIn({
         sessionTitle: eligible.find((s) => s.id === sessionId)?.title ?? "selected session",
       });
     } catch {
-      setError("We couldn't reach the server. Check your connection and try again.");
+      setError(unconfirmed);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -111,9 +120,7 @@ export function PinCheckIn({
             {result.duplicate ? "Attendance was already recorded for " : "Attendance recorded for "}
             {result.sessionTitle}
           </h2>
-          <p>
-            {result.name} · {result.studentId}
-          </p>
+          <p>{[result.name, result.studentId].filter(Boolean).join(" · ")}</p>
           <p>
             Recorded at{" "}
             {new Date(result.checkedAt).toLocaleString("en-PH", {
@@ -126,11 +133,11 @@ export function PinCheckIn({
             })}{" "}
             (Philippine time).
           </p>
-          {eligible.length > 1 && (
+          {another && (
             <button
               type="button"
               onClick={() => {
-                setSelected(eligible.find((s) => s.id !== selected)!.id);
+                setSelected(another.id);
                 returning.current = true;
                 setResult(null);
               }}
@@ -146,8 +153,9 @@ export function PinCheckIn({
       ) : !eligible.length ? (
         <section className="ea-confirm">
           <h2 ref={heading} tabIndex={-1} data-ea-heading>
-            No PIN sessions are open
+            {busy ? "Checking in…" : "No PIN sessions are open"}
           </h2>
+          {error && <AttendanceAlert id="ea-pin-error" message={error} />}
           <p>Ask an officer at the attendance desk for help.</p>
         </section>
       ) : (
@@ -167,10 +175,12 @@ export function PinCheckIn({
               name="sessionId"
               required
               value={sessionId}
+              disabled={busy}
               aria-invalid={sessionError || undefined}
               aria-describedby={sessionError ? "ea-pin-error" : undefined}
               onChange={(e) => setSelected(e.target.value)}
             >
+              {!sessionId && <option value="">Choose an open session</option>}
               {event.sessions.map((s) => {
                 const open = eligible.includes(s);
                 return (
@@ -186,9 +196,11 @@ export function PinCheckIn({
               })}
             </select>
           </label>
+          {!sessionId && <p role="status">Choose an open session and enter its current PIN.</p>}
           <label>
             Session PIN
             <input
+              key={sessionId}
               name="pin"
               inputMode="numeric"
               pattern="[0-9]{6}"

@@ -310,6 +310,9 @@ export function TermsSection({
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
+  const editing = operation === "create" || operation === "update";
+  const correction = operation === "update" && selected && termStatus(selected) !== "draft";
+  const review = stack.current?.id === "review";
   const dirty = stack.depth > 0 && JSON.stringify(draft) !== JSON.stringify(baseline);
   useUnsavedChangesGuard(dirty);
   const status = termStatus;
@@ -351,6 +354,9 @@ export function TermsSection({
   };
   const change = (key: keyof Draft, value: string) => {
     setDraft((d) => ({ ...d, [key]: value }));
+    if (fields[key] && !Object.entries(fields).some(([name, message]) => name !== key && message)) {
+      setError(null);
+    }
     setFields((f) => ({ ...f, [key]: "" }));
   };
   const submit = (event: FormEvent) => {
@@ -358,6 +364,14 @@ export function TermsSection({
     // Portals keep React ancestry: isolate the term form from the Settings save form.
     event.stopPropagation();
     if (pending) return;
+    if (correction && !review) {
+      setError(null);
+      setFields({});
+      stack.push({ id: "review", title: "Review term correction", body: null });
+      return;
+    }
+    setError(null);
+    setFields({});
     const form = new FormData();
     if (selected) {
       form.set("id", selected.id);
@@ -376,6 +390,9 @@ export function TermsSection({
       try {
         const result = await action(operation, form);
         if (!result.ok) {
+          if (review && correctionFields.some(({ key }) => result.error.fieldErrors?.[key])) {
+            stack.pop();
+          }
           setError(result.error.message);
           setFields(result.error.fieldErrors ?? {});
           return;
@@ -386,15 +403,21 @@ export function TermsSection({
         toast(result.mode === "sandbox" ? "Saved in test mode" : "Term saved");
         router.refresh();
       } catch {
-        setError("Term could not be saved. Your changes are still here. Try again.");
+        setError(
+          "Could not confirm the save. Your changes are still here. Check the term list before trying again.",
+        );
       }
     });
   };
-  const editing = operation === "create" || operation === "update";
-  const correction = operation === "update" && selected && status(selected) !== "draft";
-  const review = stack.current?.id === "review";
   const discarding = stack.current?.id === "discard";
   const reasonNeeded = operation === "archive" || (correction && review);
+  const fieldErrors = Object.entries(fields).filter(
+    ([key, message]) =>
+      message &&
+      (key === "reason"
+        ? reasonNeeded
+        : editing && !review && correctionFields.some((field) => field.key === key)),
+  );
   const titles = {
     create: "Add term",
     update: "Save changes",
@@ -410,27 +433,46 @@ export function TermsSection({
         body: discarding ? (
           <p>Keep editing, or discard these unsaved term changes and close the form.</p>
         ) : (
-          <form id="term-management-form" onSubmit={submit} className="admin-settings-fields">
+          <form
+            id="term-management-form"
+            onSubmit={submit}
+            className="admin-settings-fields"
+            inert={pending}
+            aria-busy={pending}
+          >
             {error ? (
               <>
-                <ErrorSummary errors={[{ id: "term-management-error", message: error }]} />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    router.refresh();
-                    setError(
-                      "Reloaded term list. Close this dialog and reopen the term to review its latest version.",
-                    );
-                  }}
-                >
-                  Reload term list
-                </Button>
+                {fieldErrors.length ? (
+                  <ErrorSummary
+                    title={error}
+                    errors={fieldErrors.map(([key, message]) => ({
+                      id: `term-management-${key}`,
+                      message,
+                    }))}
+                  />
+                ) : (
+                  <p role="alert">{error}</p>
+                )}
+                {!fieldErrors.length && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      router.refresh();
+                      setError(
+                        "Refresh requested. Copy any edits you need, then close this dialog and check the term list before trying again.",
+                      );
+                    }}
+                  >
+                    Reload term list
+                  </Button>
+                )}
               </>
             ) : null}
             {editing && !review ? (
               <>
                 <TextField
+                  id="term-management-label"
                   label="Term name / label"
                   required
                   maxLength={draft.label.length >= 96 ? 120 : undefined}
@@ -439,6 +481,7 @@ export function TermsSection({
                   onChange={(e) => change("label", e.target.value.slice(0, 120))}
                 />
                 <SelectField
+                  id="term-management-semester"
                   label="Semester"
                   required
                   value={draft.semester}
@@ -450,6 +493,7 @@ export function TermsSection({
                   ))}
                 </SelectField>
                 <TextField
+                  id="term-management-academicYear"
                   label="School year"
                   required
                   placeholder="2027-2028"
@@ -460,6 +504,7 @@ export function TermsSection({
                   onChange={(e) => change("academicYear", e.target.value)}
                 />
                 <DateField
+                  id="term-management-startsOn"
                   label="Start date"
                   required
                   value={draft.startsOn}
@@ -467,6 +512,7 @@ export function TermsSection({
                   onChange={(e) => change("startsOn", e.target.value)}
                 />
                 <DateField
+                  id="term-management-endsOn"
                   label="End date"
                   required
                   min={draft.startsOn}
@@ -490,23 +536,31 @@ export function TermsSection({
                     }}
                   />
                 ) : (
-                  <p>{selected?.label || (selected ? termLabel(selected) : "")}</p>
+                  selected && (
+                    <p>
+                      {selected.label ? `${selected.label} · ` : ""}
+                      {termPickerLabel(selected)}
+                    </p>
+                  )
                 )}
                 <p>
                   {operation === "current"
                     ? "The public site will default to this term. The previous term stays published."
                     : operation === "archive"
-                      ? "This hides the term and its content. Records and history are kept."
+                      ? selected && status(selected) === "draft"
+                        ? "This draft will stay hidden. Restoring it later will publish it. Records and history are kept."
+                        : "This hides the term and its content. Records and history are kept."
                       : operation === "restore"
-                        ? "Published content returns to the public site. The current term stays the same."
+                        ? "Restoring publishes this term, even if it was archived as a draft. Its published content becomes public."
                         : review
                           ? "Review these changes before saving the correction."
-                          : "Published content becomes public. The current term stays the same."}
+                          : "This term and its published content become public. Use Set as current to make it the default."}
                 </p>
               </>
             )}
             {reasonNeeded ? (
               <TextareaField
+                id="term-management-reason"
                 label={correction ? "Correction reason" : "Archive reason"}
                 required
                 minLength={10}
@@ -566,18 +620,7 @@ export function TermsSection({
             }
           >
             {correction && !review ? (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => {
-                  if (
-                    document
-                      .querySelector<HTMLFormElement>("#term-management-form")
-                      ?.reportValidity()
-                  )
-                    stack.push({ id: "review", title: "Review term correction", body: null });
-                }}
-              >
+              <Button form="term-management-form" type="submit" variant="primary">
                 Review correction
               </Button>
             ) : (
@@ -603,7 +646,7 @@ export function TermsSection({
         id="terms"
         title="Terms"
         actions={
-          <>
+          !unavailable && (
             <Button
               type="button"
               variant="primary"
@@ -612,12 +655,12 @@ export function TermsSection({
             >
               Add term
             </Button>
-          </>
+          )
         }
       >
         {unavailable ? (
           <>
-            <p role="alert">Terms or audit history could not be loaded.</p>
+            <p role="alert">The term list could not be loaded.</p>
             <Button type="button" variant="secondary" onClick={() => router.refresh()}>
               Retry
             </Button>

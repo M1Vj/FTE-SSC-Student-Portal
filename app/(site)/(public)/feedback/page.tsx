@@ -53,6 +53,12 @@ export default async function FeedbackPage({ searchParams }: FeedbackPageProps =
         <p>Send a suggestion, concern, or question privately to the student council.</p>
       </header>
       <FeedbackDialogTrigger termQuery={termQuery} />
+      <noscript>
+        <p className="public-information-note">
+          The form needs JavaScript. You can still visit the{" "}
+          <a href={`/contact${termQuery}`}>contact page</a> to find council officers.
+        </p>
+      </noscript>
       <p className="public-information-note">
         Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.
       </p>

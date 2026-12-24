@@ -21,12 +21,13 @@ function PagedApplication({
   const [page, setPage] = useState(bootstrap);
   const [history, setHistory] = useState<(string | null)[]>([bootstrap.afterCaseId]);
   const [index, setIndex] = useState(0);
+  const [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const locked = useRef(false);
   const unsaved = useRef(false);
-  const recoveryBlocked = useRef(bootstrap.initialCases.length > 0);
-  const [navigationBlocked, setNavigationBlocked] = useState(bootstrap.initialCases.length > 0);
+  const recoveryBlocked = useRef(false);
+  const [navigationBlocked, setNavigationBlocked] = useState(false);
   const onRecoveryBlockedChange = useMemo(
     () => (blocked: boolean) => {
       recoveryBlocked.current = blocked;
@@ -72,9 +73,14 @@ function PagedApplication({
         run(() => client.onRevoke!(request)),
     };
   }, [client]);
-  const navigate = async (direction: "next" | "previous") => {
+  const navigate = async (direction: "next" | "previous" | "reload") => {
     if (locked.current || recoveryBlocked.current) return;
-    const cursor = direction === "next" ? page.pageInfo.nextCursor : history[index - 1];
+    const cursor =
+      direction === "next"
+        ? page.pageInfo.nextCursor
+        : direction === "reload"
+          ? page.afterCaseId
+          : history[index - 1];
     if (
       (direction === "next" && !page.pageInfo.hasMore) ||
       (direction === "previous" && index === 0) ||
@@ -84,7 +90,9 @@ function PagedApplication({
     if (
       unsaved.current &&
       !window.confirm(
-        "Leave this page with unsaved or unconfirmed clearance work? Unsaved verification details will be discarded. Unconfirmed saves must still be checked before any further action.",
+        direction === "reload"
+          ? "Discard unsaved clearance details and reload this page?"
+          : "Discard unsaved clearance details and change pages?",
       )
     )
       return;
@@ -94,13 +102,12 @@ function PagedApplication({
     try {
       const next = await client.loadPage(cursor);
       if (!live.current) return;
-      recoveryBlocked.current = next.initialCases.length > 0;
-      setNavigationBlocked(recoveryBlocked.current);
       setPage(next);
       if (direction === "next") {
         setHistory([...history.slice(0, index + 1), cursor]);
         setIndex(index + 1);
-      } else setIndex(index - 1);
+      } else if (direction === "previous") setIndex(index - 1);
+      else setReload((value) => value + 1);
     } catch {
       if (live.current)
         setError(
@@ -136,13 +143,28 @@ function PagedApplication({
         >
           Next students
         </button>
+        {page.unavailableCaseCount > 0 && (
+          <button
+            className="admin-ui-button admin-ui-button--secondary"
+            type="button"
+            disabled={pending || navigationBlocked}
+            onClick={() => navigate("reload")}
+          >
+            Reload current page
+          </button>
+        )}
       </nav>
       {pending && <p role="status">Please wait for the current request.</p>}
+      {!pending && navigationBlocked && (
+        <p role="status">
+          Finish the current check or review unconfirmed saves before changing pages.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={pending} style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="sr-only">Current student page</legend>
         <OfficerClearanceApplication
-          key={`${page.sessionKey}:${page.afterCaseId ?? "first"}`}
+          key={`${page.sessionKey}:${page.afterCaseId ?? "first"}:${reload}`}
           {...guarded}
           onUnsavedChange={onUnsavedChange}
           onRecoveryBlockedChange={onRecoveryBlockedChange}

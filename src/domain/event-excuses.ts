@@ -76,6 +76,10 @@ export function excuseDeadline(event: AttendanceEventInput) {
     ).toISOString()
   );
 }
+// The submission deadline does not limit the one appeal of an initial rejection.
+export function canAppealExcuse(excuse: EventExcuse) {
+  return excuse.status === "Rejected" && !excuse.appeal;
+}
 export function parseAttendancePolicy(input: Record<string, unknown>): AttendancePolicy {
   const policy: AttendancePolicy = {};
   if (input.requiredAttendees !== undefined) {
@@ -282,6 +286,7 @@ export function finesReport(
     reasons.push("Sessions are still open or have not finished.");
   if (preparedDevices > 0)
     reasons.push("Prepared devices may have unsynced or needs-review attempts.");
+  if (now <= Date.parse(excuseDeadline(event))) reasons.push("Students can still submit excuses.");
   if (excuses.some((e) => e.status === "Submitted" || e.status === "Appealed"))
     reasons.push("Excuses or appeals await a decision.");
   const present = new Set(records.map((r) => `${r.sessionId}:${r.student.studentId}`));
@@ -312,9 +317,13 @@ export function finesReport(
     status: reasons.length ? ("PROVISIONAL" as const) : ("FINAL" as const),
     generatedAt: new Date(now).toISOString(),
     reasons,
+    // Appeals have no deadline. An unfiled appeal cannot freeze a report forever.
+    advisory: excuses.some(canAppealExcuse)
+      ? "A rejected excuse can still be appealed. Refresh before collecting fines."
+      : "",
     authorityReference: event.authorityReference ?? "",
     rows,
-    paymentsNote: "Can be linked to Payments after both features are merged.",
+    paymentsNote: "This report does not create charges in Payments.",
   };
 }
 export function safeCsvCell(value: string) {
@@ -346,7 +355,7 @@ export function finesCsv(report: ReturnType<typeof finesReport>) {
       r?.sessionsMissed.join("; ") ?? "",
       r ? (r.amountCentavos / 100).toFixed(2) : "",
       report.authorityReference,
-      report.reasons.join(" "),
+      [...report.reasons, report.advisory].filter(Boolean).join(" "),
       report.paymentsNote,
     ]);
   return "\uFEFF" + rows.map((r) => r.map(safeCsvCell).join(",")).join("\r\n");

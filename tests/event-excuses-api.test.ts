@@ -430,7 +430,7 @@ describe("excuse HTTP privacy and decision contracts", () => {
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
   });
-  it("Given a pending excuse, fines are PROVISIONAL; after rejection and closed sessions they are FINAL", async () => {
+  it("warns about an available appeal without requiring students to file one", async () => {
     const f = await fixture();
     const { excuse } = await submitted(f);
     const url = `http://localhost:3002/api/admin/event-attendance?code=${f.event.code}&export=fines`;
@@ -445,7 +445,14 @@ describe("excuse HTTP privacy and decision contracts", () => {
         reason: "Rejected on evidence",
       }),
     );
-    expect(await (await attendanceGet(new Request(url))).text()).toContain('"FINAL"');
+    await saveAttendanceEvent(
+      { ...f.event, excuseDeadline: new Date(Date.now() - 1000).toISOString() },
+      "officer-a",
+      { code: f.event.code, revision: 1 },
+    );
+    const csv = await (await attendanceGet(new Request(url))).text();
+    expect(csv).toContain('"FINAL"');
+    expect(csv).toContain("can still be appealed");
   });
   it("Given an expired configured or default deadline, refuses a new excuse clearly", async () => {
     const f = await fixture();

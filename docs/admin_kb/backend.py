@@ -431,7 +431,7 @@ PAGE = Page(
                     id="X-169",
                     kind=Kind.FEATURE,
                     label="Access lifecycle states and invite expiry",
-                    does="Accounts carry invited, active and off states with a server-supplied invite expiry; duplicate invites update and resend; resend rotates the link; own-access revocation is blocked and revocation needs a reason.",
+                    does="Accounts carry invited, active and off states with a server-supplied invite expiry; duplicate invites leave the account unchanged; explicit resend rotates the link; own-access revocation is blocked and revocation needs a reason.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.NA, Mark.TODO),
                     source=OFFICER_ACCOUNTS,
                     notes=["Officer email edits warn when a login account uses a different email."],
@@ -836,7 +836,7 @@ PAGE = Page(
                 _resource(
                     "X-148",
                     "Officer account store and access lifecycle",
-                    "Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites update the existing account and rotate the link (resent result, never a second account); revoking your own access is blocked and turning access off needs a reason; invite delivery reports sent, failed, not_configured, or test_mode.",
+                    "Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites leave the account unchanged. Use Resend to rotate the setup link; revoking your own access is blocked and turning access off needs a reason; invite delivery reports sent, failed, not_configured, or test_mode.",
                     ADMIN_ACCOUNTS,
                     notes=["Covered by tests/admin-officer-access.test.ts, tests/admin-officer-guard.test.ts, and tests/admin-dal3c.test.ts (#16 lifecycle)."],
                 ),

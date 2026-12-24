@@ -563,7 +563,9 @@
   gap: 4px;
 }
 
-.meetings-attendance-panel {
+.meetings-attendance-panel,
+.meetings-attendance-roster,
+.meetings-attendance-review:not([hidden]) {
   display: grid;
   gap: 12px;
   min-width: 0;

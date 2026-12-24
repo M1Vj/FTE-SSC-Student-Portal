@@ -17,7 +17,7 @@ import { ApprovalReconciliationDialog } from "./approval-reconciliation-dialog";
 import styles from "./approvals.module.css";
 
 type Selection = { request: DeletionApproval; decision: ApprovalOperation; instance: number };
-type Feedback = { tone: "success" | "error"; message: string };
+type Feedback = { tone: "success" | "warning" | "error"; message: string };
 
 async function readCurrentRequests() {
   try {
@@ -38,6 +38,7 @@ export function ApprovalsClient({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [operation, setOperation] = useState<"refresh" | "decide" | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const feedbackPanel = useRef<HTMLDivElement>(null);
@@ -63,6 +64,7 @@ export function ApprovalsClient({
     if (inFlight.current) return;
     if (decision === "reconcile" ? !request.canReconcile : request.status !== "pending") return;
     focusOnClose.current = null;
+    setDialogError(null);
     setSelection((current) => ({ request, decision, instance: (current?.instance ?? 0) + 1 }));
     setDialogOpen(true);
   }
@@ -75,7 +77,7 @@ export function ApprovalsClient({
     const completed = focusOnClose.current;
     if (!completed) return null;
     const target =
-      completed.tone === "error"
+      completed.tone !== "success"
         ? feedbackPanel.current
         : document.getElementById(approvalHeadingId(completed.requestId));
     const focusTarget = target ?? refreshButton.current;
@@ -92,6 +94,7 @@ export function ApprovalsClient({
     inFlight.current = true;
     setOperation("decide");
     setFeedback(null);
+    setDialogError(null);
     let nextFeedback: Feedback;
     try {
       const { request, decision } = selection;
@@ -99,17 +102,30 @@ export function ApprovalsClient({
         decision === "reconcile"
           ? await reconcileDeletionAction(request.id, confirmation, disposition, note)
           : await decideDeletionAction(request.id, decision, confirmation, note);
+      // These notes are validated before a write. Approval itself can
+      // return invalid_input after claiming the request, so always reread it.
+      if (!result.ok && result.error.code === "invalid_input" && decision !== "approve") {
+        setDialogError(result.error.message);
+        setOperation(null);
+        inFlight.current = false;
+        return;
+      }
       const successMessage = {
-        approve: "Deletion approved.",
+        approve: "Deletion approved. You can restore the item from Trash for up to 7 days.",
         decline: "Request declined.",
         reconcile: "Reconciliation saved.",
       }[decision];
-      nextFeedback = result.ok
-        ? {
-            tone: "success",
-            message: successMessage,
-          }
-        : { tone: "error", message: result.error.message };
+      if (!result.ok) nextFeedback = { tone: "error", message: result.error.message };
+      else if (
+        "storageCleanupIncomplete" in result.data &&
+        result.data.storageCleanupIncomplete === true
+      ) {
+        nextFeedback = {
+          tone: "warning",
+          message:
+            "Deletion approved. The item moved to Trash, but some files are still being moved.",
+        };
+      } else nextFeedback = { tone: "success", message: successMessage };
     } catch {
       nextFeedback = {
         tone: "error",
@@ -119,7 +135,14 @@ export function ApprovalsClient({
 
     // A write can finish even when its response fails. Use the current server
     // state before making any decision buttons available again.
-    setRequests(await readCurrentRequests());
+    const refreshed = await readCurrentRequests();
+    setRequests(refreshed);
+    if (!refreshed) {
+      nextFeedback = {
+        tone: nextFeedback.tone === "success" ? "warning" : nextFeedback.tone,
+        message: `${nextFeedback.message} Refresh requests to reload the list.`,
+      };
+    }
     setFeedback(nextFeedback);
     focusOnClose.current = { requestId: selection.request.id, tone: nextFeedback.tone };
     setDialogOpen(false);
@@ -190,12 +213,15 @@ export function ApprovalsClient({
             )}
           </Surface>
         </>
+      ) : feedback ? (
+        <p className={styles.empty}>The current request list is unavailable.</p>
       ) : (
         <LoadError what="approval requests" />
       )}
       {selection?.decision === "reconcile" ? (
         <ApprovalReconciliationDialog
           key={selection.instance}
+          error={dialogError}
           request={selection.request}
           open={dialogOpen}
           pending={operation === "decide"}
@@ -206,6 +232,7 @@ export function ApprovalsClient({
       ) : selection ? (
         <ApprovalDecisionDialog
           key={selection.instance}
+          error={dialogError}
           request={selection.request}
           decision={selection.decision}
           open={dialogOpen}

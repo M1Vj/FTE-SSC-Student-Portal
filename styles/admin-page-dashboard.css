@@ -214,9 +214,10 @@
   color: var(--adm-primary);
 }
 
-.admin-shell .dash-todo-row:focus-visible {
-  outline: 2px solid var(--adm-primary);
-  outline-offset: 2px;
+/* Full-width links touch the overflow boundary. Keep the ring inside the row. */
+.admin-shell .dash-scroll .dash-todo-row:focus-visible {
+  outline: 2px solid var(--adm-focus);
+  outline-offset: -2px;
 }
 
 .admin-shell .dash-todo-icon {

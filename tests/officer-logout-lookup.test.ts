@@ -70,6 +70,7 @@ function backend(
 ) {
   const calls: string[] = [];
   let epoch = 7;
+  let version = 1;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -84,11 +85,18 @@ function backend(
       if (init?.method === "POST") {
         if (failure === "revoke") return Response.json({}, { status: 503 });
         const body = JSON.parse(String(init.body));
+        if (body.p_expected_version !== version) return Response.json([]);
         epoch = body.p_account.session_epoch;
-        return Response.json([{ ...row, ...body.p_account }]);
+        version += 1;
+        return Response.json([{ ...row, ...body.p_account, version }]);
       }
       return Response.json([
-        { ...row, active: failure !== "inactive", session_epoch: failure === "epoch" ? 8 : epoch },
+        {
+          ...row,
+          version,
+          active: failure !== "inactive",
+          session_epoch: failure === "epoch" ? 8 : epoch,
+        },
       ]);
     }),
   );

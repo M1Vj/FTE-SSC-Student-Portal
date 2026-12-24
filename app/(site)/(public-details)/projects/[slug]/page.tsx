@@ -6,7 +6,7 @@ import { formatPublicDateRange } from "@/lib/public-format";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ProjectDetails } from "@/components/public/project-details";
-import { DURABLE_PROJECT_IDENTITIES } from "@/domain/public-board-fixture";
+import { CURRENT_PUBLICATION, DURABLE_PROJECT_IDENTITIES } from "@/domain/public-board-fixture";
 import { publicBoardRepository } from "@/domain/supabase-board-repository";
 import { canUsePublicFixtures, getPublicDataMode } from "@/lib/supabase/env";
 import { PublicDataUnavailable } from "@/components/public/public-data-unavailable";
@@ -182,11 +182,14 @@ export default async function ProjectDetailPage({
 
   const resolvedBoard = await publicBoardRepository.getPublicBoard(story.term.slug);
   const relatedProjects =
-    resolvedBoard.state === "ready"
+    resolvedBoard.state === "ready" &&
+    resolvedBoard.term.id === story.term.id &&
+    resolvedBoard.publication.termId === story.term.id
       ? resolvedBoard.publication.projects
           .filter(
             (project) =>
               project.slug !== story.project.slug &&
+              project.termId === story.term.id &&
               project.published &&
               project.detailsPublic &&
               Boolean(project.details),
@@ -197,10 +200,22 @@ export default async function ProjectDetailPage({
   const publicStoryProject = publicProject(story.project, masking);
   const details = publicStoryProject.details;
   if (!details) notFound();
-  const uploadedDocuments = await publicUploadedDocuments("projects", {
-    termId: story.term.id,
-    parentId: story.project.id,
-  }).catch(() => []);
+  const sections = visibleProjectStorySections(details);
+  const uploadedDocuments = sections.some(({ href }) => href === "#project-evidence-title")
+    ? await publicUploadedDocuments("projects", {
+        termId: story.term.id,
+        parentId: story.project.id,
+      }).catch(() => null)
+    : [];
+  // Only the original fixture has bundled photos indexed by caption order.
+  const fixturePhotos =
+    canUsePublicFixtures() &&
+    story.term.id === CURRENT_PUBLICATION.termId &&
+    story.publicationId === CURRENT_PUBLICATION.id
+      ? CURRENT_PUBLICATION.projects.find(
+          ({ id, slug }) => id === story.project.id && slug === story.project.slug,
+        )?.details?.photos
+      : undefined;
 
   return (
     <div
@@ -268,10 +283,14 @@ export default async function ProjectDetailPage({
         </div>
       </header>
       <div className="public-project-story-layout">
-        <ProjectStoryRail sections={visibleProjectStorySections(details)} backHref={backHref} />
+        <ProjectStoryRail sections={sections} backHref={backHref} />
         <div className="public-project-story-body">
           <ProjectDetails
+            key={JSON.stringify([story.term.id, story.publicationId, story.project.id])}
             project={publicStoryProject}
+            numberedPhotoIndices={details.photos.flatMap((label, index) =>
+              fixturePhotos?.[index] === label ? [index] : [],
+            )}
             termSlug={story.term.slug}
             relatedProjects={relatedProjects.map((project) => publicProject(project, masking))}
             publicationId={story.publicationId}

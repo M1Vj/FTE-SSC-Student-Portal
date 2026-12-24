@@ -15,6 +15,14 @@
   list-style: none;
 }
 
+.moreItems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

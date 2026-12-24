@@ -80,11 +80,13 @@ const exportHref = (
 export function SectionReport({
   payableId,
   onReview,
+  refresh,
 }: {
   payableId: string;
   onReview?: (submissionId: string) => void;
+  refresh?: number;
 }) {
-  const { data, error, reload } = useCollection(payableId);
+  const { data, error, loading, reload } = useCollection(payableId, refresh);
   const announce = useAnnounce();
   const [query, setQuery] = useState(""),
     [facets, setFacets] = useState<Record<Facet, string>>({ program: "", year: "" }),
@@ -92,13 +94,15 @@ export function SectionReport({
     [page, setPage] = useState(1),
     [importing, setImporting] = useState(false),
     [removing, setRemoving] = useState(false),
+    [removeError, setRemoveError] = useState(""),
+    [savedNotice, setSavedNotice] = useState(""),
     [open, setOpen] = useState<Row | null>(null),
     [show, setShow] = useState<Show>("all"),
     [studentPage, setStudentPage] = useState(1);
   const rosterButton = useRef<HTMLButtonElement>(null);
   const report = data?.report;
   const hasRoster = !!data && data.roster.length > 0;
-  const sortValue = sort || (hasRoster ? "share" : "name");
+  const sortValue = hasRoster ? sort || "share" : "name";
   const filter: ReportFilter = { query, ...facets };
   const downloadActions = [
     { label: "Download report CSV", href: exportHref(payableId, filter), download: true },
@@ -150,7 +154,8 @@ export function SectionReport({
   const closed = !!data?.payable.closedOutAt;
   const imported = data?.audit.findLast((e) => e.action === "roster");
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE));
-  const visible = rows.slice((page - 1) * PAGE, page * PAGE);
+  const currentPage = Math.min(page, pageCount);
+  const visible = rows.slice((currentPage - 1) * PAGE, currentPage * PAGE);
   const inSection =
     open && report ? report.students.filter((s) => studentGroupKey(report, s) === open.key) : [];
   const students = inSection.filter((s) => show === "all" || s.status === show);
@@ -202,11 +207,14 @@ export function SectionReport({
     );
   }
   async function finishRosterImport(count: number, save: () => Promise<void>) {
+    if (!data || loading || error) return "Reload the report first.";
     try {
       await save();
       setImporting(false);
-      await reload();
-      announce(`Roster imported: ${count.toLocaleString("en-US")} students.`);
+      clearFilters();
+      const message = `Roster imported: ${count.toLocaleString("en-US")} students.`;
+      setSavedNotice((await reload(data.version + 1)) ? "" : message);
+      announce(message);
       requestAnimationFrame(() => rosterButton.current?.focus());
       return null;
     } catch (e) {
@@ -216,24 +224,41 @@ export function SectionReport({
   async function importRoster(text: string, count: number) {
     if (!data) return "Reload the report first.";
     return finishRosterImport(count, async () => {
-      await collectionAction(payableId, data.version, "roster", { roster: text });
+      const result = await collectionAction(payableId, data.version, "roster", { roster: text });
+      if (result.records.roster.length !== count)
+        throw new Error(
+          "The saved roster count differs from the preview. Reload and check the roster.",
+        );
     });
   }
   async function importRosterFromSettings(roster: SettingsRoster) {
     if (!data) return "Reload the report first.";
     return finishRosterImport(roster.rows.length, async () => {
-      const result = await importSettingsRoster(
-        payableId,
-        data.version,
-        await settingsRosterFingerprint(roster),
-      );
+      const fingerprint = await settingsRosterFingerprint(roster);
+      const result = await importSettingsRoster(payableId, data.version, fingerprint).catch(() => {
+        throw new Error(
+          "The import could not be confirmed. Reload and check the roster before retrying.",
+        );
+      });
       if (!result.ok) throw new Error(result.error.message);
     });
   }
   async function removeRoster() {
-    if (!data) return;
-    await collectionAction(payableId, data.version, "roster", { roster: [] });
-    await reload();
+    if (!data || loading || error) {
+      setRemoveError("Close this dialog and reload the report first.");
+      return;
+    }
+    setRemoveError("");
+    try {
+      await collectionAction(payableId, data.version, "roster", { roster: [] });
+    } catch (e) {
+      // Keep the specific outcome here. The shared confirmation assumes rejection means no write.
+      setRemoveError(e instanceof Error ? e.message : "Check the current roster before retrying.");
+      return;
+    }
+    clearFilters();
+    setSort("");
+    setSavedNotice((await reload(data.version + 1)) ? "" : "Roster removed.");
     setRemoving(false);
     setOpen(null);
     announce("Roster removed.");
@@ -243,8 +268,8 @@ export function SectionReport({
     <div className="pay-admin-stack">
       {error && data && (
         <div role="alert" className="pay-admin-note pay-admin-note--locked pay-admin-refresh">
-          <p>Couldn&apos;t refresh. Totals and records may be out of date.</p>
-          <Button size="sm" onClick={() => void reload()}>
+          <p>{savedNotice} Couldn&apos;t refresh. Totals and records may be out of date.</p>
+          <Button size="sm" loading={loading} onClick={() => void reload()}>
             Retry
           </Button>
         </div>
@@ -252,8 +277,14 @@ export function SectionReport({
       <KeyFigures
         items={[
           ...(hasRoster ? [{ label: "Expected payers", value: String(data.roster.length) }] : []),
-          { label: "Verified students", value: totals ? String(totals.paid) : "…" },
-          { label: "Pending students", value: totals ? String(totals.pending) : "…" },
+          {
+            label: hasRoster ? "Verified on roster" : "Verified students",
+            value: totals ? String(totals.paid) : "…",
+          },
+          {
+            label: hasRoster ? "Pending on roster" : "Pending students",
+            value: totals ? String(totals.pending) : "…",
+          },
           ...(hasRoster
             ? [
                 {
@@ -262,6 +293,7 @@ export function SectionReport({
                   ...(totals?.notPaid ? { tone: "danger" as const } : {}),
                 },
                 { label: "Paid, not on roster", value: String(off?.paid ?? 0) },
+                { label: "Pending, not on roster", value: String(off?.pending ?? 0) },
               ]
             : []),
         ]}
@@ -272,11 +304,22 @@ export function SectionReport({
           actions={
             closed ? undefined : (
               <div className="pay-admin-roster-actions">
-                <Button ref={rosterButton} onClick={() => setImporting(true)}>
+                <Button
+                  ref={rosterButton}
+                  disabled={error || loading}
+                  onClick={() => setImporting(true)}
+                >
                   {hasRoster ? "Replace roster" : "Import roster"}
                 </Button>
                 {hasRoster && (
-                  <Button variant="ghost" onClick={() => setRemoving(true)}>
+                  <Button
+                    variant="ghost"
+                    disabled={error || loading}
+                    onClick={() => {
+                      setRemoveError("");
+                      setRemoving(true);
+                    }}
+                  >
                     Remove roster
                   </Button>
                 )}
@@ -306,7 +349,7 @@ export function SectionReport({
       ) : (
         <>
           <PageToolbar
-            resultCount={sections.length}
+            resultCount={rows.length}
             search={{
               label: "Search programs and years",
               placeholder: "Find a program or year",
@@ -437,7 +480,7 @@ export function SectionReport({
             />
           </Surface>
           <PaginationBar
-            page={page}
+            page={currentPage}
             pageCount={pageCount}
             total={rows.length}
             pageSize={PAGE}
@@ -545,7 +588,13 @@ export function SectionReport({
         confirmLabel="Remove roster"
         danger
         onConfirm={removeRoster}
-      />
+      >
+        {removeError && (
+          <p role="alert" className="pay-error">
+            {removeError}
+          </p>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

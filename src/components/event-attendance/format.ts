@@ -47,7 +47,9 @@ export function formatSessionWindow(opensAt: string, closesAt: string) {
   const open = new Date(opensAt);
   const close = new Date(closesAt);
   if (!Number.isFinite(open.getTime()) || !Number.isFinite(close.getTime())) return "";
-  return `${manilaDay.format(open)}, ${manilaTime.format(open)}–${manilaTime.format(close)}`;
+  const start = manilaDay.format(open);
+  const end = manilaDay.format(close);
+  return `${start}, ${manilaTime.format(open)}–${start === end ? "" : end + ", "}${manilaTime.format(close)}`;
 }
 
 /** "23 Oct 2026 · 8:00–10:00 AM" for admin screens; day-first, shared meridiem. */

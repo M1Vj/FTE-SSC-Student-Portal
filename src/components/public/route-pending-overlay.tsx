@@ -9,6 +9,8 @@ import "../../../styles/loading-overlay.css";
 
 const DELAY_MS = 150;
 const EXIT_MS = 250;
+// A captured click can be intercepted before a navigation ever commits.
+const CLICK_TIMEOUT_MS = 15_000;
 const FALLBACK_EVENT = "fte-route-fallback-change";
 let fallbackCount = 0;
 
@@ -18,6 +20,17 @@ export function scheduleRoutePendingReveal(reveal: () => void) {
 
 function routeKey(pathname: string, search: string) {
   return search ? `${pathname}?${search}` : pathname;
+}
+
+export function shouldStartRoutePending(href: string, from: URL) {
+  if (!href.startsWith("/") || href.startsWith("//")) return false;
+  const target = new URL(href, from);
+  // API links include attachment redirects. A download never commits a page.
+  if (target.origin !== from.origin || target.pathname.startsWith("/api/")) return false;
+  return (
+    target.pathname !== from.pathname ||
+    target.searchParams.toString() !== from.searchParams.toString()
+  );
 }
 
 function LoaderArtwork() {
@@ -63,11 +76,12 @@ function PortalOverlay({ exiting }: { exiting: boolean }) {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.showPopover();
+    element.showPopover?.();
     document.body.dataset.routeLoaderOpen = "true";
     return () => {
       delete document.body.dataset.routeLoaderOpen;
-      if (element.matches(":popover-open")) element.hidePopover();
+      if (typeof element.hidePopover === "function" && element.matches(":popover-open"))
+        element.hidePopover();
     };
   }, []);
 
@@ -101,6 +115,7 @@ export function createRoutePendingController({
   let origin: string | null = null;
   let armTimer: number | undefined;
   let exitTimer: number | undefined;
+  let clickTimer: number | undefined;
 
   const clearTimers = () => {
     window.clearTimeout(armTimer);
@@ -118,25 +133,30 @@ export function createRoutePendingController({
       exitTimer = window.setTimeout(() => setPhase("hidden"), EXIT_MS);
     }
   };
+  const cancel = () => {
+    window.clearTimeout(clickTimer);
+    origin = null;
+    if (getFallbackCount() === 0) hide();
+  };
   const start = (from: string) => {
     origin = from;
+    window.clearTimeout(clickTimer);
+    clickTimer = window.setTimeout(cancel, CLICK_TIMEOUT_MS);
     show();
   };
-  const cancel = () => {
-    origin = null;
-    if (getFallbackCount() === 0) hide();
-  };
   const arrive = (current: string) => {
-    if (origin === null || origin === current) return;
-    origin = null;
-    if (getFallbackCount() === 0) hide();
+    if (origin !== null && origin !== current) cancel();
   };
   const fallbackChange = () => {
     if (getFallbackCount() > 0) show();
     else if (origin === null) hide();
   };
 
-  return { start, cancel, arrive, fallbackChange, dispose: clearTimers };
+  const dispose = () => {
+    window.clearTimeout(clickTimer);
+    clearTimers();
+  };
+  return { start, cancel, arrive, fallbackChange, dispose };
 }
 
 export function RoutePendingIndicator() {
@@ -170,16 +190,12 @@ export function RoutePendingIndicator() {
       )
         return;
       const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
-      if (!anchor || anchor.hasAttribute("download") || anchor.getAttribute("target") === "_blank")
-        return;
-      const href = anchor.getAttribute("href") ?? "";
-      if (!href.startsWith("/") || href.startsWith("//")) return;
-      const target = new URL(href, window.location.href);
-      if (target.pathname === window.location.pathname && target.search === window.location.search)
-        return;
-      controller.start(
-        routeKey(window.location.pathname, window.location.search.replace(/^\?/, "")),
-      );
+      if (!anchor || anchor.hasAttribute("download")) return;
+      const target = anchor.getAttribute("target");
+      if (target && target !== "_self") return;
+      const from = new URL(window.location.href);
+      if (!shouldStartRoutePending(anchor.getAttribute("href") ?? "", from)) return;
+      controller.start(routeKey(from.pathname, from.searchParams.toString()));
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener(FALLBACK_EVENT, onFallback);

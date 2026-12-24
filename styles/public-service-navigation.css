@@ -11,3 +11,59 @@
     justify-self: start;
   }
 }
+
+/* Both the streamed fallback and the first client render precede a usable
+   Menu button. Keep native links in a single row below the controls. */
+@media (max-width: 1120px) and (scripting: enabled) {
+  .reference-shell .public-site-header:not([data-public-shell-ready="true"]) .public-nav {
+    display: flex;
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    max-width: 100%;
+    margin: 0;
+    gap: 4px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    background: var(--ds-surface-base);
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  :root .reference-shell .public-site-header:not([data-public-shell-ready="true"]) .public-nav a {
+    flex: none;
+    min-height: 44px;
+    padding: 8px 12px;
+    white-space: nowrap;
+    color: var(--ds-ink-strong);
+    outline-offset: -3px;
+  }
+
+  .reference-shell
+    .public-site-header:not([data-public-shell-ready="true"])
+    .public-nav
+    a.is-active::after {
+    bottom: 3px;
+  }
+
+  .reference-shell
+    .public-site-header[data-over-hero="true"]:not([data-public-shell-ready="true"])
+    .public-nav {
+    background: var(--reference-navy);
+    --ds-ink-strong: white;
+  }
+}
+
+@media (max-width: 1120px) and (scripting: none) {
+  .reference-shell .public-navigation-fallback .public-nav {
+    justify-content: flex-start;
+    overflow-x: auto;
+    margin-left: 0;
+  }
+}
+
+/* The listbox owns focus. Its active option can differ from the checked one. */
+.reference-shell .term-selector-menu:focus-visible,
+.reference-shell .term-selector-menu:focus-visible .term-selector-option[data-active="true"] {
+  outline: 2px solid var(--ds-focus-color);
+  outline-offset: -2px;
+}

@@ -1,11 +1,13 @@
 "use client";
 
-import { parsePaymentReference, type Payable } from "@/domain/payments";
+import { CLIENT_KEY, PAYMENT_LABELS, parsePaymentReference, type Payable } from "@/domain/payments";
 
 export const PAYMENT_CONNECTION_ERROR =
   "We couldn't reach the server. Check your connection and try again.";
 export const PAYMENT_UPLOAD_TIMEOUT =
   "Upload is taking too long. Check your connection and try again; your details are kept.";
+export const PAYMENT_RETRY_GUIDANCE =
+  "Don't pay again. Keep the same student ID and transaction reference, then press Submit payment again. If we already received your proof, we'll show your original PAY code.";
 
 export type PaymentCartItem = {
   variantId: string;
@@ -16,6 +18,8 @@ export type PaymentCartItem = {
 
 export type PaymentDraft = {
   v: 1;
+  payableId?: string;
+  payableVersion?: number;
   clientKey?: string;
   options?: string[];
   quantity?: number;
@@ -29,6 +33,13 @@ export type PaymentDraft = {
 };
 
 export const MAX_CART_LINES = 20;
+
+// The editor can change the account behind a method ID. A saved version binds
+// the choice to the original receiver without storing account details here.
+export function restoredMethodId(payable: Payable, draft: PaymentDraft): string {
+  if (draft.payableId !== payable.id || draft.payableVersion !== payable.version) return "";
+  return payable.methods.find((m) => m.kind !== "cash" && m.id === draft.methodId)?.id ?? "";
+}
 
 export function cartItemLabel(options: string[]): string {
   return options.join(" · ");
@@ -261,7 +272,18 @@ export function readDraft(slug: string): PaymentDraft | null {
     const raw = sessionStorage.getItem(draftKey(slug));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PaymentDraft;
-    return parsed && parsed.v === 1 && typeof parsed.fields === "object" ? parsed : null;
+    if (
+      parsed?.v !== 1 ||
+      !parsed.fields ||
+      typeof parsed.fields !== "object" ||
+      Array.isArray(parsed.fields) ||
+      Object.values(parsed.fields).some((value) => typeof value !== "string") ||
+      (parsed.options != null && !Array.isArray(parsed.options)) ||
+      (parsed.clientKey != null &&
+        (typeof parsed.clientKey !== "string" || !CLIENT_KEY.test(parsed.clientKey)))
+    )
+      return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -339,6 +361,7 @@ export function postWithProgress(
         payload: (request.response as Record<string, unknown> | null) ?? {},
       });
     request.onerror = () => reject(new UploadNetworkError("network"));
+    request.onabort = () => reject(new UploadNetworkError("abort"));
     request.ontimeout = () => reject(new UploadNetworkError("timeout"));
     request.send(body);
   });
@@ -359,7 +382,7 @@ export function isPublicConfirmation(value: unknown): value is {
   payableTitle: string;
   paymentStatus: string;
   totalCents: number;
-  verifyWithinDays: number | null;
+  verifyWithinDays?: number | null;
   [key: string]: unknown;
 } {
   if (!value || typeof value !== "object") return false;
@@ -368,8 +391,20 @@ export function isPublicConfirmation(value: unknown): value is {
     typeof v.reference === "string" &&
     parsePaymentReference(v.reference) === v.reference &&
     typeof v.payableTitle === "string" &&
+    v.payableTitle.trim().length > 0 &&
     typeof v.paymentStatus === "string" &&
+    Object.values(PAYMENT_LABELS).includes(v.paymentStatus) &&
     typeof v.totalCents === "number" &&
-    Number.isFinite(v.totalCents)
+    Number.isSafeInteger(v.totalCents) &&
+    v.totalCents > 0 &&
+    (v.paymentPlan == null || v.paymentPlan === "half" || v.paymentPlan === "full") &&
+    (v.fulfilmentStatus == null || typeof v.fulfilmentStatus === "string") &&
+    (v.createdAt == null || typeof v.createdAt === "string") &&
+    (v.name == null || typeof v.name === "string") &&
+    (v.studentId == null || typeof v.studentId === "string") &&
+    (v.councilContact == null || typeof v.councilContact === "string") &&
+    (v.verifyWithinDays == null || Number.isSafeInteger(v.verifyWithinDays)) &&
+    (v.receiptEmail == null || typeof v.receiptEmail === "string") &&
+    (v.fullTotalCents == null || Number.isSafeInteger(v.fullTotalCents))
   );
 }

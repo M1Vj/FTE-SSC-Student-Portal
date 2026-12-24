@@ -31,12 +31,14 @@ export function RecordFormDialog({
   open,
   onOpenChange,
   record,
+  term,
   today,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   record: AdminRecord | null;
+  term?: { id: string; label: string };
   types: readonly string[];
   today: string;
   onSaved: () => void;
@@ -48,6 +50,8 @@ export function RecordFormDialog({
   );
   const types = options.map((option) => option.value);
   const action = record ? updateRecordAction : createRecordAction;
+  // A fresh dialog key starts each draft. A background refresh must not retarget it.
+  const [reviewedTerm] = useState(term);
   // A thrown action (network loss) would leave submitBusyRef stuck true and the
   // form permanently dead, so every write is wrapped in runRecordWrite.
   const [result, formAction, pending] = useActionState(
@@ -195,7 +199,14 @@ export function RecordFormDialog({
       action={formAction}
       onSubmit={handleSubmit}
     >
-      {record ? <input type="hidden" name="id" value={record.id} /> : null}
+      {record ? (
+        <input type="hidden" name="id" value={record.id} />
+      ) : reviewedTerm ? (
+        <>
+          <p className="adm-t-body">{reviewedTerm.label}</p>
+          <input type="hidden" name="expectedTermId" value={reviewedTerm.id} />
+        </>
+      ) : null}
       {record?.updatedAt ? (
         <input type="hidden" name="expectedUpdatedAt" value={record.updatedAt} />
       ) : null}

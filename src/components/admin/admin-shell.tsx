@@ -742,7 +742,7 @@ function AccountMenuItems({
       >
         Switch to {next} theme
       </button>
-      <GuardedLink role="menuitem" className="admin-menu-item" href="/" onClick={() => close()}>
+      <GuardedLink role="menuitem" className="admin-menu-item" href="/" onNavigate={close}>
         View public site <span aria-hidden="true">↗</span>
       </GuardedLink>
       {available ? (
@@ -926,9 +926,11 @@ function ShellBody({
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const compactMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const dockMenuTriggerRef = useRef<HTMLButtonElement>(null);
-  const resizeFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const railExpanded = useSyncExternalStore(subscribeRailPreference, getRailPreference, () => true);
   const moreOpen = moreMenu?.path === pathname;
+  // A route may change without a click or popstate. Forget the old sheet before
+  // a later visit to the same path can reopen it.
+  if (moreMenu && !moreOpen) setMoreMenu(null);
   const groupId = `admin-group-${useId().replaceAll(":", "")}`;
   // A trailing slash is the same route, so "/admin/records/" must still mark
   // Records as the current nav item; the page title already normalises it.
@@ -990,7 +992,11 @@ function ShellBody({
     const nav = navRef.current;
     if (!nav) return;
     const revealCurrent = () =>
-      revealNavItem(nav, nav.querySelector('.admin-nav-item[aria-current="page"]'));
+      revealNavItem(
+        nav,
+        nav.querySelector(".admin-nav-item:focus") ??
+          nav.querySelector('.admin-nav-item[aria-current="page"]'),
+      );
     revealCurrent();
     const observer = new ResizeObserver(revealCurrent);
     observer.observe(nav);
@@ -1043,11 +1049,12 @@ function ShellBody({
 
   useEffect(() => {
     if (previousPath.current !== null && previousPath.current !== pathname) {
-      // Kit dialogs are non-native elements: check the kit dialog root too
-      // so route-change focus never rips focus out of an open modal.
+      // The new page may already have moved focus to a field, error or overlay.
       if (
-        !document.querySelector("dialog[open]") &&
-        !document.querySelector(".adm-dialog[open], .adm-popover__panel") &&
+        !document.activeElement?.closest("#admin-content") &&
+        !document.querySelector(
+          'dialog[open], .adm-dialog[open], .adm-popover__panel:not([inert]):not([aria-hidden="true"])',
+        ) &&
         !document.querySelector("[data-admin-error-focus]")
       ) {
         document.getElementById("admin-page-title")?.focus({ preventScroll: true });
@@ -1069,13 +1076,6 @@ function ShellBody({
     window.addEventListener("popstate", closeOnHistory);
     return () => window.removeEventListener("popstate", closeOnHistory);
   }, []);
-
-  useEffect(
-    () => () => {
-      if (resizeFocusTimerRef.current) clearTimeout(resizeFocusTimerRef.current);
-    },
-    [],
-  );
 
   const toggleRail = () => updateRailPreference(!railExpanded);
 
@@ -1254,6 +1254,7 @@ function ShellBody({
                   ref={dockMenuTriggerRef}
                   className={`admin-tabbar-item${moreCurrent ? " is-active" : ""}`}
                   aria-haspopup="dialog"
+                  aria-expanded={moreOpen}
                   aria-current={moreCurrent ? "true" : undefined}
                   aria-label="More"
                   title="More"
@@ -1279,6 +1280,7 @@ function ShellBody({
                     moreTriggerRef.current,
                     compactMenuTriggerRef.current,
                     dockMenuTriggerRef.current,
+                    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]'),
                   ].find((button) => button?.getClientRects().length)
                 }
               >
@@ -1300,7 +1302,7 @@ function ShellBody({
                                   href={item.href}
                                   prefetch={true}
                                   aria-current={isCurrent ? "page" : undefined}
-                                  onClick={() => setMoreMenu(null)}
+                                  onNavigate={() => setMoreMenu(null)}
                                   aria-label={item.count ? navName(item) : undefined}
                                 >
                                   <Icon className="admin-nav-icon" />
@@ -1325,7 +1327,7 @@ function ShellBody({
                       aria-labelledby={`${groupId}-more-account`}
                     >
                       <li>
-                        <GuardedLink href="/">
+                        <GuardedLink href="/" onNavigate={() => setMoreMenu(null)}>
                           <span className="admin-nav-icon" aria-hidden="true">
                             ↗
                           </span>

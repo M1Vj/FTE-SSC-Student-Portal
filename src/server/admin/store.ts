@@ -23,7 +23,7 @@ import {
   type CreateTermInput,
   type TermPatch,
 } from "@/domain/terms";
-import type { AdminMode, AdminResult } from "./result";
+import { fail, type AdminMode, type AdminResult } from "./result";
 import type {
   CreateExpenseInput,
   CreateMeetingInput,
@@ -46,7 +46,17 @@ export type MutationCtx = {
   requestId: string;
   reason?: string;
   expectedUpdatedAt?: string;
+  /** Required by the expense and record create actions, absent on internal writes. */
+  expectedTermId?: string;
 };
+
+export function creationTermConflict(ctx: MutationCtx, currentTermId: string) {
+  if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== currentTermId)
+    return fail(
+      "conflict",
+      "The academic term changed. Nothing was saved. Copy your draft, then reload and review the new term.",
+    );
+}
 
 /** Public feedback payload stored by submitFeedback (DAL3b). */
 export type FeedbackInput = {
@@ -232,7 +242,7 @@ export interface AdminStore {
     reason: string,
     ctx: MutationCtx,
   ): Promise<AdminResult<AdminExpense>>;
-  listRecords(): Promise<readonly AdminRecord[]>;
+  listRecords(termId?: string): Promise<readonly AdminRecord[]>;
   createRecord(input: CreateRecordInput, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
   updateRecord(id: string, patch: RecordPatch, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
   setRecordStatus(

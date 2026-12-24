@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminSection } from "@/server/admin/revalidate";
+import { CURRENT_TERM_ID } from "@/domain/public-board-fixture";
 
 const actionMocks = vi.hoisted(() => ({
   guardMutation: vi.fn(
@@ -38,6 +39,7 @@ function today(): string {
 
 function expenseForm(): FormData {
   const form = new FormData();
+  form.set("expectedTermId", CURRENT_TERM_ID);
   form.set("receipt", "OR-2026-910");
   form.set("description", "New laboratory materials");
   form.set("category", "Learning facilities");

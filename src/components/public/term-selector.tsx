@@ -57,7 +57,7 @@ function isMenuKey(key: string): key is MenuKey {
   return ["ArrowDown", "ArrowUp", "End", "Enter", "Escape", "Home", " "].includes(key);
 }
 
-function publishedTerms(terms: readonly AcademicTerm[]) {
+export function publishedTerms(terms: readonly AcademicTerm[]) {
   return terms
     .filter((term) => term.publicationStatus === "published")
     .sort((left, right) => {
@@ -98,7 +98,6 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
   const listboxRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [announcement, setAnnouncement] = useState("");
   useLayoutEffect(() => {
     if (pendingFocusTerm !== value) return;
     pendingFocusTerm = undefined;
@@ -161,12 +160,15 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
   useEffect(() => {
     if (!menuOpen) return;
 
-    window.requestAnimationFrame(() => listboxRef.current?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() =>
+      listboxRef.current?.focus({ preventScroll: true }),
+    );
+    return () => window.cancelAnimationFrame(frame);
   }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen || !activeOptionId) return;
-    window.requestAnimationFrame(() => {
+    const frame = window.requestAnimationFrame(() => {
       const listbox = listboxRef.current;
       const option = document.getElementById(activeOptionId);
       if (!listbox || !option) return;
@@ -178,6 +180,7 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
         listbox.scrollTop += optionBounds.bottom - listboxBounds.bottom;
       }
     });
+    return () => window.cancelAnimationFrame(frame);
   }, [activeIndex, activeOptionId, menuOpen]);
 
   useEffect(() => {
@@ -210,10 +213,9 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
     const nextTerm = sortedTerms[index];
     if (!nextTerm) return;
 
-    setAnnouncement(`Showing ${storyTermLabel(nextTerm)}. ${formatTermStatus(nextTerm)}.`);
     const restoreFocus = keyboard || !!listboxRef.current?.contains(document.activeElement);
     pendingFocusTerm = restoreFocus && nextTerm.slug !== value ? nextTerm.slug : undefined;
-    closeMenu({ restoreFocus: restoreFocus && nextTerm.slug === value });
+    closeMenu({ restoreFocus });
     onChange(nextTerm.slug);
   }
 
@@ -244,6 +246,7 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
         selectTerm(clampedActiveIndex, true);
         break;
       case "Escape":
+        event.stopPropagation();
         closeMenu({ restoreFocus: true });
         break;
     }
@@ -311,7 +314,6 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
         id={listboxId}
         className="term-selector-menu"
         role="listbox"
-        aria-label="Semester options"
         aria-labelledby={labelId}
         aria-activedescendant={menuOpen ? activeOptionId : undefined}
         tabIndex={menuOpen ? 0 : -1}
@@ -376,7 +378,7 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
       </div>
 
       <span className="term-announcement" aria-live="polite" aria-atomic="true">
-        {announcement}
+        {selectedDetails ? `${selectedLabel}. ${selectedStatus}.` : selectedLabel}
       </span>
     </div>
   );

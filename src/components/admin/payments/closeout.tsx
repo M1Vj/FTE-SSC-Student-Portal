@@ -85,13 +85,15 @@ export function Closeout({
   title,
   closedOut,
   onClosed,
+  refresh,
 }: {
   payableId: string;
   closedOut: boolean;
   title: string;
   onClosed: () => void;
+  refresh?: number;
 }) {
-  const { data, error, reload } = useCollection(payableId);
+  const { data, error, loading, reload } = useCollection(payableId, refresh);
   const announce = useAnnounce();
   const savedRowLabel = useRef<string | null>(null);
   const [adding, setAdding] = useState(false),
@@ -104,7 +106,8 @@ export function Closeout({
     [correcting, setCorrecting] = useState(false),
     [correctedCents, setCorrectedCents] = useState<number | null>(null),
     [correctedNotes, setCorrectedNotes] = useState(""),
-    [closing, setClosing] = useState(false);
+    [closing, setClosing] = useState(false),
+    [savedNotice, setSavedNotice] = useState("");
   if (error && !data) return <LoadError what="remittance records" onRetry={() => void reload()} />;
   if (!data) return <LoadingRegion label="Loading remittance records" />;
   const {
@@ -137,12 +140,12 @@ export function Closeout({
     setAdding(true);
   }
   async function save() {
-    if (busy || !data) return;
+    if (busy || error || loading || !data) return;
     const next: typeof errors = {};
     if (!draft.from.trim()) next.from = "Enter who turned over the money.";
     if (!draft.to.trim()) next.to = "Enter who received it.";
     if (!draft.amountCents || draft.amountCents < 1)
-      next.amountCents = "Enter an amount of at least ₱0.01.";
+      next.amountCents = "Enter at least ₱0.01 with at most two decimal places.";
     if (!draft.at) next.at = "Choose the date and time.";
     else if (Date.parse(`${draft.at}:00+08:00`) > Date.now())
       next.at = "The date can't be in the future.";
@@ -175,8 +178,9 @@ export function Closeout({
       setInitialAt("");
       const label = `Open remittance of ${money(draft.amountCents ?? 0)} on ${formatManila(`${draft.at}:00+08:00`)}`;
       savedRowLabel.current = label;
-      await reload();
-      announce(`Remittance of ${money(draft.amountCents ?? 0)} recorded.`);
+      const message = `Remittance of ${money(draft.amountCents ?? 0)} recorded.`;
+      setSavedNotice((await reload(data.version + 1)) ? "" : message);
+      announce(message);
       // Focus the new row's opener (the newest visible match), else the visible Add button.
       requestAnimationFrame(() => {
         focusRemittance(label);
@@ -192,8 +196,8 @@ export function Closeout({
     <div className="pay-admin-stack">
       {error && (
         <div role="alert" className="pay-admin-note pay-admin-note--locked pay-admin-refresh">
-          <p>Couldn&apos;t refresh. Totals and records may be out of date.</p>
-          <Button size="sm" onClick={() => void reload()}>
+          <p>{savedNotice} Couldn&apos;t refresh. Totals and records may be out of date.</p>
+          <Button size="sm" loading={loading} onClick={() => void reload()}>
             Retry
           </Button>
         </div>
@@ -217,7 +221,12 @@ export function Closeout({
           header={{
             title: `Remittance records (${rows.length})`,
             end: (
-              <Button id="pay-remit-add" variant="primary" onClick={openAdd}>
+              <Button
+                id="pay-remit-add"
+                variant="primary"
+                disabled={error || loading || busy}
+                onClick={openAdd}
+              >
                 Add remittance
               </Button>
             ),
@@ -281,7 +290,11 @@ export function Closeout({
           {pending > 0 ? (
             <p className="pay-admin-hint">{pendingCloseMessage(pending)}</p>
           ) : (
-            <Button variant="danger" onClick={() => setClosing(true)}>
+            <Button
+              variant="danger"
+              disabled={error || loading || busy}
+              onClick={() => setClosing(true)}
+            >
               Close out collection…
             </Button>
           )}
@@ -303,7 +316,12 @@ export function Closeout({
         size="md"
         footer={
           <FormActions dirty={adding && dirty} saving={busy} onCancel={() => setAdding(false)}>
-            <Button variant="primary" loading={busy} onClick={() => void save()}>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={error || loading}
+              onClick={() => void save()}
+            >
               Save record
             </Button>
           </FormActions>
@@ -319,6 +337,7 @@ export function Closeout({
             <div {...field("from")}>
               <TextField
                 label="Turned over by"
+                disabled={busy}
                 required
                 maxLength={120}
                 value={draft.from}
@@ -329,6 +348,7 @@ export function Closeout({
             <div {...field("to")}>
               <TextField
                 label="Received by"
+                disabled={busy}
                 required
                 maxLength={120}
                 hint="Name and role, for example Treasurer A. Reyes"
@@ -340,16 +360,21 @@ export function Closeout({
             <div {...field("amountCents")}>
               <MoneyField
                 label="Amount"
+                disabled={busy}
                 required
                 minCents={1}
+                maxCents={100_000_000}
                 valueCents={draft.amountCents}
                 error={errors.amountCents}
+                // MoneyField only emits accepted edits. Invalidate the previous amount first.
+                onChangeCapture={() => setDraft((d) => ({ ...d, amountCents: null }))}
                 onCentsChange={(cents) => setDraft((d) => ({ ...d, amountCents: cents }))}
               />
             </div>
             <div {...field("at")}>
               <TextField
                 type="datetime-local"
+                disabled={busy}
                 label="Date and time"
                 required
                 hint="Manila time"
@@ -362,6 +387,7 @@ export function Closeout({
           <div {...field("notes")}>
             <TextareaField
               label="Reference or notes"
+              disabled={busy}
               maxLength={500}
               hint="Official receipt number, deposit slip, or where the cash is kept"
               value={draft.notes}
@@ -392,7 +418,11 @@ export function Closeout({
         }
         destructive={
           viewing && (
-            <Button variant="danger-ghost" onClick={() => openCorrection(viewing)}>
+            <Button
+              variant="danger-ghost"
+              disabled={error || loading || busy}
+              onClick={() => openCorrection(viewing)}
+            >
               Correct record…
             </Button>
           )
@@ -420,6 +450,8 @@ export function Closeout({
         )}
       </Dialog>
       <ReasonDialog
+        key={viewingId}
+        pending={busy}
         open={correcting && !!viewing}
         onOpenChange={setCorrecting}
         tone="primary"
@@ -436,13 +468,17 @@ export function Closeout({
               </p>
               <MoneyField
                 label="Corrected amount"
+                disabled={busy}
                 required
                 minCents={0}
+                maxCents={100_000_000}
                 valueCents={correctedCents}
+                onChangeCapture={() => setCorrectedCents(null)}
                 onCentsChange={setCorrectedCents}
               />
               <TextareaField
                 label="Reference or notes"
+                disabled={busy}
                 maxLength={500}
                 value={correctedNotes}
                 onChange={(e) => setCorrectedNotes(e.target.value)}
@@ -451,12 +487,14 @@ export function Closeout({
           )
         }
         onConfirm={async (reason) => {
-          if (!viewing) return { ok: false, error: "Reload and try again." };
+          if (!viewing || error || loading)
+            return { ok: false, error: "Reload and review the record first." };
           if (correctedCents === null)
             return { ok: false, error: "Enter the corrected amount, or ₱0.00 to reverse it." };
           if (correctedCents === viewing.amountCents && correctedNotes.trim() === viewing.notes)
             return { ok: false, error: "Change the amount or the notes, or cancel." };
           try {
+            setBusy(true);
             await collectionAction(payableId, data.version, "correct_remittance", {
               correction: {
                 correctsId: viewing.id,
@@ -465,23 +503,28 @@ export function Closeout({
                 reason,
               },
             });
-            setCorrecting(false);
-            await reload();
-            announce(
+            const message =
               correctedCents === 0
                 ? "Remittance record reversed."
-                : `Remittance record corrected to ${money(correctedCents)}.`,
-            );
+                : `Remittance record corrected to ${money(correctedCents)}.`;
+            const refreshed = await reload(data.version + 1);
+            setSavedNotice(refreshed ? "" : message);
+            if (!refreshed) setViewingId(null);
+            setCorrecting(false);
+            announce(message);
             return { ok: true };
           } catch (e) {
             return {
               ok: false,
               error: e instanceof Error ? e.message : "Couldn't save the correction.",
             };
+          } finally {
+            setBusy(false);
           }
         }}
       />
       <ReasonDialog
+        pending={busy}
         open={closing}
         onOpenChange={(next) => {
           setClosing(next);
@@ -515,14 +558,44 @@ export function Closeout({
         }
         onConfirm={async (reason) => {
           try {
+            setBusy(true);
+            // Submission decisions can change totals without advancing the roster version.
+            const current = await reload();
+            if (!current)
+              return {
+                ok: false,
+                error: "Couldn’t check current totals. Check again before closing.",
+              };
+            if (current.payable.closedOutAt || current.pendingCount > 0) {
+              setClosing(false);
+              if (current.payable.closedOutAt) onClosed();
+              announce(
+                current.payable.closedOutAt
+                  ? "Collection already closed."
+                  : pendingCloseMessage(current.pendingCount),
+              );
+              return { ok: false, error: "Review the current collection." };
+            }
+            if (
+              current.version !== data.version ||
+              current.verifiedCents !== verified ||
+              current.remittedCents !== turned
+            )
+              return {
+                ok: false,
+                error:
+                  "The collection changed. Review the updated totals and reason before confirming again.",
+              };
             await collectionAction(payableId, data.version, "close", { reason });
             setClosing(false);
-            await reload();
+            setSavedNotice((await reload(data.version + 1)) ? "" : "Collection closed out.");
             announce("Collection closed out.");
             onClosed();
             return { ok: true };
           } catch (e) {
             return { ok: false, error: e instanceof Error ? e.message : "Couldn't close out." };
+          } finally {
+            setBusy(false);
           }
         }}
       />

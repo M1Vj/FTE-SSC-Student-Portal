@@ -18,20 +18,18 @@ import {
 } from "@/components/admin/ui";
 import {
   emptyTrashAction,
+  listTrash,
   prepareEmptyTrashAction,
   purgeTrashAction,
   restoreTrashAction,
 } from "@/server/admin/actions/trash";
-import type {
-  TrashEmptyConfirmation,
-  TrashItem,
-  TrashRestoreResult,
-} from "@/server/admin/trash-types";
+import type { TrashEmptyConfirmation, TrashItem } from "@/server/admin/trash-types";
 import {
   expiryLabel,
   isRestorable,
   kindLabel,
   matchesTrashQuery,
+  restoreNotice,
   restoreSummary,
   trashMeta,
 } from "./trash-helpers";
@@ -41,19 +39,7 @@ type Pending =
   { type: "restore"; item: TrashItem } | { type: "purge"; item: TrashItem } | { type: "empty" };
 
 const EMPTY_WORD = "EMPTY";
-
-function restoreNotice(label: string, data: TrashRestoreResult) {
-  const notes = [
-    data.skippedLinks.length
-      ? "Some links changed after the delete and were left as they are."
-      : null,
-    data.unavailableFiles
-      ? `${data.unavailableFiles === 1 ? "1 file is" : `${data.unavailableFiles} files are`} no longer available.`
-      : null,
-    data.storageCleanupIncomplete ? "Some files are still being moved back." : null,
-  ].filter(Boolean);
-  return { message: [`“${label}” restored.`, ...notes].join(" "), warn: notes.length > 0 };
-}
+const PAGE_SIZE = 200;
 
 function useNow() {
   const [now, setNow] = useState<number | null>(null);
@@ -100,7 +86,7 @@ function TrashRow({
 }) {
   const headingId = useId();
   const expiry = now === null ? null : expiryLabel(item.expiresAt, now);
-  const restorable = now === null || isRestorable(item, now);
+  const restorable = now !== null && isRestorable(item, now);
   return (
     <li className={styles.row} aria-labelledby={headingId}>
       <div className={styles.main}>
@@ -249,14 +235,23 @@ function TrashDialog({
     };
   }, [isEmpty, fetchConfirmation]);
 
-  const ready = isEmpty
-    ? !preparing &&
-      confirmation !== null &&
-      confirmation.confirmationId !== null &&
-      confirmation.itemCount > 0 &&
-      !conflictNeedsRefresh &&
-      typed === EMPTY_WORD
-    : expected === null || typed === expected;
+  const ready =
+    !conflictNeedsRefresh &&
+    (isEmpty
+      ? !preparing &&
+        confirmation !== null &&
+        confirmation.confirmationId !== null &&
+        confirmation.itemCount > 0 &&
+        typed === EMPTY_WORD
+      : expected === null || typed === expected);
+
+  function requireReview(message: string) {
+    setTyped("");
+    setError(message);
+    setConflictNeedsRefresh(true);
+    onRefresh();
+    requestAnimationFrame(() => errorRef.current?.focus());
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -268,29 +263,16 @@ function TrashDialog({
       if (pending.type === "restore") {
         const label = pending.item.label || kindLabel(pending.item.kind);
         const result = await restoreTrashAction(pending.item.id);
-        if (!result.ok) throw new Error(result.error.message);
+        if (!result.ok) return requireReview(result.error.message);
         onDone([pending.item.id], restoreNotice(label, result.data));
       } else if (pending.type === "purge") {
         const result = await purgeTrashAction(pending.item.id);
-        if (!result.ok) throw new Error(result.error.message);
+        if (!result.ok) return requireReview(result.error.message);
         onDone([pending.item.id], { message: `“${expected}” deleted forever.`, warn: false });
       } else {
         if (!confirmation?.confirmationId) return;
         const result = await emptyTrashAction(confirmation.confirmationId);
-        if (!result.ok) {
-          setError(result.error.message);
-          if (
-            result.error.code === "conflict" ||
-            result.error.code === "not_found" ||
-            result.error.code === "invalid_input"
-          ) {
-            setTyped("");
-            setConflictNeedsRefresh(true);
-            onRefresh();
-          }
-          requestAnimationFrame(() => errorRef.current?.focus());
-          return;
-        }
+        if (!result.ok) return requireReview(result.error.message);
         const count = result.data.purgedIds.length;
         onDone(result.data.purgedIds, {
           message: confirmation.hasMore
@@ -299,13 +281,8 @@ function TrashDialog({
           warn: false,
         });
       }
-    } catch (caught) {
-      setError(
-        caught instanceof Error && caught.message
-          ? caught.message
-          : "That did not go through. Reload Trash and try again.",
-      );
-      requestAnimationFrame(() => errorRef.current?.focus());
+    } catch {
+      requireReview("The result could not be confirmed. Check Trash before trying again.");
     } finally {
       inFlight.current = false;
       setWorking(false);
@@ -330,7 +307,7 @@ function TrashDialog({
       footer={
         <>
           <Button variant="secondary" data-dialog-cancel="" disabled={working} onClick={onClose}>
-            Cancel
+            {conflictNeedsRefresh && !isEmpty ? "Back to Trash" : "Cancel"}
           </Button>
           {showRefreshConfirmation ? (
             <Button variant="secondary" onClick={reloadConfirmation}>
@@ -365,13 +342,24 @@ function TrashDialog({
         aria-busy={working || preparing}
       >
         <div className="adm-reason-summary">
+          {pending.type === "empty" ? (
+            <p>
+              Empty Trash applies across all terms, including items hidden by search or filters.
+            </p>
+          ) : (
+            <>
+              <p className={styles.label}>{pending.item.label || kindLabel(pending.item.kind)}</p>
+              <p className={styles.meta}>{trashMeta(pending.item)}</p>
+              <p className={styles.meta}>Item ID {pending.item.rootId}</p>
+            </>
+          )}
           {pending.type === "restore" ? (
             <>
               <p>{restoreSummary(pending.item)}</p>
-              <p>It goes back where it was, with its history.</p>
+              <p>Changed links stay as they are. Some files may no longer be available.</p>
             </>
           ) : pending.type === "purge" ? (
-            <p>This removes it and its files for good. You can’t undo this.</p>
+            <p>This permanently deletes the item and its unshared files. You can’t undo this.</p>
           ) : preparing ? (
             <p>Reviewing items in Trash…</p>
           ) : confirmation === null ? (
@@ -406,12 +394,14 @@ function TrashDialog({
               id={fieldId}
               className="admin-kit-field__control"
               autoComplete="off"
+              autoCapitalize="none"
               spellCheck={false}
               value={typed}
               disabled={
                 working ||
                 preparing ||
-                (isEmpty && (!confirmation?.confirmationId || conflictNeedsRefresh))
+                conflictNeedsRefresh ||
+                (isEmpty && !confirmation?.confirmationId)
               }
               onChange={(event) => setTyped(event.target.value)}
               aria-describedby={`${fieldId}-expected`}
@@ -428,22 +418,58 @@ function TrashDialog({
   );
 }
 
+function firstPage(source: TrashItem[] | null) {
+  return {
+    source,
+    items: source,
+    offset: source?.length ?? 0,
+    hasMore: source?.length === PAGE_SIZE,
+    loadError: false,
+  };
+}
+
 export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null }) {
   usePageTitle({ title: "Trash" });
   const router = useRouter();
   const notify = useToast();
   const now = useNow();
-  const [items, setItems] = useState(initialItems);
+  const [list, setList] = useState(() => firstPage(initialItems));
+  const { items, offset, hasMore, loadError } = list;
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
   const [terms, setTerms] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [dialogKey, setDialogKey] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loading = useRef(false);
 
-  const [source, setSource] = useState(initialItems);
-  if (source !== initialItems) {
-    setSource(initialItems);
-    setItems(initialItems);
+  if (list.source !== initialItems) setList(firstPage(initialItems));
+
+  async function loadMore() {
+    if (loading.current || !hasMore || pending) return;
+    loading.current = true;
+    setLoadingMore(true);
+    setList((current) => ({ ...current, loadError: false }));
+    try {
+      const page = await listTrash({ offset, limit: PAGE_SIZE });
+      setList((current) => {
+        if (current.source !== initialItems) return current;
+        const seen = new Set(current.items?.map((item) => item.id));
+        return {
+          ...current,
+          items: [...(current.items ?? []), ...page.filter((item) => !seen.has(item.id))],
+          offset: offset + page.length,
+          hasMore: page.length === PAGE_SIZE,
+        };
+      });
+    } catch {
+      setList((current) =>
+        current.source === initialItems ? { ...current, loadError: true } : current,
+      );
+    } finally {
+      loading.current = false;
+      setLoadingMore(false);
+    }
   }
 
   const kindOptions = useMemo(() => {
@@ -497,7 +523,10 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
   }, [router]);
 
   function finish(removed: string[], notice: { message: string; warn: boolean }) {
-    setItems((list) => (list ?? []).filter((item) => !removed.includes(item.id)));
+    setList((current) => {
+      const items = current.items?.filter((item) => !removed.includes(item.id)) ?? null;
+      return { ...current, items, offset: items?.length ?? 0 };
+    });
     setPending(null);
     notify(notice.message, { tone: notice.warn ? "warning" : "success" });
     router.refresh();
@@ -509,7 +538,7 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
     setQuery("");
   };
 
-  if (items === null) return <LoadError what="Trash" />;
+  if (items === null) return <LoadError what="Trash" onRetry={refresh} />;
 
   return (
     <div className={`${styles.page} adm-list-page`}>
@@ -561,13 +590,30 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           )
         }
         secondaryActions={
-          items.length
+          items.length && !loadingMore
             ? [{ label: "Empty Trash", danger: true, onSelect: () => open({ type: "empty" }) }]
             : []
         }
         activeFilters={activeFilters}
         onClearAll={activeFilters.length ? clearAll : undefined}
       />
+      {hasMore ? (
+        <div className={styles.moreItems}>
+          <p className={styles.meta} role="status">
+            Search and filters cover the {items.length} loaded items. Older items may still be in
+            Trash.
+          </p>
+          {loadError ? <p role="alert">Older items could not be loaded. Try again.</p> : null}
+          <Button
+            variant="secondary"
+            loading={loadingMore}
+            disabled={pending !== null}
+            onClick={loadMore}
+          >
+            Load more items
+          </Button>
+        </div>
+      ) : null}
       <Surface variant="list" label="Deleted items">
         {visible.length ? (
           <ul className={styles.list} role="list">
@@ -576,13 +622,13 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
                 key={item.id}
                 item={item}
                 now={now}
-                busy={pending !== null}
+                busy={pending !== null || loadingMore}
                 onRestore={() => open({ type: "restore", item })}
                 onPurge={() => open({ type: "purge", item })}
               />
             ))}
           </ul>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !hasMore ? (
           <EmptyState
             variant="true-empty"
             embedded
@@ -593,8 +639,12 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           <EmptyState
             variant="no-matches"
             embedded
-            title="Nothing in Trash matches"
-            description="Try another search or clear the filters."
+            title={hasMore ? "No matches in loaded items" : "Nothing in Trash matches"}
+            description={
+              hasMore
+                ? "Load more items or clear the filters."
+                : "Try another search or clear the filters."
+            }
           >
             <Button variant="secondary" onClick={clearAll}>
               Clear filters

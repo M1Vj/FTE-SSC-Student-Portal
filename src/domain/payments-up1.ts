@@ -1,4 +1,5 @@
 import {
+  HALF_PAYMENT_GUIDANCE,
   demand,
   normalizeStudentId,
   publicSubmission,
@@ -511,9 +512,14 @@ export function paymentReceipt(s: PaymentSubmission, p?: Payable | null, now = D
     verifiedAt: valid ? verifiedAt : null,
     checkedAt: new Date(now).toISOString(),
     validity: valid ? "VALID" : "NOT VALID",
-    amountLabel: "Verified order value",
+    amountLabel:
+      (valid ? "Verified " : "Unverified ") +
+      (s.paymentPlan === "half" ? "half payment" : "order value"),
     amountNotice:
-      "The saved order value is not an independently confirmed transferred amount. Contact the council about excess payments or corrections. A saved copy shows the record at its status-check time; the current online status takes precedence.",
+      (s.paymentPlan === "half"
+        ? HALF_PAYMENT_GUIDANCE + " The installment amount"
+        : "The saved order value") +
+      " is not an independently confirmed transferred amount. Contact the council about excess payments or corrections. A saved copy shows the record at its status-check time; the current online status takes precedence.",
   };
 }
 export function parseRemittance(value: unknown): Omit<Remittance, "id" | "actor" | "recordedAt"> {

@@ -70,7 +70,7 @@ export function readRawMultiParam(
 ): string[] {
   const raw = searchParams
     .getAll(key)
-    .flatMap((value) => value.split(","))
+    .flatMap((value) => (known.includes(value.trim()) ? [value] : value.split(",")))
     .map((value) => value.trim())
     .filter((value) => value !== "" && value !== "__all__");
   return [...new Set(raw.filter((value) => known.includes(value)))];

@@ -18,14 +18,16 @@ import {
   IdentityFields,
   type IdentityInput,
 } from "./attendance-ui";
-import { handOffExcuseReference } from "./excuse-status-handoff";
+import { handOffExcuseReference, referencePattern } from "./excuse-status-handoff";
 
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const REASON_MIN = 20;
 const REASON_MAX = 1000;
 const EXCUSE_FIELDS: IdentityInput[] = ["studentId", "name"];
 
-type Receipt = { reference: string; status: string };
+type Receipt = { reference: string; sessionIds: string[] };
+const unconfirmed =
+  "We couldn't confirm your submission. Ask an officer at the council office to check before sending it again.";
 
 export function excuseFileError(file: File | null | undefined, allowCompression = false) {
   if (!file || !file.size) return "";
@@ -118,6 +120,8 @@ export function StudentExcuse({
   const [receipt, setReceipt] = useState<Receipt>();
   const [error, setError] = useState("");
   const [fileError, setFileError] = useState("");
+  const [hasFile, setHasFile] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [sessionError, setSessionError] = useState("");
   const [reasonLength, setReasonLength] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -208,11 +212,25 @@ export function StudentExcuse({
           body,
         });
       } catch {
-        throw new Error("We couldn't reach the server. Check your connection and try again.");
+        throw new Error(unconfirmed);
       }
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(excuseSubmitError(response.status, result));
-      setReceipt({ reference: result.reference, status: result.status });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status >= 500 && !result?.error) throw new Error(unconfirmed);
+        throw new Error(excuseSubmitError(response.status, result ?? {}));
+      }
+      if (
+        result?.status !== "Submitted" ||
+        typeof result.student?.studentId !== "string" ||
+        !/^••••.{1,2}$/u.test(result.student.studentId) ||
+        typeof result.reference !== "string" ||
+        !referencePattern.test(result.reference) ||
+        !Array.isArray(result.sessionIds) ||
+        result.sessionIds.length !== sessionIds.length ||
+        !sessionIds.every((id) => result.sessionIds.includes(id))
+      )
+        throw new Error(unconfirmed);
+      setReceipt({ reference: result.reference, sessionIds });
     } catch (err) {
       setError(friendlyError(err instanceof Error ? err.message : "We couldn't send your excuse."));
     } finally {
@@ -232,13 +250,14 @@ export function StudentExcuse({
     }
   }
 
-  if (closed)
+  if (closed && !receipt && !busy)
     return (
       <section className="ea-excuse">
         <section className="ea-confirm" aria-labelledby="ea-excuse-closed">
           <h2 id="ea-excuse-closed" tabIndex={-1} data-ea-heading>
             Excuse submissions are closed
           </h2>
+          {error && <AttendanceAlert id="ea-excuse-submit-error" message={error} />}
           <p>
             The deadline was {formatManila(deadline)}. For help, ask an officer at the council
             office.
@@ -259,6 +278,14 @@ export function StudentExcuse({
           <h2 id="ea-excuse-done" ref={doneRef} tabIndex={-1} data-ea-heading>
             Excuse submitted
           </h2>
+          <p>
+            Awaiting review for{" "}
+            {event.sessions
+              .filter((session) => receipt.sessionIds.includes(session.id))
+              .map((session) => session.title)
+              .join(", ")}
+            .
+          </p>
           <output className="ea-excuse-code" aria-label="Excuse code">
             {receipt.reference}
           </output>
@@ -316,6 +343,7 @@ export function StudentExcuse({
         />
         <fieldset
           className="ea-excuse-sessions"
+          disabled={busy}
           aria-invalid={!!sessionError || /valid event sessions/i.test(error) || undefined}
           aria-describedby={
             sessionError
@@ -347,6 +375,8 @@ export function StudentExcuse({
           Reason
           <textarea
             name="reason"
+            autoComplete="off"
+            readOnly={busy}
             required
             minLength={REASON_MIN}
             maxLength={REASON_MAX}
@@ -360,7 +390,8 @@ export function StudentExcuse({
             onChange={(e) => setReasonLength(e.target.value.length)}
           />
           <span className="ea-hint" id="ea-excuse-reason-hint">
-            Say what happened and when. At least {REASON_MIN} characters.
+            Say what happened and when. Use {REASON_MIN}–{REASON_MAX} characters. Leave out
+            unrelated personal or medical details.
           </span>
           {reasonLength >= 800 && (
             <span className="ea-hint">
@@ -371,13 +402,16 @@ export function StudentExcuse({
         <div className="ea-input-field">
           <label htmlFor="ea-excuse-attachment">Supporting file (optional)</label>
           <input
+            ref={fileRef}
             id="ea-excuse-attachment"
             name="attachment"
             type="file"
+            disabled={busy}
             accept="application/pdf,image/*"
             aria-invalid={!!fileError || /\bfile\b/i.test(error) || undefined}
             aria-describedby={`ea-excuse-file-hint${fileError ? " ea-excuse-file-error" : ""}${/\bfile\b/i.test(error) ? " ea-excuse-submit-error" : ""}`}
             onChange={(e) => {
+              setHasFile(!!e.target.files?.length);
               const next = excuseFileError(e.target.files?.[0], true);
               setFileError(next);
               if (/\bfile\b/i.test(error)) setError("");
@@ -389,6 +423,23 @@ export function StudentExcuse({
             Don&apos;t upload unrelated medical details.
           </span>
           <AttendanceAlert id="ea-excuse-file-error" message={fileError} />
+          {hasFile && (
+            <button
+              type="button"
+              className="ea-link-button"
+              disabled={busy}
+              onClick={() => {
+                if (!fileRef.current) return;
+                fileRef.current.value = "";
+                setHasFile(false);
+                setFileError("");
+                if (/\bfile\b/i.test(error)) setError("");
+                fileRef.current.focus();
+              }}
+            >
+              Remove file
+            </button>
+          )}
         </div>
         <div className="ea-honeypot" aria-hidden="true">
           <label>

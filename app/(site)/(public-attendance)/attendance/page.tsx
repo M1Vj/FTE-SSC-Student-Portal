@@ -75,7 +75,9 @@ export default async function AttendancePage(props: AttendancePageProps) {
               </h2>
               <p>{event.summary}</p>
               <Link className="ds-button ds-button--primary" href={href}>
-                Attendance and excuses
+                {href.endsWith("?mode=registration")
+                  ? "Check attendance or excuse status"
+                  : "Attendance and excuses"}
               </Link>
             </li>
           ))}
@@ -84,6 +86,10 @@ export default async function AttendancePage(props: AttendancePageProps) {
         <section className="public-service-empty" role="status">
           <h2>No attendance or excuse forms open</h2>
           <p>Check back when your event opens, or ask the council for help.</p>
+          <p>
+            Already registered or sent an excuse? Reopen the original event link in the browser you
+            used. Have your excuse code and student ID ready to check a decision.
+          </p>
         </section>
       )}
     </PublicServiceFrame>

@@ -43,8 +43,8 @@ export function ClearanceSetup({
   return (
     <div className="clearance-overview">
       <p className="clearance-overview__lead">
-        A student is cleared once every requirement on the checklist is met. Set it up once per
-        term; officers review students and sign off from the desk once requirements are met.
+        Set up the checklist once per term. A student is cleared when all requirements are met and
+        every required officer has signed off.
       </p>
       <div className="clearance-overview__grid">
         <Card title="Set up this term" className="clearance-overview__card">

@@ -6,6 +6,7 @@ import type { AdminAccess } from "@/server/admin/permissions";
 import type { LegacyDocumentEntry } from "@/domain/legacy-documents";
 
 const reader = vi.hoisted(() => ({
+  getCurrentTerm: vi.fn(),
   listRecords: vi.fn(),
   getAdminSettings: vi.fn(),
   listLegacyDocumentCatalog: vi.fn(),
@@ -48,6 +49,11 @@ beforeEach(() => {
     sections: ["records", "finances"],
   } as AdminAccess);
   reader.listRecords.mockResolvedValue([]);
+  reader.getCurrentTerm.mockResolvedValue({
+    id: "TERM-2026-2027-FIRST",
+    semester: "First Semester",
+    academicYear: "2026-2027",
+  });
   reader.getAdminSettings.mockResolvedValue({ allowCorrections: false });
   reader.listLegacyDocumentCatalog.mockResolvedValue({
     termId: "TERM-2026-2027-FIRST",
@@ -80,11 +86,23 @@ it.each([
     const { default: page } = await import("../app/(admin)/admin/records/page");
     const wrapper = page() as React.ReactElement<{ children: React.ReactElement }>;
     const loader = wrapper.props.children.type as () => Promise<React.ReactElement>;
-    const markup = renderToStaticMarkup(await loader());
+    const loaded = await loader();
+    const markup = renderToStaticMarkup(loaded);
     const href = 'href="/admin/finances#legacy-finance-documents"';
 
+    const termId = "TERM-2026-2027-FIRST";
+    expect(reader.getCurrentTerm).toHaveBeenCalledOnce();
+    expect(reader.listRecords).toHaveBeenCalledExactlyOnceWith(termId);
+    expect(loaded.props).toMatchObject({
+      term: { id: termId, label: "First Semester · AY 2026-2027" },
+    });
     expect(reader.listLegacyDocumentCatalog.mock.calls).toEqual(
-      allowed ? [["records"], ["finances"]] : [["records"]],
+      allowed
+        ? [
+            ["records", termId],
+            ["finances", termId],
+          ]
+        : [["records", termId]],
     );
     if (allowed && hasDocuments) {
       expect(markup).toContain(href);

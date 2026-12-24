@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog } from "@/components/admin/ui/dialogs";
 import { ScrollTable } from "@/components/admin/ui/scroll-table";
 import { Surface } from "@/components/admin/ui/surface";
@@ -35,6 +35,7 @@ export function RecentChanges({
   all: readonly RecentRow[];
 }) {
   const [open, setOpen] = useState(false);
+  const viewAllRef = useRef<HTMLButtonElement>(null);
   return (
     <Surface
       header={{
@@ -42,7 +43,13 @@ export function RecentChanges({
         help: "dashboard.activity",
         end:
           all.length > 0 ? (
-            <button type="button" className="dash-head-link" onClick={() => setOpen(true)}>
+            <button
+              ref={viewAllRef}
+              type="button"
+              className="dash-head-link"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
               View all
             </button>
           ) : undefined,
@@ -72,6 +79,7 @@ export function RecentChanges({
       <Dialog
         open={open}
         onOpenChange={setOpen}
+        returnFocus={() => viewAllRef.current}
         title="Recent activity"
         help="dashboard.activity-all"
         size="md"

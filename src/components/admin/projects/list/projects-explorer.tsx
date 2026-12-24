@@ -389,7 +389,19 @@ function ProjectsExplorerInner({ projects }: { projects: readonly ProjectListIte
                   embedded
                 >
                   {filtersActive ? (
-                    <Button type="button" variant="secondary" onClick={clearAll}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={(event) => {
+                        // Keep keyboard focus in the register when this button disappears.
+                        if (event.detail === 0)
+                          event.currentTarget
+                            .closest("[data-projects-register]")
+                            ?.querySelector<HTMLInputElement>('input[type="search"]')
+                            ?.focus();
+                        clearAll();
+                      }}
+                    >
                       Clear filters
                     </Button>
                   ) : null}

@@ -67,9 +67,18 @@ export async function documentScope(parent: DocumentParent): Promise<Scope> {
   const term = await store.getCurrentTerm();
   if (parent.section === "finances" && parent.id === term.id)
     return { ...parent, termId: term.id, locked: false };
+  // Project and meeting readers resolve the active term independently. Never pair
+  // a parent from a new term (possibly reusing a slug) with the previous term.
+  async function checkTerm() {
+    if ((await store.getCurrentTerm()).id !== term.id)
+      throw new DocumentError("The document term has changed. Reload and try again.", "conflict");
+  }
   if (parent.section === "projects") {
     const project = await store.getAdminProject(parent.id);
-    if (project)
+    if (project) {
+      if ((project.slug ?? project.id) !== parent.id)
+        throw new DocumentError("The document parent has changed.", "conflict");
+      await checkTerm();
       return {
         section: parent.section,
         id: project.id,
@@ -77,10 +86,14 @@ export async function documentScope(parent: DocumentParent): Promise<Scope> {
         locked:
           project.published && resolveProjectDetailsPublic(project.status, project.detailsPublic),
       };
+    }
   }
   if (parent.section === "meetings") {
     const meeting = (await store.listMeetings()).find(({ id }) => id === parent.id);
-    if (meeting) return { ...parent, termId: term.id, locked: meeting.status === "Held" };
+    if (meeting) {
+      await checkTerm();
+      return { ...parent, termId: term.id, locked: meeting.status === "Held" };
+    }
   }
   throw new DocumentError("The document parent was not found.", "not_found");
 }
@@ -543,16 +556,20 @@ async function readLivePublicUploadedDocuments(
     p_parent_id: parentId,
     p_document_id: id,
   });
+  if (id !== null && (rows.length !== 1 || rows[0]?.id !== id)) return [];
   return rows.flatMap((row) => {
     const { id: rowId, name, mime, bytes, parent_title } = row;
+    if (section === "projects") {
+      const details = normalizePublicProjectDetails(row.project_details);
+      if (!details || details.publicSections?.documents === false) return [];
+    }
     if (
       typeof rowId !== "string" ||
       !DOCUMENT_ID.test(rowId) ||
       typeof name !== "string" ||
       typeof mime !== "string" ||
       !isDocumentMime(mime) ||
-      typeof bytes !== "number" ||
-      (section === "projects" && !normalizePublicProjectDetails(row.project_details))
+      typeof bytes !== "number"
     )
       return [];
     return [
@@ -624,13 +641,16 @@ export async function publicUploadedDocuments(
   }
   const termId = options.termId ?? null;
   const parentId = options.parentId ?? null;
-  const id = options.id ?? null;
+  // Lists can be cached. A download needs the RPC's current publication,
+  // term and parent checks even if the same ID was just downloaded.
+  if (options.id !== undefined)
+    return readLivePublicUploadedDocuments(section, termId, parentId, options.id);
   try {
     const cachedRead = await getCachedLivePublicDocuments();
-    return await cachedRead(section, termId, parentId, id);
+    return await cachedRead(section, termId, parentId, null);
   } catch (error) {
     if (isMissingVitestIncrementalCache(error))
-      return readLivePublicUploadedDocuments(section, termId, parentId, id);
+      return readLivePublicUploadedDocuments(section, termId, parentId, null);
     throw error;
   }
 }

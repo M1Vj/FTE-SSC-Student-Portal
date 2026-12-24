@@ -273,8 +273,12 @@ function PrivateClearancePrint({
     >
       <div className="clearance-print-controls">
         {/* A document navigation triggers pagehide to clear the private print snapshot. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/admin/clearance">Back to clearance desk</a>
+        <nav aria-label="Clearance navigation">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/admin/clearance?view=desk">Back to clearance desk</a>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/admin/clearance">Clearance home</a>
+        </nav>
         <h1>Private clearance print preview</h1>
         <p>
           This is a draft for authorized internal review, not an issued clearance. Nothing is signed

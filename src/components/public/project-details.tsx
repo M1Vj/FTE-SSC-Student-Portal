@@ -63,7 +63,8 @@ type ProjectDetailsProps = Readonly<{
   termSlug?: string;
   relatedProjects?: readonly ProjectRecord[];
   publicationId?: string;
-  uploadedDocuments?: readonly PublishedDocument[];
+  uploadedDocuments?: readonly PublishedDocument[] | null;
+  numberedPhotoIndices?: readonly number[];
 }>;
 
 const moneyFormatter = new Intl.NumberFormat("en-PH", {
@@ -73,9 +74,7 @@ const moneyFormatter = new Intl.NumberFormat("en-PH", {
   maximumFractionDigits: 2,
 });
 
-// Only current-term projects have numbered photo assets. Historical fixture
-// entries still publish photo references, so those references use the cover
-// image instead of requesting a dead numbered URL.
+// Cover artwork can illustrate a project, but is not caption-specific evidence.
 const PROJECT_PHOTO_ASSET_COUNTS: Readonly<Record<string, number>> = {
   "community-teaching-clinic": 3,
   "digital-portfolio-lab": 3,
@@ -246,25 +245,20 @@ export function formatBudgetVariance(
 }
 
 function PublishedProjectImage({
-  projectSlug,
+  src,
   index,
-  photo,
   alt,
   sizes,
 }: Readonly<{
-  projectSlug: string;
+  src: string;
   index: number;
-  photo?: ProjectPhotoReference;
   alt: string;
   sizes: string;
 }>) {
-  const numberedSrc = projectPhotoSrc(projectSlug, index, photo);
-  const fallbackSrc = `/images/projects/${projectSlug}-cover.jpg`;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  // Derive the displayed source from the current identity. When a client
-  // navigation changes the slug, index, or explicit asset, the old failure
-  // marker no longer matches and the new image renders immediately.
-  const src = failedSrc === numberedSrc ? fallbackSrc : numberedSrc;
+  if (failedSrc === src) {
+    return <span role="status">Photograph unavailable</span>;
+  }
 
   return (
     <Image
@@ -275,9 +269,7 @@ function PublishedProjectImage({
       sizes={sizes}
       priority={index === 0}
       fetchPriority={index === 0 ? "high" : undefined}
-      onError={() => {
-        if (numberedSrc !== fallbackSrc) setFailedSrc(numberedSrc);
-      }}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
@@ -329,12 +321,14 @@ export function ProjectDetails({
   termSlug,
   relatedProjects = [],
   publicationId,
-  uploadedDocuments = [],
+  uploadedDocuments: uploads = [],
+  numberedPhotoIndices = [],
 }: ProjectDetailsProps) {
+  const uploadedDocuments = uploads ?? [];
   const [activePhoto, setActivePhoto] = useState<{
     title: string;
     index: number;
-    photo: ProjectPhotoReference;
+    src: string;
   } | null>(null);
   const storyRef = useRef<HTMLDivElement>(null);
 
@@ -625,7 +619,18 @@ export function ProjectDetails({
           <p className="public-project-evidence-note">
             Supporting references published for this project appear below.
           </p>
-          {!details.photos.length && !details.documents.length && !uploadedDocuments.length ? (
+          {uploads === null ? (
+            <p className="public-project-detail-note" role="status">
+              Uploaded documents are temporarily unavailable.{" "}
+              <button
+                className="ds-button ds-button--quiet"
+                type="button"
+                onClick={() => window.location.reload()}
+              >
+                Reload project
+              </button>
+            </p>
+          ) : !details.photos.length && !details.documents.length && !uploadedDocuments.length ? (
             <p className="public-project-detail-note">No supporting files are published.</p>
           ) : null}
           {details.photos.length ? <h3>Photos</h3> : null}
@@ -633,19 +638,31 @@ export function ProjectDetails({
             <div className="public-project-photo-grid">
               {details.photos.map((photo, index) => {
                 const photoLabel = projectPhotoLabel(photo);
+                const src =
+                  (typeof photo !== "string" && photo.src?.trim()) ||
+                  (numberedPhotoIndices.includes(index) &&
+                  index < (PROJECT_PHOTO_ASSET_COUNTS[project.slug] ?? 0)
+                    ? projectPhotoSrc(project.slug, index)
+                    : undefined);
+                if (!src) {
+                  return (
+                    <figure className="public-project-photo-figure" key={index}>
+                      <figcaption>{photoLabel} · Photo reference only</figcaption>
+                    </figure>
+                  );
+                }
                 return (
                   <figure className="public-project-photo-figure" key={`${project.slug}-${index}`}>
                     <button
                       type="button"
                       className="public-project-photo-trigger"
                       aria-label={`View larger: ${photoLabel}`}
-                      onClick={() => setActivePhoto({ title: photoLabel, index, photo })}
+                      onClick={() => setActivePhoto({ title: photoLabel, index, src })}
                     >
                       <div className="public-project-photo-frame">
                         <PublishedProjectImage
-                          projectSlug={project.slug}
+                          src={src}
                           index={index}
-                          photo={photo}
                           alt={photoLabel}
                           sizes="(max-width: 767px) 100vw, (max-width: 1079px) 50vw, 340px"
                         />
@@ -701,7 +718,9 @@ export function ProjectDetails({
                 {documentReferences === 1 ? "reference" : "references"}
                 {visibleUploadedDocuments > 0
                   ? ` · ${visibleUploadedDocuments} uploaded ${visibleUploadedDocuments === 1 ? "document" : "documents"}`
-                  : ""}
+                  : evidenceVisible && uploads === null
+                    ? " · Uploaded document count unavailable"
+                    : ""}
                 .
               </dd>
             </div>
@@ -778,9 +797,8 @@ export function ProjectDetails({
           <>
             <div className="public-project-photo-dialog-frame">
               <PublishedProjectImage
-                projectSlug={project.slug}
+                src={activePhoto.src}
                 index={activePhoto.index}
-                photo={activePhoto.photo}
                 alt={activePhoto.title}
                 sizes="(max-width: 767px) 100vw, 800px"
               />

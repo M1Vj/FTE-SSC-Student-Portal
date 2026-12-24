@@ -7,7 +7,8 @@ export function AccessSetupForm({ token }: { token: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [errors, setErrors] = useState({ password: false, confirm: false });
+  const [errors, setErrors] = useState({ password: "", confirm: "" });
+  const [showServerMessage, setShowServerMessage] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [confirmFocused, setConfirmFocused] = useState(false);
   const [message, formAction, pending] = useActionState(completeSetupAction, "");
@@ -15,7 +16,7 @@ export function AccessSetupForm({ token }: { token: string }) {
   const confirmRef = useRef<HTMLInputElement>(null);
   const submittingRef = useRef(false);
 
-  const showMessage = !pending && message.length > 0;
+  const showMessage = showServerMessage && !pending && message.length > 0;
 
   useEffect(() => {
     if (!pending) submittingRef.current = false;
@@ -26,16 +27,25 @@ export function AccessSetupForm({ token }: { token: string }) {
       event.preventDefault();
       return;
     }
-    const passwordMissing = password.length === 0;
-    const confirmMissing = confirm.length === 0;
-    setErrors({ password: passwordMissing, confirm: confirmMissing });
-    if (!passwordMissing && !confirmMissing) {
+    const passwordError = !password
+      ? "Enter a new password"
+      : password.length < 12
+        ? "Use at least 12 characters."
+        : "";
+    const confirmError = !confirm
+      ? "Repeat the new password"
+      : !passwordError && password !== confirm
+        ? "The passwords do not match. Try again."
+        : "";
+    setErrors({ password: passwordError, confirm: confirmError });
+    setShowServerMessage(!passwordError && !confirmError);
+    if (!passwordError && !confirmError) {
       submittingRef.current = true;
       return;
     }
     event.preventDefault();
-    if (passwordMissing) passwordRef.current?.focus({ preventScroll: true });
-    else confirmRef.current?.focus({ preventScroll: true });
+    if (passwordError) passwordRef.current?.focus();
+    else confirmRef.current?.focus();
   };
 
   return (
@@ -62,14 +72,15 @@ export function AccessSetupForm({ token }: { token: string }) {
             placeholder=" "
             required
             maxLength={128}
-            aria-invalid={errors.password || undefined}
-            aria-describedby={errors.password ? "setup-password-error" : undefined}
+            minLength={12}
+            readOnly={pending}
+            aria-invalid={!!errors.password || undefined}
+            aria-describedby={errors.password ? "setup-password-error" : "setup-password-hint"}
             value={password}
             onChange={(event) => {
               setPassword(event.target.value);
-              if (event.target.value.length > 0) {
-                setErrors((current) => ({ ...current, password: false }));
-              }
+              setShowServerMessage(false);
+              setErrors((current) => ({ password: "", confirm: confirm ? "" : current.confirm }));
             }}
             onFocus={() => setPasswordFocused(true)}
             onBlur={() => setPasswordFocused(false)}
@@ -78,7 +89,7 @@ export function AccessSetupForm({ token }: { token: string }) {
         </div>
         {errors.password ? (
           <p id="setup-password-error" className="public-access-field-error" role="alert">
-            Enter a new password
+            {errors.password}
           </p>
         ) : null}
       </div>
@@ -98,14 +109,14 @@ export function AccessSetupForm({ token }: { token: string }) {
             placeholder=" "
             required
             maxLength={128}
-            aria-invalid={errors.confirm || undefined}
+            readOnly={pending}
+            aria-invalid={!!errors.confirm || undefined}
             aria-describedby={errors.confirm ? "setup-confirm-error" : undefined}
             value={confirm}
             onChange={(event) => {
               setConfirm(event.target.value);
-              if (event.target.value.length > 0) {
-                setErrors((current) => ({ ...current, confirm: false }));
-              }
+              setShowServerMessage(false);
+              setErrors((current) => ({ ...current, confirm: "" }));
             }}
             onFocus={() => setConfirmFocused(true)}
             onBlur={() => setConfirmFocused(false)}
@@ -124,7 +135,7 @@ export function AccessSetupForm({ token }: { token: string }) {
         </div>
         {errors.confirm ? (
           <p id="setup-confirm-error" className="public-access-field-error" role="alert">
-            Repeat the new password
+            {errors.confirm}
           </p>
         ) : null}
       </div>
@@ -143,7 +154,9 @@ export function AccessSetupForm({ token }: { token: string }) {
       >
         {pending ? "Setting password…" : "Set password"}
       </button>
-      <p className="public-access-form-notice">Use at least 12 characters.</p>
+      <p id="setup-password-hint" className="public-access-form-notice">
+        Use 12–128 characters. Choose a password different from your email address.
+      </p>
     </form>
   );
 }

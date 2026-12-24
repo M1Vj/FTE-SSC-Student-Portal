@@ -44,6 +44,7 @@ describe("mounted account setup and existing actions", () => {
     if (!invited.ok) throw Error("Synthetic fixture failed");
     const form = new FormData();
     form.set("id", invited.data.account.id);
+    form.set("expectedUpdatedAt", invited.data.account.updatedAt);
     form.set("active", "false");
     form.set("reason", "Officer term has ended");
     const result = await updateAdminAccessAction(null, form);

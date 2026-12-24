@@ -13,7 +13,7 @@ import {
   voidExpenseAction,
 } from "@/server/admin/actions/expenses";
 import { correctEntityAction } from "@/server/admin/actions/corrections";
-import { loadEntityHistoryAction } from "@/server/admin/actions/history";
+import { loadEntityHistoryPageAction } from "@/server/admin/actions/history";
 import {
   Button,
   CheckboxField,
@@ -117,32 +117,57 @@ type DraftFields = {
   amountCents: number | null;
 };
 
+// Only keep fields the officer edited. Copying the entire old draft onto a
+// newer stamp would undo unrelated changes made by another officer.
+function reviewExpenseDraft(
+  base: AdminExpense,
+  draft: DraftFields,
+  latest: AdminExpense,
+): DraftFields {
+  return {
+    receipt: draft.receipt,
+    description: draft.description === base.description ? latest.description : draft.description,
+    category: draft.category === base.category ? latest.category : draft.category,
+    date: draft.date === base.transactedOn ? latest.transactedOn : draft.date,
+    amountCents: draft.amountCents === base.amountCents ? latest.amountCents : draft.amountCents,
+  };
+}
+
 function ReviewLatestExpense({
   expense,
+  previousVersion,
   onReview,
 }: {
   expense: AdminExpense;
+  previousVersion?: string;
   onReview: () => void;
 }) {
   const router = useRouter();
+  const ready = Boolean(expense.updatedAt && expense.updatedAt !== previousVersion);
   return (
     <div className="fin-detail-note">
-      <p>The latest saved expense is shown below. Your draft is kept.</p>
-      <dl className="admin-detail-list">
-        <DescriptionRow term="Description">{expense.description}</DescriptionRow>
-        <DescriptionRow term="Category">
-          <OptionLabel list="financeCategories" value={expense.category} />
-        </DescriptionRow>
-        <DescriptionRow term="Date of purchase">
-          {formatExpenseDate(expense.transactedOn)}
-        </DescriptionRow>
-        <DescriptionRow term="Amount">{formatMoney(expense.amountCents)}</DescriptionRow>
-      </dl>
+      <p>
+        {ready
+          ? "Review the saved expense below. Your edits will be kept and unchanged fields will use the saved values."
+          : "Your draft is kept. Reload to check for a newer version."}
+      </p>
+      {ready ? (
+        <dl className="admin-detail-list">
+          <DescriptionRow term="Description">{expense.description}</DescriptionRow>
+          <DescriptionRow term="Category">
+            <OptionLabel list="financeCategories" value={expense.category} />
+          </DescriptionRow>
+          <DescriptionRow term="Date of purchase">
+            {formatExpenseDate(expense.transactedOn)}
+          </DescriptionRow>
+          <DescriptionRow term="Amount">{formatMoney(expense.amountCents)}</DescriptionRow>
+        </dl>
+      ) : null}
       <div className="fin-version-actions">
         <Button variant="secondary" type="button" onClick={() => router.refresh()}>
           Reload
         </Button>
-        <Button variant="secondary" type="button" disabled={!expense.updatedAt} onClick={onReview}>
+        <Button variant="secondary" type="button" disabled={!ready} onClick={onReview}>
           Use reviewed version
         </Button>
       </div>
@@ -155,6 +180,7 @@ export function ExpenseFormDialog({
   onOpenChange,
   mode,
   expense,
+  term,
   suggestedReceipt,
   today,
 }: {
@@ -162,6 +188,7 @@ export function ExpenseFormDialog({
   onOpenChange: (open: boolean) => void;
   mode: ExpenseFormMode;
   expense: AdminExpense | null;
+  term?: { id: string; label: string };
   categories: readonly string[];
   suggestedReceipt: string | null;
   today: string;
@@ -172,8 +199,10 @@ export function ExpenseFormDialog({
   const router = useRouter();
   const notify = useToast();
   const isEdit = mode.kind === "edit";
+  // Pin the displayed term across background refreshes until a new draft opens.
+  const [reviewedTerm] = useState(term);
   // A background refresh must never advance the CAS stamp for an unreviewed draft.
-  const [reviewedVersion, setReviewedVersion] = useState(expense?.updatedAt);
+  const [openedSnapshot, setOpenedSnapshot] = useState(expense);
   const [receipt, setReceipt] = useState(() =>
     isEdit && expense ? expense.receipt : (suggestedReceipt ?? ""),
   );
@@ -196,19 +225,6 @@ export function ExpenseFormDialog({
   const [amountDraftChanged, setAmountDraftChanged] = useState(false);
   const [publishNow, setPublishNow] = useState(false);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
-  // Adversary FIN-D: the opened-values snapshot for the conflict field diff.
-  // A mount-time initializer (the dialog remounts per open via its key) —
-  // no ref reads in render, no setState in effects.
-  const [openedSnapshot] = useState(() =>
-    isEdit && expense
-      ? {
-          description: expense.description,
-          category: expense.category,
-          transactedOn: expense.transactedOn,
-          amountCents: expense.amountCents,
-        }
-      : null,
-  );
   const saveInflightRef = useRef(false);
   const handledSaveRef = useRef<unknown>(null);
   const handledCompletionRef = useRef<unknown>(null);
@@ -244,18 +260,22 @@ export function ExpenseFormDialog({
           ok: false,
           error: {
             code: "upstream_error",
-            message:
-              "The expense was logged, but publishing could not be confirmed. Close and reload to review its status.",
+            message: "The connection was interrupted.",
           },
         };
       }
     },
     null,
   );
-  const busy = savePending || publishPending;
+  // Once create succeeds this form must never create a second expense,
+  // even between the two actions or if the publish response is lost.
+  const logged = !isEdit && saveState?.ok && publishNow ? saveState.data : null;
+  const publishFailed = logged && publishState?.ok === false ? publishState.error : null;
+  const busy = savePending || publishPending || Boolean(logged && !publishState);
+  const [reviewedResult, setReviewedResult] = useState<SaveState>(null);
 
   const serverErrors: Record<string, string> =
-    !savePending && saveState && !saveState.ok
+    !savePending && saveState && saveState !== reviewedResult && !saveState.ok
       ? (() => {
           const fieldErrors = saveState.error.fieldErrors ?? {};
           return Object.keys(fieldErrors).length > 0
@@ -263,19 +283,14 @@ export function ExpenseFormDialog({
             : { form: saveState.error.message };
         })()
       : {};
-  // Adversary FIN-D: when a version conflict refreshed the live expense,
-  // name the fields that changed on the server since this form opened, so
-  // re-saving is reviewed instead of a blind overwrite of another officer.
-  const publishErrors: Record<string, string> =
-    !publishPending && publishState && !publishState.ok ? { form: publishState.error.message } : {};
-  // Adversary FIN-D1: the conflict field detail must join the errors map
-  // BEFORE items derive from it — mutating serverErrors after the fact can
-  // never render.
-  const errors = { ...serverErrors, ...publishErrors, ...clientErrors };
-  // FIN-D1: versionConflict is declared early (pure derivation) so the
-  // summary map below can fold the conflict detail in before items derive.
+  const errors = { ...serverErrors, ...clientErrors };
   const versionConflict =
-    isEdit && !savePending && saveState && !saveState.ok && isVersionConflictError(saveState.error)
+    isEdit &&
+    !savePending &&
+    saveState &&
+    saveState !== reviewedResult &&
+    !saveState.ok &&
+    isVersionConflictError(saveState.error)
       ? saveState.error.message
       : null;
 
@@ -295,10 +310,7 @@ export function ExpenseFormDialog({
   // (that could overwrite another officer's just-saved values sight unseen).
   // It refreshes the comparison data and keeps every draft field. The stamp
   // stays pinned until the officer explicitly accepts the reviewed version.
-  const saveRetryArmedRef = useRef(false);
-  // Adversary FIN-D detail line, derived in render from the mount-time
-  // snapshot (no ref reads, no effect setState). Appended to the conflict
-  // summary below when server fields moved.
+  const refreshedConflict = useRef<SaveState>(null);
   const conflictChanged =
     versionConflict && isEdit && expense && openedSnapshot
       ? changedExpenseFields(openedSnapshot, expense)
@@ -306,10 +318,10 @@ export function ExpenseFormDialog({
   const conflictDetail =
     conflictChanged.length > 0 ? `Changed on the server: ${conflictChanged.join(", ")}.` : null;
   useEffect(() => {
-    if (!versionConflict || saveRetryArmedRef.current) return;
-    saveRetryArmedRef.current = true;
+    if (!versionConflict || refreshedConflict.current === saveState) return;
+    refreshedConflict.current = saveState;
     router.refresh();
-  }, [versionConflict, router]);
+  }, [versionConflict, saveState, router]);
   // FIN-D1: fold the detail into a derived map here — after versionConflict
   // and conflictDetail both exist — so the summary renders it.
   const summaryErrors =
@@ -366,12 +378,13 @@ export function ExpenseFormDialog({
 
   const dirty =
     !completed &&
-    (isEdit && expense
-      ? receipt !== expense.receipt ||
-        description !== expense.description ||
-        category !== expense.category ||
-        date !== expense.transactedOn ||
-        amountCents !== expense.amountCents ||
+    !logged &&
+    (isEdit && openedSnapshot
+      ? receipt !== openedSnapshot.receipt ||
+        description !== openedSnapshot.description ||
+        category !== openedSnapshot.category ||
+        date !== openedSnapshot.transactedOn ||
+        amountCents !== openedSnapshot.amountCents ||
         amountDraftChanged
       : receiptShown !== (suggestedReceipt ?? "") ||
         description !== "" ||
@@ -389,6 +402,7 @@ export function ExpenseFormDialog({
       return;
     }
     if (busy) return;
+    if (publishFailed) router.refresh();
     // The X button, Escape and the backdrop arrive here. A dirty form asks
     // first; the kit confirm inside FormActions already guards its Cancel.
     if (dirty) {
@@ -406,7 +420,7 @@ export function ExpenseFormDialog({
   function handleAmountDraft(event: ChangeEvent<HTMLInputElement>) {
     const next = event.currentTarget.value;
     setAmountDraft(next);
-    setAmountDraftChanged(isMoneyDraftChanged(next, expense?.amountCents ?? null));
+    setAmountDraftChanged(isMoneyDraftChanged(next, openedSnapshot?.amountCents ?? null));
     setAmountCents(next.trim() === "" ? null : parseMoneyCents(next));
   }
 
@@ -414,7 +428,7 @@ export function ExpenseFormDialog({
     event.preventDefault();
     // Adversary FIN-C1: synchronous in-flight guard for the primary save
     // path (same-tick double submits share one ref check, not state).
-    if (busy || saveInflightRef.current) return;
+    if (busy || saveInflightRef.current || saveState?.ok) return;
     saveInflightRef.current = true;
     const problems = validateExpenseForm({
       receipt: receiptShown,
@@ -442,8 +456,9 @@ export function ExpenseFormDialog({
       category,
       transactedOn: date,
       amount: amountDraft.trim() === "" ? "" : formatMoneyInput(amountCents),
-      stamp: isEdit ? reviewedVersion : undefined,
+      stamp: isEdit ? openedSnapshot?.updatedAt : undefined,
     });
+    if (!isEdit && reviewedTerm) formData.set("expectedTermId", reviewedTerm.id);
     startTransition(() => saveAction(formData));
   }
 
@@ -466,6 +481,10 @@ export function ExpenseFormDialog({
               Discard
             </Button>
           </>
+        ) : publishFailed ? (
+          <Button type="button" variant="primary" onClick={() => requestClose(false)}>
+            Close
+          </Button>
         ) : (
           <FormActions onCancel={() => requestClose(false)} busy={busy}>
             <Button
@@ -485,6 +504,14 @@ export function ExpenseFormDialog({
         <p>Choose Stay to keep editing, or Discard to close this form.</p>
       ) : completed ? (
         <p role="status">Saved. You can close this dialog.</p>
+      ) : publishFailed && logged ? (
+        <div role="alert">
+          <p>
+            Expense <strong>{logged.receipt}</strong> was logged. Publishing could not be confirmed.
+          </p>
+          <p>Check this receipt in Finances before publishing again. Do not log it again.</p>
+          <p>{publishFailed.message}</p>
+        </div>
       ) : (
         <form
           id="fin-expense-form"
@@ -492,16 +519,34 @@ export function ExpenseFormDialog({
           noValidate
           aria-label={isEdit ? "Edit expense" : "Log expense"}
         >
+          {!isEdit && reviewedTerm ? <p className="adm-t-body">{reviewedTerm.label}</p> : null}
           {items.length > 0 ? (
             <>
               {/* Security S3: a focusable anchor for form-level error links
                   (the kit summary links to #ids that must exist). */}
               <div id={FORM_IDS.box} tabIndex={-1} />
               <ErrorSummary errors={items} />
-              {versionConflict && expense ? (
+              {versionConflict && expense && openedSnapshot ? (
                 <ReviewLatestExpense
                   expense={expense}
-                  onReview={() => setReviewedVersion(expense.updatedAt)}
+                  previousVersion={openedSnapshot.updatedAt}
+                  onReview={() => {
+                    const next = reviewExpenseDraft(
+                      openedSnapshot,
+                      { receipt, description, category, date, amountCents },
+                      expense,
+                    );
+                    setDescription(next.description);
+                    setCategory(next.category);
+                    setDate(next.date);
+                    if (next.amountCents !== amountCents) {
+                      setAmountCents(next.amountCents);
+                      setAmountDraft(formatMoneyInput(next.amountCents));
+                    }
+                    setAmountDraftChanged(next.amountCents !== expense.amountCents);
+                    setOpenedSnapshot(expense);
+                    setReviewedResult(saveState);
+                  }}
                 />
               ) : null}
             </>
@@ -549,7 +594,7 @@ export function ExpenseFormDialog({
                 setAmountDraftChanged(
                   isMoneyDraftChanged(
                     cents === null ? "" : formatMoneyInput(cents),
-                    expense?.amountCents ?? null,
+                    openedSnapshot?.amountCents ?? null,
                   ),
                 );
               }}
@@ -742,18 +787,22 @@ export function ExpenseDetailDialog({
     showView({ name: "correct" });
   }
 
-  const historyLimitRef = useRef(10);
-  const historyLoader = useCallback(async () => {
-    const limit = historyLimitRef.current;
-    const result = await loadEntityHistoryAction("expense", expense.receipt, limit + 1);
-    if (!result.ok) throw new Error(result.error.message);
-    const offset = limit - 10;
-    historyLimitRef.current = limit + 10;
-    return {
-      events: [...result.data].slice(offset, limit),
-      nextCursor: result.data.length > limit ? String(limit) : null,
-    };
-  }, [expense.receipt]);
+  const historyLoader = useCallback(
+    async (cursor?: string | null) => {
+      const result = await loadEntityHistoryPageAction(
+        "expense",
+        expense.receipt,
+        10,
+        cursor ?? undefined,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      return {
+        events: [...result.data.events],
+        nextCursor: result.data.hasOlder ? result.data.cursor : null,
+      };
+    },
+    [expense.receipt],
+  );
 
   const title = `Expense ${expense.receipt}`;
   const historyNode = (
@@ -761,10 +810,7 @@ export function ExpenseDetailDialog({
       entityKind="expense"
       entityId={expense.receipt}
       load={historyLoader}
-      onOpenHistory={() => {
-        historyLimitRef.current = 10;
-        showView({ name: "history" });
-      }}
+      onOpenHistory={() => showView({ name: "history" })}
     />
   );
 
@@ -877,6 +923,13 @@ export function ExpenseDetailDialog({
     // Review entry is gated on a valid amount above; the fallback only satisfies the type.
     const reviewAmount = draft.amountCents ?? expense.amountCents;
     const base = correctBase ?? expense;
+    function reviewCorrection() {
+      setCorrectDraft(reviewExpenseDraft(base, draft, expense));
+      setCorrectBase(expense);
+      setCorrectVersionConflict(false);
+      setCorrectError(null);
+      showView({ name: "correct" });
+    }
     const { changes } = buildCorrectionPayload(
       {
         description: base.description,
@@ -1020,11 +1073,8 @@ export function ExpenseDetailDialog({
                 {correctVersionConflict ? (
                   <ReviewLatestExpense
                     expense={expense}
-                    onReview={() => {
-                      setCorrectBase(expense);
-                      setCorrectError(null);
-                      showView({ name: "correct" });
-                    }}
+                    previousVersion={base.updatedAt}
+                    onReview={reviewCorrection}
                   />
                 ) : null}
               </>
@@ -1049,11 +1099,8 @@ export function ExpenseDetailDialog({
                 {correctVersionConflict ? (
                   <ReviewLatestExpense
                     expense={expense}
-                    onReview={() => {
-                      setCorrectBase(expense);
-                      setCorrectError(null);
-                      showView({ name: "correct" });
-                    }}
+                    previousVersion={base.updatedAt}
+                    onReview={reviewCorrection}
                   />
                 ) : null}
               </>

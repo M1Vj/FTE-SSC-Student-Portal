@@ -14,8 +14,10 @@ async function RecordsLoader() {
   const reader = adminReader.for(access);
 
   let records: readonly AdminRecord[] = [];
+  let currentTerm;
   try {
-    records = await reader.listRecords();
+    currentTerm = await reader.getCurrentTerm();
+    records = await reader.listRecords(currentTerm.id);
   } catch {
     return <RecordsLoadError />;
   }
@@ -27,15 +29,19 @@ async function RecordsLoader() {
     allowCorrections = false;
   }
   const [reports, financeDocuments] = await Promise.all([
-    reader.listLegacyDocumentCatalog("records").catch(() => null),
+    reader.listLegacyDocumentCatalog("records", currentTerm.id).catch(() => null),
     access.sections.includes("finances")
-      ? reader.listLegacyDocumentCatalog("finances").catch(() => null)
+      ? reader.listLegacyDocumentCatalog("finances", currentTerm.id).catch(() => null)
       : null,
   ]);
 
   return (
     <RecordsExplorer
       records={structuredClone(records)}
+      term={{
+        id: currentTerm.id,
+        label: `${currentTerm.label || currentTerm.semester} · AY ${currentTerm.academicYear}`,
+      }}
       today={manilaToday()}
       allowCorrections={allowCorrections}
       reports={

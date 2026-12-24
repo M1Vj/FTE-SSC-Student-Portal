@@ -159,6 +159,10 @@ export function FinancesClient({
       for (const [key, value] of Object.entries(patch)) {
         next.delete(key);
         if (value === null || value === "__all__") continue;
+        if (Array.isArray(value) && value.some((entry) => entry.includes(","))) {
+          for (const entry of value) next.append(key, entry);
+          continue;
+        }
         const joined = Array.isArray(value) ? value.join(",") : value;
         if (joined !== "") next.set(key, joined);
       }
@@ -289,7 +293,7 @@ export function FinancesClient({
         defaultValue: [],
         onChange: (value) => {
           const next = Array.isArray(value) ? value : [value];
-          updateFilters(next.length === 0 ? { category: "__all__" } : { category: next.join(",") });
+          updateFilters({ category: next });
         },
         helpId: "finances.filter-category",
       },
@@ -333,17 +337,7 @@ export function FinancesClient({
     ],
   );
 
-  const clearGroup = useCallback(
-    (key: string) => {
-      const next = new URLSearchParams(searchParams.toString());
-      next.delete(key);
-      next.delete("page");
-      const query = next.toString();
-      currentQuery.current = query;
-      router.replace(query === "" ? pathname : `${pathname}?${query}`, { scroll: false });
-    },
-    [searchParams, router, pathname],
-  );
+  const clearGroup = useCallback((key: string) => updateFilters({ [key]: null }), [updateFilters]);
 
   // Single-value token removal: dropping the last ticked value clears the
   // group param (empty selection means "all" per readMultiParam).
@@ -779,6 +773,7 @@ export function FinancesClient({
             if (!next) setForm(null);
           }}
           mode={form.kind === "edit" ? { kind: "edit", receipt: form.receipt } : { kind: "log" }}
+          term={termId ? { id: termId, label: termLabel } : undefined}
           expense={
             form.kind === "edit" ? (expenseMatchesReceipt(expenses, form.receipt) ?? null) : null
           }
@@ -790,6 +785,7 @@ export function FinancesClient({
 
       {detailExpense && !voidExpense && !form ? (
         <ExpenseDetailDialog
+          key={detailExpense.receipt}
           expense={detailExpense}
           projectTitle={projectTitleOf(detailExpense.receipt)}
           categories={categories}

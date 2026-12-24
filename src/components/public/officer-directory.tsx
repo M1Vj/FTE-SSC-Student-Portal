@@ -464,19 +464,45 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     root.dataset.termLabel = termLabel;
     let disposed = false;
     let loaded = false;
-    let ready = false;
     let pendingActivation: HTMLElement | null = null;
     let cleanup: (() => void) | undefined;
     let observer: IntersectionObserver | null = null;
 
     const recordPendingClick = (event: MouseEvent) => {
-      if (ready) return;
       const target =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>(".officer-name-link, .officer-card, .officers-arrow")
           : null;
-      if (target) pendingActivation = target;
+      if (!target) return;
+      pendingActivation = target;
       loadEngine();
+    };
+
+    const recordPendingEnter = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Enter" ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.matches("#officersRail, .officer-card")
+      )
+        return;
+      event.preventDefault();
+      pendingActivation = root.querySelector(".officer-card.is-active .officer-name-link");
+      loadEngine();
+    };
+
+    const clearPendingActivation = () => {
+      pendingActivation = null;
+    };
+
+    const detachPending = () => {
+      root.removeEventListener("click", recordPendingClick, true);
+      root.removeEventListener("keydown", recordPendingEnter, true);
+      root.removeEventListener("focusout", clearPendingActivation);
     };
 
     const detachTriggers = () => {
@@ -494,15 +520,17 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       void import("./officers/officers.engine")
         .then(({ initOfficersSection }) => {
           if (disposed) return;
-          ready = true;
-          root.removeEventListener("click", recordPendingClick, true);
           cleanup = initOfficersSection(root, people);
+          detachPending();
           const replay = pendingActivation;
           pendingActivation = null;
           if (replay?.isConnected) replay.click();
         })
         .catch(() => {
-          if (!disposed) showToast("Could not load officer controls. Reload to try again.");
+          if (disposed) return;
+          pendingActivation = null;
+          loaded = false;
+          showToast("Officer controls could not load. Select an officer or arrow to try again.");
         });
     };
 
@@ -511,6 +539,8 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     };
 
     root.addEventListener("click", recordPendingClick, true);
+    root.addEventListener("keydown", recordPendingEnter, true);
+    root.addEventListener("focusout", clearPendingActivation);
     if (window.location.hash === "#officers" || typeof IntersectionObserver === "undefined") {
       loadEngine();
     } else {
@@ -529,7 +559,7 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     return () => {
       disposed = true;
       pendingActivation = null;
-      root.removeEventListener("click", recordPendingClick, true);
+      detachPending();
       detachTriggers();
       cleanup?.();
     };
@@ -557,6 +587,10 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
               role="region"
               aria-roledescription="carousel"
               aria-label="Officer directory cards"
+              aria-describedby="officer-keyboard-help"
+              aria-keyshortcuts={
+                entries.length > 1 ? "ArrowLeft ArrowRight Home End Enter" : "Enter"
+              }
               tabIndex={0}
               data-side-scrollable="true"
             >
@@ -606,6 +640,10 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
                 </button>
               </div>
             ) : null}
+            <p className="sr-only" id="officer-keyboard-help">
+              {entries.length > 1 ? "Use the left and right arrow keys to browse officers. " : ""}
+              Press Enter to open the selected profile.
+            </p>
             <p className="sr-only" aria-live="polite" data-officers-status />
           </div>
           <noscript>

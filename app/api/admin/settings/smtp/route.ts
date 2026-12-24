@@ -1,4 +1,4 @@
-import { smtpFailureReason } from "@/domain/payments-smtp-presets";
+import { classifySmtpFailure, smtpFailureReason } from "@/domain/payments-smtp-presets";
 import { demand, PaymentError } from "@/domain/payments";
 import { readAdminAccounts } from "@/lib/auth/local-auth";
 import { claimSmtpTest } from "@/server/payments/upgrade-store";
@@ -39,6 +39,9 @@ export async function POST(request: Request) {
         });
         return Response.json({ status: "sent", recipient }, { headers: PAYMENT_HEADERS });
       } catch (error) {
+        if (!(error instanceof PaymentError) && classifySmtpFailure(error) === "unconfirmed") {
+          return Response.json({ status: "unconfirmed" }, { headers: PAYMENT_HEADERS });
+        }
         return Response.json(
           {
             status: "failed",

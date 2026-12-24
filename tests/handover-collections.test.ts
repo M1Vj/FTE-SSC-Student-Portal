@@ -1,0 +1,454 @@
+import { act, createElement, type ReactNode } from "react";
+import type { Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newPayable } from "@/domain/payments-fixture";
+import { ClassCash } from "@/components/admin/payments/class-cash";
+import { Closeout } from "@/components/admin/payments/closeout";
+import { SectionReport } from "@/components/admin/payments/section-report";
+import { ReceiptEmailCard } from "@/components/admin/payments/receipt-email";
+import { paymentAction, paymentRead } from "@/components/admin/payments/api";
+import { collectionAction } from "@/components/admin/payments/collection-data";
+
+afterEach(() => vi.unstubAllGlobals());
+
+vi.mock("@/server/admin/actions/payment-settings-roster", () => ({
+  importSettingsRoster: vi.fn(),
+  loadSettingsRoster: vi.fn(),
+  loadSettingsRosterSummary: vi.fn(),
+}));
+
+const correction = { correctsId: "turnover", amountCents: 0, notes: "", reason: "Duplicate entry" };
+const records = {
+  version: 3,
+  audit: [{ action: "correct_remittance", correctsId: "turnover" }],
+  remittanceCorrections: [correction],
+};
+const changed = { payable: { id: "fee" }, records };
+const correct = () => collectionAction("fee", 2, "correct_remittance", { correction });
+
+it.each([
+  () => new Response("truncated"),
+  () => Response.json({}),
+  () => Response.json({ ...changed, payable: { id: "other" } }),
+  () => Response.json({ ...changed, records: { ...records, version: 2 } }),
+  () => Response.json({ ...changed, records: { ...records, audit: [{ action: "close" }] } }),
+  () => Response.json({ ...changed, records: { ...records, remittanceCorrections: [] } }),
+  () => Response.json({ error: "Try again." }, { status: 503 }),
+  () => Response.json({ error: "Timed out." }, { status: 408 }),
+  () => Promise.reject(new TypeError("Failed to fetch")),
+])(
+  "Given an ambiguous correction response %#, then require review without replay",
+  async (reply) => {
+    const fetch = vi.fn(async () => reply());
+    vi.stubGlobal("fetch", fetch);
+    await expect(correct()).rejects.toThrow(/could not be confirmed/i);
+    expect(fetch).toHaveBeenCalledOnce();
+  },
+);
+
+it("Given a recorded reversal, then accept zero and preserve explicit validation errors", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(changed))
+      .mockResolvedValueOnce(Response.json({ error: "Give a reason." }, { status: 400 })),
+  );
+  await expect(correct()).resolves.toEqual(changed);
+  await expect(correct()).rejects.toThrow("Give a reason.");
+});
+
+it("Given a roster removal or close, then a version bump alone cannot confirm the outcome", async () => {
+  for (const action of ["roster", "close"] as const) {
+    const result = { ...changed, records: { version: 3, audit: [{ action }], roster: [{}] } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(result)));
+    await expect(collectionAction("fee", 2, action, { roster: [] })).rejects.toThrow(/confirmed/i);
+  }
+});
+
+const cash = {
+  action: "cash",
+  payableId: "fee",
+  details: { transactionReference: "OR-01", paidCents: 2000 },
+} as const;
+const submission = {
+  id: "payment",
+  payableId: "fee",
+  reference: "PAY-0000-0001",
+  paymentStatus: "verified",
+  transactionReference: "OR01",
+  paidCents: 2000,
+  version: 2,
+  identity: {},
+  method: { kind: "cash" },
+  lines: [],
+  audit: [],
+};
+it("Given class cash, then require the matching receipt, amount and PAY code before counting it", async () => {
+  for (const patch of [
+    { reference: "" },
+    { transactionReference: "OTHER" },
+    { paidCents: 1 },
+    { paymentStatus: "pending" },
+  ]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(Response.json({ submission: { ...submission, ...patch } })),
+    );
+    await expect(paymentAction(cash)).rejects.toThrow(/confirmed/i);
+  }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ submission })));
+  await expect(paymentAction(cash)).resolves.toEqual({ submission });
+});
+
+it("Given a decision or reload, then refuse stale, wrong-record or wrong-state confirmations", async () => {
+  for (const patch of [{ id: "other" }, { version: 1 }, { paymentStatus: "pending" }]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(Response.json({ submission: { ...submission, ...patch } })),
+    );
+    await expect(
+      paymentAction({
+        action: "update",
+        id: "payment",
+        change: { version: 1, action: "verified" },
+      }),
+    ).rejects.toThrow(/confirmed/i);
+  }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ submission })));
+  await expect(paymentRead(new URLSearchParams({ id: "other" }))).rejects.toThrow(/reload/i);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ submission })));
+  await expect(
+    paymentAction({ action: "update", id: "payment", change: { version: 1, action: "verified" } }),
+  ).resolves.toEqual({ submission });
+});
+
+vi.mock("@/components/admin/ui", async (original) => {
+  const ui = await original<typeof import("@/components/admin/ui")>();
+  type Content = { children: ReactNode; footer?: ReactNode; open?: boolean };
+  const box = ({ children, footer, open }: Content) =>
+    open === false ? null : createElement("section", null, children, footer);
+  return {
+    ...ui,
+    useAnnounce: () => vi.fn(),
+    FormActions: box,
+    Card: ({ actions, children }: Content & { actions?: ReactNode }) =>
+      createElement("section", null, actions, children),
+    PageToolbar: () => null,
+    ConfirmDialog: ({ open, onConfirm, children }: Content & { onConfirm: () => Promise<void> }) =>
+      open
+        ? createElement(
+            "section",
+            null,
+            children,
+            createElement("button", { onClick: () => void onConfirm() }, "Confirm removal"),
+          )
+        : null,
+    Surface: ({ header, children }: { header: { end: ReactNode }; children: ReactNode }) =>
+      createElement("section", null, header.end, children),
+    ScrollTable: ({ rows, onRowOpen }: { rows: unknown[]; onRowOpen: (row: unknown) => void }) =>
+      rows.length
+        ? createElement("button", { onClick: () => onRowOpen(rows[0]) }, "Open row")
+        : null,
+    Dialog: ({ destructive, ...props }: Content & { destructive?: ReactNode }) =>
+      props.open === false
+        ? null
+        : createElement("section", null, props.children, props.footer, destructive),
+    ReasonDialog: ({
+      open,
+      summary,
+      onConfirm,
+      confirmLabel,
+    }: {
+      open: boolean;
+      summary: ReactNode;
+      onConfirm: (reason: string) => Promise<unknown>;
+      confirmLabel: string;
+    }) =>
+      open
+        ? createElement(
+            "section",
+            null,
+            summary,
+            createElement(
+              "button",
+              { onClick: () => void onConfirm("Synthetic reason") },
+              confirmLabel,
+            ),
+          )
+        : null,
+  };
+});
+
+const jsdom = process.env.FTE_JSDOM_MODULE;
+describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
+  let root: Root;
+  let host: HTMLElement;
+  let dom: Window;
+  const snapshot = {
+    ...records,
+    payable: changed.payable,
+    roster: [],
+    remittances: [],
+    remittanceCorrections: [],
+    report: { students: [], groups: [] },
+    pendingCount: 0,
+    verifiedCents: 1000,
+    remittedCents: 0,
+    varianceCents: 1000,
+  };
+  const button = (text: string) =>
+    Array.from(host.querySelectorAll("button")).find((el) => el.textContent?.trim() === text)!;
+  const click = (label: string) => act(async () => button(label).click());
+  async function fill(selector: string, value: string) {
+    const input = host.querySelector<HTMLInputElement>(selector)!;
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(
+        input,
+        value,
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.blur());
+  }
+  beforeEach(async () => {
+    const { JSDOM } = await import(/* @vite-ignore */ jsdom!);
+    const win = new JSDOM("<!doctype html><body></body>", { url: "https://example.invalid/" })
+      .window;
+    dom = win;
+    vi.stubGlobal("window", win);
+    for (const key of [
+      "document",
+      "Event",
+      "HTMLElement",
+      "HTMLInputElement",
+      "HTMLTextAreaElement",
+    ])
+      vi.stubGlobal(key, win[key]);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
+    const { createRoot } = await import("react-dom/client");
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    dom.close();
+  });
+  const mountCloseout = () =>
+    act(async () =>
+      root.render(
+        createElement(Closeout, {
+          payableId: "fee",
+          title: "Fees",
+          closedOut: false,
+          onClosed: vi.fn(),
+        }),
+      ),
+    );
+
+  it("Given a lost roster removal response, then display uncertainty instead of claiming no change", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ...snapshot, roster: [{ studentId: "01" }] }))
+      .mockRejectedValueOnce(new Error("lost"));
+    vi.stubGlobal("fetch", fetch);
+    await act(async () => root.render(createElement(SectionReport, { payableId: "fee" })));
+    await click("Remove roster");
+    await click("Confirm removal");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("could not be confirmed");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("Given overlapping report reads, then an older response cannot replace newer figures", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...snapshot, roster: [{ studentId: "01" }] }));
+    vi.stubGlobal("fetch", fetch);
+    const render = (refresh: number) =>
+      act(async () => root.render(createElement(SectionReport, { payableId: "fee", refresh })));
+    await render(0);
+    await render(1);
+    await act(async () => finish(Response.json(snapshot)));
+    expect(button("Replace roster")).toBeDefined();
+    expect(button("Import roster")).toBeUndefined();
+  });
+
+  it("Given a changed verified total with the same collection version, then close-out stops for review", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(
+        Response.json({ ...snapshot, verifiedCents: 2100, varianceCents: 2100 }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await click("Close out collection…");
+    await click("Close out collection");
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["GET", "GET"]);
+    expect(host.textContent).toContain("21.00");
+  });
+
+  it("Given valid then invalid pesos, then Save cannot send the last valid amount", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(snapshot));
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await click("Add remittance");
+    await fill('[data-remit-field="from"] input', "A");
+    await fill('[data-remit-field="to"] input', "B");
+    await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
+    await fill('[data-remit-field="amountCents"] input', "12");
+    await fill('[data-remit-field="amountCents"] input', "12.345");
+    await click("Save record");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("Fix the highlighted fields");
+  });
+
+  it("Given an invalid correction after a valid edit, then no correction is sent and zero remains a valid reversal", async () => {
+    const row = {
+      id: "turnover",
+      amountCents: 1000,
+      from: "A",
+      to: "B",
+      at: "2025-01-01T01:00Z",
+      recordedAt: "2025-01-01T01:00Z",
+      actor: "test",
+      notes: "",
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ...snapshot, remittances: [row] }))
+      .mockResolvedValueOnce(Response.json({ error: "Synthetic rejection" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await click("Open row");
+    await click("Correct record…");
+    await fill('input[type="number"]', "5");
+    await fill('input[type="number"]', "-1");
+    await click("Save correction");
+    expect(fetch).toHaveBeenCalledOnce();
+    await fill('input[type="number"]', "0");
+    await click("Save correction");
+    expect(JSON.parse(fetch.mock.calls[1][1].body).correction.amountCents).toBe(0);
+  });
+
+  it("Given a confirmed write followed by stale data, then Retry refreshes the snapshot without replaying the write", async () => {
+    const row = {
+      id: "saved",
+      amountCents: 1200,
+      from: "A",
+      to: "B",
+      at: "2025-01-01T01:00:00+08:00",
+      notes: "",
+    };
+    const next = {
+      ...snapshot,
+      version: 4,
+      audit: [{ action: "remittance" }],
+      remittances: [row],
+      remittedCents: 1200,
+      varianceCents: -200,
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(Response.json({ payable: changed.payable, records: next }))
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockResolvedValueOnce(Response.json(next));
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await click("Add remittance");
+    await fill('[data-remit-field="from"] input', "A");
+    await fill('[data-remit-field="to"] input', "B");
+    await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
+    await fill('[data-remit-field="amountCents"] input', "12");
+    await click("Save record");
+    expect(host.textContent).toContain("12.00 recorded.");
+    expect(button("Add remittance").disabled).toBe(true);
+    await click("Retry");
+    expect(button("Add remittance").disabled).toBe(false);
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
+      "GET",
+      "POST",
+      "GET",
+      "GET",
+    ]);
+  });
+
+  it("Given an interrupted receipt POST, then warn about duplicate delivery and offer a read-only check", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ delivery: null, emailSetup: "ready" }))
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValueOnce(Response.json({ delivery: null, emailSetup: "ready" }));
+    vi.stubGlobal("fetch", fetch);
+    const card = createElement(ReceiptEmailCard, {
+      interruptedReceipts: { current: new Set<string>() },
+      submission: {
+        id: "one",
+        version: 1,
+        paymentStatus: "verified",
+        receiptEmailConsent: true,
+        identity: { email: "demo@example.invalid" },
+      },
+    });
+    await act(async () => root.render(card));
+    await click("Send receipt now");
+    expect(host.textContent).toContain("may already have been sent");
+    await click("Check email status again");
+    expect(button("Send receipt now")).toBeUndefined();
+    await click("Send another copy");
+    expect(host.textContent).toContain("may email the student twice");
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
+      "GET",
+      "POST",
+      "GET",
+    ]);
+    await act(async () => root.render(null));
+    fetch.mockResolvedValueOnce(Response.json({ delivery: null, emailSetup: "ready" }));
+    await act(async () => root.render(card));
+    expect(button("Send receipt now")).toBeUndefined();
+    expect(button("Send another copy")).toBeDefined();
+  });
+
+  it("Given a lost cash acknowledgement, then pause, label phone rows and exclude that receipt from subsequent writes", async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValueOnce(Response.json({ error: "Rejected" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    await act(async () =>
+      root.render(
+        createElement(ClassCash, { payable: { ...newPayable(), id: "fee" }, onRecorded: vi.fn() }),
+      ),
+    );
+    await click("Class cash list");
+    await fill("textarea", "S-01,Alpha,BSIT,2\nS-02,Beta,BSIT,2");
+    await click("Check list");
+    const rows = host.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(2);
+    for (const [index, row] of rows.entries()) {
+      await act(async () => row.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+      await fill(`tbody tr:nth-child(${index + 1}) input[aria-label^="OR"]`, `OR-${index + 1}`);
+    }
+    await act(async () =>
+      Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!.click(),
+    );
+    await click("Record 2 cash payments");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("1 not attempted");
+    expect(rows[0].querySelector("td:not([data-label])")).toBeNull();
+    expect(rows[0].querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
+    await click("Record 1 cash payment");
+    expect(
+      fetch.mock.calls.map(([, init]) => JSON.parse(init.body).details.transactionReference),
+    ).toEqual(["OR-1", "OR-2"]);
+  });
+});

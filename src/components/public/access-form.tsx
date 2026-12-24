@@ -41,7 +41,7 @@ export function AccessForm({ emailConfigured = false }: { emailConfigured?: bool
       setPassword("");
       setShowPassword(false);
       setErrors({ username: false, password: false });
-      setShowServerMessage(true);
+      setShowServerMessage(false);
     };
     dialog.addEventListener("close", resetForm);
     return () => dialog.removeEventListener("close", resetForm);

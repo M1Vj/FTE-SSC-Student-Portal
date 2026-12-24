@@ -652,6 +652,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
+        if (controller.signal.aborted) return;
         const list = documents.querySelector<HTMLElement>(".public-documents-list-region");
         const linked = list?.querySelector<HTMLElement>(".record-row.linked");
         if (list && linked) {
@@ -659,6 +660,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             linked.getBoundingClientRect().top - list.getBoundingClientRect().top - 48;
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         }
+        if (controller.signal.aborted) return;
         const anchor = linked ?? list ?? documents;
         const usable = window.innerHeight - headerOffset;
         const documentsTop = Math.max(
@@ -802,6 +804,11 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       }
     };
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stopForReducedMotion = () => {
+      if (reducedMotion.matches) journeyAbortRef.current?.abort();
+    };
+    reducedMotion.addEventListener("change", stopForReducedMotion);
     document.documentElement.style.scrollBehavior = "auto";
     window.addEventListener("wheel", cancelJourney, { capture: true, passive: true });
     window.addEventListener("touchstart", cancelJourney, { capture: true, passive: true });
@@ -809,9 +816,11 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     window.addEventListener("pointerdown", cancelJourney, { capture: true });
     window.addEventListener("hashchange", cancelJourney);
     window.addEventListener("popstate", cancelJourney);
-    journeyStatusRef.current?.focus({ preventScroll: true });
+    const journeyStatus = journeyStatusRef.current;
+    journeyStatus?.focus({ preventScroll: true });
 
     return () => {
+      reducedMotion.removeEventListener("change", stopForReducedMotion);
       document.documentElement.style.scrollBehavior = previousScrollBehavior;
       window.removeEventListener("wheel", cancelJourney, true);
       window.removeEventListener("touchstart", cancelJourney, true);
@@ -821,7 +830,13 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       window.removeEventListener("popstate", cancelJourney);
       const focusTarget = journeyFocusRef.current;
       journeyFocusRef.current = null;
-      if (componentMountedRef.current && focusTarget?.isConnected) {
+      // Restore the initiating category on wheel or Escape, but respect a
+      // pointer or Tab that has already moved focus to another control.
+      if (
+        componentMountedRef.current &&
+        focusTarget?.isConnected &&
+        (document.activeElement === journeyStatus || document.activeElement === document.body)
+      ) {
         focusTarget.focus({ preventScroll: true });
       }
     };
@@ -1806,7 +1821,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
 
       {clientReady && categoryJourneyActive
         ? createPortal(
-            <div className="funds-travel-lock active">
+            <div className="funds-travel-lock active" style={{ pointerEvents: "none" }}>
               <div
                 ref={journeyStatusRef}
                 className="funds-travel-status"
