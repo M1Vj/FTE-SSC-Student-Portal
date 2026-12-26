@@ -108,7 +108,8 @@ export function MeetingScheduleDialog({
   const attempt = useCreationAttempt("meeting", open);
   const creationKey = attempt.restored?.key ?? initialCreationKey;
   useEffect(() => {
-    if (state && (state.ok || (state.ok === false && state.error.mutationApplied))) attempt.resolve(creationKey);
+    if (state && (state.ok || (state.ok === false && state.error.mutationApplied)))
+      attempt.resolve(creationKey);
   }, [attempt, creationKey, state]);
   const notify = useToast();
   const serverErrors =

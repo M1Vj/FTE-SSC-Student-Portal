@@ -54,12 +54,29 @@ export async function createMeetingAction(
   _previous: AdminResult<AdminMeeting> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminMeeting>> {
-  const fields = parseFormData(formData, ["title", "date", "timeLabel", "location", "meetingType", "expectedTermId", "creationKey"]);
+  const fields = parseFormData(formData, [
+    "title",
+    "date",
+    "timeLabel",
+    "location",
+    "meetingType",
+    "expectedTermId",
+    "creationKey",
+  ]);
   if (!fields.ok) return fail("invalid_input", "Meeting input is invalid.", fields.fieldErrors);
-  const term = parseId(fields.value.expectedTermId, 128);
+  const expectedTermId = fields.value.expectedTermId?.trim();
+  const term = expectedTermId ? parseId(expectedTermId, 128) : null;
   const key = fields.value.creationKey ?? randomUUID();
-  if ((fields.value.expectedTermId !== undefined && (!term.ok || term.value !== fields.value.expectedTermId)) || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key))
-    return fail("invalid_input", "Reload Meetings and review the academic term before creating a meeting.");
+  if (
+    (expectedTermId !== undefined &&
+      expectedTermId !== "" &&
+      (!term?.ok || term.value !== expectedTermId)) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
+  )
+    return fail(
+      "invalid_input",
+      "Reload Meetings and review the academic term before creating a meeting.",
+    );
   const checked = parseCreateMeeting(
     fields.value,
     typeof fields.value.meetingType === "string" ? [fields.value.meetingType] : [],
@@ -67,8 +84,15 @@ export async function createMeetingAction(
   if (!checked.ok) return fail("invalid_input", "Meeting input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-meetings");
   if (!guarded.ok) return guarded;
-  const fingerprint = createHash("sha256").update(JSON.stringify([guarded.data.actor, term.ok ? term.value : "", checked.value])).digest("hex");
-  const result = await getAdminStore().createMeeting(checked.value, { ...guarded.data, ...(term.ok ? { expectedTermId: term.value } : {}), creationKey: key, requestId: `meeting:${key}:${fingerprint}` });
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([guarded.data.actor, term?.ok ? term.value : "", checked.value]))
+    .digest("hex");
+  const result = await getAdminStore().createMeeting(checked.value, {
+    ...guarded.data,
+    ...(term?.ok ? { expectedTermId: term.value } : {}),
+    creationKey: key,
+    requestId: `meeting:${key}:${fingerprint}`,
+  });
   if (result.ok || result.error.mutationApplied) revalidateMeetings();
   return result;
 }

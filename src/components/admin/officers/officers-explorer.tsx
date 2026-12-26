@@ -215,7 +215,13 @@ function OfficersExplorerInner({
             <OfficerOrderDialog officers={officers} />
           </span>
         }
-        primary={<OfficerEditorDialog committees={committees} positions={positions} expectedTermId={expectedTermId} />}
+        primary={
+          <OfficerEditorDialog
+            committees={committees}
+            positions={positions}
+            expectedTermId={expectedTermId}
+          />
+        }
         activeFilters={activeFilters}
         onClearAll={activeFilters.length ? clearFilters : undefined}
       />

@@ -576,8 +576,8 @@ export function TermsSection({
                 style={{ overflowWrap: "anywhere" }}
               >
                 <p role="alert">
-                  Could not confirm the save. Your form is still here. Review the saved term before
-                  trying again.
+                  Could not confirm the save. This term changed. Reload and review before saving.
+                  Your form is still here, so you can copy any edits before choosing what to do.
                 </p>
                 {readback && !stale ? (
                   <>

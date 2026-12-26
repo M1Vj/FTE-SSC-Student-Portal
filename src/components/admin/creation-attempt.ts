@@ -29,7 +29,10 @@ function readAttempt(slot: string): Attempt | null {
   return null;
 }
 
-export function useCreationAttempt(kind: "expense" | "record" | "meeting" | "officer", enabled: boolean) {
+export function useCreationAttempt(
+  kind: "expense" | "record" | "meeting" | "officer",
+  enabled: boolean,
+) {
   const { accountId } = useAdminIdentity();
   const [snapshot, setSnapshot] = useState<{ slot: string | null; restored: Attempt | null }>();
   const [temporary, setTemporary] = useState(false);

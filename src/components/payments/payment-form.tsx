@@ -326,6 +326,7 @@ function PaymentEntry({
   // Track the last saved text separately from edits that did not fit. Once
   // submitted, the client key identifies the attempt even in private mode.
   const ownedDraft = useRef<PaymentDraft | null>(null);
+  const draftDirty = useRef(false);
   const [lookupSaved, setLookupSaved] = useState(true);
   const attempt = draft?.clientKey ? draft : null;
   const { busy, setBusy, isSending, result, setResult, recoveryOption } = usePaymentRecovery(
@@ -577,7 +578,7 @@ function PaymentEntry({
     // Persist the first controlled edit too. The initial async storage check
     // can finish after that edit, so waiting for an existing draft would lose
     // the first selection.
-    if (!cash && draftChecked) saveDraftSoon();
+    if (!cash && draftChecked && draftDirty.current) saveDraftSoon();
     // A client-side navigation can unmount the form without a pagehide event.
     if (emptyOrder) pendingSave.current?.save();
     // Refresh pending saves after controlled choices update, including the first edit.
@@ -611,6 +612,7 @@ function PaymentEntry({
 
   function handleAddToCart() {
     if (!cartEnabled || !selected) return;
+    draftDirty.current = true;
     const outcome = addCartItem(p, cart, selected.id, quantity, stock);
     if (!outcome.ok) {
       setCartFeedback(outcome.reason);
@@ -632,6 +634,7 @@ function PaymentEntry({
 
   function handleStepCart(variantId: string, delta: number) {
     if (!cartEnabled) return;
+    draftDirty.current = true;
     setCart((old) => stepCartItemQuantity(p, old, variantId, delta, stock));
     setQuantityEdited(true);
     setStockRejection("");
@@ -642,6 +645,7 @@ function PaymentEntry({
 
   function handleRemoveCart(variantId: string) {
     if (!cartEnabled) return;
+    draftDirty.current = true;
     const index = cart.findIndex((item) => item.variantId === variantId);
     const target = cart[index];
     setCart((old) => removeCartItem(old, variantId));
@@ -665,6 +669,7 @@ function PaymentEntry({
   function startOver() {
     if (isSending()) return;
     cancelDraftSave();
+    draftDirty.current = false;
     if (ownedDraft.current) clearDraft(p.slug, ownedDraft.current);
     ownedDraft.current = null;
     setLookupSaved(true);
@@ -1520,8 +1525,12 @@ function PaymentEntry({
       className={cash ? "pay-form" : "pay-form pay-form--student"}
       method="post"
       onSubmit={submit}
-      onInput={saveDraftSoon}
+      onInput={() => {
+        draftDirty.current = true;
+        saveDraftSoon();
+      }}
       onChange={(event) => {
+        draftDirty.current = true;
         const field: EventTarget = event.target;
         if (
           (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) &&

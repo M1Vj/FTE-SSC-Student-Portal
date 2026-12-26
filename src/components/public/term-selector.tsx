@@ -212,7 +212,10 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
     if (!nextTerm) return;
 
     const restoreFocus = keyboard || !!listboxRef.current?.contains(document.activeElement);
-    pendingFocusTerm = restoreFocus && nextTerm.slug !== value ? nextTerm.slug : undefined;
+    // Selecting a term navigates and replaces this control. Keep the focus
+    // contract for pointer activation too, since the old option may no longer
+    // be the active element when the click handler runs.
+    pendingFocusTerm = nextTerm.slug !== value ? nextTerm.slug : undefined;
     closeMenu({ restoreFocus });
     onChange(nextTerm.slug);
   }

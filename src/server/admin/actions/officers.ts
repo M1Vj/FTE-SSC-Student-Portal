@@ -67,7 +67,8 @@ export async function uploadOfficerPhotoAction(
   const id = parseId(formData.get("id"));
   if (!id.ok) return fail("invalid_input", "Officer ID is invalid.");
   const expectedUpdatedAt = formData.get("expectedUpdatedAt");
-  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
+  if (!isValidTimestamp(expectedUpdatedAt))
+    return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
   const file = formData.get("photo");
   if (!(file instanceof File) || file.size === 0)
     return fail("invalid_input", "Choose a photo.", { photo: "Choose a photo." });
@@ -80,7 +81,10 @@ export async function uploadOfficerPhotoAction(
     return fail("invalid_input", "Choose a JPG, PNG or WebP photo.", {
       photo: "Choose a JPG, PNG or WebP photo.",
     });
-  const result = await saveOfficerPhoto(getAdminStore(), id.value, bytes, { ...guarded.data, expectedUpdatedAt });
+  const result = await saveOfficerPhoto(getAdminStore(), id.value, bytes, {
+    ...guarded.data,
+    expectedUpdatedAt,
+  });
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return result;
 }
@@ -93,8 +97,12 @@ export async function removeOfficerPhotoAction(
   const id = parseId(formData.get("id"));
   if (!id.ok) return fail("invalid_input", "Officer ID is invalid.");
   const expectedUpdatedAt = formData.get("expectedUpdatedAt");
-  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
-  const result = await saveOfficerPhoto(getAdminStore(), id.value, null, { ...guarded.data, expectedUpdatedAt });
+  if (!isValidTimestamp(expectedUpdatedAt))
+    return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
+  const result = await saveOfficerPhoto(getAdminStore(), id.value, null, {
+    ...guarded.data,
+    expectedUpdatedAt,
+  });
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return result;
 }
@@ -123,8 +131,16 @@ export async function createOfficerAction(
     return fail("invalid_input", "Copy your draft and reopen the officer form before saving.");
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
-  const fingerprint = createHash("sha256").update(JSON.stringify([guarded.data.actor, expectedTermId ?? "", checked.value])).digest("hex");
-  const ctx = { ...guarded.data, ...(expectedTermId ? { expectedTermId } : {}), creationKey: createKey, requestId: `officer:${createKey}:${fingerprint}`, officerCreateKey: createKey };
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([guarded.data.actor, expectedTermId ?? "", checked.value]))
+    .digest("hex");
+  const ctx = {
+    ...guarded.data,
+    ...(expectedTermId ? { expectedTermId } : {}),
+    creationKey: createKey,
+    requestId: `officer:${createKey}:${fingerprint}`,
+    officerCreateKey: createKey,
+  };
   const result = await getAdminStore().createOfficer(checked.value, ctx);
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return portraitResult(result);
@@ -188,7 +204,8 @@ export async function setOfficerActiveAction(
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
   const expectedUpdatedAt = fields.value.expectedUpdatedAt;
-  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
+  if (!isValidTimestamp(expectedUpdatedAt))
+    return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
   const result = await getAdminStore().setOfficerActive(id.value, checked.value, {
     ...guarded.data,
     expectedUpdatedAt,

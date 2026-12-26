@@ -2140,16 +2140,28 @@ export class SandboxAdminStore implements AdminStore {
     if (conflict) return conflict;
     const prefix = /^meeting:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const prior = state.audit.find((entry) => entry.action === "meeting.create" && entry.requestId.startsWith(prefix));
+      const prior = state.audit.find(
+        (entry) => entry.action === "meeting.create" && entry.requestId.startsWith(prefix),
+      );
       if (prior) {
         const current = state.meetings.find((entry) => entry.id === prior.entityId);
-        if (current && prior.requestId === ctx.requestId && prior.actor === ctx.actor && prior.termId === termId)
+        if (
+          current &&
+          prior.requestId === ctx.requestId &&
+          prior.actor === ctx.actor &&
+          prior.termId === termId
+        )
           return ok(this.mode, makeMeetingView(state, current));
-        return fail("conflict", "This request already created a meeting. Check Meetings before adding another.");
+        return fail(
+          "conflict",
+          "This request already created a meeting. Check Meetings before adding another.",
+        );
       }
     }
     const meeting: MeetingState = {
-      id: ctx.creationKey ? `MEET-${ctx.creationKey}` : nextId(allTermItems(state, "meetings"), "MEET"),
+      id: ctx.creationKey
+        ? `MEET-${ctx.creationKey}`
+        : nextId(allTermItems(state, "meetings"), "MEET"),
       ...checked.value,
       agenda: [],
     };
@@ -2338,15 +2350,27 @@ export class SandboxAdminStore implements AdminStore {
     if (termConflict) return termConflict;
     const prefix = /^officer:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const prior = state.audit.find((entry) => entry.action === "officer.create" && entry.requestId.startsWith(prefix));
+      const prior = state.audit.find(
+        (entry) => entry.action === "officer.create" && entry.requestId.startsWith(prefix),
+      );
       if (prior) {
         const current = state.officers.find((entry) => entry.id === prior.entityId);
-        if (current && prior.requestId === ctx.requestId && prior.actor === ctx.actor && prior.termId === termId)
+        if (
+          current &&
+          prior.requestId === ctx.requestId &&
+          prior.actor === ctx.actor &&
+          prior.termId === termId
+        )
           return ok(this.mode, stampOfficer(structuredClone(current)));
-        return fail("conflict", "This request already created an officer. Check Officers before adding another.");
+        return fail(
+          "conflict",
+          "This request already created an officer. Check Officers before adding another.",
+        );
       }
     }
-    const id = ctx.creationKey ? `OFF-${ctx.creationKey}` : nextId(allTermItems(state, "officers"), "OFFICER");
+    const id = ctx.creationKey
+      ? `OFF-${ctx.creationKey}`
+      : nextId(allTermItems(state, "officers"), "OFFICER");
     const officer: AdminOfficer = {
       id,
       ...checked.value,

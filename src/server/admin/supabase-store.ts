@@ -2229,14 +2229,23 @@ export class SupabaseAdminStore implements AdminStore {
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
     if (creationTermConflict(ctx, termId)) return creationTermConflict(ctx, termId)!;
-    const id = ctx.creationKey ? `MEET-${ctx.creationKey}` : `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const id = ctx.creationKey
+      ? `MEET-${ctx.creationKey}`
+      : `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const prefix = /^meeting:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const audit = await this.request({ path: `admin_audit_log?entity_type=eq.meetings&action=eq.meetings.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`, method: "GET" });
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.meetings&action=eq.meetings.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
+        method: "GET",
+      });
       const entry = oneRow(audit.data);
       if (audit.ok && entry && typeof entry.entity_id === "string") {
-        const saved = await this.request({ path: `meetings?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`, method: "GET" });
-        const row = oneRow(saved.data); const replay = row ? parseMeetingRow(row) : null;
+        const saved = await this.request({
+          path: `meetings?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
+          method: "GET",
+        });
+        const row = oneRow(saved.data);
+        const replay = row ? parseMeetingRow(row) : null;
         if (replay) return this.refreshedMeetingResult(replay.id);
       }
     }
@@ -2668,11 +2677,18 @@ export class SupabaseAdminStore implements AdminStore {
       : `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const prefix = /^officer:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const audit = await this.request({ path: `admin_audit_log?entity_type=eq.officers&action=eq.officers.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`, method: "GET" });
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.officers&action=eq.officers.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
+        method: "GET",
+      });
       const entry = oneRow(audit.data);
       if (audit.ok && entry && typeof entry.entity_id === "string") {
-        const saved = await this.request({ path: `officers?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`, method: "GET" });
-        const row = oneRow(saved.data); const replay = row ? parseOfficerRow(row) : null;
+        const saved = await this.request({
+          path: `officers?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
+          method: "GET",
+        });
+        const row = oneRow(saved.data);
+        const replay = row ? parseOfficerRow(row) : null;
         if (replay) return ok(this.mode, replay);
       }
     }

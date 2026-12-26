@@ -198,6 +198,8 @@ function harness(
     snap,
     scanAck,
     failedScan,
+    mirrorAttendance: async () => {},
+    offlineFailure: ref(0),
     handleSnapshotExpiry,
     readOfflineScope: () =>
       options.readOfflineScope ? options.readOfflineScope() : defaultReadOfflineScope(),

@@ -111,7 +111,12 @@ export function OfficerEditorForm({
     null,
   );
   useEffect(() => {
-    if (!officer && state && (state.ok || (state.ok === false && state.error.mutationApplied)) && createKey.current)
+    if (
+      !officer &&
+      state &&
+      (state.ok || (state.ok === false && state.error.mutationApplied)) &&
+      createKey.current
+    )
       attempt.resolve(createKey.current);
   }, [attempt, officer, state]);
   const submitQueuedRef = useRef(false);

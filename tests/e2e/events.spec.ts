@@ -182,7 +182,7 @@ test("reduced motion keeps event imagery still without disabling navigation", as
   const hero = page.locator("[data-event-hero]");
   await expect(hero).toHaveAttribute("data-rotating", "false");
   await expect(hero.getByRole("button", { name: "Next event" })).toBeEnabled();
-  await expect(hero.locator(".event-hero-position")).toBeHidden();
+  await expect(hero.locator(".event-hero-position")).toBeVisible();
   await expect(hero).toHaveAttribute("data-motion-visible", "false");
   await hero.getByRole("button", { name: "Next event" }).click();
   await expect(hero.locator("#eventTitle")).toHaveText("Reading Corners Open House");
