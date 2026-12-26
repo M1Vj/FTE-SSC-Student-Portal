@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { storyTermLabel } from "@/domain/project-story-label";
 import type { AcademicTerm } from "@/domain/public-board";
+import { publicCanonical, publishedRouteTerm } from "@/domain/public-metadata";
 import { BrandMark } from "./brand-mark";
 import { cancelRoutePendingNavigation, ROUTE_PENDING_CANCEL_EVENT } from "./route-pending-events";
 import "../../../styles/loading-overlay.css";
@@ -85,9 +86,13 @@ export function RouteLoadingFallback() {
   );
 }
 
-type LoadingContext = { request: RouteRequest | null; label?: string };
+type LoadingContext = {
+  request: RouteRequest | null;
+  label?: string;
+  terms?: readonly AcademicTerm[];
+};
 
-function SlowNavigation({ request, label }: LoadingContext) {
+function SlowNavigation({ request, label, terms }: LoadingContext) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -100,19 +105,19 @@ function SlowNavigation({ request, label }: LoadingContext) {
     };
   }, [request]);
 
-  const committed = () => {
-    const url = new URL(window.location.href);
-    return !request || request.target === routeKey(url.pathname, url.searchParams.toString());
-  };
+  const committed = (url: URL) =>
+    !request || request.target === routeKey(url.pathname, url.searchParams.toString());
   function back() {
-    if (!committed()) {
+    const url = new URL(window.location.href);
+    if (!committed(url)) {
       // Supersede the push without leaving the current form or popping an unrelated entry.
-      router.replace(window.location.href, { scroll: false });
+      router.replace(url.href, { scroll: false });
       cancelRoutePendingNavigation();
     } else if (window.history.length > 1) {
       window.history.back();
     } else {
-      window.location.replace("/");
+      const term = publishedRouteTerm(url.searchParams.getAll("term"), terms ?? [], url.pathname);
+      window.location.replace(publicCanonical("/", term));
     }
   }
 
@@ -130,7 +135,8 @@ function SlowNavigation({ request, label }: LoadingContext) {
       <button
         type="button"
         onClick={() => {
-          if (request && !committed()) window.location.assign(request.href);
+          if (request && !committed(new URL(window.location.href)))
+            window.location.assign(request.href);
           else window.location.reload();
         }}
       >
@@ -147,6 +153,7 @@ function PortalOverlay({
   exiting,
   request,
   label,
+  terms,
   fallback,
 }: LoadingContext & {
   exiting: boolean;
@@ -176,7 +183,9 @@ function PortalOverlay({
       <div role="status" aria-live="polite" aria-atomic="true">
         <LoaderArtwork label={label} />
       </div>
-      {!exiting && (request || fallback) && <SlowNavigation request={request} label={label} />}
+      {!exiting && (request || fallback) && (
+        <SlowNavigation request={request} label={label} terms={terms} />
+      )}
     </div>,
     document.body,
   );
@@ -339,13 +348,13 @@ export function RoutePendingIndicator({
 
   if (phase === "hidden") return null;
   // Crossing layouts can remount this indicator inside an already committed fallback.
-  const slugs = searchParams.getAll("term");
-  const term = slugs.length === 1 ? terms?.find((item) => item.slug === slugs[0]) : undefined;
+  const term = publishedRouteTerm(searchParams.getAll("term"), terms ?? [], pathname);
   return (
     <PortalOverlay
       exiting={phase === "exiting"}
       request={request}
       label={request?.label ?? (fallback && term ? storyTermLabel(term) : undefined)}
+      terms={terms}
       fallback={fallback && !!terms}
     />
   );

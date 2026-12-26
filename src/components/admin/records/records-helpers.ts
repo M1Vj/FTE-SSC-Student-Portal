@@ -289,8 +289,7 @@ export function buildRecordsHref({
 }): string {
   const params = new URLSearchParams();
   if (q?.trim()) params.set("q", q);
-  const serialized = serializeRecordTypes(types);
-  if (serialized) params.set("type", serialized);
+  writeRecordTypes(params, types);
   if (status !== "All") params.set("status", status);
   if (sort !== "newest") params.set("sort", sort);
   if (page > 1) params.set("page", String(page));
@@ -299,12 +298,20 @@ export function buildRecordsHref({
   return query ? `/admin/records?${query}` : "/admin/records";
 }
 
-/**
- * Parses the multi-select `type` URL value. A single known type keeps working
- * (old bookmarks), comma-joined values select their union, and unknown values
- * are dropped. An empty array means "All types".
- */
-export function parseRecordTypes(value: string | null, known: readonly string[]): string[] {
+function writeRecordTypes(params: URLSearchParams, types: readonly string[]) {
+  const value = serializeRecordTypes(types);
+  if (value) params.set("type", value);
+  else params.delete("type");
+  // Only unions and escaped values could also be literal legacy bookmarks.
+  if (value && /[%,]/.test(value)) params.set("typeEncoding", "list");
+  else params.delete("typeEncoding");
+}
+
+export function parseRecordTypes(
+  value: string | null,
+  known: readonly string[],
+  encoding?: string | null,
+): string[] {
   if (!value) return [];
   const allowed = new Set(known);
   // URLSearchParams decoded the outer query. Resolve the inner list before
@@ -312,6 +319,9 @@ export function parseRecordTypes(value: string | null, known: readonly string[])
   const parts = value
     .split(",")
     .map((part) => part.trim().replaceAll("%2C", ",").replaceAll("%25", "%"));
+  // A marked selection keeps its identities even if every type disappears.
+  // Unknown members match no rows and remain visible so the officer can clear them.
+  if (encoding === "list") return [...new Set(parts.filter(Boolean))];
   if (allowed.has(value) && parts.some((type) => !allowed.has(type))) return [value];
   const seen = new Set(parts.filter((type) => type && allowed.has(type)));
   // Canonical order follows the known type list, so shared and bookmarked
@@ -345,11 +355,7 @@ export function recordsPageHref(current: URLSearchParams, next: Partial<RecordVi
     if (next.q.trim()) params.set("q", next.q);
     else params.delete("q");
   }
-  if (next.types !== undefined) {
-    const serialized = serializeRecordTypes(next.types);
-    if (serialized) params.set("type", serialized);
-    else params.delete("type");
-  }
+  if (next.types !== undefined) writeRecordTypes(params, next.types);
   if (next.status !== undefined) {
     if (next.status !== "All") params.set("status", next.status);
     else params.delete("status");

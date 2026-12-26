@@ -349,8 +349,6 @@ export function MeetingScheduleDialog({
             value={values.type}
             onChange={(event) => change("type", event.currentTarget.value)}
           >
-            <input type="hidden" name="expectedTermId" value={expectedTermId ?? ""} />
-            <input type="hidden" name="creationKey" value={creationKey} />
             {options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -396,6 +394,8 @@ export function MeetingScheduleDialog({
               error={errors.endTime ?? serverErrors?.timeLabel}
             />
           </div>
+          <input type="hidden" name="expectedTermId" value={expectedTermId ?? ""} />
+          <input type="hidden" name="creationKey" value={creationKey} />
           <input type="hidden" name="title" value={values.title} />
           <input type="hidden" name="date" value={values.date} />
           <input type="hidden" name="location" value={values.location} />

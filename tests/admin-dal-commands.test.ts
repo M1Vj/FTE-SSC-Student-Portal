@@ -1417,6 +1417,34 @@ describe("DAL-2 admin commands", () => {
     }
   });
 
+  it("keeps the recording term and creation key on the guarded meeting write", async () => {
+    const store = await getStore();
+    const create = vi.spyOn(store, "createMeeting");
+    const { createMeetingAction } = await import("@/server/admin/actions/meetings");
+    const meeting = { ...meetingInput(), date: today(), timeLabel: "" };
+    const form = new FormData();
+    for (const [name, value] of Object.entries(meeting)) form.set(name, value);
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", "invalid");
+    await expect(createMeetingAction(null, form)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(create).not.toHaveBeenCalled();
+
+    const creationKey = crypto.randomUUID();
+    form.set("creationKey", creationKey);
+    await expect(createMeetingAction(null, form)).resolves.toMatchObject({
+      ok: true,
+      data: { ...meeting, status: "Today" },
+    });
+    expect(actionMocks.guardMutation).toHaveBeenCalledWith("admin-meetings");
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      meeting,
+      expect.objectContaining({ expectedTermId: CURRENT_TERM_ID, creationKey }),
+    );
+  });
+
   it("revalidates meeting routes when a saved write cannot refresh the roster", async () => {
     const store = await getStore();
     const { failAfterMutation } = await import("@/server/admin/result");

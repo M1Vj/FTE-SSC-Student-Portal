@@ -1,10 +1,19 @@
 # Recover a clearance decision
 
-The [operator release](clearance-operator-release.md) gates setup and the desk separately. Use the [desk guide](desk-guide.md#signing-and-printing) for the sequence on screen. A setup page alone cannot recover a signature.
+**Never sign again to find out whether a save worked.** Keep the affected case on hold. You can help another student whose checks have passed. The [signing desk](desk-guide.md#signing-and-printing) and [setup](clearance-operator-release.md) have separate access requirements. Setup cannot recover a signature.
 
-1. Keep the original student locked under **Unconfirmed saves**, including after switching students or returning to the desk. **Check original save** reads the retained request with its original ID and digest. Never generate a second decision to test the first.
-2. A missing receipt, mismatch, failed read or unknown result leaves the decision unresolved. Even a not-found response can precede a delayed commit. Preserve recovery state and ask a primary admin to inspect the request. Avoid recording names, evidence, payment details or identifiers in browser storage or shared notes.
-3. If committed, require a fresh authorized read for the same case, term and template at or beyond the committed version. Review the current evidence and sign-offs again. A later revocation or invalidation may have changed them. Recovery itself never signs or advances the queue.
-4. For a matching pending reservation, a durable primary administrator with current access may [inspect and explicitly cancel](clearance-request-resolution.md) with a reason. A decision that already committed wins. A successful cancellation blocks the delayed decision. If the cancellation reply drops, inspect again. **Refresh status** and review the case before a new decision. A read failure keeps the case blocked.
+## Find the same case
 
-Do not edit reservations by hand or rely on a page-exit warning. Verify competing saves, session changes, remount and crash recovery in an authorized isolated rehearsal before operational acceptance.
+- **While the same desk page is open**, even after switching students, choose **Review unconfirmed save** for the exact student ID in **Unconfirmed saves**. Check the term, template and identity, then choose **Check original save**.
+- **After reloading, leaving and returning, or opening another authorized session**, the local list and **Check original save** may be gone. The desk checks the server separately for each case it loads. Use **Find student** in the correct term and template, verify the exact ID and select **Refresh status**. **Status check required** means the case is still locked. A missing shortcut, a search miss or an empty list says nothing about delivery.
+
+Both buttons check status without sending a decision. The connected desk checks for a pending save and, when clear, loads the current case. A clear check alone is not a receipt for the original request. If the case is missing, pending, stale, mismatched or unavailable, stop and ask a primary admin to check privately. A delayed save can still arrive.
+
+## Verify without signing
+
+1. A primary admin with current read access to the same scope can find the case on their own desk. After a successful current read, compare **Sign-offs** (signer, date and role where shown) and the affected requirements with the intended change. A later revocation or changed evidence may have altered the result. If the outcome is unclear, keep the case on hold and escalate for authorized review.
+2. For a locked case, only a primary admin with the dedicated resolution permission can use **Inspect pending save** when offered. Match the case, request, creation time and versions privately. Inspection does not cancel anything. If the case or control is unavailable, have the administrator check the approved setup and access. Never bypass those checks or edit reservations by hand.
+3. Only for a verified abandoned pending request, follow the [cancellation procedure](clearance-request-resolution.md). Give a brief reason, confirm and choose **Cancel pending save**. A committed decision stands. Successful cancellation blocks the delayed decision and issues no clearance. If the reply is lost, inspect again.
+4. On the original desk choose **Check original save** if still shown, otherwise **Refresh status**. Review the current identity, evidence and signatures again. Recovery never advances the queue or signs. Make a new decision only if the earlier outcome is resolved and a decision is still required.
+
+Keep identifiers, reasons and evidence out of browser storage and shared notes. Do not rely on a page-exit warning. Rehearse competing saves, session changes, reload and crash recovery in an authorized isolated environment before operational use.

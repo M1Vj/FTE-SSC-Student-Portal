@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdminIdentity } from "../ui/admin-identity";
 import { useCreationAttempt } from "../creation-attempt";
 import { PermanentDeleteButton } from "@/components/admin/ui/permanent-delete-button";
 import { useOptionSettings, OptionLabel } from "@/components/admin/settings/lists-context";
@@ -38,7 +39,7 @@ import {
   type ErrorSummaryItem,
 } from "@/components/admin/ui";
 import { useUnsavedChangesGuard } from "@/components/admin/ui/guarded-link";
-import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import type { ChangeEvent, ComponentProps, FormEvent, ReactNode } from "react";
 import { formatMoney } from "@/domain/fixture";
 import type { AdminExpense } from "@/domain/admin-data";
 import {
@@ -178,7 +179,13 @@ function ReviewLatestExpense({
   );
 }
 
-export function ExpenseFormDialog({
+export function ExpenseFormDialog(props: ComponentProps<typeof ExpenseForm>) {
+  // A change of officer must also reset any in-flight check and reviewed result.
+  const { accountId } = useAdminIdentity();
+  return <ExpenseForm key={accountId} {...props} />;
+}
+
+function ExpenseForm({
   open,
   onOpenChange,
   mode,
@@ -248,8 +255,17 @@ export function ExpenseFormDialog({
   const [receiptCheck, setReceiptCheck] = useState<Awaited<
     ReturnType<typeof checkExpenseReceiptAction>
   > | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [cleared, setCleared] = useState(false);
   const [checking, setChecking] = useState(false);
   const checkInflight = useRef(false);
+  useEffect(
+    () => () => {
+      // Leave the reminder for the original officer if the result cannot be shown.
+      checkInflight.current = false;
+    },
+    [],
+  );
   const recoveryNote = useRef<HTMLDivElement>(null);
   const [saveState, saveAction, savePending] = useActionState(
     async (previous: SaveState, formData: FormData): Promise<SaveState> => {
@@ -305,21 +321,34 @@ export function ExpenseFormDialog({
   const locked = busy || reconciling;
   const [reviewedResult, setReviewedResult] = useState<SaveState>(null);
 
-  async function checkReceipt() {
+  const canReview =
+    restored && !cleared && !confirmed && receiptCheck?.ok && receiptCheck.data === null;
+  async function checkReceipt(clearReminder = false) {
+    if (cleared || (clearReminder && (!canReview || !reviewed))) return;
     const key = restored?.key ?? creationKey.current;
     const termId = restored?.termId ?? reviewedTerm?.id;
     if (!key || !termId || busy || checkInflight.current || !reconciling || found || confirmed)
       return;
     checkInflight.current = true;
     setChecking(true);
+    setReviewed(false);
     try {
       const match = await checkExpenseCreationAction(key, termId);
+      if (!checkInflight.current) return;
       if (!match.ok) setReceiptCheck(match);
       else if (match.data && (restored || match.data.receipt === receipt)) {
         attempt.resolve(key);
         setConfirmed(match.data.receipt);
         router.refresh();
-      } else if (match.data || restored || termChanged) {
+      } else if (restored && match.data === null) {
+        // A missing audit entry cannot rule out a late commit. Never replay a
+        // restored expense: its original receipt and draft are not stored.
+        if (clearReminder) {
+          attempt.resolve(key);
+          setCleared(true);
+          router.refresh();
+        } else setReceiptCheck({ ok: true, mode: match.mode, data: null });
+      } else if (match.data || termChanged) {
         setReceiptCheck({
           ok: false,
           error: {
@@ -571,7 +600,7 @@ export function ExpenseFormDialog({
               Discard
             </Button>
           </>
-        ) : publishFailed || found || confirmed ? (
+        ) : publishFailed || found || confirmed || cleared ? (
           <Button type="button" variant="primary" onClick={() => requestClose(false)}>
             Close
           </Button>
@@ -583,7 +612,7 @@ export function ExpenseFormDialog({
                 variant="primary"
                 loading={checking}
                 disabled={busy || (!restored && !reviewedTerm)}
-                onClick={checkReceipt}
+                onClick={() => checkReceipt()}
               >
                 Check receipt
               </Button>
@@ -612,6 +641,11 @@ export function ExpenseFormDialog({
             ? "Discard clears the draft. Reopen Log expense to check the original save."
             : "Choose Stay to keep editing, or Discard to close this form."}
         </p>
+      ) : cleared ? (
+        <div role="status" tabIndex={-1} ref={recoveryNote}>
+          Reminder cleared. The original save may still finish. Check Finances for the original
+          receipt before entering it again.
+        </div>
       ) : confirmed ? (
         <div role="status" tabIndex={-1} ref={recoveryNote}>
           Receipt <strong>{confirmed}</strong> was logged for{" "}
@@ -626,6 +660,24 @@ export function ExpenseFormDialog({
             publish an expense.
           </p>
           {receiptCheck && !receiptCheck.ok ? <p>{receiptCheck.error.message}</p> : null}
+          {canReview ? (
+            <>
+              <p>
+                No matching save was found. It may still finish. Review the original receipt in
+                Finances. Clearing removes only this reminder if a fresh check also finds no match.
+              </p>
+              <CheckboxField
+                id="fin-expense-reviewed"
+                label={`I reviewed Finances for ${restored.termId} and found no matching receipt.`}
+                checked={reviewed}
+                disabled={busy}
+                onChange={(event) => setReviewed(event.currentTarget.checked)}
+              />
+              <Button type="button" disabled={busy || !reviewed} onClick={() => checkReceipt(true)}>
+                Recheck and clear reminder
+              </Button>
+            </>
+          ) : null}
         </div>
       ) : completed ? (
         <p role="status">Saved. You can close this dialog.</p>

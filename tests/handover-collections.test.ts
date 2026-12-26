@@ -234,6 +234,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   });
   afterEach(async () => {
     await act(async () => root.unmount());
+    vi.useRealTimers();
     dom.close();
   });
   const mountCloseout = () =>
@@ -339,48 +340,93 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body).correction.amountCents).toBe(0);
   });
 
-  it("Given a confirmed write followed by stale data, then Retry refreshes the snapshot without replaying the write", async () => {
-    const row = {
-      id: "saved",
-      amountCents: 1200,
-      from: "A",
-      to: "B",
-      at: "2025-01-01T01:00:00+08:00",
-      notes: "",
-    };
-    const next = {
-      ...snapshot,
-      version: 4,
-      audit: [{ action: "remittance" }],
-      remittances: [row],
-      remittedCents: 1200,
-      varianceCents: -200,
-    };
+  it("times out initial and preflight totals reads, ignoring late data without a write", async () => {
+    vi.useFakeTimers();
+    let finish!: (value: Response) => void;
     const fetch = vi
       .fn()
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      )
       .mockResolvedValueOnce(Response.json(snapshot))
-      .mockResolvedValueOnce(Response.json({ payable: changed.payable, records: next }))
-      .mockResolvedValueOnce(Response.json(snapshot))
-      .mockResolvedValueOnce(Response.json(next));
+      .mockResolvedValueOnce({ ok: true, status: 200, json: () => new Promise(() => {}) });
     vi.stubGlobal("fetch", fetch);
     await mountCloseout();
-    await click("Add remittance");
-    await fill('[data-remit-field="from"] input', "A");
-    await fill('[data-remit-field="to"] input', "B");
-    await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
-    await fill('[data-remit-field="amountCents"] input', "12");
-    await click("Save record");
-    expect(host.textContent).toContain("12.00 recorded.");
-    expect(button("Add remittance").disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(host.textContent).toMatch(/could not load/i);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
     await click("Retry");
-    expect(button("Add remittance").disabled).toBe(false);
-    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
-      "GET",
-      "POST",
-      "GET",
-      "GET",
-    ]);
+    await act(async () =>
+      finish(Response.json({ ...snapshot, verifiedCents: 9900, varianceCents: 9900 })),
+    );
+    expect(host.textContent).not.toContain("99.00");
+    await click("Close out collection…");
+    await click("Close out collection");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
+    expect(button("Add remittance").disabled).toBe(true);
+    expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["GET", "GET", "GET"]);
   });
+
+  it.each(["stale", "stalled"])(
+    "Given a confirmed write followed by %s data, then Retry refreshes the snapshot without replaying the write",
+    async (kind) => {
+      vi.useFakeTimers();
+      const row = {
+        id: "saved",
+        amountCents: 1200,
+        from: "A",
+        to: "B",
+        at: "2025-01-01T01:00:00+08:00",
+        notes: "",
+      };
+      const next = {
+        ...snapshot,
+        version: 4,
+        audit: [{ action: "remittance" }],
+        remittances: [row],
+        remittedCents: 1200,
+        varianceCents: -200,
+      };
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(snapshot))
+        .mockResolvedValueOnce(Response.json({ payable: changed.payable, records: next }))
+        .mockResolvedValueOnce(
+          kind === "stale"
+            ? Response.json(snapshot)
+            : { ok: true, status: 200, json: () => new Promise(() => {}) },
+        )
+        .mockResolvedValueOnce(Response.json(next));
+      vi.stubGlobal("fetch", fetch);
+      await mountCloseout();
+      await click("Add remittance");
+      await fill('[data-remit-field="from"] input', "A");
+      await fill('[data-remit-field="to"] input', "B");
+      await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
+      await fill('[data-remit-field="amountCents"] input', "12");
+      await click("Save record");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(host.textContent).toContain("12.00 recorded.");
+      expect(button("Add remittance").disabled).toBe(true);
+      await click("Retry");
+      expect(button("Add remittance").disabled).toBe(false);
+      expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
+        "GET",
+        "POST",
+        "GET",
+        "GET",
+      ]);
+    },
+  );
 
   it("Given an interrupted receipt POST, then warn about duplicate delivery and offer a read-only check", async () => {
     const fetch = vi

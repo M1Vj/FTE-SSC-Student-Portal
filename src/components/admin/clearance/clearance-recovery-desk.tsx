@@ -35,9 +35,9 @@ export type ClearanceRecoveryDeskProps = Omit<
 
 const checking = "Checking this student's last save before enabling clearance actions.";
 const waiting =
-  "A previous save is still awaiting confirmation. Please do not submit it again. You can assist another student while an authorized officer reconciles it.";
+  "A previous save is still awaiting confirmation. Please do not submit it again. You can help another student while a primary admin checks it.";
 const unavailable =
-  "We could not safely confirm this student's save status. Actions remain locked. Check the original save status to try the read-only check again.";
+  "We could not safely confirm this student's save status. Actions remain locked. Ask a primary admin to check if the problem continues.";
 
 /** Each authorized identity/scope gets an isolated subtree. No request payload
  * is persisted in browser storage. */
@@ -188,7 +188,7 @@ function RecoverySession({ onInspectFence, onAdmit, ...props }: ClearanceRecover
     try {
       const result = await action();
       if (!live.current || generation.current !== epoch) throw Error("Session changed");
-      setFence(id, "Refresh status before making another decision for this student.");
+      setFence(id, "Check this student’s current status before making another decision.");
       return result;
     } catch (error) {
       if (live.current && generation.current === epoch) setFence(id, unavailable);

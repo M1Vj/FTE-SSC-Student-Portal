@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   ButtonLink,
@@ -132,7 +132,8 @@ export function DocumentList({
   const { isSuperAdmin } = useAdminIdentity();
   const notify = useToast();
   const [documents, setDocuments] = useState<UploadedDocument[] | null>(null);
-  const [loadError, setLoadError] = useState<Pending["error"]>();
+  const [loadState, setLoadState] = useState<Pending["error"] | "retrying">();
+  const loadError = loadState === "retrying" ? undefined : loadState;
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [pending, setPending] = useState<Pending[]>([]);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
@@ -144,6 +145,8 @@ export function DocumentList({
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const loadFeedback = useRef<HTMLDivElement>(null);
   const { section, id: parentId, projectId, termId } = parent;
   // Existing files have immutable IDs. Deletion requests accept only the
   // original section and parent fields in their persisted target.
@@ -160,12 +163,12 @@ export function DocumentList({
     loadDocuments(target, controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) return;
-        setLoadError(undefined);
+        setLoadState(undefined);
         setDocuments(rows);
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
-          setLoadError({
+          setLoadState({
             message:
               error instanceof Error ? error.message : "Documents could not be loaded. Try again.",
             retryable: !(error instanceof UploadFailure) || error.retryable,
@@ -174,11 +177,33 @@ export function DocumentList({
     return () => controller.abort();
   }, [section, parentId, projectId, termId, loadAttempt]);
 
+  useLayoutEffect(() => {
+    const feedback = loadFeedback.current;
+    if (!feedback || feedback !== document.activeElement) return;
+    if (!loadState) addButton.current?.focus();
+    else feedback.querySelector("button")?.focus();
+  }, [loadState]);
+
+  function removePending(id: string, item?: HTMLLIElement | null) {
+    // Move before removing the focused row. Skip uploads in progress and
+    // never land on a saved document's visibility or deletion controls.
+    if (item?.parentElement && item.contains(document.activeElement)) {
+      const rows = Array.from(item.parentElement.querySelectorAll("[data-pending]"));
+      const index = rows.indexOf(item);
+      const actions = rows.map((row) => row.querySelector("button"));
+      const neighbor =
+        actions.slice(index + 1).find(Boolean) ?? actions.slice(0, index).findLast(Boolean);
+      const fallback = addButton.current?.disabled ? loadFeedback.current : addButton.current;
+      (neighbor ?? fallback)?.focus();
+    }
+    setPending((rows) => rows.filter((row) => row.id !== id));
+  }
+
   function updatePending(id: string, patch: Partial<Pending>) {
     setPending((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
-  async function upload(row: Pending) {
+  async function upload(row: Pending, item?: HTMLLIElement | null) {
     updatePending(row.id, { progress: 0, stage: undefined, error: undefined });
     try {
       const document = await uploadDocument(
@@ -189,7 +214,7 @@ export function DocumentList({
         (stage) => updatePending(row.id, { stage }),
       );
       setDocuments((list) => [...(list ?? []).filter(({ id }) => id !== document.id), document]);
-      setPending((rows) => rows.filter(({ id }) => id !== row.id));
+      removePending(row.id, item);
     } catch (error) {
       updatePending(row.id, {
         stage: undefined,
@@ -202,7 +227,7 @@ export function DocumentList({
   }
 
   function add(files: FileList) {
-    if (documents === null || loadError) return;
+    if (documents === null || loadState) return;
     const rows = Array.from(files, (file) => ({ id: crypto.randomUUID(), file, progress: 0 }));
     setPending((previous) => [...previous, ...rows]);
     for (const row of rows) void upload(row);
@@ -321,7 +346,8 @@ export function DocumentList({
             <Button
               type="button"
               variant="secondary"
-              disabled={documents === null || !!loadError}
+              ref={addButton}
+              disabled={documents === null || !!loadState}
               onClick={() => picker.current?.click()}
             >
               Add documents
@@ -341,31 +367,34 @@ export function DocumentList({
           }}
         />
         <p className={styles.hint}>{hint}</p>
-        {loadError ? (
-          <div className={styles.feedback}>
-            <span className="admin-kit-field__error" role="alert">
-              {loadError.message}
-            </span>
-            {loadError.retryable && (
-              <Button
-                className={styles.target}
-                type="button"
-                variant="ghost"
-                aria-label="Retry loading documents"
-                onClick={() => {
-                  setLoadError(undefined);
-                  setLoadAttempt((attempt) => attempt + 1);
-                }}
-              >
-                Retry
-              </Button>
-            )}
-          </div>
-        ) : documents === null ? (
-          <p className={styles.empty} role="status">
-            Loading documents…
-          </p>
-        ) : null}
+        <div ref={loadFeedback} tabIndex={-1} className={loadError ? styles.feedback : undefined}>
+          {loadError ? (
+            <>
+              <span className="admin-kit-field__error" role="alert">
+                {loadError.message}
+              </span>
+              {loadError.retryable && (
+                <Button
+                  className={styles.target}
+                  type="button"
+                  variant="ghost"
+                  aria-label="Retry loading documents"
+                  onClick={({ currentTarget }) => {
+                    if (currentTarget === document.activeElement) loadFeedback.current?.focus();
+                    setLoadState("retrying");
+                    setLoadAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              )}
+            </>
+          ) : documents === null || loadState === "retrying" ? (
+            <p className={styles.empty} role="status">
+              Loading documents…
+            </p>
+          ) : null}
+        </div>
         {documents?.length === 0 && !pending.length && !linkedRecords.length && (
           <p className={styles.empty}>No documents yet.</p>
         )}
@@ -458,7 +487,7 @@ export function DocumentList({
               );
             })}
             {pending.map((row, index) => (
-              <li className={styles.row} key={row.id}>
+              <li className={styles.row} key={row.id} data-pending tabIndex={-1}>
                 <FileLabel
                   name={pendingLabels[index]!}
                   image={row.file.type.startsWith("image/")}
@@ -469,7 +498,13 @@ export function DocumentList({
                   }
                 />
                 {row.error ? (
-                  <div className={styles.feedback}>
+                  <div
+                    className={styles.feedback}
+                    ref={(feedback) => {
+                      if (feedback && feedback.parentElement === document.activeElement)
+                        feedback.querySelector("button")?.focus();
+                    }}
+                  >
                     <DocumentErrorMessage>{row.error.message}</DocumentErrorMessage>
                     <div className={styles.actions}>
                       {row.error.retryable && (
@@ -478,7 +513,11 @@ export function DocumentList({
                           type="button"
                           variant="ghost"
                           aria-label={`Retry upload of ${pendingLabels[index]}`}
-                          onClick={() => void upload(row)}
+                          onClick={({ currentTarget }) => {
+                            const item = currentTarget.closest("li");
+                            if (currentTarget === document.activeElement) item?.focus();
+                            void upload(row, item);
+                          }}
                         >
                           Retry
                         </Button>
@@ -487,7 +526,9 @@ export function DocumentList({
                         className={styles.target}
                         variant="ghost"
                         label={`Dismiss ${pendingLabels[index]}`}
-                        onClick={() => setPending((rows) => rows.filter(({ id }) => id !== row.id))}
+                        onClick={({ currentTarget }) =>
+                          removePending(row.id, currentTarget.closest("li"))
+                        }
                       >
                         ×
                       </IconButton>

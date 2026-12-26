@@ -405,3 +405,29 @@ test("issue 136 delayed route overlay clears after immediate Back so project lin
   await once(page, "content", false);
   await expect(page.locator(".public-loader--portal")).toHaveCount(0);
 });
+
+test("mobile keyboard selection restores focus after a reduced-motion semester change", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 502, height: 761 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/?term=${currentTerm}#projects`);
+  await expect(page.locator('[data-public-shell-ready="true"]')).toBeVisible();
+  const semester = page.locator(".term-selector-trigger");
+  await semester.focus();
+  await page.keyboard.press("ArrowDown");
+  const listbox = page.getByRole("listbox", { name: "Semester", exact: true });
+  await expect(listbox).toBeFocused();
+  await page.keyboard.press("End");
+  const historical = listbox
+    .getByRole("group", { name: "AY 2025–26", exact: true })
+    .getByRole("option", { name: "Second Semester Past term", exact: true });
+  await expect(historical).toHaveAttribute("data-active", "true");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#hero")).toHaveAttribute("data-term", pastTerm);
+  await expect(page).toHaveURL(`/?term=${pastTerm}#projects`);
+  await expect(semester).toBeFocused();
+  await expect(semester).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".public-theme-toggle")).toBeFocused();
+});

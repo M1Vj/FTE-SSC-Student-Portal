@@ -20,13 +20,37 @@ type Account = OfficerAccountPublic;
 type WriteResult = AdminResult<
   Account | { account: Account; setupUrl: string; emailStatus?: EmailStatus }
 >;
+type WriteOptions = { inviting?: boolean; sections?: ReadonlySet<string> };
 const invitationDelivery = {
   sent: "The mail server accepted the invitation. Ask the officer to check their inbox.",
-  failed: "The mail server could not send the invitation. Share the setup link securely.",
-  not_configured: "Invitation email is unavailable. Share the setup link securely.",
-  test_mode:
-    "This workspace does not send invitation email. Share the setup link securely if needed.",
+  failed: "The mail server could not send the invitation.",
+  not_configured: "Invitation email is unavailable.",
+  test_mode: "This workspace does not send invitation email.",
 };
+
+function deliveryNotice(status: EmailStatus | undefined, visible: boolean) {
+  if (status === "sent") return invitationDelivery.sent;
+  const outcome = status ? invitationDelivery[status] : "Email delivery could not be confirmed.";
+  return visible
+    ? `${outcome} Share the setup link securely if needed.`
+    : `${outcome} The setup link is no longer visible. Check whether the officer already has it. Regenerate a setup link only if needed.`;
+}
+
+function accessNotice(account: Account, requested?: ReadonlySet<string>) {
+  // A concurrent update can preserve newer sections while still turning access off.
+  if (
+    !account.active &&
+    requested &&
+    (new Set(account.sections).size !== requested.size ||
+      account.sections.some((section) => !requested.has(section)))
+  ) {
+    return "Access is off. The saved sections differ from your selection. Review the current sections before enabling access again.";
+  }
+  return account.state === "setup_required"
+    ? "Access saved. Regenerate the setup link so this officer can set a password."
+    : "Account access saved.";
+}
+
 type Phase = "ready" | "pending" | "unknown" | "review";
 const UNCONFIRMED_WRITE = "fte-account-write-unconfirmed";
 function readUnconfirmed() {
@@ -87,8 +111,9 @@ function Sections({ initial = [] }: { initial?: AdminSection[] }) {
 function sectionForm(form: HTMLFormElement) {
   const source = new FormData(form);
   const data = new FormData();
-  data.set("sections", ["dashboard", ...source.getAll("section")].join(","));
-  return { source, data };
+  const sections = new Set(["dashboard", ...source.getAll("section").map(String)]);
+  data.set("sections", [...sections].join(","));
+  return { source, data, sections };
 }
 
 function hasDraft(form: HTMLFormElement) {
@@ -110,20 +135,20 @@ function AccountEditor({
   locked: boolean;
   dirty: boolean;
   onDirty: (dirty: boolean) => void;
-  onWrite: (action: () => Promise<WriteResult>) => Promise<void>;
+  onWrite: (action: () => Promise<WriteResult>, options?: WriteOptions) => Promise<void>;
 }) {
   const [regenerate, setRegenerate] = useState(false);
   const [enabled, setEnabled] = useState(account.active);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked) return;
-    const { source, data } = sectionForm(event.currentTarget);
+    const { source, data, sections } = sectionForm(event.currentTarget);
     data.set("id", account.id);
     data.set("expectedVersion", String(account.version));
     data.set("active", String(source.get("active") === "on"));
     const reason = String(source.get("reason") ?? "").trim();
     if (reason) data.set("reason", reason);
-    await onWrite(() => updateAdminAccessAction(null, data));
+    await onWrite(() => updateAdminAccessAction(null, data), { sections });
   };
   return (
     <Card title={account.email}>
@@ -239,8 +264,13 @@ export function AccountSetupClient({
   const [accounts, setAccounts] = useState(initialAccounts);
   const [phase, setPhase] = useState<Phase>(initialAccounts === null ? "unknown" : "ready");
   const [message, setMessage] = useState("");
-  const [deliveryMessage, setDeliveryMessage] = useState("");
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [delivery, setDelivery] = useState<{ inviting: boolean; status?: EmailStatus } | null>(
+    null,
+  );
+  const [link, setLink] = useState<{ email: string; url: string; copyMessage?: string } | null>(
+    null,
+  );
+  const notice = delivery && deliveryNotice(delivery.status, link !== null);
   const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
   const [accountRevisions, setAccountRevisions] = useState<Record<string, number>>({});
@@ -272,7 +302,10 @@ export function AccountSetupClient({
     };
   }, []);
 
-  const write = async (action: () => Promise<WriteResult>, inviting = false) => {
+  const write = async (
+    action: () => Promise<WriteResult>,
+    { inviting = false, sections }: WriteOptions = {},
+  ) => {
     if (busy.current || phase !== "ready" || unconfirmed) return;
     busy.current = true;
     markUnconfirmed(true);
@@ -280,7 +313,7 @@ export function AccountSetupClient({
     setPhase("pending");
     setLink(null);
     setMessage(inviting ? "Creating invitation…" : "Saving account change…");
-    setDeliveryMessage("");
+    setDelivery(null);
     try {
       const result = await action();
       if (!mounted.current) return;
@@ -320,21 +353,11 @@ export function AccountSetupClient({
           invitationForm.current?.reset();
           setInvitationDirty(false);
         }
-        const delivery = result.data.emailStatus
-          ? invitationDelivery[result.data.emailStatus]
-          : "Email delivery could not be confirmed. Share the setup link securely if needed.";
-        const notice =
-          visible || result.data.emailStatus === "sent"
-            ? delivery
-            : "The setup link was hidden when you left the tab. Check whether the officer received it before regenerating it.";
-        if (inviting) setDeliveryMessage(notice);
-        setMessage(`Setup link created. ${notice}`);
-      } else
-        setMessage(
-          account.state === "setup_required"
-            ? "Access saved. Regenerate the setup link so this officer can set a password."
-            : "Account access saved.",
-        );
+        setDelivery({ inviting, status: result.data.emailStatus });
+        setMessage("");
+      } else {
+        setMessage(accessNotice(account, sections));
+      }
       setPhase("ready");
       markUnconfirmed(false);
     } catch {
@@ -366,14 +389,15 @@ export function AccountSetupClient({
       return;
     }
     data.set("email", email);
-    await write(() => inviteAdminAction(null, data), true);
+    await write(() => inviteAdminAction(null, data), { inviting: true });
   };
   const refresh = async () => {
     if (busy.current) return;
     busy.current = true;
     setRefreshing(true);
     setLink(null);
-    setDeliveryMessage("");
+    setDelivery(null);
+    setMessage("Refreshing list…");
     try {
       const fresh = await refreshAccounts();
       if (!mounted.current) return;
@@ -429,6 +453,7 @@ export function AccountSetupClient({
       />
       <p role="status" aria-live="polite">
         {message ||
+          (notice && `Setup link created. ${notice}`) ||
           (accounts === null
             ? "Account list unavailable. Refresh to continue."
             : `${accounts.length} officer ${accounts.length === 1 ? "account" : "accounts"}`)}
@@ -464,17 +489,20 @@ export function AccountSetupClient({
           </label>
           <Button
             onClick={async () => {
+              let copyMessage: string;
               try {
                 await navigator.clipboard.writeText(link.url);
-                setMessage("Setup link copied. Share it securely with its intended owner.");
+                copyMessage = "Setup link copied. Share it securely with its intended owner.";
               } catch {
-                setMessage("Copy was unavailable. Select the setup link and copy it manually.");
+                copyMessage = "Copy was unavailable. Select the setup link and copy it manually.";
               }
+              setLink((current) => (current === link ? { ...link, copyMessage } : current));
             }}
           >
             Copy setup link
           </Button>
           <Button onClick={() => setLink(null)}>Dismiss setup link</Button>
+          <p role="status">{link.copyMessage}</p>
         </Card>
       )}
       <Card title="Invite an officer account">
@@ -483,7 +511,6 @@ export function AccountSetupClient({
           onSubmit={invite}
           onChange={(event) => {
             setInvitationDirty(hasDraft(event.currentTarget));
-            setDeliveryMessage("");
           }}
         >
           <fieldset className="admin-settings-layout admin-accounts-fields" disabled={locked}>
@@ -506,7 +533,10 @@ export function AccountSetupClient({
               </Button>
               <p id="admin-invitation-delivery">
                 Enter the officer’s email, choose their sections, and confirm before creating an
-                invitation. {deliveryMessage || "Delivery status appears after you create it."}
+                invitation.{" "}
+                {delivery?.inviting && !invitationDirty
+                  ? notice
+                  : "Delivery status appears after you create it."}
               </p>
             </div>
           </fieldset>

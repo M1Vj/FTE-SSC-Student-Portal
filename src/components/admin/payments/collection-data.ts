@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readPaymentJson } from "@/components/payments/read-payment-json";
 import { postPayment, UnconfirmedPayment } from "./api";
 import type { Payable } from "@/domain/payments";
 import type {
@@ -42,14 +43,9 @@ export function useCollection(payableId: string, refresh = 0) {
       minimum.current.version = Math.max(version, minimum.current.version);
       setLoading(true);
       try {
-        const response = await fetch(collectionEndpoint(payableId), {
-          cache: "no-store",
-          signal: request.signal,
-        });
-        const value = await response.json();
-        if (request.signal.aborted) return null;
+        const value = await readPaymentJson(collectionEndpoint(payableId), request);
+        if (latest.current !== request) return null;
         if (
-          !response.ok ||
           value?.payable?.id !== payableId ||
           !Number.isSafeInteger(value.version) ||
           value.version < minimum.current.version ||
@@ -66,7 +62,11 @@ export function useCollection(payableId: string, refresh = 0) {
             value.remittedCents,
             value.varianceCents,
             value.pendingCount,
-          ].every(Number.isSafeInteger)
+          ].every(Number.isSafeInteger) ||
+          value.verifiedCents < 0 ||
+          value.remittedCents < 0 ||
+          value.pendingCount < 0 ||
+          value.varianceCents !== value.verifiedCents - value.remittedCents
         )
           throw new Error("Invalid collection snapshot");
         minimum.current.version = value.version;
@@ -74,10 +74,10 @@ export function useCollection(payableId: string, refresh = 0) {
         setError(false);
         return value as CollectionData;
       } catch {
-        if (!request.signal.aborted) setError(true);
+        if (latest.current === request) setError(true);
         return null;
       } finally {
-        if (!request.signal.aborted) setLoading(false);
+        if (latest.current === request) setLoading(false);
       }
     },
     [payableId],
@@ -87,6 +87,7 @@ export function useCollection(payableId: string, refresh = 0) {
     void load();
     return () => {
       latest.current?.abort();
+      latest.current = null;
     };
   }, [load, refresh]);
   return { data: data?.payable.id === payableId ? data : null, error, loading, reload: load };

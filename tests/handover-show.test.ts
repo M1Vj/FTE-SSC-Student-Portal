@@ -326,6 +326,59 @@ describe.skipIf(!jsdomModule)("mounted public browsing with synthetic layout", (
     }
   });
 
+  it("leaves vertical scrolling native and snaps a reduced-motion swipe one project on release", async () => {
+    const projects = publicPublication(CURRENT_PUBLICATION, "off").projects.slice(0, 2);
+    await act(async () =>
+      root.render(createElement(ReferenceProjectsCarousel, { term, publication: { projects } })),
+    );
+    const rail = el("#projectRail");
+    const track = el(".project-showcase-track");
+    const active = () => el('#projectRail [aria-current="true"] .project-card-disclosure');
+    const original = active();
+    const initial = track.style.transform;
+    rail.hasPointerCapture = () => false;
+    rail.setPointerCapture = vi.fn();
+    const pointer = (type: string, x: number, y: number, time: number) => {
+      const event = new win.MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperties(event, { pointerId: { value: 1 }, timeStamp: { value: time } });
+      act(() => void rail.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+
+    pointer("pointerdown", 600, 0, 0);
+    expect(pointer("pointermove", 560, 90, 100)).toBe(false);
+    pointer("pointerup", 560, 90, 120);
+    expect(rail.setPointerCapture).not.toHaveBeenCalled();
+    expect(active()).toBe(original);
+
+    pointer("pointerdown", 600, 0, 150);
+    expect(pointer("pointermove", 390, 5, 200)).toBe(true);
+    pointer("pointercancel", 390, 5, 220);
+    expect(active()).toBe(original);
+
+    // Even a slow drag across two card widths must not wrap back to the same project.
+    original.focus();
+    pointer("pointerdown", 600, 0, 250);
+    expect(pointer("pointermove", 40, 5, 1800)).toBe(true);
+    expect(track.style.transform).toBe(initial);
+    expect(active()).toBe(original);
+    pointer("pointerup", 40, 5, 2000);
+    expect(active()).not.toBe(original);
+    expect(document.activeElement).toBe(active());
+    expect(rail.dataset.moving).toBe("false");
+    act(() => void key(active(), "ArrowLeft"));
+    expect(active()).toBe(original);
+    expect(document.activeElement).toBe(original);
+    await click("#nextBtn");
+    expect(active()).not.toBe(original);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
   it("snaps and wraps without animation and keeps the selection when filtering", async () => {
     const publication = publicPublication(CURRENT_PUBLICATION, "off");
     await act(async () =>
@@ -411,6 +464,26 @@ describe.skipIf(!jsdomModule)("mounted public browsing with synthetic layout", (
     expect(figure.textContent).toContain("Photograph unavailable");
     expect(figure.textContent).toContain(label);
     expect(figure.querySelector("img")).toBeNull();
+  });
+
+  it("keeps a failed thumbnail inside one named button that opens the correct photograph", async () => {
+    const images = ["first", "second"].map((alt) => ({
+      src: "/" + alt + ".jpg",
+      alt,
+      isCover: false,
+    }));
+    await act(async () => root.render(createElement(EventGallery, { title: "Test", images })));
+    const thumb = el(".event-gallery-grid figure:nth-child(2) button");
+    thumb.focus();
+    await act(async () => {
+      thumb.querySelector("img")!.dispatchEvent(new win.Event("error"));
+    });
+    expect(document.activeElement).toBe(thumb);
+    expect(thumb.getAttribute("aria-label")).toContain("Open photograph 2 of 2");
+    expect(thumb.querySelector("button")).toBeNull();
+    expect(thumb.textContent).toContain("Preview unavailable");
+    await act(async () => thumb.querySelector("span")!.click());
+    expect(el(".event-lightbox-content img").getAttribute("alt")).toBe("second");
   });
 
   it("retries the failed photograph, then moves on without carrying its error", async () => {

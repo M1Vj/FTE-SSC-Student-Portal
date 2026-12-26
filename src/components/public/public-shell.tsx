@@ -39,7 +39,7 @@ import { usePublicCopy } from "@/components/public/public-copy";
 import { footerStatementSentence, usesLegacyFooterQuote } from "@/domain/site-settings";
 import type { AcademicTerm } from "@/domain/public-board";
 import { storyTermLabel } from "@/domain/project-story-label";
-import { publicCanonical } from "@/domain/public-metadata";
+import { publicCanonical, publishedRouteTerm } from "@/domain/public-metadata";
 import type { PublicFooterActivity } from "@/domain/site-activity";
 import { SamplePreviewProvider } from "@/components/ui/sample-preview";
 import { ToastProvider } from "@/components/ui/toast";
@@ -192,18 +192,7 @@ function resolveTermSelection(
   currentTerm?: AcademicTerm,
   pathname?: string,
 ) {
-  let explicitTerm: AcademicTerm | undefined;
-  // Publication pages read their semester from the route even with a conflicting query.
-  if (pathname?.startsWith("/publication/")) {
-    try {
-      const slug = decodeURIComponent(pathname.split("/", 3)[2]);
-      explicitTerm = terms.find((term) => term.slug === slug);
-    } catch {
-      explicitTerm = undefined;
-    }
-  } else if (values.length === 1) {
-    explicitTerm = terms.find((term) => term.slug === values[0]);
-  }
+  const explicitTerm = publishedRouteTerm(values, terms, pathname);
   const selectedTerm = explicitTerm ?? currentTerm ?? terms.find((term) => term.isCurrent);
   return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? "" };
 }
@@ -1054,6 +1043,7 @@ function PublicNavigation({
             terms={terms}
             currentTerm={currentTerm}
             value={resolvedTerm}
+            ready={isInteractive}
             onChange={handleTermChange}
           />
           <span className="public-term-separator" role="separator" aria-orientation="vertical" />

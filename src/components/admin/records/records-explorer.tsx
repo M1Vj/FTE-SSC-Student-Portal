@@ -187,9 +187,10 @@ export function RecordsExplorer({
     [records, optionSettings],
   );
   const selectedTypes = useMemo(
-    () => parseRecordTypes(activeParams.get("type"), allTypes),
+    () => parseRecordTypes(activeParams.get("type"), allTypes, activeParams.get("typeEncoding")),
     [activeParams, allTypes],
   );
+  const unavailableTypes = selectedTypes.filter((type) => !allTypes.includes(type));
   const statusFilter = parseRecordStatusFilter(activeParams.get("status"));
   const sort = parseRecordSort(activeParams.get("sort"));
   const requestedPage = parseRecordPage(activeParams.get("page"));
@@ -552,6 +553,12 @@ export function RecordsExplorer({
         activeFilters={activeFilters}
         onClearAll={filtersActive ? clearAll : undefined}
       />
+      {unavailableTypes.length > 0 ? (
+        <p role="status">
+          Unavailable record types: {unavailableTypes.map((type) => `“${type}”`).join(", ")}. Only
+          available selections can match. Change or clear the type filter to see other records.
+        </p>
+      ) : null}
       <Surface variant="list" label="Records" header={{ start: resultText }}>
         <ScrollTable
           caption="Records"

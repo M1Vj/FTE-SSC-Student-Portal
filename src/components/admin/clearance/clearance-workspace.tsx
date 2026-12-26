@@ -189,6 +189,7 @@ export function ClearanceWorkspace({
     setManualBasis("Evidence reviewed");
   };
   const mustRefresh = uncertainIds.has(selectedId) || blockedCaseIds.includes(selectedId);
+  const statusAction = uncertainIds.has(selectedId) ? "Check original save" : "Refresh status";
   const lock = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -287,11 +288,11 @@ export function ClearanceWorkspace({
         setResolution(null);
         const result = acceptCancellation(await onCancelPending(request), request);
         setResolutionDraft(null);
-        setNotice(
+        const outcome =
           result.status === "committed"
-            ? "The original save already committed. Refresh status and review it before a new decision."
-            : "Pending save cancelled. No clearance was issued or retried. Refresh status and review it before a new decision.",
-        );
+            ? "The original save already committed."
+            : "Pending save cancelled. No clearance was issued or retried.";
+        setNotice(`${outcome} Use ${statusAction} and review the case before a new decision.`);
       } else {
         setResolution(null);
         const result = acceptResolution(await onInspectResolution(selected.id), selected.id);
@@ -299,7 +300,9 @@ export function ClearanceWorkspace({
           setResolutionDraft(null);
         setResolution(result);
         if (result.status === "clear")
-          setNotice("No pending save remains. Refresh status and review it before a new decision.");
+          setNotice(
+            `No pending save remains. Use ${statusAction} and review the case before a new decision.`,
+          );
       }
     } catch {
       setResolution(null);
@@ -525,12 +528,12 @@ export function ClearanceWorkspace({
       setNotice(
         pending && !onRestore
           ? "The original save was recorded. Current status is refreshed; review it before any further action. No student was advanced automatically."
-          : "Current save status checked and refreshed. Review the current requirements before signing; no student was advanced automatically.",
+          : "Current save status checked and refreshed. Review the evidence and sign-offs. If the outcome is unclear, ask a primary admin to check. Do not repeat the decision.",
       );
     } catch {
       const message = uncertainIds.has(selectedId)
-        ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask an authorized officer to reconcile it; you can work on another student."
-        : "Status could not be refreshed. No new action was submitted.";
+        ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask a primary admin to check it. You can work on another student."
+        : "Status could not be refreshed. No new action was submitted. If this continues, ask a primary admin to check.";
       setError(
         resolutionDraft?.reason
           ? message + " Inspect the pending save again to recover your reason for the same request."
@@ -556,7 +559,8 @@ export function ClearanceWorkspace({
           <span>sign-offs on this page</span>
         </div>
       </header>
-      {selected && fenceMessages[selectedId] && (
+      {/* The current action already announces its progress or outcome. */}
+      {selected && !activity && !notice && !error && fenceMessages[selectedId] && (
         <p role="status" className="clearance-desk__banner">
           {fenceMessages[selectedId]}
         </p>
@@ -678,7 +682,7 @@ export function ClearanceWorkspace({
                   </p>
                 </div>
                 <button ref={refreshButton} type="button" disabled={busy} onClick={refresh}>
-                  {uncertainIds.has(selectedId) ? "Check original save" : "Refresh status"}
+                  {statusAction}
                 </button>
                 {printHrefForCase &&
                   !preview &&
@@ -696,9 +700,8 @@ export function ClearanceWorkspace({
               </header>
               {mustRefresh && (
                 <p className="clearance-desk__banner">
-                  {uncertainIds.has(selectedId)
-                    ? "A previous save is unconfirmed. Check its original status before continuing. Do not submit it again."
-                    : "Check current save status before another action for this student. No new action will be submitted by refreshing."}
+                  Use {statusAction} to check this student’s current status without submitting a
+                  decision. Do not repeat a save to check whether it went through.
                 </p>
               )}
               {mustRefresh &&

@@ -7,6 +7,7 @@ import { formatManila } from "./format";
 import { installmentGuidance, installmentLabel } from "./installment";
 import { isPublicConfirmation, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
+import { readPaymentJson } from "./read-payment-json";
 import { PaymentErrorNotice } from "./payment-error";
 
 export type Receipt = ReturnType<typeof paymentReceipt>;
@@ -96,15 +97,17 @@ const BAND: Record<Validity, { word: string; line: (r: Receipt) => string }> = {
 export function ReceiptSheet({
   receipt,
   officer = false,
+  focusOnLoad = true,
 }: {
   receipt: Receipt;
   officer?: boolean;
+  focusOnLoad?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   useEffect(() => {
-    heading.current?.focus();
-  }, [receipt]);
+    if (focusOnLoad) heading.current?.focus();
+  }, [receipt, focusOnLoad]);
   const validity = validityOf(receipt);
   const band = BAND[validity];
   const valid = validity === "valid";
@@ -398,34 +401,17 @@ export async function readOfficerReceipt(
   request: AbortController,
 ): Promise<Receipt> {
   const code = parsePaymentReference(expectedReference);
-  const { signal } = request;
-  if (!code || signal.aborted) throw new Error(RECEIPT_UNAVAILABLE);
-
-  let removeAbortListener: (() => void) | undefined;
-  const cancelled = new Promise<never>((_, reject) => {
-    const stop = () => reject(new Error(RECEIPT_UNAVAILABLE));
-    signal.addEventListener("abort", stop, { once: true });
-    removeAbortListener = () => signal.removeEventListener("abort", stop);
-  });
-  const timeout = setTimeout(() => request.abort(), 10000);
+  if (!code) throw new Error(RECEIPT_UNAVAILABLE);
   try {
-    return await Promise.race([
-      cancelled,
-      (async () => {
-        const response = await fetch(
-          `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
-          { cache: "no-store", signal },
-        );
-        if (!response.ok) throw new Error(RECEIPT_UNAVAILABLE);
-        const body: { receipt?: unknown } | null = await response.json();
-        const receipt = body?.receipt;
-        if (!isReceiptFor(receipt, code)) throw new Error(RECEIPT_UNAVAILABLE);
-        return receipt;
-      })(),
-    ]);
-  } finally {
-    clearTimeout(timeout);
-    removeAbortListener?.();
+    const body: { receipt?: unknown } | null = await readPaymentJson(
+      `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
+      request,
+    );
+    const receipt = body?.receipt;
+    if (!isReceiptFor(receipt, code)) throw new Error(RECEIPT_UNAVAILABLE);
+    return receipt;
+  } catch {
+    throw new Error(RECEIPT_UNAVAILABLE);
   }
 }
 
@@ -441,7 +427,8 @@ export function OfficerReceipt(props: OfficerReceiptProps) {
 }
 
 function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptProps) {
-  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [receipt, setReceipt] = useState<{ value: Receipt; focus: boolean } | null>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -450,7 +437,11 @@ function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptP
     let current = true;
     void readOfficerReceipt(submissionId, expectedReference, request).then(
       (receipt) => {
-        if (current) setReceipt(receipt);
+        if (current)
+          setReceipt({
+            value: receipt,
+            focus: attempt === 0 || document.activeElement === retryButton.current,
+          });
       },
       () => {
         if (current) setUnavailable(true);
@@ -463,7 +454,7 @@ function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptP
   }, [submissionId, expectedReference, attempt]);
 
   function retry() {
-    setReceipt(null);
+    if (!unavailable) return;
     setUnavailable(false);
     setAttempt((value) => value + 1);
   }
@@ -472,18 +463,26 @@ function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptP
       <p className="pay-receipt-officer">
         Officer view. The printed copy shows the same masked details the payer sees.
       </p>
-      {unavailable && (
+      {!receipt && (unavailable || attempt > 0) && (
         <div>
-          <p role="alert" className="pay-error">
-            We couldn&apos;t confirm this receipt. No copy is available to print.
-          </p>
-          <button type="button" className="adm-btn adm-btn--primary" onClick={retry}>
+          {unavailable && (
+            <p role="alert" className="pay-error">
+              We couldn&apos;t confirm this receipt. No copy is available to print.
+            </p>
+          )}
+          <button
+            ref={retryButton}
+            aria-disabled={!unavailable}
+            type="button"
+            className="adm-btn adm-btn--primary"
+            onClick={retry}
+          >
             Retry loading receipt
           </button>
         </div>
       )}
       {receipt ? (
-        <ReceiptSheet receipt={receipt} officer />
+        <ReceiptSheet receipt={receipt.value} officer focusOnLoad={receipt.focus} />
       ) : (
         !unavailable && <p role="status">Loading receipt…</p>
       )}

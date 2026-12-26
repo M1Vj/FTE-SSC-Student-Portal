@@ -4,17 +4,13 @@ import { Suspense, useContext, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { AcademicTerm } from "@/domain/public-board";
-import { publicCanonical } from "@/domain/public-metadata";
+import { publicCanonical, publishedRouteTerm } from "@/domain/public-metadata";
 import { PublicServiceTerms } from "./public-service-links";
 import "../../../styles/events.css";
 import "../../../styles/public-services.css";
 
 function AttendanceHomeLink({ terms }: { terms: readonly AcademicTerm[] }) {
-  const values = useSearchParams().getAll("term");
-  const selected =
-    values.length === 1
-      ? terms.find((term) => term.publicationStatus === "published" && term.slug === values[0])
-      : undefined;
+  const selected = publishedRouteTerm(useSearchParams().getAll("term"), terms);
   return (
     <>
       <Link href={publicCanonical("/", selected)}>Home</Link>

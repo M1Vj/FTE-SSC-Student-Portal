@@ -97,7 +97,7 @@ _greeting_date = _element(
     "Manila date and current term line",
     "Shows the weekday, day, month and current term under the greeting.",
     _PAGE,
-    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If the term cannot be read or changes during loading, the dashboard hides term-specific tasks, meetings and figures. Permitted messages and activity remain available. Reload dashboard retries the reads."],
+    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If no published term can be resolved or the read fails, the dashboard shows “Current term unavailable”. If the term changes during loading, term-specific tasks and figures are withheld. Check the term with a council admin and choose Reload dashboard before relying on tasks, meetings or figures. Messages and activity can still appear."],
 )
 _welcome_target = _element(
     Kind.NOTICE,
@@ -138,7 +138,7 @@ _attention_row = _element(
 _attention_empty = _element(
     Kind.EMPTY_STATE,
     "No tasks to show on your dashboard.",
-    "Applies only to the dashboard. Payments and Event attendance links let authorized officers check other dates. Accounts with only Dashboard access get guidance instead. An unavailable queue suppresses this empty state.",
+    "This covers only the queues the dashboard checked. If a permitted queue could not be checked, the To do card names the missing sections and warns that the list may be incomplete. Use the Payments and Event attendance links when offered to check other dates. Dashboard-only accounts get access guidance instead.",
     _ATTENTION,
     options=["role=status"],
 )
@@ -176,7 +176,7 @@ _meeting_row = _element(
 _meetings_empty = _element(
     Kind.EMPTY_STATE,
     "No meetings scheduled from today onward.",
-    "A failed check shows Meetings are temporarily unavailable. Reload dashboard before relying on the schedule.",
+    "This means the schedule was checked and no upcoming meetings were found. Without a current term or if the check fails, the card says Meetings are temporarily unavailable. Check the term and reload before relying on the schedule.",
     _UPCOMING_MEETINGS,
     options=["role=status"],
 )
@@ -240,7 +240,7 @@ _spending_heading = _element(
 _spending_balance = _element(
     Kind.TEXT,
     "Available balance",
-    "Shows the term balance once, as the Spending block header figure; it is the only balance on the page.",
+    "Shows the term balance in the Spending header. Balance unavailable means the term or funds could not be confirmed. Do not treat it as zero.",
     _SPENDING_BARS,
     status=Status(rev=Mark.DONE, fix=Mark.DONE, easy=Mark.DONE),
     options=["figure=20/28/600 tabular", "label=12/16 muted Available balance"],
@@ -259,9 +259,9 @@ _spending_finances = _element(
 _spending_list = _element(
     Kind.LIST,
     "dash-spend-list",
-    "Shows the top five categories ordered by amount, followed by an Other aggregate of the remainder.",
+    "Shows up to five categories by amount. If there are more, the sixth row combines the rest. Its label is Other unless a category already uses that name, even one in the combined row. The next choices are Other categories, Other categories (2) and so on until the label is unique.",
     _SPENDING_BARS,
-    notes=[f"Categories are calculated by {_DASHBOARD_DATA}#spendingByCategory with exact integer-cent sums; voided expenses are excluded."],
+    notes=[f"{_DASHBOARD_DATA}#spendingByCategory adds positive, non-voided expenses dated within the term in whole cents."],
     evidence=[_UNIT_SPEC + ":keeps the top five categories plus Other"],
 )
 _spending_row = _element(
@@ -276,7 +276,7 @@ _spending_row = _element(
 _spending_empty = _element(
     Kind.EMPTY_STATE,
     "No spending recorded yet.",
-    "Shown as a status message when nothing is logged. Logged zero or negative amounts instead say No positive spending to chart and direct the officer to Finances.",
+    "The ledger loaded for the current term and has no non-voided expenses. If non-voided entries exist but none qualify for the chart, the card says “No spending this term yet.” If the term or expenses cannot be read, it says “Spending is temporarily unavailable.” Use Reload dashboard to check again.",
     _SPENDING_BARS,
     options=["role=status"],
 )
@@ -324,7 +324,7 @@ def _d_features() -> list[Element]:
         _feature("D-02", "To do", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Up to six links cover New messages and current-term records Waiting for review, Approved private expenses, pending payments and pending excuses or appeals. Groups can open a list. Meetings and account access are separate.", source=_ATTENTION),
         _feature("D-03", "Balance figure", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The term balance appears exactly once, as the Spending block header figure.", source=_SPENDING_BARS),
         _feature("D-04", "Next meetings", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The next three meetings show month-over-day badges with time and venue.", source=_UPCOMING_MEETINGS),
-        _feature("D-05", "Spending this term", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The top five categories plus Other render with aligned columns and animated bars.", source=_SPENDING_BARS),
+        _feature("D-05", "Spending this term", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The chart ranks up to five categories by amount and combines any remaining categories in one row.", source=_SPENDING_BARS),
         _feature("D-06", "Welcome tour", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The tour covers visible stops from Welcome through Account menu. Hidden steps are skipped."),
         _feature("D-07", "Responsive grid", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "Row pairs keep equal heights with 24px gaps at desktop and stack below 768px."),
         _feature("D-08", "Keyboard and contrast", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Rows are links and the activity content measures the shared dialog-body scroller for keyboard access. Escape precedence for help inside the dialog remains a reproduced shared-kit verification gap."),
@@ -342,7 +342,7 @@ def _place_dashboard_features(page: Page) -> None:
         "D-02": ("D-R2", "Lists actionable work without inventing meeting or access tasks."),
         "D-03": ("D-R4", "Shows the term balance once, in the Spending block header."),
         "D-04": ("D-R3", "Shows the next three meetings with date badges."),
-        "D-05": ("D-R4", "Shows the top five spending categories plus Other."),
+        "D-05": ("D-R4", "The combined row never reuses a category name, even when Other is a real category."),
         "D-06": ("D-R1", "Introduces the dashboard through visible tour steps."),
         "D-07": ("D-R4", "Keeps row pairs at equal heights with 24px gaps."),
         "D-08": ("D-R2", "Keeps to-do rows and the dialog usable by keyboard."),

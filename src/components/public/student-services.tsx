@@ -8,7 +8,7 @@ import { useSectionArrival } from "./section-arrival";
 function serviceDescription(state: StudentServicesState) {
   if (!state.showPayments) return "Get your event pass or submit an excuse.";
   if (paymentAvailability(state) === "unknown")
-    return "Payment collections are temporarily unavailable. Check payment status or get your event pass.";
+    return "The list of fee collections is temporarily unavailable.";
   if (!state.showAttendance) return "Pay council fees when collections are open.";
   return state.paymentOpen
     ? "Pay council fees and get your event pass."

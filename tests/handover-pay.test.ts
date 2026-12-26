@@ -1,3 +1,4 @@
+import { receiverReply } from "./receiver-fixture";
 import { act, createElement, type AnchorHTMLAttributes, type ReactElement } from "react";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,9 +14,11 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: AnchorHTMLAttributes<HTMLAnchorElement>) =>
     createElement("a", { href }, children),
 }));
-const loadCollections = vi.hoisted(() => vi.fn());
-vi.mock("@/server/payments/public-cache", () => ({ cachedPublicPayables: loadCollections }));
-vi.mock("@/server/payments/store", () => ({ remainingVariantStock: async () => ({}) }));
+const loadPayable = vi.hoisted(() => vi.fn());
+vi.mock("@/server/payments/store", () => ({
+  getPayable: loadPayable,
+  remainingVariantStock: async () => ({}),
+}));
 vi.mock("@/components/public/public-site-settings", () => ({
   getRenderedSiteSettings: async () => ({}),
 }));
@@ -54,16 +57,17 @@ const receipt = {
 it.each(["closed", "cash-only", "unavailable"])(
   "students can still check status when a collection is %s",
   async (state) => {
-    if (state === "unavailable") loadCollections.mockRejectedValueOnce(new Error("Offline"));
+    if (state === "unavailable") loadPayable.mockRejectedValueOnce(new Error("Offline"));
     else
-      loadCollections.mockResolvedValueOnce([
+      loadPayable.mockResolvedValueOnce(
         state === "closed"
           ? { ...payable, status: "closed" }
           : { ...payable, methods: payable.methods.filter((method) => method.kind === "cash") },
-      ]);
+      );
     const html = renderToStaticMarkup(
       await PayablePage({ params: Promise.resolve({ slug: payable.slug }) }),
     );
+    expect(loadPayable).toHaveBeenCalledWith(payable.slug, true);
     expect(html).toContain('href="/pay/status"');
     expect(html).toContain("before paying again");
     expect(html).not.toContain("Submit payment");
@@ -117,7 +121,10 @@ describe.skipIf(!jsdomModule)("student recovery in a synthetic DOM", () => {
 
   beforeAll(async () => {
     const { JSDOM } = await import(/* @vite-ignore */ jsdomModule!);
-    dom = new JSDOM("<!doctype html><body></body>", { url: "https://example.invalid/pay/" });
+    dom = new JSDOM("<!doctype html><body></body>", {
+      pretendToBeVisual: true,
+      url: "https://example.invalid/pay/",
+    });
     vi.stubGlobal("window", dom.window);
     vi.stubGlobal("self", dom.window);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -149,6 +156,7 @@ describe.skipIf(!jsdomModule)("student recovery in a synthetic DOM", () => {
   });
 
   async function mount(element: ReactElement) {
+    if (element.type === PaymentForm) vi.stubGlobal("fetch", async () => receiverReply(payable));
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     await act(async () => root!.render(element));

@@ -64,9 +64,8 @@ export async function createMeetingAction(
     "creationKey",
   ]);
   if (!fields.ok) return fail("invalid_input", "Meeting input is invalid.", fields.fieldErrors);
-  const expectedTermId = fields.value.expectedTermId?.trim();
+  const { expectedTermId, creationKey: key = randomUUID(), ...meeting } = fields.value;
   const term = expectedTermId ? parseId(expectedTermId, 128) : null;
-  const key = fields.value.creationKey ?? randomUUID();
   if (
     (expectedTermId !== undefined &&
       expectedTermId !== "" &&
@@ -78,8 +77,8 @@ export async function createMeetingAction(
       "Reload Meetings and review the academic term before creating a meeting.",
     );
   const checked = parseCreateMeeting(
-    fields.value,
-    typeof fields.value.meetingType === "string" ? [fields.value.meetingType] : [],
+    meeting,
+    typeof meeting.meetingType === "string" ? [meeting.meetingType] : [],
   );
   if (!checked.ok) return fail("invalid_input", "Meeting input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-meetings");

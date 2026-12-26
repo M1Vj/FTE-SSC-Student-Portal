@@ -36,6 +36,8 @@ import { readTermsForReviewAction } from "./read-terms-for-review";
 import { currentReviewVersion, olderVersion, useReviewVersion } from "./review-version";
 import {
   TERM_SEMESTERS,
+  isConsecutiveAcademicYear,
+  isIsoDate,
   termId,
   termLabel,
   type AdminTerm,
@@ -272,7 +274,50 @@ export function TermCorrectionChanges({ before, after }: { before: Draft; after:
     </ul>
   );
 }
-type Recovery = "required" | "loading" | "failed" | { term: AdminTerm | null };
+type Unmatched = {
+  kind: "missing" | "collision";
+  rows: readonly AdminTerm[];
+  floor: string | undefined;
+};
+type Recovery =
+  "required" | "conflict" | "loading" | "failed" | { term: AdminTerm | null } | Unmatched;
+
+function consistentVersion(row: AdminTerm, previous?: AdminTerm) {
+  if (!row.updatedAt || !Number.isFinite(Date.parse(row.updatedAt))) return false;
+  if (!previous?.updatedAt) return true;
+  if (row.updatedAt !== previous.updatedAt) return !olderVersion(row.updatedAt, previous.updatedAt);
+  return (
+    correctionFields.every(({ key }) => previous[key] === row[key]) &&
+    termStatus(previous) === termStatus(row) &&
+    previous.isCurrent === row.isCurrent &&
+    previous.openingCents === row.openingCents
+  );
+}
+
+// Only a coherent list can establish that the original term is absent.
+function consistentTerms(rows: readonly AdminTerm[], known: readonly AdminTerm[]) {
+  const byId = new Map(known.map((term) => [term.id, term]));
+  const ids = new Set<string>();
+  const slots = new Set<string>();
+  for (const row of rows) {
+    const slot = termId(row.academicYear, row.semester);
+    if (
+      !row.id?.trim() ||
+      ids.has(row.id) ||
+      slots.has(slot) ||
+      !TERM_SEMESTERS.includes(row.semester) ||
+      !isConsecutiveAcademicYear(row.academicYear) ||
+      !isIsoDate(row.startsOn) ||
+      !isIsoDate(row.endsOn) ||
+      row.startsOn > row.endsOn ||
+      !consistentVersion(row, byId.get(row.id))
+    )
+      return false;
+    ids.add(row.id);
+    slots.add(slot);
+  }
+  return true;
+}
 
 function matchesDraft(term: AdminTerm, draft: Draft) {
   return correctionFields.every(({ key }) => term[key] === draft[key].trim());
@@ -316,14 +361,22 @@ export function TermsSection({
   );
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [verified, setVerified] = useState<AdminTerm | null>(null);
+  // Use the guarded list immediately on local dismissal, even while the page
+  // still includes a term that has since been removed.
+  const [reviewedList, setReviewedList] = useState<{
+    pageVersion: string;
+    rows: readonly AdminTerm[];
+  } | null>(null);
+  const pageVersion = JSON.stringify(initial.map(({ id, updatedAt }) => [id, updatedAt]));
+  const page = reviewedList?.pageVersion === pageVersion ? reviewedList.rows : initial;
   // Keep the reviewed CAS stamp while the page refresh catches up.
-  const pageTerm = initial.find((term) => term.id === verified?.id);
+  const pageTerm = page.find((term) => term.id === verified?.id);
   const terms =
     verified?.updatedAt &&
     pageTerm?.updatedAt &&
     olderVersion(pageTerm.updatedAt, verified.updatedAt)
-      ? initial.map((term) => (term.id === verified.id ? verified : term))
-      : initial;
+      ? page.map((term) => (term.id === verified.id ? verified : term))
+      : page;
   const picked =
     recovery || unavailable
       ? undefined
@@ -345,23 +398,63 @@ export function TermsSection({
     (pending || recovery ? termId(draft.academicYear.trim(), draft.semester as TermSemester) : "");
   const incoming = terms.find((term) => term.id === subject);
   const floor = useReviewVersion(subject, selected?.updatedAt, incoming?.updatedAt);
-  const readback = recovery && typeof recovery === "object" ? recovery : null;
+  const result = recovery && typeof recovery === "object" ? recovery : null;
+  const readback = result && "term" in result ? result : null;
+  const unmatched = result && "kind" in result ? result : null;
   const saved = readback?.term;
-  const stale = !!readback && !!floor && !currentReviewVersion(saved?.updatedAt, floor);
+  const sameSlot = (term: AdminTerm) =>
+    term.semester === draft.semester && term.academicYear === draft.academicYear.trim();
+  // On creation the existing occupant may have a different, permanent ID.
+  const occupant = !selected && subject ? terms.find(sameSlot) : undefined;
+  const collision = unmatched?.kind === "collision" ? unmatched.rows.find(sameSlot) : undefined;
+  const occupantId = collision?.id ?? occupant?.id;
+  const occupantFloor = useReviewVersion(
+    occupantId ?? "",
+    occupant?.id === occupantId ? occupant?.updatedAt : undefined,
+    collision?.updatedAt,
+  );
+  // No row version can prove absence. Require another guarded read if
+  // a newer version arrived while this one was pending or under review.
+  const stale = unmatched
+    ? unmatched.floor !== floor ||
+      (!!collision && !currentReviewVersion(collision.updatedAt, occupantFloor)) ||
+      !consistentTerms(unmatched.rows, terms)
+    : !!readback &&
+      ((!!floor && !currentReviewVersion(saved?.updatedAt, floor)) ||
+        (!!saved && !consistentVersion(saved, incoming)));
+  const [confirmation, setConfirmation] = useState<Unmatched | null>(null);
+  const confirming = !!unmatched && confirmation === unmatched && !stale;
+  const keepReviewing = useRef<HTMLButtonElement>(null);
+  const discardLocal = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<"picker" | "discard" | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const addTerm = useRef<HTMLButtonElement>(null);
+  const retryList = useRef<HTMLButtonElement>(null);
   const unchanged = !!saved && !!selected && saved.updatedAt === selected.updatedAt;
   const canContinue = unchanged || (!selected && !saved);
   const resume = useRef<HTMLButtonElement>(null);
   const resumeEditing = useRef(false);
   const submitButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (paused) resume.current?.focus();
-    else if (recovery && recovery !== "loading") recoveryPanel.current?.focus();
+    if (returnFocus.current === "picker") {
+      returnFocus.current = null;
+      (
+        controls.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]') ??
+        addTerm.current ??
+        retryList.current
+      )?.focus();
+    } else if (paused) resume.current?.focus();
+    else if (confirming) keepReviewing.current?.focus();
+    else if (returnFocus.current === "discard" && discardLocal.current) {
+      returnFocus.current = null;
+      discardLocal.current.focus();
+    } else if (recovery && recovery !== "loading") recoveryPanel.current?.focus();
     else if (resumeEditing.current) {
       resumeEditing.current = false;
       const form = submitButton.current?.form;
       (form?.querySelector<HTMLElement>("input, textarea") ?? submitButton.current)?.focus();
     }
-  }, [recovery, paused, stale]);
+  }, [recovery, paused, stale, confirming]);
 
   async function reloadTerms() {
     if (reading.current) return;
@@ -370,29 +463,17 @@ export function TermsSection({
     try {
       const rows = await readTermsForReviewAction();
       const found = rows.find((term) => term.id === subject);
-      // An edit can move a term to a different year without changing its id.
-      // A collision is not proof that our create succeeded.
-      const collision =
-        !selected &&
-        !found &&
-        rows.some(
-          (term) =>
-            term.semester === draft.semester && term.academicYear === draft.academicYear.trim(),
-        );
-      const inconsistent =
-        selected &&
-        found &&
-        selected.updatedAt === found.updatedAt &&
-        (correctionFields.some(({ key }) => selected[key] !== found[key]) ||
-          termStatus(selected) !== termStatus(found) ||
-          selected.isCurrent !== found.isCurrent);
       if (
-        (selected && !found) ||
-        inconsistent ||
-        collision ||
-        (found && (!found.updatedAt || !Number.isFinite(Date.parse(found.updatedAt))))
+        !consistentTerms(rows, terms) ||
+        (found && selected && !consistentVersion(found, selected))
       ) {
         setRecovery("failed");
+      } else if (selected && !found) {
+        setRecovery({ kind: "missing", rows, floor });
+      } else if (!selected && (found ? !sameSlot(found) : rows.some(sameSlot))) {
+        // Editing can move a term without changing its ID. Never adopt a
+        // different identity as the result of this create.
+        setRecovery({ kind: "collision", rows, floor });
       } else {
         setRecovery({ term: found ?? null });
       }
@@ -402,6 +483,28 @@ export function TermsSection({
     } finally {
       reading.current = false;
     }
+  }
+
+  function cancelDiscard() {
+    returnFocus.current = "discard";
+    setConfirmation(null);
+  }
+
+  function discardLocalDraft() {
+    if (!unmatched || !confirming || reading.current) return;
+    returnFocus.current = "picker";
+    saving.current = false;
+    const { rows } = unmatched;
+    setReviewedList({ pageVersion, rows });
+    if (!rows.some((term) => term.id === pickedId))
+      setPickedId(rows.find((term) => term.isCurrent)?.id ?? rows[0]?.id ?? "");
+    setVerified(null);
+    setSelected(null);
+    setDraft(blank);
+    setBaseline(blank);
+    setConfirmation(null);
+    setRecovery(null);
+    stack.reset();
   }
 
   function finishReview(keep: boolean) {
@@ -428,6 +531,10 @@ export function TermsSection({
   const status = termStatus;
   const close = () => {
     if (pending) return;
+    if (confirming) {
+      cancelDiscard();
+      return;
+    }
     if (recovery) {
       setPaused(true);
       return;
@@ -518,7 +625,7 @@ export function TermsSection({
           result.error.mutationApplied ||
           result.error.code === "conflict")
       ) {
-        setRecovery("required");
+        setRecovery(selected && result.error.code === "conflict" ? "conflict" : "required");
         return;
       }
       saving.current = false;
@@ -557,6 +664,7 @@ export function TermsSection({
   const view = stack.current
     ? {
         ...stack.current,
+        title: confirming ? "Discard this local term draft?" : stack.current.title,
         showBack: false,
         body: discarding ? (
           <p>Keep editing, or discard these unsaved term changes and close the form.</p>
@@ -576,10 +684,40 @@ export function TermsSection({
                 style={{ overflowWrap: "anywhere" }}
               >
                 <p role="alert">
-                  Could not confirm the save. This term changed. Reload and review before saving.
-                  Your form is still here, so you can copy any edits before choosing what to do.
+                  {recovery === "conflict"
+                    ? "This term changed. Reload and review before saving."
+                    : "Could not confirm the save."}{" "}
+                  Copy any edits you need from this form before closing.
                 </p>
-                {readback && !stale ? (
+                {unmatched && !stale ? (
+                  <>
+                    <p role="status">
+                      {unmatched.kind === "missing"
+                        ? "Could not read the original term. It is missing from the refreshed list and may have been moved to Trash."
+                        : "A different term uses this school year and semester or term ID. We could not confirm that your term was created."}
+                    </p>
+                    {confirming ? (
+                      <p>
+                        This discards only the local term draft. It cannot undo a save that may have
+                        completed. Your other Settings edits will stay here.
+                      </p>
+                    ) : (
+                      <div className="admin-settings-dialog-actions">
+                        <Button type="button" onClick={reloadTerms}>
+                          Reload term list
+                        </Button>
+                        <Button
+                          type="button"
+                          ref={discardLocal}
+                          variant="danger-ghost"
+                          onClick={() => setConfirmation(unmatched)}
+                        >
+                          Discard local draft
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                ) : readback && !stale ? (
                   <>
                     <p role="status">
                       {saved ? (
@@ -744,7 +882,16 @@ export function TermsSection({
             ) : null}
           </form>
         ),
-        footer: discarding ? (
+        footer: confirming ? (
+          <div className="admin-settings-dialog-actions admin-terms-discard-actions">
+            <Button type="button" data-dialog-cancel="" ref={keepReviewing} onClick={cancelDiscard}>
+              Keep reviewing
+            </Button>
+            <Button type="button" variant="danger-ghost" onClick={discardLocalDraft}>
+              Discard draft and close
+            </Button>
+          </div>
+        ) : discarding ? (
           <div className="admin-settings-dialog-actions admin-terms-discard-actions">
             <Button
               type="button"
@@ -829,6 +976,7 @@ export function TermsSection({
             <Button
               type="button"
               variant="primary"
+              ref={addTerm}
               icon={<span>+</span>}
               onClick={() => open("create")}
             >
@@ -840,12 +988,17 @@ export function TermsSection({
         {unavailable ? (
           <>
             <p role="alert">The term list could not be loaded.</p>
-            <Button type="button" variant="secondary" onClick={() => router.refresh()}>
+            <Button
+              type="button"
+              ref={retryList}
+              variant="secondary"
+              onClick={() => router.refresh()}
+            >
               Retry
             </Button>
           </>
         ) : null}
-        <div className="admin-settings-fields">
+        <div ref={controls} className="admin-settings-fields">
           {recovery ? (
             <Button ref={resume} onClick={() => setPaused(false)}>
               Review term save

@@ -122,13 +122,78 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     );
     return {
       resolve: async (ok: boolean) => {
-        await act(async () => resolve(new Response(null, { status: ok ? 200 : 503 })));
+        await act(async () =>
+          resolve(
+            ok ? Response.json({ ok: true }, { status: 201 }) : new Response(null, { status: 503 }),
+          ),
+        );
       },
       reject: async () => {
         await act(async () => reject(new Error("Synthetic offline")));
       },
     };
   }
+  it.each([
+    new Response(null, { status: 200 }),
+    new Response(null, { status: 201 }),
+    new Response("{", { status: 201, headers: { "content-type": "application/json" } }),
+    new Response('{"ok":true}', { status: 201, headers: { "content-type": "text/html" } }),
+    Response.json({ ok: "true" }, { status: 201 }),
+    Response.json({ ok: true, error: "private response" }, { status: 201 }),
+    Response.json({ ok: true }, { status: 202 }),
+  ])("keeps an ambiguous receipt in the same draft without replay %#", async (response) => {
+    send.mockResolvedValueOnce(response);
+    await mount();
+    await type("Synthetic sender", "#feedbackName");
+    await type("Private draft");
+    await submit();
+    expect(dialog().open).toBe(true);
+    expect(status()).toContain("couldn't confirm");
+    expect(status()).not.toContain("private response");
+    expect(status()).toContain("Check with the council");
+    await close();
+    await open();
+    expect(message().value).toBe("Private draft");
+    expect(container.querySelector<HTMLInputElement>("#feedbackName")!.value).toBe(
+      "Synthetic sender",
+    );
+    expect(container.querySelector('[type="submit"]')?.getAttribute("aria-describedby")).toBe(
+      "feedbackRetry",
+    );
+    expect(container.querySelector("#feedbackRetry")?.textContent).toContain("duplicate");
+    expect(send).toHaveBeenCalledOnce();
+    expect(state.toast).not.toHaveBeenCalled();
+  });
+
+  it("accepts the retry journey's explicit JSON 200 receipt", async () => {
+    send.mockResolvedValueOnce(Response.json({ ok: true }, { status: 200 }));
+    await mount();
+    await type("Synthetic feedback");
+    await submit();
+    expect(dialog().open).toBe(false);
+    expect(message().value).toBe("");
+    expect(state.toast).toHaveBeenCalledExactlyOnceWith("Your feedback was sent to the council.");
+  });
+
+  it("keeps delivery uncertain after a later rate limit expires", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    send
+      .mockRejectedValueOnce(Error("lost reply"))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "1" } }));
+    await mount();
+    await type("Private draft");
+    await submit();
+    await submit();
+    expect(status()).toContain("1 second");
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toContain("may have arrived");
+    expect(status()).not.toContain("try sending again");
+    expect(message().value).toBe("Private draft");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps one POST guarded through rapid submits and closing/reopening", async () => {
     const request = pending();
     await mount();

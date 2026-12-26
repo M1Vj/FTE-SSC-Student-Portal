@@ -18,12 +18,16 @@ export async function feedbackOutcome(response: Response) {
   if (response.status === 429) return "rate-limited";
   if (response.status === 503) return "unavailable";
   if (response.status === 400) return "invalid";
-  // Preserve the existing bodyless 200 acknowledgement. With a body,
-  // require the API receipt even when the response has a success status.
-  if (response.status === 200 && response.body === null) return "sent";
-  if (response.status !== 200 && response.status !== 201) return "unconfirmed";
-  const receipt: unknown = await response.json();
-  return receipt && typeof receipt === "object" && "ok" in receipt && receipt.ok === true
+  // The route returns 201. Accept 200 only with the same explicit JSON receipt.
+  if (response.status !== 201 && response.status !== 200) return "unconfirmed";
+  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") return "unconfirmed";
+  const receipt: unknown = await response.json().catch(() => null);
+  return receipt !== null &&
+    typeof receipt === "object" &&
+    Object.keys(receipt).length === 1 &&
+    "ok" in receipt &&
+    receipt.ok === true
     ? "sent"
     : "unconfirmed";
 }

@@ -88,7 +88,7 @@ export function paymentCtaLabel(
   return availability === "open"
     ? "Pay fees"
     : availability === "unknown"
-      ? "Payment status unavailable"
+      ? "Fee collections unavailable"
       : "Fee collections";
 }
 

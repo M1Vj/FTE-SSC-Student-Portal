@@ -591,7 +591,8 @@ export function createProjectCarouselMotion(
       if (reduced.matches) {
         const change = cancelled ? 0 : projectSwipeStep(delta, velocity, collapsed + gap);
         if (count > 1 && change) {
-          wanted += change;
+          // With no drag preview, a long swipe must not silently wrap to the same card.
+          wanted += Math.sign(change);
           retarget();
         }
         return;

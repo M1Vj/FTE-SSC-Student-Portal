@@ -1,3 +1,4 @@
+import { receiverReply } from "./receiver-fixture";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,9 +8,11 @@ import PayablePage from "../app/(site)/pay/[slug]/page";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { draftKey, readDraft } from "@/components/payments/form-helpers";
 
-const collections = vi.hoisted(() => vi.fn());
-vi.mock("@/server/payments/public-cache", () => ({ cachedPublicPayables: collections }));
-vi.mock("@/server/payments/store", () => ({ remainingVariantStock: async () => ({}) }));
+const loadPayable = vi.hoisted(() => vi.fn());
+vi.mock("@/server/payments/store", () => ({
+  getPayable: loadPayable,
+  remainingVariantStock: async () => ({}),
+}));
 vi.mock("@/components/public/public-site-settings", () => ({
   getRenderedSiteSettings: async () => ({}),
 }));
@@ -36,7 +39,10 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
   const request = vi.fn();
   beforeAll(async () => {
     const { JSDOM } = await import(/* @vite-ignore */ jsdomModule!);
-    dom = new JSDOM("<!doctype html><body></body>", { url: "https://example.invalid/pay/" });
+    dom = new JSDOM("<!doctype html><body></body>", {
+      pretendToBeVisual: true,
+      url: "https://example.invalid/pay/",
+    });
     vi.stubGlobal("window", dom.window);
     vi.stubGlobal("self", dom.window);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -76,6 +82,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
   });
 
   async function render(payable: Payable = shirt, cash = false, key = "first") {
+    if (!cash) request.mockImplementation(async () => receiverReply(payable));
     await act(async () =>
       root.render(createElement(PaymentForm, { payable, cash, key, onSaved: saved })),
     );
@@ -141,6 +148,146 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     expect(host.textContent).toContain(submission.reference);
     expect(readDraft(shirt.slug)).toBeNull();
   }
+
+  const transfer = () =>
+    host.querySelector(".pay-transfer, .pay-copy, .pay-qr img, .pay-collection-instructions");
+  function delayRead() {
+    let finish!: (value: Response) => void;
+    request.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    return finish;
+  }
+  it("checks before showing account, QR and instructions, and withdraws on return without clearing proof", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+    const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] };
+    const first = delayRead();
+    await render(p);
+    expect(transfer()).toBeNull();
+    await act(async () => first(receiverReply(p)));
+    expect(host.querySelector(".pay-qr img")).toBeTruthy();
+    await fill();
+    const proof = field("proof");
+    const file = new File(["synthetic"], "proof.png", { type: "image/png" });
+    Object.defineProperty(proof, "files", { value: [file] });
+    expect(request).toHaveBeenCalledOnce();
+    const stale = delayRead();
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(transfer()).toBeNull();
+    await act(async () =>
+      stale(receiverReply({ ...p, methods: [{ ...p.methods[0], accountNumber: "changed" }] })),
+    );
+    expect(transfer()).toBeNull();
+    expect(host.textContent).not.toContain(p.methods[0].accountNumber);
+    expect(host.textContent).toMatch(/don.t send money/i);
+    expect(field("proof").files?.[0]).toBe(file);
+    expect(field("transactionReference").value).toBe("OR-123");
+    expect(request.mock.calls.map(([url, init]) => [url, init.cache, init.body])).toEqual(
+      Array(2).fill(["/api/pay/receiver?slug=org-shirt&method=gcash", "no-store", undefined]),
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("expires without polling and refuses copy even when the timer was suspended", async () => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await render();
+    const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(shirt.methods[0].accountNumber);
+    vi.setSystemTime(Date.now() + 60_001);
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(transfer()).toBeNull();
+    const retry = Array.from(host.querySelectorAll("button")).find((el) =>
+      el.textContent?.includes("Check receiving account"),
+    )!;
+    await act(async () => retry.click());
+    expect(transfer()).toBeTruthy();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(transfer()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores superseded, timed out and offline reads and retains a pending lookup on remount", async () => {
+    await render();
+    await fill();
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey!;
+    const old = delayRead();
+    await render(shirt, false, "again");
+    expect(transfer()).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    await act(async () => old(receiverReply(shirt)));
+    expect(transfer()).toBeNull();
+    const late = delayRead();
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(request.mock.calls.at(-1)![1].signal.aborted).toBe(true);
+    await act(async () => late(receiverReply(shirt)));
+    expect(transfer()).toBeNull();
+    expect(host.textContent).toMatch(/keep your proof/i);
+    expect(readDraft(shirt.slug)?.clientKey).toBe(key);
+    await checkOriginal(key);
+  });
+
+  it("rejects an old method response, a malformed success and an old version on return", async () => {
+    const other = { ...shirt.methods[0], id: "other", accountNumber: "OTHER" };
+    const first = delayRead();
+    await render({ ...shirt, methods: [shirt.methods[0], other] });
+    request.mockResolvedValueOnce(Response.json({ ok: true }));
+    await act(async () => host.querySelector<HTMLInputElement>("[value=other]")!.click());
+    await act(async () => first(receiverReply(shirt)));
+    expect(transfer()).toBeNull();
+    request.mockResolvedValueOnce(
+      receiverReply({ ...shirt, version: shirt.version + 1, methods: [other] }),
+    );
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(transfer()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it("withdraws on blur, coalesces return events and rejects partial or contradictory successes", async () => {
+    await render();
+    expect(transfer()).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(transfer()).toBeNull();
+    const partial = delayRead();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(transfer()).toBeNull();
+    const body = await receiverReply(shirt).json();
+    await act(async () => partial(Response.json(body, { status: 206 })));
+    expect(transfer()).toBeNull();
+    request.mockResolvedValueOnce(Response.json({ ...body, ok: false }));
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(transfer()).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
 
   const changedPayable = {
     status: 409,
@@ -305,7 +452,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => recovery()!.click());
     expect(host.textContent).not.toContain(submission.reference);
     expect(readDraft(shirt.slug)).toEqual(compact);
-    collections.mockResolvedValueOnce([{ ...shirt, status: "closed" }]);
+    loadPayable.mockResolvedValueOnce({ ...shirt, status: "closed" });
     const page = await PayablePage({ params: Promise.resolve({ slug: shirt.slug }) });
     await act(async () => root.render(page));
     expect(host.querySelector("form, .pay-transfer")).toBeNull();
@@ -530,7 +677,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     post.mockRejectedValueOnce(new TypeError("offline"));
     await submit();
     const key = readDraft(shirt.slug)!.clientKey!;
-    collections.mockResolvedValueOnce([{ ...shirt, status: "closed", version: shirt.version + 1 }]);
+    loadPayable.mockResolvedValueOnce({ ...shirt, status: "closed", version: shirt.version + 1 });
     const page = await PayablePage({ params: Promise.resolve({ slug: shirt.slug }) });
     await act(async () => root.render(page));
     await act(async () => {

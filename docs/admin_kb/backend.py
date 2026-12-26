@@ -211,7 +211,7 @@ PAGE = Page(
                 _resource(
                     "X-106",
                     "Access login and logout server actions",
-                    "Authenticates an account, checks request origin and throttling, creates or revokes a signed session cookie, and redirects between /access and /admin.",
+                    "Checks request origin and sign-in limits, verifies the account and sets the session cookie. If sign-out clears local cookies but cannot confirm that other sessions ended, /access?signout=partial asks the officer to sign in and sign out again or contact a council admin.",
                     ACCESS_ACTIONS,
                 ),
                 _resource(
@@ -357,7 +357,7 @@ PAGE = Page(
                     id="X-155",
                     kind=Kind.FEATURE,
                     label="Academic term commands",
-                    does="Lists terms, resolves the current term from the stored flag with a date-rule fallback, creates terms with year and overlap checks, edits dates and opening funds, and swaps the current flag with an audit entry. Term writes (create, edit, publish, opening funds, make-current) are super admin only through the admin-terms guard namespace; term reads stay available with the settings section.",
+                    does="Lists terms, resolves the current term from the stored flag with a date-rule fallback, creates terms with year and overlap checks, edits dates and opening funds, and swaps the current flag with an audit entry. Only super admins can change terms. Creation, editing, publication, setting the current term, archiving and restoring an archive use admin-terms. Moving a non-current term to Trash uses admin-hard-delete. The server also protects a term selected by today’s Manila date when no published term is marked current.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.NA, Mark.TODO),
                     source=TERMS_DOMAIN,
                     notes=["The sandbox seeds fixture terms with the fixture current term flagged. The finances opening comes from the current term. Term ids and slugs follow the fixture pattern. Covered by tests/admin-dal3c.test.ts (officer with settings is denied admin-terms)."],
@@ -445,7 +445,7 @@ PAGE = Page(
                     id="X-169",
                     kind=Kind.FEATURE,
                     label="Access lifecycle states and invite expiry",
-                    does="Accounts carry invited, active and off states with a server-supplied invite expiry; duplicate invites leave the account unchanged; explicit resend rotates the link; own-access revocation is blocked and revocation needs a reason.",
+                    does="Disabled accounts are off. An enabled account with a valid setup link is invited. Links expire after 72 hours. Without a valid link, an enabled account is setup_required if it has no password or active if a password already exists. A duplicate invitation leaves the account unchanged.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.NA, Mark.TODO),
                     source=OFFICER_ACCOUNTS,
                     notes=["Officer email edits warn when a login account uses a different email."],
@@ -850,7 +850,7 @@ PAGE = Page(
                 _resource(
                     "X-148",
                     "Officer account store and access lifecycle",
-                    "Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites leave the account unchanged. Use Regenerate setup link to replace a setup link. Revoking your own access is blocked and turning access off needs a reason; invite delivery reports sent, failed, not_configured, or test_mode.",
+                    "Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites leave the account unchanged. Use Regenerate setup link to replace a setup link. You cannot turn off your own access. Turning off another account requires a reason and clears its setup link. If another admin saves new sections while you turn access off, the server can retry the revocation alone and keep the newer sections. Review them before restoring access. Invitation delivery reports sent, failed, not_configured or test_mode.",
                     ADMIN_ACCOUNTS,
                     notes=["Covered by tests/admin-officer-access.test.ts, tests/admin-officer-guard.test.ts, and tests/admin-dal3c.test.ts (#16 lifecycle)."],
                 ),

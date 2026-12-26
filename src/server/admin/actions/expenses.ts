@@ -184,16 +184,20 @@ export async function publishExpenseAction(
   if (!fields.ok) return fail("invalid_input", "Receipt number is invalid.", fields.fieldErrors);
   const receipt = parseId(fields.value.receipt, 11);
   if (!receipt.ok) return fail("invalid_input", "Receipt number is invalid.", receipt.fieldErrors);
-  const term =
-    fields.value.expectedTermId === undefined ? null : parseId(fields.value.expectedTermId, 128);
-  if (term && !term.ok) return fail("invalid_input", "Review the academic term before publishing.");
+  const term = parseId(fields.value.expectedTermId, 128);
+  if (!term.ok) return fail("invalid_input", "Review the academic term before publishing.");
   const guarded = await guardMutation("admin-expenses");
   if (!guarded.ok) return guarded;
-  // Lane DAL2 item E1: publishing carries the rendered version.
+  const store = getAdminStore();
+  const current = await store.getCurrentTerm().catch(() => null);
+  if (!current) return fail("upstream_error", "The current academic term could not be read.");
+  if (current.id !== term.value)
+    return fail("conflict", "The academic term changed. Reload and review before publishing.");
+  // The store must still check both guards in case the term or row changes after this read.
   const version = normalizeExpectedUpdatedAt(fields.value.expectedUpdatedAt);
-  const result = await getAdminStore().publishExpense(receipt.value, {
+  const result = await store.publishExpense(receipt.value, {
     ...guarded.data,
-    ...(term ? { expectedTermId: term.value } : {}),
+    expectedTermId: term.value,
     ...(version !== undefined ? { expectedUpdatedAt: version } : {}),
   });
   if (result.ok) revalidateExpenses();

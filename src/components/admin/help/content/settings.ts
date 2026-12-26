@@ -13,7 +13,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.accounts": {
     title: "Officer accounts",
-    what: "Grant only the sections an officer needs. Create invitation starts setup for a new officer. Regenerate setup link replaces an existing link when that officer needs a new one.",
+    what: "Use Create invitation for a new officer. Grant only the sections they need and review them again before restoring access. If the link disappears when you leave the tab, check with the officer before using Regenerate setup link. It cancels the previous link and signs the officer out.",
     publicSees: "Login access is separate from the public officer directory.",
   },
   "settings.email": {
@@ -87,10 +87,12 @@ export const content: Record<string, HelpEntry> = {
     title: "Terms",
     what: "Manage council terms and choose the public site's default term. Only council admins can change terms.",
     changes: [
-      "Drafts and archived terms stay hidden. Published terms can be selected publicly. There is no delete action.",
+      "Drafts and archived terms stay hidden. Use Archive to hide a non-current term and keep its records.",
+      "Delete moves a non-current term, its records and unshared files to Trash. Type the exact name shown, give a one-line reason of 10–500 characters and choose Move to Trash.",
+      "To recover the term, open Trash and check the Manila time shown under “Restore before”. Choose Restore and confirm before the deadline. You have up to 7 days.",
     ],
     publicSees:
-      "Only published terms and their published information. The Current badge chooses the default.",
+      "Only published terms and their published information. If no published term is marked Current, the site looks for one covering today in Manila.",
   },
   "settings.term-create": {
     title: "Add term",
@@ -106,7 +108,8 @@ export const content: Record<string, HelpEntry> = {
   "settings.term-publish": {
     title: "Publish term",
     what: "Make a draft term publicly selectable.",
-    publicSees: "The term and its published information. The default term stays the same.",
+    publicSees:
+      "The term and its published information. Check which term opens by default after publishing.",
   },
   "settings.term-current": {
     title: "Set as current",
@@ -121,8 +124,9 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.term-restore": {
     title: "Restore term",
-    what: "Publish an archived term again.",
-    publicSees: "The term and its published information return. The current term stays the same.",
+    what: "Restore publishes even an archived draft. Check its content first.",
+    publicSees:
+      "The term and its published information. Check which term opens by default after restoring.",
   },
   "settings.recent-changes": {
     title: "Recent changes",

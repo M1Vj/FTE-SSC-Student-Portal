@@ -1,3 +1,4 @@
+import { receiverReply } from "./receiver-fixture";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -111,7 +112,10 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
   let createRoot: typeof import("react-dom/client").createRoot;
   beforeAll(async () => {
     const { JSDOM } = await import(/* @vite-ignore */ jsdomModule!);
-    dom = new JSDOM("<!doctype html><body></body>", { url: "https://example.invalid/pay/" });
+    dom = new JSDOM("<!doctype html><body></body>", {
+      pretendToBeVisual: true,
+      url: "https://example.invalid/pay/",
+    });
     vi.stubGlobal("window", dom.window);
     vi.stubGlobal("self", dom.window);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -148,6 +152,7 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
     await render(payable, "first");
   }
   async function render(payable: Payable, key: string) {
+    vi.stubGlobal("fetch", async () => receiverReply(payable));
     await act(async () => root.render(createElement(PaymentForm, { payable, key })));
     await tick(1);
   }

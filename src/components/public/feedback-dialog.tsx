@@ -165,12 +165,13 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   useEffect(() => {
     if (typeof notice === "string") return;
     const timer = window.setTimeout(() => {
-      setNotice((current) =>
-        current === notice ? "You can try sending again now. Your draft is still here." : current,
-      );
+      const expired = unconfirmed
+        ? "The wait is over. Your earlier message may have arrived. Check with the council before sending again."
+        : "You can try sending again now. Your draft is still here.";
+      setNotice((current) => (current === notice ? expired : current));
     }, notice.seconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, unconfirmed]);
 
   useEffect(() => {
     window.dispatchEvent(new window.Event("feedback-status-change"));
@@ -468,7 +469,7 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
         if (uncertain) setUnconfirmed(true);
         if (hidden) {
           toast(
-            uncertain
+            uncertain || unconfirmed
               ? "We couldn’t confirm delivery. Reopen feedback to review your draft."
               : "Feedback wasn’t sent. Reopen the form to review your draft.",
           );
@@ -480,7 +481,7 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
               ? "The form wasn’t accepted. Check your entries. Your draft is still here."
               : outcome === "unavailable"
                 ? "The feedback service is unavailable. We couldn't confirm delivery. Your draft is still here."
-                : "We couldn't confirm your message was sent. Your draft is still here.",
+                : "We couldn't confirm delivery. Your draft is still here. Check with the council before sending again.",
         );
         return;
       }

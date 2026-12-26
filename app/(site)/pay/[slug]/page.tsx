@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPayable, remainingVariantStock } from "@/server/payments/store";
-import { cachedPublicPayables } from "@/server/payments/public-cache";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { payableAvailability, payablePrice } from "@/components/payments/format";
 import { ClosedPaymentRecovery, PaymentForm } from "@/components/payments/payment-form";
@@ -19,19 +18,13 @@ function PaymentFollowUp() {
   );
 }
 
-async function lookupPayableBySlug(slug: string) {
-  const cached = (await cachedPublicPayables()).find((candidate) => candidate.slug === slug);
-  if (cached) return cached;
-  return getPayable(slug, true);
-}
-
 export default async function PayablePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!/^[a-z0-9-]{1,100}$/.test(slug)) notFound();
   let data;
   try {
     const [payable, settings] = await Promise.all([
-      lookupPayableBySlug(slug),
+      getPayable(slug, true),
       getRenderedSiteSettings(),
     ]);
     if (payable && payable.status !== "draft" && payable.status !== "archived") {
@@ -100,7 +93,7 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
           )}
         </section>
       )}
-      {(((!open || !online) && p.instructions) || p.coverUrl) && (
+      {((open && !online && p.instructions) || p.coverUrl) && (
         <section className="pay-panel pay-collection-details" aria-label="Collection details">
           {p.coverUrl && (
             <div
@@ -108,7 +101,7 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
               style={{ backgroundImage: `url(${JSON.stringify(p.coverUrl)})` }}
             />
           )}
-          {(!open || !online) && p.instructions && (
+          {open && !online && p.instructions && (
             <p className="pay-instructions">{p.instructions}</p>
           )}
         </section>

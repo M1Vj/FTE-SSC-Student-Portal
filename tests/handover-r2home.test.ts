@@ -86,6 +86,20 @@ it("offers status without promising open payments when discovery cannot confirm 
   expect(html).not.toContain("No open");
 });
 
+it("distinguishes a failed collection list from payment lookup in the hero and services", async () => {
+  reads.services.mockResolvedValue({
+    ...services,
+    paymentOpen: false,
+    paymentAvailability: "unknown",
+    showAttendance: false,
+  });
+  const { hero, html } = await home();
+  expect(hero).toMatch(/href="\/pay"[^>]*>Fee collections unavailable<\/a>/);
+  expect(hero).toMatch(/href="\/pay\/status"[^>]*>Payment status<\/a>/);
+  expect(html).toContain("PAY code and student ID");
+  expect(html).not.toMatch(/Payment status unavailable|Pay fees|event pass/i);
+});
+
 it("respects each visibility switch and omits disabled services entirely", async () => {
   reads.services.mockResolvedValue({ ...services, showPayments: false });
   reads.settings.mockResolvedValue({ ...settings, showEvents: false });

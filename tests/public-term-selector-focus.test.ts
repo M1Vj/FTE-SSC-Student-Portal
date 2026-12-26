@@ -69,6 +69,53 @@ describe.skipIf(!jsdomModule)("semester selector keyboard focus", () => {
     });
   }
 
+  it.each([false, true])(
+    "waits for the replacement header and respects focus moving elsewhere (%s)",
+    (moveFocus) => {
+      const past = {
+        ...term,
+        slug: "past",
+        id: "past",
+        isCurrent: false,
+        academicYear: "2025-2026",
+      };
+      const onChange = vi.fn();
+      function render(value: string, ready: boolean) {
+        act(() =>
+          root.render(
+            createElement(TermSelector, {
+              key: value,
+              terms: [term, past],
+              value,
+              ready,
+              onChange,
+            }),
+          ),
+        );
+      }
+      render(term.slug, true);
+      const trigger = container.querySelector<HTMLButtonElement>(
+        'button[aria-haspopup="listbox"]',
+      )!;
+      act(() => trigger.focus());
+      key(trigger, "ArrowDown");
+      paint();
+      const listbox = container.querySelector('[role="listbox"]')!;
+      key(listbox, "End");
+      key(listbox, "Enter");
+      expect(onChange).toHaveBeenCalledWith(past.slug);
+      expect(document.activeElement).toBe(trigger);
+
+      render(past.slug, false);
+      expect(document.activeElement).toBe(document.body);
+      if (moveFocus) outside.focus();
+      render(past.slug, true);
+      expect(document.activeElement).toBe(
+        moveFocus ? outside : container.querySelector('button[aria-haspopup="listbox"]'),
+      );
+    },
+  );
+
   it.each(["Escape", "Enter"])("restores the trigger on %s unless focus moves on", (closeKey) => {
     const onChange = vi.fn();
     act(() =>

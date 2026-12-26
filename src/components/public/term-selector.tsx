@@ -18,6 +18,7 @@ type TermSelectorProps = Readonly<{
   terms: readonly AcademicTerm[];
   currentTerm?: AcademicTerm;
   value: string;
+  ready?: boolean;
   onChange: (value: string) => void;
 }>;
 
@@ -70,7 +71,7 @@ export function TermSelectorPlaceholder({
   terms,
   currentTerm,
   value,
-}: Omit<TermSelectorProps, "onChange">) {
+}: Omit<TermSelectorProps, "onChange" | "ready">) {
   const sortedTerms = publishedTerms(terms);
   const selected =
     sortedTerms.find((term) => term.slug === value) ??
@@ -90,7 +91,13 @@ export function TermSelectorPlaceholder({
   );
 }
 
-export function TermSelector({ terms, currentTerm, value, onChange }: TermSelectorProps) {
+export function TermSelector({
+  terms,
+  currentTerm,
+  value,
+  ready = true,
+  onChange,
+}: TermSelectorProps) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -98,14 +105,15 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   useLayoutEffect(() => {
-    if (pendingFocusTerm !== value) return;
+    // The mobile header hides the selector until its native links give way to the menu.
+    if (!ready || pendingFocusTerm !== value) return;
     pendingFocusTerm = undefined;
     if (
       document.activeElement === document.body ||
       rootRef.current?.contains(document.activeElement)
     )
       triggerRef.current?.focus({ preventScroll: true });
-  }, [value]);
+  }, [ready, value]);
   useLayoutEffect(() => {
     if (!menuOpen) return;
     const sizeMenu = () => {

@@ -1,5 +1,6 @@
+import { act, createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { readOfficerReceipt } from "@/components/payments/receipt-view";
+import { OfficerReceipt, readOfficerReceipt } from "@/components/payments/receipt-view";
 
 const id = "00000000-0000-4000-8000-000000000002";
 const code = "PAY-AAAA-BBBB";
@@ -58,7 +59,7 @@ it("stops a stalled response body and permits an independent read-only retry", a
   );
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce({ ok: true, json })
+    .mockResolvedValueOnce({ ok: true, status: 200, json })
     .mockResolvedValueOnce(Response.json({ receipt }));
   vi.stubGlobal("fetch", fetch);
 
@@ -82,3 +83,56 @@ it("stops a stalled response body and permits an independent read-only retry", a
     [url, { cache: "no-store", signal: retry.signal }],
   ]);
 });
+
+const jsdom = process.env.FTE_JSDOM_MODULE;
+it.skipIf(!jsdom).each([false, true])(
+  "keeps focus on a retry through loading and failure, respecting navigation away (%s)",
+  async (leave) => {
+    const { JSDOM } = await import(/* @vite-ignore */ jsdom!);
+    const win = new JSDOM("<!doctype html><body><button>Elsewhere</button><main></main></body>", {
+      url: "https://example.invalid/",
+    }).window;
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", win.document);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const { createRoot } = await import("react-dom/client");
+    const host = document.querySelector("main")!;
+    const root = createRoot(host);
+    let finish!: (value: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ receipt }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await act(async () =>
+        root.render(createElement(OfficerReceipt, { submissionId: id, expectedReference: code })),
+      );
+      const button = host.querySelector("button")!;
+      button.focus();
+      await act(async () => button.click());
+      expect(document.activeElement).toBe(button);
+      expect(host.textContent).toContain("Loading receipt");
+      await act(async () => button.click());
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await act(async () => finish(Response.json({})));
+      expect(document.activeElement).toBe(button);
+      expect(host.querySelector("[role=alert]")).toBeTruthy();
+      await act(async () => {
+        button.click();
+        if (leave) document.querySelector("button")!.focus();
+      });
+      expect(document.activeElement).toBe(
+        document.querySelector(leave ? "button" : "#pay-receipt-title"),
+      );
+    } finally {
+      await act(async () => root.unmount());
+      win.close();
+    }
+  },
+);

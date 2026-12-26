@@ -99,11 +99,11 @@ describe("Student services owner decision, 25 October 2026", () => {
         },
       }),
     );
-    expect(html).toContain("Payment collections are temporarily unavailable");
+    expect(html).toContain("The list of fee collections is temporarily unavailable");
     expect(html.indexOf('href="/pay/status"')).toBeLessThan(html.indexOf('href="/pay"'));
     expect(html).toContain('href="/pay/status" class="ds-button ds-button--primary"');
     expect(html).toContain('href="/pay" class="ds-button ds-button--secondary"');
-    expect(html).not.toContain("get your event pass here");
+    expect(html).not.toMatch(/event pass|Payment status unavailable/i);
   });
   it("skips disabled stores and hides the section when both switches are off", async () => {
     const payments = vi.fn(async () => true),

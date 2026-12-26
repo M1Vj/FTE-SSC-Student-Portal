@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { money, type PaymentMethod } from "@/domain/payments";
-import { copyText } from "./form-helpers";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { isOpen, money, type Payable, type PaymentMethod } from "@/domain/payments";
+import { readPaymentJson } from "./read-payment-json";
+import { copyText, receiverKey } from "./form-helpers";
 
 const methodDetails = {
   gcash: { name: "GCash", number: "GCash number", reference: "GCash reference no." },
@@ -88,12 +89,20 @@ function groupedNumber(accountNumber: string, kind: PaymentMethod["kind"]) {
     : accountNumber;
 }
 
-export function PayTo({ method, dueCents }: { method: PaymentMethod; dueCents: number }) {
+function PayTo({
+  method,
+  dueCents,
+  onClickCapture,
+}: {
+  method: PaymentMethod;
+  dueCents: number;
+  onClickCapture: MouseEventHandler;
+}) {
   if (method.kind === "cash") return null;
   const { name, number } = methodDetails[method.kind];
   const bank = method.kind === "bank";
   return (
-    <div className="pay-instructions pay-transfer">
+    <div className="pay-instructions pay-transfer" onClickCapture={onClickCapture}>
       <dl className="pay-to">
         <div>
           <dt>Amount to send</dt>
@@ -129,5 +138,136 @@ export function PayTo({ method, dueCents }: { method: PaymentMethod; dueCents: n
       {method.qrUrl && <PaymentQr method={method} app={name} />}
       {method.instructions && <p>{method.instructions}</p>}
     </div>
+  );
+}
+
+// Keyed by the complete receiver and payable revision. Changing the amount
+// alone doesn't require another read or remount any student inputs.
+export function CheckedTransfer({
+  payable,
+  method,
+  dueCents,
+  review,
+}: {
+  payable: Payable;
+  method: PaymentMethod;
+  dueCents: number;
+  review: boolean;
+}) {
+  const [state, setState] = useState<"checking" | "ready" | "unavailable">("checking");
+  const [retry, setRetry] = useState(0);
+  const expires = useRef(0);
+  const { id, slug, version, instructions } = payable;
+  const methodId = method.id;
+  const expected = receiverKey(method);
+  useEffect(() => {
+    let active: AbortController | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function withdraw() {
+      active?.abort();
+      active = null;
+      clearTimeout(timer);
+      expires.current = 0;
+      setState("unavailable");
+    }
+    async function check() {
+      if (document.hidden || !navigator.onLine) return withdraw();
+      if (active) return;
+      clearTimeout(timer);
+      expires.current = 0;
+      setState("checking");
+      const request = new AbortController();
+      active = request;
+      const until = Date.now() + 60_000;
+      try {
+        const value = await readPaymentJson(
+          `/api/pay/receiver?slug=${encodeURIComponent(slug)}&method=${encodeURIComponent(methodId)}`,
+          request,
+        );
+        if (active !== request) return;
+        if (
+          value.id !== id ||
+          value.slug !== slug ||
+          value.version !== version ||
+          value.instructions !== instructions ||
+          receiverKey(value.method) !== expected ||
+          document.hidden ||
+          !navigator.onLine ||
+          Date.now() >= until
+        )
+          return withdraw();
+        expires.current = until;
+        timer = setTimeout(withdraw, until - Date.now());
+        setState("ready");
+      } catch {
+        if (active === request) withdraw();
+      } finally {
+        if (active === request) active = null;
+      }
+    }
+    void check();
+    const events = ["pageshow", "focus", "online"];
+    const departures = ["pagehide", "blur", "offline"];
+    events.forEach((event) => window.addEventListener(event, check));
+    departures.forEach((event) => window.addEventListener(event, withdraw));
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active?.abort();
+      active = null;
+      expires.current = 0;
+      clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, check));
+      departures.forEach((event) => window.removeEventListener(event, withdraw));
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [id, slug, version, instructions, methodId, expected, retry]);
+
+  if (state === "checking")
+    return <p role="status">Checking the receiving account. Wait before sending money.</p>;
+  if (state !== "ready")
+    return (
+      <>
+        <p role="alert">
+          We couldn’t confirm the receiving account. Don’t send money. Check your connection and try
+          again. If the details changed, reload to review them before paying. If you already paid,
+          keep your proof and contact the council. Don’t pay again.
+        </p>
+        {payable.privacyContact && <p>{payable.privacyContact}</p>}
+        <button
+          className="pay-button pay-button--secondary"
+          type="button"
+          onClick={() => setRetry((n) => n + 1)}
+        >
+          Check receiving account
+        </button>
+      </>
+    );
+
+  // Timers may be suspended in the background. Check at the interaction
+  // boundary too, before copying either value or opening/saving the QR.
+  const transfer = (
+    <PayTo
+      method={method}
+      dueCents={dueCents}
+      onClickCapture={(event) => {
+        if (Date.now() < expires.current && !document.hidden && navigator.onLine && isOpen(payable))
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        setState("unavailable");
+      }}
+    />
+  );
+  return review ? (
+    <details>
+      <summary>Review transfer details. Already paid? Don’t send money again.</summary>
+      {transfer}
+    </details>
+  ) : (
+    <>
+      <strong>Send your payment</strong>
+      {transfer}
+      {instructions && <p className="pay-collection-instructions">{instructions}</p>}
+    </>
   );
 }

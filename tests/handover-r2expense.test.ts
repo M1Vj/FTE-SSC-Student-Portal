@@ -211,6 +211,90 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
     expect(store.publishExpense).not.toHaveBeenCalled();
   });
 
+  it.each(["absent", "late", "offline"])(
+    "rechecks a reviewed reminder without writing after reload (%s)",
+    async (outcome) => {
+      store.createExpense.mockRejectedValueOnce(new Error("lost"));
+      await draft();
+      await submit();
+      await act(async () => root.unmount());
+      mount();
+      await render(next);
+      await check();
+      await check();
+      expect(window.sessionStorage.length).toBe(1);
+      expect(document.querySelector("#fin-expense-form")).toBeNull();
+      const clear = Array.from(document.querySelectorAll("button")).find(
+        (button) => button.textContent === "Recheck and clear reminder",
+      );
+      expect(clear?.disabled).toBe(true);
+      await act(async () => field("reviewed").click());
+      if (outcome === "late")
+        store.checkExpenseCreation.mockResolvedValueOnce({ ok: true, data: { receipt } });
+      if (outcome === "offline")
+        store.checkExpenseCreation.mockRejectedValueOnce(new Error("offline"));
+      await act(async () => {
+        clear!.click();
+        clear!.click();
+      });
+      expect(store.checkExpenseCreation).toHaveBeenCalledTimes(4);
+      for (const args of store.checkExpenseCreation.mock.calls)
+        expect(args).toEqual([store.createExpense.mock.calls[0]![1]]);
+      expect(store.createExpense).toHaveBeenCalledOnce();
+      expect(store.publishExpense).not.toHaveBeenCalled();
+      expect(store.getExpenseByReceipt).not.toHaveBeenCalled();
+      expect(window.sessionStorage.length).toBe(outcome === "offline" ? 1 : 0);
+      if (outcome === "late") expect(document.body.textContent).toContain(receipt);
+      if (outcome === "offline") expect(document.body.textContent).toContain("Connection lost");
+      if (outcome === "absent") {
+        expect(document.body.textContent).toContain("Reminder cleared");
+        await act(async () => root.unmount());
+        mount();
+        await render(next);
+        expect(field("receipt").value).toBe(next);
+      }
+    },
+  );
+
+  it("isolates a late check from another officer in the same open dialog", async () => {
+    const owner = identity.accountId;
+    try {
+      store.createExpense.mockRejectedValueOnce(new Error("lost"));
+      await draft();
+      await submit();
+      await act(async () => root.unmount());
+      mount();
+      await render(next, "term-b");
+      await check();
+      expect(document.body.textContent).toContain("term-a");
+      let finish!: () => void;
+      store.checkExpenseCreation.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, data: { receipt } });
+        }),
+      );
+      await check();
+      identity.accountId = "officer:other";
+      await render(next, "term-b");
+      await act(async () => finish());
+      expect(document.body.textContent).not.toContain(receipt);
+      expect(document.body.textContent).not.toContain("term-a");
+      expect(field("receipt").value).toBe(next);
+      expect(window.sessionStorage.length).toBe(1);
+      expect(refresh).not.toHaveBeenCalled();
+      identity.accountId = owner;
+      await render(next, "term-b");
+      expect(document.body.textContent).toContain("Check receipt");
+      expect(document.body.textContent).toContain("term-a");
+      expect(store.checkExpenseCreation).toHaveBeenLastCalledWith(
+        store.createExpense.mock.calls[0]![1],
+      );
+      expect(store.createExpense).toHaveBeenCalledOnce();
+    } finally {
+      identity.accountId = owner;
+    }
+  });
+
   it("keeps recovery scoped to one account with unavailable storage and a pending read", async () => {
     const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
       throw new Error("blocked");

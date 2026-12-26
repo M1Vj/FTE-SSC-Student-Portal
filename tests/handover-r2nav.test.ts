@@ -100,7 +100,10 @@ describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () 
           fallback && createElement(RouteLoadingFallback),
           createElement(RoutePendingIndicator, {
             semesterNavigation: navigation,
-            terms: PUBLIC_TERMS.map((item) => ({ ...item, isCurrent: item.slug === term.slug })),
+            terms: [
+              ...PUBLIC_TERMS.map((item) => ({ ...item, isCurrent: item.slug === term.slug })),
+              { ...term, slug: "hidden", publicationStatus: "archived", isCurrent: false },
+            ],
           }),
         ),
       );
@@ -132,6 +135,55 @@ describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () 
     expect(document.querySelector("input")!.value).toBe("unsaved");
     win.confirm = () => true;
     expect(confirmTermDeparture(path, label)).toBe(true);
+  });
+
+  const past = PUBLIC_TERMS[1].slug;
+  it.each([
+    [`/events?term=${past}&mode=example#agenda`, "Back", `/?term=${past}`],
+    [`/projects?term=${past}`, "Escape", `/?term=${past}`],
+    [`/publication/${past}/events?term=${term.slug}`, "Back", `/?term=${past}`],
+    [`/publication/%ZZ/events?term=${past}`, "Back", "/"],
+    [`/events?term=${term.slug}`, "Escape", "/"],
+    [`/events?term=${past}&term=${past}`, "Back", "/"],
+    ["/events?term=hidden", "Escape", "/"],
+    ["/events?term=unknown&next=//other.invalid", "Back", "/"],
+    ["/events", "Back", "/"],
+  ])("recovers a committed first entry at %s via %s", (path, action, expected) => {
+    win.history.replaceState(null, "", path);
+    expect(win.history.length).toBe(1);
+    render(true);
+    tick(150);
+    tick(8_000);
+    const modal = dialog()!;
+    const replace = vi.fn();
+    vi.stubGlobal("window", {
+      history: win.history,
+      location: { href: win.location.href, replace },
+    });
+    try {
+      if (action === "Escape") {
+        const cancel = new win.Event("cancel", { cancelable: true });
+        act(() => void modal.dispatchEvent(cancel));
+        expect(cancel.defaultPrevented).toBe(true);
+      } else {
+        act(() => modal.querySelectorAll("button")[1]!.click());
+      }
+    } finally {
+      vi.stubGlobal("window", win);
+    }
+    expect(replace).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("lets Escape supersede an uncommitted semester change without leaving the form", () => {
+    win.history.replaceState(null, "", `/attendance?term=${past}`);
+    render();
+    act(() => navigation.current!(href, label));
+    tick(150);
+    tick(8_000);
+    act(() => void dialog()!.dispatchEvent(new win.Event("cancel", { cancelable: true })));
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(win.location.href, { scroll: false });
+    expect(overlay()).toBeNull();
   });
 
   it("keeps only the latest request and lets Back interrupt an uncommitted push", () => {

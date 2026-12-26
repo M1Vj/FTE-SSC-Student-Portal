@@ -32,7 +32,7 @@ import {
 import { installmentGuidance, installmentLabel, installmentPreview } from "./installment";
 import { usePaymentRecovery } from "./payment-recovery";
 import { PaymentErrorNotice } from "./payment-error";
-import { PayTo, paymentReferenceLabel } from "./pay-to";
+import { CheckedTransfer, paymentReferenceLabel } from "./pay-to";
 import {
   MAX_CART_LINES,
   PAYMENT_CONNECTION_ERROR,
@@ -1595,13 +1595,7 @@ function PaymentEntry({
           !cash && !receiverStale && p.allowHalfPayment === true ? "pay-balance-note" : undefined
         }
       >
-        <legend>
-          {cash
-            ? "Cash receipt"
-            : draft?.clientKey || !method || paymentCorrection
-              ? "Payment details"
-              : "Send your payment"}
-        </legend>
+        <legend>{cash ? "Cash receipt" : "Payment details"}</legend>
         {receiverStale ? null : cash ? (
           <>
             <label>
@@ -1642,7 +1636,7 @@ function PaymentEntry({
             )}
             {methods.length === 1 && method && !restored ? (
               <p className="pay-method-single">
-                Pay with <strong>{methods[0].label}</strong>
+                Payment method: <strong>{methods[0].label}</strong>
               </p>
             ) : (
               <div className="pay-methods" role="radiogroup" aria-label="Payment method">
@@ -1661,19 +1655,14 @@ function PaymentEntry({
                 ))}
               </div>
             )}
-            {draftChecked &&
-              method &&
-              !paymentCorrection &&
-              (draft?.clientKey ? (
-                <details>
-                  <summary>Review transfer details. Already paid? Don’t send money again.</summary>
-                  <PayTo key={method.id} method={method} dueCents={dueCents} />
-                </details>
-              ) : (
-                <PayTo key={method.id} method={method} dueCents={dueCents} />
-              ))}
-            {draftChecked && method && !attempt && !paymentCorrection && p.instructions && (
-              <p className="pay-collection-instructions">{p.instructions}</p>
+            {draftChecked && method && !paymentCorrection && (
+              <CheckedTransfer
+                key={JSON.stringify([p.version, p.instructions, receiverKey(method)])}
+                payable={p}
+                method={method}
+                dueCents={dueCents}
+                review={!!attempt}
+              />
             )}
           </>
         )}

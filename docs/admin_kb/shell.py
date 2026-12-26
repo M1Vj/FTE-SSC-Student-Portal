@@ -153,7 +153,7 @@ _more_public = _element(Kind.LINK, "View public site", "Opens the Student Portal
 _more_signout = _element(Kind.BUTTON, "Sign out", "Uses the same offline attendance safeguards as the account menu before submitting sign-out.", _SHELL, saves=Saves.NAVIGATES, options=["app/(site)/(public)/access/actions.ts#logout"])
 _account_signed_in = _element(Kind.TEXT, "Signed in", "Shows the account email when available.", _SHELL)
 _account_public = _element(Kind.LINK, "View public site", "Opens the Student Portal.", _SHELL, saves=Saves.NAVIGATES, options=["/"])
-_account_signout = _element(Kind.BUTTON, "Sign out", "Cancel discard prompts. Sync scans and reconcile Needs review on every phone first. Sign-out can end other sessions. If it fails, secure the device, retry where offered and alert the administrator.", _SHELL, saves=Saves.NAVIGATES, options=["app/(site)/(public)/access/actions.ts#logout"])
+_account_signout = _element(Kind.BUTTON, "Sign out", "Cancel discard prompts. Sync scans and reconcile Needs review on every phone first. Sign-out can end other sessions. If only this browser signs out, secure the device. Sign in again and sign out again, or ask a council admin for help.", _SHELL, saves=Saves.NAVIGATES, options=["app/(site)/(public)/access/actions.ts#logout"])
 
 for _guarded_link in (
     _brand,
@@ -189,7 +189,7 @@ _public_login_trigger = _element(
 )
 _public_noscript_login = _element(Kind.LINK, "Admin login", "No-script public-header fallback link to /access.", _PUBLIC_SHELL, saves=Saves.NAVIGATES, options=["/access"])
 _login_close = _element(Kind.BUTTON, "Close", "Closes the public-header administrator sign-in dialog.", _LOGIN_DIALOG)
-_login_eyebrow = _element(Kind.NOTICE, "Couldn't sign out everywhere. Try again.", "After a partial sign-out, other sessions may remain active.", _ACCESS_ENTRY)
+_login_eyebrow = _element(Kind.NOTICE, "You’re signed out of this browser. Other sessions may still be active. Sign in again, then sign out again to end those sessions, or contact a council admin for help.", "A partial sign-out clears this browser’s session. Keep other devices secure until you can confirm sign-out.", _ACCESS_ENTRY)
 _login_heading = _element(Kind.HEADING, "Admin sign in", "Names the public-header sign-in dialog.", _LOGIN_DIALOG)
 _login_description = _element(Kind.FEATURE, "AdminLoginDialogHost", "Use your assigned account. The header and mobile menu share one dialog.", _LOGIN_DIALOG)
 _dialog_username = _element(
