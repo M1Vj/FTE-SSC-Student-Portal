@@ -101,6 +101,15 @@ function RecordForm({
   const [reviewed, setReviewed] = useState({ generation: contextGeneration, checked: false });
   const reviewedForContext = reviewed.generation === contextGeneration && reviewed.checked;
   const [dismissedResult, setDismissedResult] = useState<SaveResult | null>(null);
+  // Even a return to the same term is a new review. Invalidate pending replies
+  // on commit, including when an officer switch unmounts this form.
+  const lifecycle = useRef({ active: true });
+  useEffect(() => {
+    const state = lifecycle.current;
+    return () => {
+      state.active = false;
+    };
+  }, []);
   const [result, formAction, pending] = useActionState(
     async (previous: SaveResult | null, formData: FormData | "clear"): Promise<SaveResult> => {
       const version = contextGeneration;
@@ -130,7 +139,8 @@ function RecordForm({
             error: { code: "conflict", message: "Review the original record and term again." },
           };
         const check = await runRecordWrite(() => checkRecordCreationAction(checked));
-        if (version !== reviewContext.current.generation) return staleReply();
+        if (!lifecycle.current.active || version !== reviewContext.current.generation)
+          return staleReply();
         if (!check.ok) return check;
         attempt.resolve(restored.key);
         return { ...check, cleared: check.data === null };
@@ -154,7 +164,8 @@ function RecordForm({
       const outcome = await runRecordWrite(() =>
         checkOnly ? checkRecordCreationAction(original) : createRecordAction(null, original),
       );
-      if (version !== reviewContext.current.generation) return staleReply();
+      if (!lifecycle.current.active || version !== reviewContext.current.generation)
+        return staleReply();
       if (!outcome.ok && (recovering || outcome.error.code === "upstream_error")) {
         return {
           ok: false,
