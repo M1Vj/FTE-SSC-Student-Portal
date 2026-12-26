@@ -96,7 +96,7 @@ _greeting_date = _element(
     "Manila date and current term line",
     "Shows the weekday, day, month and current term under the greeting.",
     _PAGE,
-    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. Failed term reads reach the route error boundary."],
+    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If the term cannot be read or changes during loading, the dashboard hides term-specific tasks, meetings and figures. Permitted messages and activity remain available. Reload dashboard retries the reads."],
 )
 _welcome_target = _element(
     Kind.NOTICE,

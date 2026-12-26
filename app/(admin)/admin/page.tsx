@@ -64,9 +64,13 @@ export default async function AdminDashboardPage() {
     term && showSpending ? readCard(() => reader.getFundsSummary(term.id)) : null,
   ]);
   const confirmed = term && needsTerm ? await readCard(reader.getCurrentTerm) : term;
-  const termChanged = term && confirmed !== undefined &&
-    (term.id !== confirmed?.id || term.updatedAt !== confirmed?.updatedAt ||
-      term.startsOn !== confirmed?.startsOn || term.endsOn !== confirmed?.endsOn);
+  const termChanged =
+    term &&
+    confirmed !== undefined &&
+    (term.id !== confirmed?.id ||
+      term.updatedAt !== confirmed?.updatedAt ||
+      term.startsOn !== confirmed?.startsOn ||
+      term.endsOn !== confirmed?.endsOn);
   const currentTerm = termChanged ? undefined : confirmed;
   const period = termChanged
     ? "The current term changed"
@@ -78,8 +82,12 @@ export default async function AdminDashboardPage() {
     showRecords && (!records || !currentTerm) && "Records",
     showSpending && (!expenses || !currentTerm) && "Expenses",
   ].filter((source): source is string => !!source);
-  const retry = currentTerm === undefined || missing.length > 0 || !meetings ||
-    funds === undefined || !rawAudit;
+  const retry =
+    currentTerm === undefined ||
+    missing.length > 0 ||
+    !meetings ||
+    funds === undefined ||
+    !rawAudit;
   const upcoming = selectUpcomingMeetings(currentTerm && meetings ? meetings : [], now);
   const attention = buildAttention({
     messages: messages ?? [],
@@ -110,7 +118,9 @@ export default async function AdminDashboardPage() {
       {retry ? (
         <form action="/admin" method="get">
           <span role="status">Some dashboard information is unavailable. </span>
-          <button className="dash-head-link" type="submit">Reload dashboard</button>
+          <button className="dash-head-link" type="submit">
+            Reload dashboard
+          </button>
         </form>
       ) : null}
       <div className="dash-grid">

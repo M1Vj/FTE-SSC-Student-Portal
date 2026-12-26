@@ -1692,10 +1692,13 @@ describe("Dashboard access in the empty To do card", () => {
       showGuidance: false,
     },
   ])("gives the $label the right next step", async ({ sections, isSuperAdmin, showGuidance }) => {
-    const markup = renderToStaticMarkup(await buildAdminPage({
-      sections, isSuperAdmin,
-      currentTerm: { id: "now", academicYear: "2031-2032", semester: "Midyear" },
-    }));
+    const markup = renderToStaticMarkup(
+      await buildAdminPage({
+        sections,
+        isSuperAdmin,
+        currentTerm: { id: "now", academicYear: "2031-2032", semester: "Midyear" },
+      }),
+    );
     const guidance =
       "Your account only has access to the Dashboard. Ask a council administrator if you need another section.";
     const quiet = "Nothing needs your attention.";

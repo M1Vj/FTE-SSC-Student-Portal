@@ -192,7 +192,7 @@ it("scopes live officer credentials and session lookups to the portal council", 
 it.each(["other-council", undefined])(
   "rejects account rows with council ownership %s even if returned by the backend",
   async (council_id) => {
-    const { verifyOfficerCredentials, resolveOfficerSession } =
+    const { verifyOfficerCredentials, resolveOfficerSession, resolveOfficerLogoutSession } =
       await import("@/server/admin/admin-accounts");
     const password = "synthetic-officer-password";
     const account = { ...row, council_id, password_hash: await hashOfficerPassword(password) };
@@ -200,7 +200,13 @@ it.each(["other-council", undefined])(
       "fetch",
       vi.fn(async () => Response.json([account])),
     );
-    expect(await verifyOfficerCredentials(account.email, password)).toBeNull();
+    // A row outside the requested council is an unreliable lookup. Reject
+    // access without counting this as a definitive password failure.
+    expect(await verifyOfficerCredentials(account.email, password)).toBeUndefined();
+    expect(await resolveOfficerLogoutSession(state.token)).toEqual({
+      status: "unavailable",
+      accountId: row.id,
+    });
     expect(await resolveOfficerSession(state.token)).toBeNull();
   },
 );

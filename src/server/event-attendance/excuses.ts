@@ -401,7 +401,11 @@ export async function readExcuseAttachment(code: string, id: string) {
     contentType: excuse.attachment.contentType,
   };
 }
-export async function purgeExpiredExcuseAttachments(code: string, actor: string, resumeOnly = false) {
+export async function purgeExpiredExcuseAttachments(
+  code: string,
+  actor: string,
+  resumeOnly = false,
+) {
   if (!actor.trim()) throw new Error("Administrator access is required.");
   const event = await eventFor(code);
   const db = database();

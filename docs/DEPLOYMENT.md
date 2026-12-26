@@ -46,6 +46,17 @@ Student roster details (program, year, archived, corrected names) require [`2026
 
 Program and year in payment and attendance lists come from [`20261223020000_settings_roster_details.sql`](../supabase/migrations/20261223020000_settings_roster_details.sql). It needs `20261223010000` first and only replaces `admin_read_settings_roster`, keeping its signature, owner, OID and `service_role`-only execute right. It can run while the current app is in use, because that app ignores the two new fields. The updated app also works before it is applied and treats both fields as blank. It waits at most five seconds for a lock, then rolls back. After applying, confirm the OID and roster count are unchanged and that `anon` and `authenticated` still have no execute right.
 
+#### Checked payment close-out and term-scoped creation
+
+Deploy the database changes first. Verify the inventory through `20261223020000` and rehearse both transactions with synthetic data before an authorized rollout. Neither migration rewrites existing rows. Both use plain `CREATE`, so verify migration history before retrying a failed release.
+
+1. Apply [`20261224010000_payment_close_checked.sql`](../supabase/migrations/20261224010000_payment_close_checked.sql). The new invoker RPC calls the existing collection function under its payable lock. A stale version or mismatched verified, remitted or variance amount rolls back the close and audit writes. Confirm that only the service role among API roles can execute the new signature.
+2. Apply [`20261224020000_guard_current_term_creates.sql`](../supabase/migrations/20261224020000_guard_current_term_creates.sql). Confirm both insert triggers are enabled on `expenses` and `official_records`. Trigger creation takes write-conflicting locks. Use a short session lock timeout and a quiet window. If lock acquisition times out, roll back that transaction and retry later. A zero-interruption rollout cannot be guaranteed.
+3. Refresh the PostgREST schema cache and confirm the checked RPC is discoverable. In rehearsal, verify the gateway forwards `x-admin-current-term` into `request.headers` on both creates. A changed term must return `PT409` with no insert or audit entry. Headerless historical imports and Trash restores remain supported.
+4. Cut traffic to the updated application and drain old servers before relying on either guard. Keep close-out and these two creates paused during mixed-version traffic if the guards must hold throughout. Old servers can still close through the legacy function or insert without the header. Stale browser tabs must reload and review again. Never retry a checked close through the old RPC.
+
+For rollback, leave the additive SQL installed, revert the application, and keep affected writes paused until the safeguards are restored or an authorized operator accepts the older behavior. Reconcile uncertain outcomes from the stored result before resubmitting anything.
+
 ### Historical baseline (2026-09-28)
 
 This inventory and the applied-state notes below describe September 28, 2026 only. For any current review or apply, use [Current release verification](#current-release-verification) above.

@@ -96,15 +96,22 @@ function availableSteps(tour: TourDef, isSuperAdmin: boolean): TourStep[] {
         continue;
       const help = settingsContent[id];
       if (help) visible.push({ ...step, title: help.title, body: help.what });
-    } else if (target.dataset.tour === "dashboard-welcome" &&
-        (!firstVisibleTarget("[data-tour='dashboard-meetings']") ||
-         !firstVisibleTarget("[data-tour='dashboard-spending']"))) {
-      visible.push({ ...step, body: "Only sections available to your account appear here. Ask a council administrator if you need more access." });
+    } else if (
+      target.dataset.tour === "dashboard-welcome" &&
+      (!firstVisibleTarget("[data-tour='dashboard-meetings']") ||
+        !firstVisibleTarget("[data-tour='dashboard-spending']"))
+    ) {
+      visible.push({
+        ...step,
+        body: "Only sections you can access appear here. Ask a council administrator for more access.",
+      });
     } else {
       visible.push(step);
     }
   }
-  const pageStep = visible.some((step) => !["[data-tour='nav-current']", "[data-tour='topbar-help']"].includes(step.target));
+  const pageStep = visible.some(
+    (step) => !["[data-tour='nav-current']", "[data-tour='topbar-help']"].includes(step.target),
+  );
   return pageStep ? visible : [fallback];
 }
 
@@ -208,13 +215,14 @@ export function TourProvider({ children }: { children: ReactNode }) {
     markDone(storageKey);
     if (modal) {
       requestAnimationFrame(() => {
-        const opener = useOpener?.isConnected && useOpener !== document.body
-          ? useOpener
-          : document.querySelector<HTMLElement>("[data-tour='topbar-help'], #admin-page-title");
+        const opener =
+          useOpener?.isConnected && useOpener !== document.body
+            ? useOpener
+            : document.querySelector<HTMLElement>("[data-tour='topbar-help'], #admin-page-title");
         opener?.focus({ preventScroll: true });
       });
     }
-  }, [markDone, storageKey, modal]);
+  }, [markDone, storageKey, modal, setActive, setRect]);
 
   const begin = useCallback(
     (manual = false) => {
@@ -233,7 +241,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setActive(true);
       return true;
     },
-    [tour, identity.isSuperAdmin],
+    [
+      tour,
+      identity.isSuperAdmin,
+      setVisibleSteps,
+      setIndex,
+      setRect,
+      setPopStyle,
+      setModal,
+      setActive,
+    ],
   );
 
   const start = useCallback(
@@ -341,8 +358,13 @@ export function TourProvider({ children }: { children: ReactNode }) {
     window.addEventListener("resize", onScroll);
     const observer = new MutationObserver(onScroll);
     const host = popRef.current?.closest(".adm-tour")?.previousElementSibling;
-    if (host) observer.observe(host, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ["hidden", "aria-hidden", "class", "style", "data-tour"] });
+    if (host)
+      observer.observe(host, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["hidden", "aria-hidden", "class", "style", "data-tour"],
+      });
     return () => {
       observer.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
@@ -387,12 +409,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         {children}
       </div>
       {active && step ? (
-        <div
-          className="adm-tour"
-          role="dialog"
-          aria-modal={modal}
-          aria-label={`Tour: ${page}`}
-        >
+        <div className="adm-tour" role="dialog" aria-modal={modal} aria-label={`Tour: ${page}`}>
           <div
             className="adm-tour__mask"
             style={{ top: 0, left: 0, right: 0, height: top }}

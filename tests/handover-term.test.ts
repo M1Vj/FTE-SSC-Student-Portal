@@ -27,7 +27,11 @@ const reads = vi.hoisted(() => ({
         docDate: "2026-05-01",
       },
     ]),
-    getCurrentTerm: vi.fn(async () => ({ id: "midyear", academicYear: "2031-2032", semester: "Midyear" })),
+    getCurrentTerm: vi.fn(async () => ({
+      id: "midyear",
+      academicYear: "2031-2032",
+      semester: "Midyear",
+    })),
   },
 }));
 vi.mock("server-only", () => ({}));

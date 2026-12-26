@@ -88,7 +88,9 @@ export function SettingsTabs({
               {item.id === activeTab && help ? (
                 <details data-tour="settings-help" data-help-id={helpId}>
                   <summary className="admin-settings-section-link">About {help.title}</summary>
-                  <p className="admin-settings-hint">{help.what} {help.publicSees}</p>
+                  <p className="admin-settings-hint">
+                    {help.what} {help.publicSees}
+                  </p>
                 </details>
               ) : null}
               {panels[item.id]}

@@ -328,7 +328,9 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
     expect(mocks.router.push).not.toHaveBeenCalled();
     await fill('[data-smtp-field="host"] input', "new.example.invalid");
     expect(button("Save email settings").disabled).toBe(true);
-    expect(document.body.textContent).toContain("settings stay in use until you save a replacement");
+    expect(document.body.textContent).toContain(
+      "settings stay in use until you save a replacement",
+    );
     await act(async () => reject(new Error("lost response")));
     expect(document.body.textContent).toContain("could not be confirmed");
     await render(null);

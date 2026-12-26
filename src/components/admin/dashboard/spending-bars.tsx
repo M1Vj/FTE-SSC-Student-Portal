@@ -54,12 +54,12 @@ export function SpendingBars({
           {unavailable
             ? "Spending is temporarily unavailable."
             : !hasCurrentTerm
-            ? "No current term is set."
-            : hasLoggedExpenses
-              ? termScoped
-                ? "No spending this term yet."
-                : "No positive spending to chart. Open finances to review logged expenses."
-              : "No spending recorded yet."}
+              ? "No current term is set."
+              : hasLoggedExpenses
+                ? termScoped
+                  ? "No spending this term yet."
+                  : "No positive spending to chart. Open finances to review logged expenses."
+                : "No spending recorded yet."}
         </p>
       ) : (
         <ScrollRegion label="Spending by category">

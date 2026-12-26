@@ -32,7 +32,9 @@ export function UpcomingMeetings({
     >
       {meetings.length === 0 ? (
         <p className="dash-quiet" role="status">
-          {unavailable ? "Meetings are temporarily unavailable." : "No meetings scheduled from today onward."}
+          {unavailable
+            ? "Meetings are temporarily unavailable."
+            : "No meetings scheduled from today onward."}
         </p>
       ) : (
         <ScrollRegion label="Next meetings list">

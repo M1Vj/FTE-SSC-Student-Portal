@@ -124,7 +124,9 @@ describe("excuse Supabase transport boundaries with fake transport only", () => 
   it("does not start a new removal when an attachment expires after the officer chose resume", async () => {
     const { event, excuse } = expiredAttachment();
     mock.db.mockResolvedValueOnce([{ data: excuse }]);
-    await expect(purgeExpiredExcuseAttachments(event.code, "officer", true)).resolves.toEqual({ removed: 0 });
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer", true)).resolves.toEqual({
+      removed: 0,
+    });
     expect(mock.db).toHaveBeenCalledTimes(1);
   });
   it("resumes only audited, detached files without replaying a purge or recounting absence", async () => {

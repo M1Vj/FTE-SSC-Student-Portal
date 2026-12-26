@@ -57,12 +57,14 @@ export function AttentionList({
           Could not check {missing.join(", ")}. The task list may be incomplete.
         </p>
       ) : null}
-      {items.length === 0 ? missing.length === 0 && (
-        <p className="dash-quiet" role="status">
-          {dashboardOnly
-            ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."
-            : "Nothing needs your attention."}
-        </p>
+      {items.length === 0 ? (
+        missing.length === 0 && (
+          <p className="dash-quiet" role="status">
+            {dashboardOnly
+              ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."
+              : "Nothing needs your attention."}
+          </p>
+        )
       ) : (
         <ScrollRegion label="To do items">
           <ul className="dash-todo-list">

@@ -316,7 +316,7 @@ describe.skipIf(!jsdom)("mounted officer recovery", () => {
       root.render(
         h(OfficerDirectory, {
           publication: CURRENT_PUBLICATION,
-          term: PUBLIC_TERMS[0]!,
+          term: { ...PUBLIC_TERMS[0], isCurrent: true },
         }),
       ),
     );

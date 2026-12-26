@@ -78,10 +78,20 @@ export async function POST(request: Request) {
     const code = text(input.code, "Event code", 32);
     if (input.action === "decide")
       return Response.json(await decideExcuse(code, input, guard.data.actor), { headers });
-    if (input.action === "purge-expired-attachments" || input.action === "resume-attachment-cleanup")
-      return Response.json(await purgeExpiredExcuseAttachments(code, guard.data.actor, input.action === "resume-attachment-cleanup"), {
-        headers,
-      });
+    if (
+      input.action === "purge-expired-attachments" ||
+      input.action === "resume-attachment-cleanup"
+    )
+      return Response.json(
+        await purgeExpiredExcuseAttachments(
+          code,
+          guard.data.actor,
+          input.action === "resume-attachment-cleanup",
+        ),
+        {
+          headers,
+        },
+      );
     throw new Error("Unknown action.");
   } catch (error) {
     return Response.json(

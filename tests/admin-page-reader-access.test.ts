@@ -25,7 +25,13 @@ const state = vi.hoisted(() => ({
     listMeetings: vi.fn(async () => []),
     listAttendanceOptions: vi.fn(async () => []),
     getFundsSummary: vi.fn(async () => ({ availableCents: 999999 })),
-    getCurrentTerm: vi.fn(async () => null),
+    getCurrentTerm: vi.fn(async () => ({
+      id: "term-1",
+      academicYear: "2026-2027",
+      semester: "First Semester",
+      startsOn: "2026-08-01",
+      endsOn: "2026-12-31",
+    })),
     listAudit: vi.fn(async () => [
       {
         id: "allowed-audit",
@@ -35,7 +41,7 @@ const state = vi.hoisted(() => ({
         entityId: "REC-ALLOWED",
         occurredAt: "2026-09-29T00:00:00Z",
         before: null,
-        after: null,
+        after: { title: "Minutes at creation" },
         reason: null,
         requestId: "allowed",
       },
@@ -100,9 +106,10 @@ describe("admin server page data boundaries", () => {
     const { default: page } = await import("../app/(admin)/admin/page");
     const serialized = JSON.stringify(await page());
     expect(serialized).toContain("Record awaiting review");
-    // An unresolved actor address is anonymized; the action and authorized
-    // entity name must still survive the server→client hop.
-    expect(serialized).toContain("Someone added Record awaiting review");
+    // The task uses today's title. The cross-term feed may only name this
+    // record from its own audit snapshot, even if a current ID matches.
+    expect(serialized).toContain("Someone added Minutes at creation");
+    expect(serialized).not.toContain("Someone added Record awaiting review");
     expect(serialized).not.toContain("record-editor");
     expect(serialized).not.toContain("record-editor@example.test");
     expect(serialized).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
@@ -115,7 +122,7 @@ describe("admin server page data boundaries", () => {
     ]) {
       expect(serialized).not.toContain(marker);
     }
-    expect(state.store.listRecords).toHaveBeenCalledOnce();
+    expect(state.store.listRecords).toHaveBeenCalledExactlyOnceWith("term-1");
     for (const read of [
       state.store.listMessages,
       state.store.listProjects,

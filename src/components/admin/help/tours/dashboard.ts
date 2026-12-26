@@ -12,7 +12,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='dashboard-todo']",
       title: "To do",
-      body: "This list covers up to six tasks in sections you can use. Open an item to review it.",
+      body: "Review up to six tasks from sections you can access.",
     },
     {
       target: "[data-tour='dashboard-spending']",
@@ -22,7 +22,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='dashboard-activity']",
       title: "Recent activity",
-      body: "This feed groups changes across terms. When available, View all shows up to 50 actions you can see from the latest 200.",
+      body: "View up to 50 permitted changes across terms from the latest 200.",
     },
     {
       target: "[data-tour='nav-current']",

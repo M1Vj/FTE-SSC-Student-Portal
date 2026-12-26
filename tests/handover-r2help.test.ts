@@ -25,13 +25,19 @@ vi.mock("next/navigation", () => ({ usePathname: () => state.path, unstable_reth
 vi.mock("@/server/admin/get-store", () => ({ getAdminStore: () => state.store }));
 vi.mock("@/server/admin/permissions", () => ({
   requireAdminSection: async () => ({
-    sections: state.sections, isSuperAdmin: false, displayName: "Officer", email: "",
+    sections: state.sections,
+    isSuperAdmin: false,
+    displayName: "Officer",
+    email: "",
   }),
 }));
 
 const term = {
-  id: "first", semester: "Midyear", academicYear: "2030-2031",
-  startsOn: "2030-05-01", endsOn: "2030-07-01",
+  id: "first",
+  semester: "Midyear",
+  academicYear: "2030-2031",
+  startsOn: "2030-05-01",
+  endsOn: "2030-07-01",
 };
 const render = async () => renderToStaticMarkup(await Dashboard());
 const { store } = state;
@@ -49,8 +55,14 @@ describe("dashboard read boundaries", () => {
       { id: "inbox", topic: "Library", sender: "Reader", status: "New", date: "2030-06-05" },
     ]);
     store.listExpenses.mockResolvedValue([
-      { receipt: "1", category: "Books", description: "Manual", amountCents: 100,
-        status: "Approved", transactedOn: "2030-06-01" },
+      {
+        receipt: "1",
+        category: "Books",
+        description: "Manual",
+        amountCents: 100,
+        status: "Approved",
+        transactedOn: "2030-06-01",
+      },
     ]);
     store.getFundsSummary.mockResolvedValue({ availableCents: 25600 });
     store.listAudit.mockResolvedValue([]);
@@ -100,10 +112,16 @@ describe("dashboard read boundaries", () => {
   });
 
   it("never labels historical receipts with a current term namesake", async () => {
-    store.listAudit.mockResolvedValue([{
-      id: "audit", action: "expense.publish", entityType: "expense", entityId: "1",
-      actor: "editor@example.invalid", occurredAt: "2024-06-01T12:00:00Z",
-    }]);
+    store.listAudit.mockResolvedValue([
+      {
+        id: "audit",
+        action: "expense.publish",
+        entityType: "expense",
+        entityId: "1",
+        actor: "editor@example.invalid",
+        occurredAt: "2024-06-01T12:00:00Z",
+      },
+    ]);
     const html = await render();
     expect(html).toContain("Someone published an expense");
     expect(html).not.toMatch(/published Manual|editor@/);
@@ -114,10 +132,33 @@ describe("dashboard read boundaries", () => {
 function settings(superAdmin: boolean) {
   return h(SettingsTabs, {
     activeTab: superAdmin ? "accounts" : "homepage",
-    capabilities: { canManageTerms: superAdmin, canManageAccounts: superAdmin, canManageEmail: superAdmin },
-    dirty: { homepage: false, lists: false, footer: false, terms: false, history: false, "attendance-privacy": false },
-    onChange: vi.fn(), disabled: false, action: null, renderSiteForm: children => children,
-    panels: { homepage: null, lists: null, footer: null, terms: null, history: null, "attendance-privacy": null, accounts: null, email: null },
+    capabilities: {
+      canManageTerms: superAdmin,
+      canManageAccounts: superAdmin,
+      canManageEmail: superAdmin,
+    },
+    dirty: {
+      homepage: false,
+      lists: false,
+      footer: false,
+      terms: false,
+      history: false,
+      "attendance-privacy": false,
+    },
+    onChange: vi.fn(),
+    disabled: false,
+    action: null,
+    renderSiteForm: (children) => children,
+    panels: {
+      homepage: null,
+      lists: null,
+      footer: null,
+      terms: null,
+      history: null,
+      "attendance-privacy": null,
+      accounts: null,
+      email: null,
+    },
   });
 }
 
@@ -132,7 +173,11 @@ it("limits contextual settings help to the active permitted panel", () => {
 
 function Replay() {
   const tour = useTour();
-  return h("button", { id: "replay", disabled: !tour.available, onClick: () => tour.start() }, "Replay");
+  return h(
+    "button",
+    { id: "replay", disabled: !tour.available, onClick: () => tour.start() },
+    "Replay",
+  );
 }
 
 const jsdom = process.env.FTE_JSDOM_MODULE;
@@ -140,12 +185,15 @@ describe.skipIf(!jsdom)("manual tours", () => {
   let root: Root;
   let win: Window & typeof globalThis;
   const frames = new Map<number, FrameRequestCallback>();
-  const button = (name: string) => [...document.querySelectorAll("button")].find(el => el.textContent === name)!;
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find((el) => el.textContent === name)!;
   const dialog = () => document.querySelector("[role=dialog]");
   async function flush() {
     const callbacks = [...frames.values()];
     frames.clear();
-    await act(async () => { for (const cb of callbacks) cb(0); });
+    await act(async () => {
+      for (const cb of callbacks) cb(0);
+    });
   }
   async function click(name: string) {
     await act(async () => button(name).click());
@@ -154,24 +202,41 @@ describe.skipIf(!jsdom)("manual tours", () => {
   }
   async function mount(path: string, superAdmin = false) {
     state.path = path;
-    const children = h(TourProvider, { children: [
-      h(Replay, { key: "trigger" }),
-      h("div", { key: "page" }, path === "/admin/settings" ? settings(superAdmin) : null),
-    ] });
-    await act(async () => root.render(h(AdminIdentityProvider, {
-      identity: { displayName: "Officer", email: "", isSuperAdmin: superAdmin }, children,
-    })));
+    const children = h(TourProvider, {
+      children: [
+        h(Replay, { key: "trigger" }),
+        h("div", { key: "page" }, path === "/admin/settings" ? settings(superAdmin) : null),
+      ],
+    });
+    await act(async () =>
+      root.render(
+        h(AdminIdentityProvider, {
+          identity: { displayName: "Officer", email: "", isSuperAdmin: superAdmin },
+          children,
+        }),
+      ),
+    );
     button("Replay").focus();
     await click("Replay");
   }
   beforeEach(async () => {
     const { JSDOM } = await import(/* @vite-ignore */ jsdom!);
     win = new JSDOM("<main></main>", { url: "https://example.invalid/admin" }).window;
-    for (const key of ["window", "document", "getComputedStyle", "HTMLElement", "MutationObserver", "Node"] as const)
+    for (const key of [
+      "window",
+      "document",
+      "getComputedStyle",
+      "HTMLElement",
+      "MutationObserver",
+      "Node",
+    ] as const)
       vi.stubGlobal(key, win[key]);
     let id = 0;
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.set(++id, cb); return id; });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.set(++id, cb);
+      return id;
+    });
     vi.stubGlobal("cancelAnimationFrame", (key: number) => frames.delete(key));
     win.HTMLElement.prototype.scrollIntoView = vi.fn();
     win.HTMLElement.prototype.getBoundingClientRect = () => new win.DOMRect(30, 60, 200, 30);
@@ -195,19 +260,26 @@ describe.skipIf(!jsdom)("manual tours", () => {
     expect(document.activeElement).toBe(button("Replay"));
     await click("Replay");
     expect(dialog()).toBeTruthy();
-    await act(async () => { document.activeElement?.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
     await flush();
     expect(dialog()).toBeNull();
     expect(win.localStorage.getItem("fte-admin-tours-off")).toBe("1");
   });
 
-  it.each([false, true])("explains only the active settings tab for superAdmin=%s", async (admin) => {
-    await mount("/admin/settings", admin);
-    expect(dialog()?.textContent).toContain("Settings sections");
-    await click("Next");
-    expect(dialog()?.textContent).toContain(admin ? "setup link" : "public site tabs");
-    if (!admin) expect(dialog()?.textContent).not.toMatch(/setup link|Officer accounts|SMTP/);
-    await click("Done");
-    expect(document.activeElement).toBe(button("Replay"));
-  });
+  it.each([false, true])(
+    "explains only the active settings tab for superAdmin=%s",
+    async (admin) => {
+      await mount("/admin/settings", admin);
+      expect(dialog()?.textContent).toContain("Settings sections");
+      await click("Next");
+      expect(dialog()?.textContent).toContain(admin ? "setup link" : "public site tabs");
+      if (!admin) expect(dialog()?.textContent).not.toMatch(/setup link|Officer accounts|SMTP/);
+      await click("Done");
+      expect(document.activeElement).toBe(button("Replay"));
+    },
+  );
 });

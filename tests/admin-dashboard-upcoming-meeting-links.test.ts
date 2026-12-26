@@ -58,7 +58,9 @@ describe.skipIf(!jsdomModule)("dashboard upcoming meeting links", () => {
 
   it("keeps the list link but shows no meeting-specific link when empty", async () => {
     const card = await render([]);
-    expect(card.querySelector('[role="status"]')?.textContent).toBe("No meetings scheduled from today onward.");
+    expect(card.querySelector('[role="status"]')?.textContent).toBe(
+      "No meetings scheduled from today onward.",
+    );
     const links = card.querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].textContent).toBe("All meetings");

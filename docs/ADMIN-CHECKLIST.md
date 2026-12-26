@@ -51,26 +51,26 @@ Everywhere                                         | Everywhere                 
 Dashboard                                          | /admin                          | 39       | 0       | 9/54    | 9/54    | 9/54    | 7/54
 Messages                                           | /admin/messages                 | 28       | 0       | 3/32    | 3/32    | 0/32    | 0/32
 Projects                                           | /admin/projects                 | 84       | 3       | 6/101   | 6/101   | 6/101   | 6/101
-Edit Project                                       | /admin/projects/[slug]/edit     | 142      | 1       | 13/158  | 2/158   | 2/158   | 0/158
-Events                                             | /admin/events                   | 20       | 1       | 0/25    | 0/25    | 0/25    | 0/25
-Event attendance                                   | /admin/event-attendance         | 22       | 0       | 0/23    | 0/23    | 0/23    | 0/23
+Edit Project                                       | /admin/projects/[slug]/edit     | 145      | 2       | 13/162  | 2/162   | 2/162   | 0/162
+Events                                             | /admin/events                   | 21       | 1       | 0/26    | 0/26    | 0/26    | 0/26
+Event attendance                                   | /admin/event-attendance         | 23       | 0       | 0/24    | 0/24    | 0/24    | 0/24
 Clearance                                          | /admin/clearance                | 16       | 0       | 0/25    | 0/25    | 0/25    | 0/25
 Clearance operator setup                           | /admin/clearance/setup          | 13       | 0       | 0/15    | 0/15    | 0/15    | 0/15
 Clearance signing offices (compatibility redirect) | /admin/clearance/setup/offices  | 1        | 0       | 0/2     | 0/2     | 0/2     | 0/2
 Private clearance slip                             | /admin/clearance/print/[caseId] | 8        | 0       | 0/10    | 0/10    | 0/10    | 0/10
-Finances                                           | /admin/finances                 | 86       | 7       | 7/103   | 7/103   | 7/103   | 0/103
-Payments                                           | /admin/payments                 | 36       | 0       | 0/37    | 0/37    | 0/37    | 0/37
+Finances                                           | /admin/finances                 | 87       | 7       | 7/104   | 7/104   | 7/104   | 0/104
+Payments                                           | /admin/payments                 | 38       | 0       | 0/39    | 0/39    | 0/39    | 0/39
 Records                                            | /admin/records                  | 85       | 6       | 5/103   | 5/103   | 5/103   | 0/103
 Meetings                                           | /admin/meetings                 | 39       | 2       | 8/44    | 8/44    | 8/44    | 0/44
 Officers                                           | /admin/officers                 | 70       | 7       | 5/83    | 5/83    | 0/83    | 0/83
-Settings                                           | /admin/settings                 | 147      | 2       | 11/165  | 11/165  | 0/165   | 0/165
+Settings                                           | /admin/settings                 | 149      | 2       | 11/167  | 11/167  | 0/167   | 0/167
 Officer accounts                                   | /admin/settings?tab=accounts    | 8        | 0       | 0/10    | 0/10    | 0/10    | 0/10
-Student roster                                     | /admin/roster                   | 56       | 3       | 0/66    | 0/66    | 0/66    | 0/66
-Admin implementation map                           | Behind the scenes               | 84       | 0       | 9/93    | 8/93    | 0/93    | 2/93
+Student roster                                     | /admin/roster                   | 60       | 4       | 0/71    | 0/71    | 0/71    | 0/71
+Admin implementation map                           | Behind the scenes               | 86       | 0       | 9/95    | 8/95    | 0/95    | 2/95
 UI kit                                             | /admin/ui-kit                   | 45       | 0       | 0/54    | 0/54    | 0/54    | 0/54
 Approvals                                          | /admin/approvals                | 22       | 3       | 0/27    | 0/27    | 0/27    | 0/27
-Trash                                              | /admin/trash                    | 16       | 3       | 0/21    | 0/21    | 0/21    | 0/21
-Total                                              | —                               | 1318     | 48      | 94/1534 | 73/1534 | 44/1534 | 17/1534
+Trash                                              | /admin/trash                    | 20       | 3       | 0/25    | 0/25    | 0/25    | 0/25
+Total                                              | —                               | 1338     | 50      | 94/1556 | 73/1556 | 44/1556 | 17/1556
 ```
 
 Progress fractions count DONE marks over every page, region, dialog, and element; the Elements and Dialogs columns count only those node types.
@@ -698,7 +698,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D-101 | Dashboard | heading | Dashboard | Names the /admin page in the shell top bar. | — | ☐ | ☐ | ☐ | ☐ | DashboardTitle calls usePageTitle so the shell top bar shows the single h1; the page body carries no duplicate title or introduction.<br>Options: h1<br>Source: src/components/admin/dashboard/dashboard-title.tsx#DashboardTitle |
 | D-102 | Time-aware greeting with the signed-in name | text | Time-aware greeting with the signed-in name | Greets the signed-in officer above the grid, outside any surface. | — | ☐ | ☐ | ☐ | ☐ | Rendered by app/(admin)/admin/page.tsx#AdminDashboardPage from dashboard-data#greetingLine using the Asia/Manila time of day and the first name from requireAdminSection displayName.<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
-| D-103 | Manila date and current term line | text | Manila date and current term line | Shows the weekday, day, month and current term under the greeting. | — | ☐ | ☐ | ☐ | ☐ | Rendered by app/(admin)/admin/page.tsx#AdminDashboardPage from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. Failed term reads reach the route error boundary.<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
+| D-103 | Manila date and current term line | text | Manila date and current term line | Shows the weekday, day, month and current term under the greeting. | — | ☐ | ☐ | ☐ | ☐ | Rendered by app/(admin)/admin/page.tsx#AdminDashboardPage from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If the term cannot be read or changes during loading, the dashboard hides term-specific tasks, meetings and figures. Permitted messages and activity remain available. Reload dashboard retries the reads.<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
 | D-104 | dashboard-welcome | notice | dashboard-welcome | Anchors the first-visit guided tour to the greeting paragraph. | — | ☐ | ☐ | ☐ | ☐ | The six tour steps are configured in src/components/admin/help/tours/dashboard.ts; this anchor is the first stop.<br>Options: data-tour=dashboard-welcome; carries the dash-greeting paragraph<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
 | D-01 | Page title | feature | Page title | Tracks the existing review status for this dashboard feature. | — | ✅ | ✅ | ✅ | ✅ | The shell top bar names the page Dashboard with no duplicate title in the body.<br>Names the page in the top bar and greets the signed-in officer.<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
 | D-06 | Welcome tour | feature | Welcome tour | Tracks the existing review status for this dashboard feature. | — | ✅ | ✅ | ✅ | ✅ | The desktop tour walks Welcome, To do, Spending, Recent activity, Menu and Help in six steps. On phones the hidden Menu target is safely skipped, leaving five steps.<br>Welcomes first-time officers with the six-step guided tour.<br>Source: app/(admin)/admin/page.tsx#AdminDashboardPage |
@@ -1186,7 +1186,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: The route reads the project, project list, officers, expenses, and records before rendering the editor.<br>Historical G2 crawl: Project Basa showed 540 visible main words at 390x844 with no horizontal overflow; at 768x1024 and 1440x900 its scroll width was 1487px and overflowed. Captures reported console errors; runtime was not rechecked for this package.<br>During current EDIT verification, the 3002 sandbox route loaded the editor and /access returned 200. Browser captures at 320, 390, 768, 1024 and 1440 reported document width equal to the viewport; the page was not checked against the owner server.
 
-Elements listed: 142 (1 dialogs)
+Elements listed: 145 (2 dialogs)
 
 ### Region: Project heading and section navigation
 
@@ -1250,13 +1250,26 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | E-132 | Who can see it | heading | Who can see it | Labels the project-page visibility section. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-133 | Public page | switch | Public page | Controls whether visitors can open the project's page; its hint says the card remains visible but greyed out when off. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-134 | Show amount, timeline and committee on the card | switch | Show amount, timeline and committee on the card | Controls whether the project card displays those details. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-135 | Public page visibility error | error message | Public page visibility error | Shows a field error for the public-page switch when one is returned. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-136 | Card details visibility error | error message | Card details visibility error | Shows a field error for the card-details switch when one is returned. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-137 | Reason for hiding public details | textarea | Reason for hiding public details | Appears when hiding the public page or card details; requires 10 to 500 characters and is saved with the visibility change. | Saves to site | ☐ | ☐ | ☐ | ☐ | The reason travels with the visibility write; the store refuses to hide a public page without one.<br>Source: src/components/admin/projects/project-editor-client.tsx |
-| E-138 | Public page hidden history | text | Public page hidden history | Shows Public page hidden with the saved reason in the project history after hiding. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/history.ts |
+| E-133 | Public page | switch | Public page | Turning this off hides the separate page and keeps the published card visible. Saving either switch leaves a draft private. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-134 | Show amount, timeline and committee on the card | switch | Show amount, timeline and committee on the card | The saved choice applies when Public page is off. With the page on, visitors can open the card details either way. Amount masking still applies. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-135 | Publish project | button | Publish project | Opens a confirmation for a saved draft. Save or discard pending changes first. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-D2 | Publish this project? | dialog | Publish this project? | Explains when students can see the card and whether the saved settings enable a separate page. | — | ☐ | ☐ | ☐ | ☐ | Opened by E-135.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+| E-138 | Public page visibility error | error message | Public page visibility error | Shows a field error for the public-page switch when one is returned. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-139 | Card details visibility error | error message | Card details visibility error | Shows a field error for the card-details switch when one is returned. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-140 | Reason for hiding public details | textarea | Reason for hiding public details | Appears when hiding the public page or card details; requires 10 to 500 characters and is saved with the visibility change. | Saves to site | ☐ | ☐ | ☐ | ☐ | The reason travels with the visibility write; the store refuses to hide a public page without one.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+| E-141 | Public page hidden history | text | Public page hidden history | Shows Public page hidden with the saved reason in the project history after hiding. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/history.ts |
 | E-04 | Public page visibility switches | feature | Public page visibility switches | Choose whether visitors can open the page and whether the card shows amount, timeline and committee; save both with the project form. | Saves to site | ✅ | ⚠️ | ⚠️ | ☐ | Project fields use updateProjectAction and visibility uses the existing guarded project API in the same Save changes flow. The browser check confirmed the switch stays changed after a partial visibility failure, retry succeeds, and the saved value survives reload; the editor-scoped toast position keeps Save changes clickable.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+
+#### Dialog: Publish this project?
+
+Explains when students can see the card and whether the saved settings enable a separate page. (opened by `E-135`).
+Source: src/components/admin/projects/project-editor-client.tsx
+Status: [ ☐ ☐ ☐ ☐ ]
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| E-136 | Cancel | button | Cancel | Closes the confirmation without publishing. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-137 | Publish project | button | Publish project | Publishes the saved version after validation. If the outcome is uncertain, reload to check the saved project. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: UN Sustainable Development Goals (SDGs) and custom tags
 
@@ -1266,18 +1279,18 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-139 | UN Sustainable Development Goals (SDGs) | heading | UN Sustainable Development Goals (SDGs) | Labels the goal picker. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-140 | Pick up to 5 goals this project supports. | text | Pick up to 5 goals this project supports. | Explains the goal selection limit. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-141 | UN Sustainable Development Goals (SDGs) | checkbox | UN Sustainable Development Goals (SDGs) | Shows a checkbox grid; an officer may select up to five of the listed goals. | On screen only | ☐ | ☐ | ☐ | ☐ | The source offers 17 of the 17 UN Sustainable Development Goals; this control is a checkbox grid, not a select. Each label shows its goal number and short name; goal names and numbers come from src/components/admin/projects/sdgs.ts.<br>Options: 1 No Poverty; 2 Zero Hunger; 3 Good Health and Well-Being; 4 Quality Education; 5 Gender Equality; 6 Clean Water and Sanitation; 7 Affordable and Clean Energy; 8 Decent Work and Economic Growth; 9 Industry, Innovation and Infrastructure; 10 Reduced Inequalities; 11 Sustainable Cities and Communities; 12 Responsible Consumption and Production; 13 Climate Action; 14 Life Below Water; 15 Life on Land; 16 Peace, Justice and Strong Institutions; 17 Partnerships for the Goals<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-142 | Selected goal count | text | Selected goal count | Shows the current number selected out of five. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-143 | SDG selection limit | error message | SDG selection limit | When a sixth goal is selected, says "You can pick up to 5 goals." | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-144 | Custom tags | input(text) | Custom tags | Stages a tag locally; Enter adds it when it is non-empty, no longer than 24 characters, unique, and below the eight-tag limit. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Press Enter to add a tag. Use up to 8 tags, 24 characters each.<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-145 | Tag length validation | error message | Tag length validation | When a tag is longer than 24 characters, asks the officer to shorten it. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-146 | Tag count validation | error message | Tag count validation | When eight tags already exist, says no more than eight can be added. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-147 | Duplicate tag validation | error message | Duplicate tag validation | When a case-insensitive duplicate is added, says that the tag is already added. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-148 | Added tags | list | Added tags | Lists tags currently staged in the editor; the list is absent when empty. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-149 | Added tag template | list item template | Added tag template | Shows one staged tag with a remove button. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per staged tag, up to 8.<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
-| E-150 | Remove tag | icon button | Remove tag | Removes the named tag from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-142 | UN Sustainable Development Goals (SDGs) | heading | UN Sustainable Development Goals (SDGs) | Labels the goal picker. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-143 | Pick up to 5 goals this project supports. | text | Pick up to 5 goals this project supports. | Explains the goal selection limit. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-144 | UN Sustainable Development Goals (SDGs) | checkbox | UN Sustainable Development Goals (SDGs) | Shows a checkbox grid; an officer may select up to five of the listed goals. | On screen only | ☐ | ☐ | ☐ | ☐ | The source offers 17 of the 17 UN Sustainable Development Goals; this control is a checkbox grid, not a select. Each label shows its goal number and short name; goal names and numbers come from src/components/admin/projects/sdgs.ts.<br>Options: 1 No Poverty; 2 Zero Hunger; 3 Good Health and Well-Being; 4 Quality Education; 5 Gender Equality; 6 Clean Water and Sanitation; 7 Affordable and Clean Energy; 8 Decent Work and Economic Growth; 9 Industry, Innovation and Infrastructure; 10 Reduced Inequalities; 11 Sustainable Cities and Communities; 12 Responsible Consumption and Production; 13 Climate Action; 14 Life Below Water; 15 Life on Land; 16 Peace, Justice and Strong Institutions; 17 Partnerships for the Goals<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-145 | Selected goal count | text | Selected goal count | Shows the current number selected out of five. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-146 | SDG selection limit | error message | SDG selection limit | When a sixth goal is selected, says "You can pick up to 5 goals." | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-147 | Custom tags | input(text) | Custom tags | Stages a tag locally; Enter adds it when it is non-empty, no longer than 24 characters, unique, and below the eight-tag limit. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Press Enter to add a tag. Use up to 8 tags, 24 characters each.<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-148 | Tag length validation | error message | Tag length validation | When a tag is longer than 24 characters, asks the officer to shorten it. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-149 | Tag count validation | error message | Tag count validation | When eight tags already exist, says no more than eight can be added. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-150 | Duplicate tag validation | error message | Duplicate tag validation | When a case-insensitive duplicate is added, says that the tag is already added. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-151 | Added tags | list | Added tags | Lists tags currently staged in the editor; the list is absent when empty. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-152 | Added tag template | list item template | Added tag template | Shows one staged tag with a remove button. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per staged tag, up to 8.<br>Source: src/components/admin/projects/editor/sdg-section.tsx |
+| E-153 | Remove tag | icon button | Remove tag | Removes the named tag from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/sdg-section.tsx |
 | E-06 | UN Sustainable Development Goals and custom tags | feature | UN Sustainable Development Goals and custom tags | Offers all 17 official numbered goal names, blocks a sixth selection, and lets officers stage up to eight removable tags. | — | ✅ | ⚠️ | ⚠️ | ☐ | The grid uses official UN colors and short names and changes from two columns below 768px, to three columns at 768–1023px, to four columns at 1024px and wider. Browser interaction verified all 17 labels, a five-goal cap, the inline limit message and tag removal. The current DAL does not persist custom tags; the form warns that tags cannot yet be saved.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Objectives
@@ -1288,16 +1301,16 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-151 | Objectives | heading | Objectives | Labels the outcome section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-152 | No objectives yet. | empty state | No objectives yet. | Shows when the project has no objective rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-153 | Project objectives | list | Project objectives | Lists objective text fields in order. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-154 | Objective row template | list item template | Objective row template | Shows an objective text field and controls to move it up or down or remove it. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per objective, up to 12; Alt+ArrowUp and Alt+ArrowDown also reorder the focused row.<br>Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-155 | Objective | input(text) | Objective | Edits one objective, with a maximum of 200 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-156 | Move up | icon button | Move up | Moves the objective one position earlier; disabled for the first row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-157 | Move down | icon button | Move down | Moves the objective one position later; disabled for the last row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-158 | Remove objective | icon button | Remove objective | Removes the objective from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-159 | Add objective | button | Add objective | Adds a blank objective while fewer than 12 objectives exist. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
-| E-160 | Objective validation | error message | Objective validation | For each objective, requires 3 to 200 non-padding characters; the section also rejects more than 12 rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-154 | Objectives | heading | Objectives | Labels the outcome section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-155 | No objectives yet. | empty state | No objectives yet. | Shows when the project has no objective rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-156 | Project objectives | list | Project objectives | Lists objective text fields in order. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-157 | Objective row template | list item template | Objective row template | Shows an objective text field and controls to move it up or down or remove it. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per objective, up to 12; Alt+ArrowUp and Alt+ArrowDown also reorder the focused row.<br>Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-158 | Objective | input(text) | Objective | Edits one objective, with a maximum of 200 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-159 | Move up | icon button | Move up | Moves the objective one position earlier; disabled for the first row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-160 | Move down | icon button | Move down | Moves the objective one position later; disabled for the last row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-161 | Remove objective | icon button | Remove objective | Removes the objective from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-162 | Add objective | button | Add objective | Adds a blank objective while fewer than 12 objectives exist. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/objectives-section.tsx |
+| E-163 | Objective validation | error message | Objective validation | For each objective, requires 3 to 200 non-padding characters; the section also rejects more than 12 rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
 | E-07 | Objectives | feature | Objectives | Adds, edits, removes, and reorders up to 12 objectives with 44px controls and Alt+Arrow keyboard movement. | — | ✅ | ⚠️ | ⚠️ | ☐ | Browser interaction verified Alt+ArrowDown reorders the focused objective; screenshot review confirmed the 44px row controls. The empty-state screenshot shows No objectives yet.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Timeline and milestones
@@ -1308,24 +1321,24 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-161 | Timeline | heading | Timeline | Labels the schedule section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-162 | Start date | input(date) | Start date | Edits the project start date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-163 | End date | input(date) | End date | Edits the project end date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-164 | Start date validation | error message | Start date validation | When a non-empty start date is not a real calendar date, says to use a valid date. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
-| E-165 | End date validation | error message | End date validation | When the end date is invalid or earlier than the start date, shows the corresponding date error. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
-| E-166 | Milestones | heading | Milestones | Subheading that introduces the ordered milestone list. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-167 | No milestones yet. | empty state | No milestones yet. | Shows when no milestones are staged. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-168 | Project milestones | list | Project milestones | Lists milestone label and date pairs. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-169 | Milestone row template | list item template | Milestone row template | Shows a milestone name, date, and remove button; date blur sorts milestones by date. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per milestone, up to 20.<br>Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-170 | Milestone | input(text) | Milestone | Edits a milestone label, up to 120 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-171 | Milestone date | input(date) | Milestone date | Edits a milestone date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-172 | Remove milestone | icon button | Remove milestone | Removes that milestone from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-173 | Add milestone | button | Add milestone | Adds a blank milestone while fewer than 20 milestones exist. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-174 | Milestone validation | error message | Milestone validation | For each milestone row, requires a 3 to 120 character label and valid calendar date; a newly added blank row must be completed or removed. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
-| E-175 | Progress | heading | Progress | Subheading that introduces the percent-complete control. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-176 | Progress | input(number) | Progress | Edits a whole-number progress value from 0 to 100. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-177 | Progress preview | image | Progress preview | Shows a visual bar for the entered percentage or an empty bar when no progress is entered. | — | ☐ | ☐ | ☐ | ☐ | Accessible label says No progress entered or Progress <number> percent.<br>Source: src/components/admin/projects/editor/timeline-section.tsx |
-| E-178 | Progress validation | error message | Progress validation | When entered progress is not a whole number from 0 to 100, shows a validation message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-164 | Timeline | heading | Timeline | Labels the schedule section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-165 | Start date | input(date) | Start date | Edits the project start date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-166 | End date | input(date) | End date | Edits the project end date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-167 | Start date validation | error message | Start date validation | When a non-empty start date is not a real calendar date, says to use a valid date. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-168 | End date validation | error message | End date validation | When the end date is invalid or earlier than the start date, shows the corresponding date error. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-169 | Milestones | heading | Milestones | Subheading that introduces the ordered milestone list. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-170 | No milestones yet. | empty state | No milestones yet. | Shows when no milestones are staged. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-171 | Project milestones | list | Project milestones | Lists milestone label and date pairs. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-172 | Milestone row template | list item template | Milestone row template | Shows a milestone name, date, and remove button; date blur sorts milestones by date. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per milestone, up to 20.<br>Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-173 | Milestone | input(text) | Milestone | Edits a milestone label, up to 120 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-174 | Milestone date | input(date) | Milestone date | Edits a milestone date. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-175 | Remove milestone | icon button | Remove milestone | Removes that milestone from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-176 | Add milestone | button | Add milestone | Adds a blank milestone while fewer than 20 milestones exist. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-177 | Milestone validation | error message | Milestone validation | For each milestone row, requires a 3 to 120 character label and valid calendar date; a newly added blank row must be completed or removed. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-178 | Progress | heading | Progress | Subheading that introduces the percent-complete control. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-179 | Progress | input(number) | Progress | Edits a whole-number progress value from 0 to 100. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-180 | Progress preview | image | Progress preview | Shows a visual bar for the entered percentage or an empty bar when no progress is entered. | — | ☐ | ☐ | ☐ | ☐ | Accessible label says No progress entered or Progress <number> percent.<br>Source: src/components/admin/projects/editor/timeline-section.tsx |
+| E-181 | Progress validation | error message | Progress validation | When entered progress is not a whole number from 0 to 100, shows a validation message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
 | E-08 | Timeline, milestones and progress | feature | Timeline, milestones and progress | Edits dates, auto-sorts up to 20 milestones by date on blur, and previews a whole-number progress value from 0 to 100. | — | ✅ | ⚠️ | ⚠️ | ☐ | End date must be on or after start date; browser validation linked and focused End date. Progress is editor-only because the current DAL has no progress field; the form warns that this change cannot be saved.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Budget
@@ -1336,13 +1349,13 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-179 | Budget | heading | Budget | Labels the budget section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
-| E-180 | Planned budget | input(number) | Planned budget | Edits the planned amount in Philippine pesos. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
-| E-181 | Spent so far | input(number) | Spent so far | Shows the sum of linked receipts and allows manual entry when no receipts are linked. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
-| E-182 | Budget amount validation | error message | Budget amount validation | When either amount is not a non-negative safe cent value at or below ₱100,000,000.00, shows a validation message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
-| E-183 | Budget usage summary | text | Budget usage summary | Shows the amount spent compared with the planned budget, or says no planned budget is set. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
-| E-184 | Budget usage preview | image | Budget usage preview | Shows the budget percentage bar and an over-budget label, or says no planned budget is set. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
-| E-185 | Linked receipts | checkbox | Linked receipts | Searches the term’s expense ledger, selects up to 50 receipts, and removes selections from their chips. | On screen only | ☐ | ☐ | ☐ | ☐ | Each ledger option shows the receipt number, description and amount.<br>Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-182 | Budget | heading | Budget | Labels the budget section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-183 | Planned budget | input(number) | Planned budget | Edits the planned amount in Philippine pesos. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-184 | Spent so far | input(number) | Spent so far | Shows the sum of linked receipts and allows manual entry when no receipts are linked. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-185 | Budget amount validation | error message | Budget amount validation | When either amount is not a non-negative safe cent value at or below ₱100,000,000.00, shows a validation message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-186 | Budget usage summary | text | Budget usage summary | Shows the amount spent compared with the planned budget, or says no planned budget is set. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-187 | Budget usage preview | image | Budget usage preview | Shows the budget percentage bar and an over-budget label, or says no planned budget is set. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/budget-section.tsx |
+| E-188 | Linked receipts | checkbox | Linked receipts | Searches the term’s expense ledger, selects up to 50 receipts, and removes selections from their chips. | On screen only | ☐ | ☐ | ☐ | ☐ | Each ledger option shows the receipt number, description and amount.<br>Source: src/components/admin/projects/editor/budget-section.tsx |
 | E-09 | Budget | feature | Budget | Edits the planned budget, shows a usage line and bar, and links expense receipts. | Saves to site | ✅ | ⚠️ | ⚠️ | ☐ | Removing the last linked receipt resets spending to ₱0.00. Blank previously-set manual amounts must be explicitly changed to ₱0.00.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Photos
@@ -1353,22 +1366,22 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-186 | Photos | heading | Photos | Labels the photos section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-187 | Cover | heading | Cover | Subheading that introduces the cover preview and replacement control. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-188 | Cover photo | image | Cover photo | Displays the project cover image with project-specific alternative text. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-189 | No cover photo found | empty state | No cover photo found | When the cover image fails to load, shows a fallback naming the project and says no cover photo yet. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-190 | Replace cover (upload coming soon) | input(file) | Replace cover (upload coming soon) | Selects one image and keeps its filename in local state; it does not upload the file. | On screen only | ☐ | ☐ | ☐ | ☐ | accept=image/*; maxBytes=10,000,000.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-191 | Cover file error | error message | Cover file error | Shows the file-field error when the selected cover file is invalid. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-192 | Evidence gallery | heading | Evidence gallery | Subheading that introduces staged evidence photos and their captions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-193 | No evidence photos yet. | empty state | No evidence photos yet. | Shows when the project has no evidence-photo rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-194 | Evidence photos | list | Evidence photos | Shows the project's evidence-photo cards when any exist. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-195 | Evidence photo template | list item template | Evidence photo template | Shows one preview, caption field, and remove control. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per evidence photo; there is no source-level maximum row count.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-196 | Evidence photo preview | image | Evidence photo preview | Shows an image with its caption as alternative text when the source path is supported; otherwise shows an empty thumbnail placeholder. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-197 | Caption for photo | input(text) | Caption for photo | Edits one evidence photo caption, up to 80 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-198 | Remove photo | icon button | Remove photo | Removes the evidence photo from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-199 | Attach file (upload coming soon) | input(file) | Attach file (upload coming soon) | Selects multiple images and stores their filenames in local state; it does not upload files. | On screen only | ☐ | ☐ | ☐ | ☐ | accept=image/*; each file limit is 10,000,000 bytes.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-200 | Evidence file error | error message | Evidence file error | Shows the file-field error for an invalid selected evidence file. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
-| E-201 | Photo caption validation | error message | Photo caption validation | When a caption exceeds 80 characters, shows a length error. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
+| E-189 | Photos | heading | Photos | Labels the photos section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-190 | Cover | heading | Cover | Subheading that introduces the cover preview and replacement control. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-191 | Cover photo | image | Cover photo | Displays the project cover image with project-specific alternative text. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-192 | No cover photo found | empty state | No cover photo found | When the cover image fails to load, shows a fallback naming the project and says no cover photo yet. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-193 | Replace cover (upload coming soon) | input(file) | Replace cover (upload coming soon) | Selects one image and keeps its filename in local state; it does not upload the file. | On screen only | ☐ | ☐ | ☐ | ☐ | accept=image/*; maxBytes=10,000,000.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-194 | Cover file error | error message | Cover file error | Shows the file-field error when the selected cover file is invalid. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-195 | Evidence gallery | heading | Evidence gallery | Subheading that introduces staged evidence photos and their captions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-196 | No evidence photos yet. | empty state | No evidence photos yet. | Shows when the project has no evidence-photo rows. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-197 | Evidence photos | list | Evidence photos | Shows the project's evidence-photo cards when any exist. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-198 | Evidence photo template | list item template | Evidence photo template | Shows one preview, caption field, and remove control. | On screen only | ☐ | ☐ | ☐ | ☐ | Renders once per evidence photo; there is no source-level maximum row count.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-199 | Evidence photo preview | image | Evidence photo preview | Shows an image with its caption as alternative text when the source path is supported; otherwise shows an empty thumbnail placeholder. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-200 | Caption for photo | input(text) | Caption for photo | Edits one evidence photo caption, up to 80 characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-201 | Remove photo | icon button | Remove photo | Removes the evidence photo from local editor state. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-202 | Attach file (upload coming soon) | input(file) | Attach file (upload coming soon) | Selects multiple images and stores their filenames in local state; it does not upload files. | On screen only | ☐ | ☐ | ☐ | ☐ | accept=image/*; each file limit is 10,000,000 bytes.<br>Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-203 | Evidence file error | error message | Evidence file error | Shows the file-field error for an invalid selected evidence file. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/photos-section.tsx |
+| E-204 | Photo caption validation | error message | Photo caption validation | When a caption exceeds 80 characters, shows a length error. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-helpers.ts |
 | E-05 | Cover photo | feature | Cover photo | Displays the current project cover image or a neutral fallback and accepts one replacement filename for a later upload. | On screen only | ✅ | ⚠️ | ⚠️ | ☐ | The browser scrolled to Photos and confirmed the project cover image loaded. The FileField accepts a filename only; it does not upload the image.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 | E-10 | Evidence photos | feature | Evidence photos | Shows project photo paths as thumbnails, resolves caption-only fixture entries to the public project's matching image assets, uses a neutral placeholder when an image is missing, and stages caption edits and file selections. | On screen only | ✅ | ⚠️ | ⚠️ | ☐ | Browser review confirmed six real Project Basa thumbnails loaded from the matching image paths. Provided image paths are used directly; caption-only fixture photos follow the public page's naming rules while the data model lacks photo paths. Photo captions and chosen files are not persisted by the current DAL.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
@@ -1380,10 +1393,10 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-202 | Documents | heading | Documents | Labels the documents section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/documents-section.tsx |
-| E-203 | No documents yet. | empty state | No documents yet. | Shows when there are no uploads or linked records. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
-| E-204 | Linked records | list | Linked records | Lists existing council records with their type and date. Council admins can open a matching entry in Records. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
-| E-205 | Uploaded files | list | Uploaded files | Lists uploaded files, their visibility switches, and download and deletion actions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
+| E-205 | Documents | heading | Documents | Labels the documents section inside the single editor surface. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/documents-section.tsx |
+| E-206 | No documents yet. | empty state | No documents yet. | Shows when there are no uploads or linked records. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
+| E-207 | Linked records | list | Linked records | Lists existing council records with their type and date. Council admins can open a matching entry in Records. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
+| E-208 | Uploaded files | list | Uploaded files | Lists uploaded files, their visibility switches, and download and deletion actions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/document-list.tsx |
 | E-11 | Documents | feature | Documents | Uploads multiple files and saves each file's public switch immediately. The same list supports term finances and meetings. | Saves to site | ☐ | ☐ | ☐ | ☐ | Uploads start private. Visitors can download a file when the file, project and Documents section are public. Existing linked council records are listed separately.<br>Delete moves the uploaded file and its row to Trash for 7 days.<br>Source: src/components/admin/shared/document-list.tsx |
 
 ### Region: Public page sections
@@ -1394,12 +1407,12 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-206 | Public page sections | heading | Public page sections | Labels the list of public-content visibility switches. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-207 | Rationale and objectives | switch | Rationale and objectives | Controls whether the public project page shows the Rationale and Objectives chapters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-208 | Results | switch | Results | Controls whether the public project page shows status notes, progress and reported results. When off, the Status chapter still shows the project status and owner. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-209 | Evidence | switch | Evidence | Controls whether evidence photos appear on the public project page. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-210 | Documents | switch | Documents | Controls whether linked council records appear on the public project page. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
-| E-211 | Public section visibility error | error message | Public section visibility error | Shows any field error associated with an individual public-section switch. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-209 | Public page sections | heading | Public page sections | Labels the list of public-content visibility switches. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-210 | Rationale and objectives | switch | Rationale and objectives | Controls whether the public project page shows the Rationale and Objectives chapters. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-211 | Results | switch | Results | Controls whether the public project page shows status notes, progress and reported results. When off, the Status chapter still shows the project status and owner. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-212 | Evidence | switch | Evidence | Controls whether evidence photos appear on the public project page. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-213 | Documents | switch | Documents | Controls whether linked council records appear on the public project page. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
+| E-214 | Public section visibility error | error message | Public section visibility error | Shows any field error associated with an individual public-section switch. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/editor/visibility-sections.tsx |
 | E-12 | Public page sections | feature | Public page sections | Controls whether Rationale and objectives, Results, Evidence, and Documents appear on the public project page and saves them with project details. Status, Timeline and Budget always show. | Saves to site | ✅ | ⚠️ | ⚠️ | ☐ | The current DAL supports publicSections. The previous editor check did not change the switch values. The updated labels and hints still need visual verification.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Save actions, validation, and feedback
@@ -1410,34 +1423,34 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-212 | Validation error summary | error message | Validation error summary | Lists client or server field errors when the submitted draft is invalid or the server rejects a field. | — | ☐ | ☐ | ☐ | ☐ | The first invalid field receives focus.<br>Source: src/components/admin/projects/project-editor-client.tsx |
-| E-213 | Save action notice | notice | Save action notice | Shows a save or validation notice when submission cannot proceed or the visibility write fails. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-214 | Unsupported changes notice | notice | Unsupported changes notice | When only unsupported data changed, says that tags, progress, photo edits, linked records, or selected files cannot yet be saved while other project details can still be saved. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-215 | One editor surface | text | One editor surface | All nine sections render inside a single Surface separated by dividers; no section renders its own card. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-216 | Unsaved changes | text | Unsaved changes | Appears while the form differs from its saved baseline. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-217 | Discard | button | Discard | When clean, resets to the saved baseline; when dirty, opens a confirmation dialog. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-D1 | Discard your changes? | dialog | Discard your changes? | Asks whether to keep editing or discard changes; the dialog says the changes will be lost. | — | ☐ | ☐ | ☐ | ☐ | Opened by E-217.<br>Source: src/components/admin/projects/project-editor-client.tsx |
-| E-221 | Save changes | button | Save changes | Submits supported project fields through the updateProjectAction server action and saves visibility switches through the admin projects API when changed. | Saves to site | ☐ | ☐ | ☐ | ☐ | Disabled when no supported field is dirty or field errors exist; shows a loading state while the action is pending.<br>Source: src/components/admin/projects/project-editor-client.tsx |
-| E-222 | Saving project changes | loading state | Saving project changes | Shows the save button's loading indicator and marks the editor fieldset disabled while the action is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-223 | Save failure toast | error message | Save failure toast | On an unsuccessful server-action result, announces that changes could not be saved and includes the server message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-224 | Visibility save failure | error message | Visibility save failure | If project details save but the visibility request fails or returns an unconfirmed body, says visibility could not be saved and asks the officer to retry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-225 | Saved in test mode | toast | Saved in test mode | Shows after a successful sandbox-mode save. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-226 | Saved | toast | Saved | Shows after a successful non-sandbox project save. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-227 | Could not save changes | toast | Could not save changes | Shows a danger toast when the server action fails. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-228 | Project details were saved, but page visibility could not be saved. | toast | Project details were saved, but page visibility could not be saved. | Shows a danger toast when the separate visibility API write fails after project details are saved. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-215 | Validation error summary | error message | Validation error summary | Lists client or server field errors when the submitted draft is invalid or the server rejects a field. | — | ☐ | ☐ | ☐ | ☐ | The first invalid field receives focus.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+| E-216 | Save action notice | notice | Save action notice | Shows a save or validation notice when submission cannot proceed or the visibility write fails. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-217 | Unsupported changes notice | notice | Unsupported changes notice | When only unsupported data changed, says that tags, progress, photo edits, linked records, or selected files cannot yet be saved while other project details can still be saved. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-218 | One editor surface | text | One editor surface | All nine sections render inside a single Surface separated by dividers; no section renders its own card. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-219 | Unsaved changes | text | Unsaved changes | Appears while the form differs from its saved baseline. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-220 | Discard | button | Discard | When clean, resets to the saved baseline; when dirty, opens a confirmation dialog. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-D1 | Discard your changes? | dialog | Discard your changes? | Asks whether to keep editing or discard changes; the dialog says the changes will be lost. | — | ☐ | ☐ | ☐ | ☐ | Opened by E-220.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+| E-224 | Save changes | button | Save changes | Submits supported project fields through the updateProjectAction server action and saves visibility switches through the admin projects API when changed. | Saves to site | ☐ | ☐ | ☐ | ☐ | Disabled when no supported field is dirty or field errors exist; shows a loading state while the action is pending.<br>Source: src/components/admin/projects/project-editor-client.tsx |
+| E-225 | Saving project changes | loading state | Saving project changes | Shows the save button's loading indicator and marks the editor fieldset disabled while the action is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-226 | Save failure toast | error message | Save failure toast | On an unsuccessful server-action result, announces that changes could not be saved and includes the server message. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-227 | Visibility save failure | error message | Visibility save failure | If project details save but the visibility request fails or returns an unconfirmed body, says visibility could not be saved and asks the officer to retry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-228 | Saved in test mode | toast | Saved in test mode | Shows after a successful sandbox-mode save. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-229 | Saved | toast | Saved | Shows after a successful non-sandbox project save. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-230 | Could not save changes | toast | Could not save changes | Shows a danger toast when the server action fails. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-231 | Project details were saved, but page visibility could not be saved. | toast | Project details were saved, but page visibility could not be saved. | Shows a danger toast when the separate visibility API write fails after project details are saved. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
 | E-13 | Save actions and unsaved-change guards | feature | Save actions and unsaved-change guards | Shows a sticky Discard and Save changes bar, confirms discard, guards shell and page navigation, and reports supported save results with a toast. | Saves to site | ✅ | ⚠️ | ⚠️ | ☐ | The form Discard dialog stayed open for review and restored the baseline. The back-link guard showed and retained edits after choosing Stay in the browser check, but a visual probe observed its native dialog close itself during the opening transition; request a KIT lifecycle fix. Summary save and reload and visibility failure and retry passed. Unsupported tags, progress, photo edits, linked records, and file selections remain visibly unsaved because the current DAL lacks fields for them.<br>Source: src/components/admin/projects/project-editor-client.tsx |
 
 #### Dialog: Discard your changes?
 
-Asks whether to keep editing or discard changes; the dialog says the changes will be lost. (opened by `E-217`).
+Asks whether to keep editing or discard changes; the dialog says the changes will be lost. (opened by `E-220`).
 Source: src/components/admin/projects/project-editor-client.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| E-218 | Choose Stay to keep editing, or Discard to close this form. | text | Choose Stay to keep editing, or Discard to close this form. | Explains the confirmation choices. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-219 | Stay | button | Stay | Closes the dialog and keeps the current draft. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
-| E-220 | Discard | button | Discard | Closes the dialog and restores the saved baseline. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-221 | Choose Stay to keep editing, or Discard to close this form. | text | Choose Stay to keep editing, or Discard to close this form. | Explains the confirmation choices. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-222 | Stay | button | Stay | Closes the dialog and keeps the current draft. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
+| E-223 | Discard | button | Discard | Closes the dialog and restores the saved baseline. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/projects/project-editor-client.tsx |
 
 ### Region: Editor page styles
 
@@ -1479,7 +1492,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: The events list fills the shared viewport frame and scrolls internally on desktop and phone. Short viewports permit page scrolling while retaining at least 240 px of rows. Tablet table spacing keeps the Status column in view beside the collapsed sidebar. Event editors keep normal page scrolling.<br>New events start as drafts. Public readers see only published events in published or archived terms.<br>Every update, publication change and deletion sends the version loaded by the authorized reader.<br>Published event edits require corrections mode and a recorded reason. A super admin who confirms the exact title and gives a reason moves the event to Trash for 7 days. Officers with Events access can request deletion.<br>Events support 0–12 ordered photographs; a non-empty gallery has exactly one cover and every image needs alt text.<br>Image selection uploads JPG, PNG or WebP files up to 200 KiB through the Events-authorized media endpoint. Uploaded media is public immediately; saving the event separately attaches it. Existing HTTPS and local image references remain readable.
 
-Elements listed: 20 (1 dialogs)
+Elements listed: 21 (1 dialogs)
 
 ### Region: Toolbar and list
 
@@ -1533,10 +1546,11 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| EVT-117 | Events page | feature | Events page | Loads the council-scoped event list. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/page.tsx |
-| EVT-118 | New event page | feature | New event page | Loads authorized terms for a new draft. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/new/page.tsx |
-| EVT-119 | Edit event page | feature | Edit event page | Loads the event version before rendering the editor. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/[id]/edit/page.tsx |
-| EVT-120 | Events unavailable | error message | Events unavailable | Shows the shared load error and Retry when data cannot load. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/events/events-load-error.tsx |
+| EVT-117 | EventRecoveryState | feature | EventRecoveryState | For an unconfirmed creation, keeps the attempted title, address and term so the officer can check the Events list before retrying. An uncertain update or publication calls for a reload. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/events/event-editor-helpers.ts |
+| EVT-118 | Events page | feature | Events page | Loads the council-scoped event list. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/page.tsx |
+| EVT-119 | New event page | feature | New event page | Loads authorized terms for a new draft. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/new/page.tsx |
+| EVT-120 | Edit event page | feature | Edit event page | Loads the event version before rendering the editor. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/events/[id]/edit/page.tsx |
+| EVT-121 | Events unavailable | error message | Events unavailable | Shows the shared load error and Retry when data cannot load. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/events/events-load-error.tsx |
 
 ## 7. ATT Event attendance (`/admin/event-attendance`)
 
@@ -1548,7 +1562,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Uses the independent Event attendance permission; officer meeting attendance stays separate.<br>Open registrations can appear in Student services and associated public event pages. Links stay noindex; draft links return not found.<br>Registration issues a private QR pass, never attendance. Officer scans record attendance.<br>Optional PIN self check-in is lower assurance and off by default.<br>Prepared identities expire 24 hours after the last session; unresolved attempts remain for reconciliation. Sync batches contain at most 50.<br>Rosters, exports and attendance records require administrator access.<br>Required roster filters and approved excuses determine absence reports and configurable fines exports. No payment is collected; migrations remain unapplied.
 
-Elements listed: 22 (0 dialogs)
+Elements listed: 23 (0 dialogs)
 
 ### Page items
 
@@ -1590,97 +1604,103 @@ Elements listed: 22 (0 dialogs)
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-107 | Student summary | button | Student summary | Lists each student's attendance across all sessions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
+| ATT-107 | readOfflineScope | feature | readOfflineScope | Reads the officer's event snapshot and queued attempts together. A replay check also reads the recorded marker for the session and registration because a missing queue entry alone cannot confirm attendance. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/offline-store.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-108 | Manual correction | button | Manual correction | Adds or removes attendance with an audited reason. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
+| ATT-108 | Student summary | button | Student summary | Lists each student's attendance across all sessions. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-109 | Download CSV | link | Download CSV | Exports attendance and roster absentees with spreadsheet-safe cells. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
+| ATT-109 | Manual correction | button | Manual correction | Adds or removes attendance with an audited reason. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-110 | ScannerPage | feature | ScannerPage | Requires Event attendance permission and binds the scanner to the signed-in account. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/event-attendance/[code]/scan/page.tsx |
+| ATT-110 | Download CSV | link | Download CSV | Exports attendance and roster absentees with spreadsheet-safe cells. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-attendance-admin.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-111 | EVENT_STATUS_LABELS | feature | EVENT_STATUS_LABELS | Names the Draft, Open and Closed event statuses the same way in the list, event page and event form. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-status-labels.ts |
+| ATT-111 | ScannerPage | feature | ScannerPage | Requires Event attendance permission and binds the scanner to the signed-in account. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/event-attendance/[code]/scan/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-112 | .ea-connectivity | feature | .ea-connectivity | Differentiates online and offline scanner status in light and dark themes. Camera retry stays in the page flow when access is denied. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-event-attendance.css |
+| ATT-112 | EVENT_STATUS_LABELS | feature | EVENT_STATUS_LABELS | Names the Draft, Open and Closed event statuses the same way in the list, event page and event form. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-status-labels.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-113 | Approved attendance privacy notice | feature | Approved attendance privacy notice | Configures approved controller/contact, purposes, retention, recipients and processing basis before opening. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/privacy-editor.tsx |
+| ATT-113 | .ea-connectivity | feature | .ea-connectivity | Differentiates online and offline scanner status in light and dark themes. Camera retry stays in the page flow when access is denied. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-event-attendance.css |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-114 | Start camera | button | Start camera | Starts one rear camera and shows identity and immediate attendance with ten-second undo. The active phone preview leaves room for the result card below the scanner controls. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
+| ATT-114 | Approved attendance privacy notice | feature | Approved attendance privacy notice | Configures approved controller/contact, purposes, retention, recipients and processing basis before opening. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/privacy-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-115 | Retry camera | button | Retry camera | Retries camera access after a refusal. The scanner points to the browser site controls to allow camera access. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
+| ATT-115 | Start camera | button | Start camera | Starts one rear camera and shows identity and immediate attendance with ten-second undo. The active phone preview leaves room for the result card below the scanner controls. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-116 | AttendanceUpgradePage | feature | AttendanceUpgradePage | Guards the excuses, rules, fines and devices tabs with Event attendance permission. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/event-attendance/[code]/upgrade/page.tsx |
+| ATT-116 | Retry camera | button | Retry camera | Retries camera access after a refusal. The scanner points to the browser site controls to allow camera access. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-117 | Save policy | button | Save policy | Saves required-roster filters, policy authority, deadline, attachment retention and fine amounts in integer centavos. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/required-attendees.tsx |
+| ATT-117 | AttendanceUpgradePage | feature | AttendanceUpgradePage | Guards the excuses, rules, fines and devices tabs with Event attendance permission. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/event-attendance/[code]/upgrade/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-118 | Approve excuse | button | Approve excuse | Audits excuse and one-time appeal decisions; rejections need a reason; warns when the original decider resolves the appeal. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/excuse-detail.tsx |
+| ATT-118 | Save policy | button | Save policy | Saves required-roster filters, policy authority, deadline, attachment retention and fine amounts in integer centavos. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/required-attendees.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-119 | Download fines CSV | link | Download fines CSV | Exports formula-safe required-student fines with provisional/final status and generation time. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/fines-tab.tsx |
+| ATT-119 | Approve excuse | button | Approve excuse | Audits excuse and one-time appeal decisions; rejections need a reason; warns when the original decider resolves the appeal. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/excuse-detail.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-120 | Review next | button | Review next | Opens the oldest excuse needing a decision in the current view and advances after each decision or skip. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/excuses-tab.tsx |
+| ATT-120 | Download fines CSV | link | Download fines CSV | Exports formula-safe required-student fines with provisional/final status and generation time. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/fines-tab.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-121 | Remove expired files | button | Remove expired files | Removes excuse attachments past the retention period; decisions and history stay. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/attendance-upgrade.tsx |
+| ATT-121 | Review next | button | Review next | Opens the oldest excuse needing a decision in the current view and advances after each decision or skip. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/excuses-tab.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ATT-122 | Captured locally. | notice | Captured locally. | Distinguishes a local scan capture from pending and reconciliation totals; it does not promise a later upload. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
+| ATT-122 | Remove expired files | button | Remove expired files | Removes excuse attachments past the retention period; decisions and history stay. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/attendance-upgrade.tsx |
+
+### Page items
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ATT-123 | Captured locally. | notice | Captured locally. | Distinguishes a local scan capture from pending and reconciliation totals; it does not promise a later upload. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/event-attendance/event-scanner.tsx |
 
 ## 8. CLR Clearance (`/admin/clearance`)
 
@@ -1882,7 +1902,7 @@ Source: app/(admin)/admin/finances/page.tsx
 
 Status: [ ☐ ☐ ☐ ☐ ]
 
-Elements listed: 86 (7 dialogs)
+Elements listed: 87 (7 dialogs)
 
 ### Region: Public funds
 
@@ -1936,38 +1956,39 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F-04 | Expense table: search, category filter, sort, pages | feature | Expense table: search, category filter, sort, pages | Lets the officer search, filter, sort, and page through expense transactions. | — | ✅ | ✅ | ✅ | ☐ | Search, filters, sort, page, and receipt are URL-backed; rapid filter changes preserve earlier query values and reload/back restore the selected view. Filter/search/sort commits use replace (two consecutive Backs skip them); only pagination pushes and is step-restorable.<br>Source: src/components/admin/finances/finances-client.tsx |
 | F-113 | Expenses | heading | Expenses | Names the expense register card. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-114 | Search expenses | input(search) | Search expenses | Matches expense description or receipt number case-insensitively after trimming; updates the q URL parameter after a 300 ms debounce. | Navigates | ☐ | ☐ | ☐ | ☐ | Placeholder: Description or receipt.<br>Source: src/components/admin/finances/finances-client.tsx |
-| F-115 | Clear search | icon button | Clear search | Appears when search has text and clears the search input. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toolbar.tsx |
-| F-116 | Filter by status, category, and project | menu | Filter by status, category, and project | Filters the expense rows from one Filter menu: Status radio, Category checkboxes with counts, and Project checkboxes limited to projects that have expenses. | Navigates | ☐ | ☐ | ☐ | ☐ | Unchecked means no constraint. Category counts come from the query- and status-filtered base. Active filters render one short token per value and collapse to N selected past two values, capped with ellipsis (fix round 1).<br>Options: All; Approved (Not public yet); Published; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
-| F-117 | Status filter group | menu | Status filter group | Radio group with All, Approved (Not public yet), Published, and Voided; updates the status URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: All; Approved (Not public yet); Published; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
-| F-118 | Sort | menu | Sort | Orders the filtered expenses via the Sort menu and updates the sort URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: Newest; Oldest; Amount high–low; Amount low–high<br>Source: src/components/admin/finances/finances-client.tsx |
-| F-119 | Expense result count | text | Expense result count | Shows the matching expense count using expense or expenses. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-120 | Filter | button | Filter | Opens the Filter menu as a popover, or as a centered dialog on phones; shows a count badge for active search, status, category, and project filters. | On screen only | ☐ | ☐ | ☐ | ☐ | The FilterMenu presents this control at every width.<br>Source: src/components/admin/ui/toolbar.tsx |
-| F-D201 | Filter | dialog | Filter | Shows the status, category, and project groups in a centered dialog on phones; Reset filters restores the defaults. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-120.<br>Source: src/components/admin/ui/toolbar.tsx |
-| F-123 | Expenses table and mobile rows | table | Expenses table and mobile rows | Shows 25 rows per page at 768px and above, or ten divided rows on phones. A skeleton holds the list while the viewport is measured; an initial phone page never renders 25 entries. | — | ☐ | ☐ | ☐ | ☐ | Table caption: Expenses. Voided amounts are struck through; status is a StatusChip.<br>The shared list frame gives the expense table or phone list all remaining viewport height below the toolbar and figures. Rows scroll internally, with pagination below them. Short viewports allow page scrolling and preserve at least 240 px of rows.<br>Source: src/components/admin/ui/scroll-table.tsx |
-| F-124 | Date | table column | Date | Shows the formatted transaction date as DD Mon YYYY. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-125 | Description | table column | Description | Shows the description with the receipt number muted under it; the row opens the detail dialog. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-126 | Category | table column | Category | Shows the expense category. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-127 | Project | table column | Project | Shows the project linked through its receipt, or a muted em dash when unlinked. Short names fit at 1280px and above; longer names have an ellipsis and title. The tablet table hides this column to keep the other cells readable. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-128 | Amount | table column | Amount | Shows the formatted peso amount right-aligned and tabular, struck through when the row is voided. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-129 | Status | table column | Status | Shows Not yet public, Public, or Voided as a StatusChip. | — | ☐ | ☐ | ☐ | ☐ | Options: Not yet public; Public; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
-| F-130 | Mobile expense row template | list item template | Mobile expense row template | Shows the description as primary, receipt, short date, and category as the meta line, and the amount plus status chip stacked trailing. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/scroll-table.tsx |
-| F-131 | No results | empty state | No results | When there are no page rows, the scroll table embeds the route empty state inside the stable list region. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/scroll-table.tsx |
-| F-132 | No matching expenses | empty state | No matching expenses | Shows when filters match nothing; offers Reset filters. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-133 | No expenses yet. | empty state | No expenses yet. | Shows when no page rows exist and filters are at their defaults; offers Log expense. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-134 | Pagination | button | Pagination | Shows the Showing range with Previous and Next around Page current of count; page navigation pushes a history entry for the page URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Previous and Next are disabled at their respective bounds.<br>Options: Previous; Page {current} of {count}; Next<br>Source: src/components/admin/ui/toolbar.tsx |
+| F-114 | readRawMultiParam | feature | readRawMultiParam | Preserves a known filter value containing a comma. Also accepts repeated keys and comma-separated values, dropping duplicates and unknown entries. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-lib.ts |
+| F-115 | Search expenses | input(search) | Search expenses | Matches expense description or receipt number case-insensitively after trimming; updates the q URL parameter after a 300 ms debounce. | Navigates | ☐ | ☐ | ☐ | ☐ | Placeholder: Description or receipt.<br>Source: src/components/admin/finances/finances-client.tsx |
+| F-116 | Clear search | icon button | Clear search | Appears when search has text and clears the search input. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toolbar.tsx |
+| F-117 | Filter by status, category, and project | menu | Filter by status, category, and project | Filters the expense rows from one Filter menu: Status radio, Category checkboxes with counts, and Project checkboxes limited to projects that have expenses. | Navigates | ☐ | ☐ | ☐ | ☐ | Unchecked means no constraint. Category counts come from the query- and status-filtered base. Active filters render one short token per value and collapse to N selected past two values, capped with ellipsis (fix round 1).<br>Options: All; Approved (Not public yet); Published; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
+| F-118 | Status filter group | menu | Status filter group | Radio group with All, Approved (Not public yet), Published, and Voided; updates the status URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: All; Approved (Not public yet); Published; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
+| F-119 | Sort | menu | Sort | Orders the filtered expenses via the Sort menu and updates the sort URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: Newest; Oldest; Amount high–low; Amount low–high<br>Source: src/components/admin/finances/finances-client.tsx |
+| F-120 | Expense result count | text | Expense result count | Shows the matching expense count using expense or expenses. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-121 | Filter | button | Filter | Opens the Filter menu as a popover, or as a centered dialog on phones; shows a count badge for active search, status, category, and project filters. | On screen only | ☐ | ☐ | ☐ | ☐ | The FilterMenu presents this control at every width.<br>Source: src/components/admin/ui/toolbar.tsx |
+| F-D201 | Filter | dialog | Filter | Shows the status, category, and project groups in a centered dialog on phones; Reset filters restores the defaults. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-121.<br>Source: src/components/admin/ui/toolbar.tsx |
+| F-124 | Expenses table and mobile rows | table | Expenses table and mobile rows | Shows 25 rows per page at 768px and above, or ten divided rows on phones. A skeleton holds the list while the viewport is measured; an initial phone page never renders 25 entries. | — | ☐ | ☐ | ☐ | ☐ | Table caption: Expenses. Voided amounts are struck through; status is a StatusChip.<br>The shared list frame gives the expense table or phone list all remaining viewport height below the toolbar and figures. Rows scroll internally, with pagination below them. Short viewports allow page scrolling and preserve at least 240 px of rows.<br>Source: src/components/admin/ui/scroll-table.tsx |
+| F-125 | Date | table column | Date | Shows the formatted transaction date as DD Mon YYYY. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-126 | Description | table column | Description | Shows the description with the receipt number muted under it; the row opens the detail dialog. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-127 | Category | table column | Category | Shows the expense category. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-128 | Project | table column | Project | Shows the project linked through its receipt, or a muted em dash when unlinked. Short names fit at 1280px and above; longer names have an ellipsis and title. The tablet table hides this column to keep the other cells readable. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-129 | Amount | table column | Amount | Shows the formatted peso amount right-aligned and tabular, struck through when the row is voided. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-130 | Status | table column | Status | Shows Not yet public, Public, or Voided as a StatusChip. | — | ☐ | ☐ | ☐ | ☐ | Options: Not yet public; Public; Voided<br>Source: src/components/admin/finances/finances-client.tsx |
+| F-131 | Mobile expense row template | list item template | Mobile expense row template | Shows the description as primary, receipt, short date, and category as the meta line, and the amount plus status chip stacked trailing. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/scroll-table.tsx |
+| F-132 | No results | empty state | No results | When there are no page rows, the scroll table embeds the route empty state inside the stable list region. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/scroll-table.tsx |
+| F-133 | No matching expenses | empty state | No matching expenses | Shows when filters match nothing; offers Reset filters. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-134 | No expenses yet. | empty state | No expenses yet. | Shows when no page rows exist and filters are at their defaults; offers Log expense. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-135 | Pagination | button | Pagination | Shows the Showing range with Previous and Next around Page current of count; page navigation pushes a history entry for the page URL parameter. | Navigates | ☐ | ☐ | ☐ | ☐ | Previous and Next are disabled at their respective bounds.<br>Options: Previous; Page {current} of {count}; Next<br>Source: src/components/admin/ui/toolbar.tsx |
 
 #### Dialog: Filter
 
-Shows the status, category, and project groups in a centered dialog on phones; Reset filters restores the defaults. (opened by `F-120`).
+Shows the status, category, and project groups in a centered dialog on phones; Reset filters restores the defaults. (opened by `F-121`).
 Source: src/components/admin/ui/toolbar.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 Notes: Footer: Reset filters and Close.
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-121 | Close dialog | icon button | Close dialog | Closes the filter dialog. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-122 | Reset filters | button | Reset filters | Restores every filter group to its default. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toolbar.tsx |
+| F-122 | Close dialog | icon button | Close dialog | Closes the filter dialog. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-123 | Reset filters | button | Reset filters | Restores every filter group to its default. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toolbar.tsx |
 
 ### Region: Log or edit expense
 
@@ -1979,8 +2000,8 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F-06 | Log an expense (form + receipt) | feature | Log an expense (form + receipt) | Opens a form that creates or edits expenses; the optional publish choice is applied after creation. | — | ✅ | ✅ | ✅ | ☐ | Create and edit saves show the test-mode result and remain visible after reload; fields and submit lock while a save is pending. Files stay in form state and are not uploaded.<br>Source: src/components/admin/finances/expense-sheets.tsx |
 | F-D202 | Log expense or Edit expense | dialog | Log expense or Edit expense | Shows Log expense or Edit expense with its mode-specific description; a new expense can be created, then optionally published. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-107.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-D203 | Discard unsaved changes? | dialog | Discard unsaved changes? | Warns before closing a dirty form; Stay keeps values and Discard closes the form and drops them. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-144.<br>Source: src/components/admin/ui/form-actions.tsx |
-| F-D207 | Discard unsaved changes? | dialog | Discard unsaved changes? | Warns before Escape, backdrop, or the dialog close control closes a dirty expense form. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-135.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-D203 | Discard unsaved changes? | dialog | Discard unsaved changes? | Warns before closing a dirty form; Stay keeps values and Discard closes the form and drops them. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-145.<br>Source: src/components/admin/ui/form-actions.tsx |
+| F-D207 | Discard unsaved changes? | dialog | Discard unsaved changes? | Warns before Escape, backdrop, or the dialog close control closes a dirty expense form. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-136.<br>Source: src/components/admin/finances/expense-sheets.tsx |
 
 #### Dialog: Log expense or Edit expense
 
@@ -1991,44 +2012,44 @@ Notes: Log expense description: Add a new council expense to the ledger.<br>Edit
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-135 | Close dialog | icon button | Close dialog | Closes a clean expense dialog; when dirty, opens the discard confirmation. Close requests are ignored while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-136 | Expense form error summary | error message | Expense form error summary | When validation or a server action fails, shows the shared There is a problem heading and linked errors, then focuses the first invalid field. | — | ☐ | ☐ | ☐ | ☐ | Client validation: receipt: Use a receipt number like OR-2026-041.; description: Use 3 to 160 characters.; category: Choose a listed expense category.; date: Use a real calendar date.; amount: Enter an amount greater than zero.<br>Server action failures use the message returned by the action.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-137 | Receipt number | input(text) | Receipt number | Required. Defaults to the next OR-YYYY-NNN receipt on creation. Editable before first publication. A duplicate within the term shows a field error. Saving a new number carries forward the project link and audit history. | On screen only | ☐ | ☐ | ☐ | ☐ | Disabled while a save or publish action is pending. If the sequence is exhausted, the creation field starts empty.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-138 | Description | input(text) | Description | Required; accepts at most 160 characters, shows a live character count, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: A short line saying what the money bought.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-139 | Category | select | Category | Required; starts at Choose a category, offers the finance categories, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Required indicator: *.<br>Options: Choose a category; Learning facilities; Student support; Student engagement; Operations; Training; Communications; Student services; Community engagement<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-140 | Date of purchase | input(date) | Date of purchase | Required; defaults to today's date in Asia/Manila, validates an actual ISO calendar date, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: The day the money was spent.<br>Required indicator: *.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-141 | Amount | input(text) | Amount | Required; kit peso field (number input) that rounds entries to whole centavos and reports whole-peso validation through the shared error summary; disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Type the receipt total in pesos.<br>Required indicator: *.<br>Client validation: Enter an amount greater than zero.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-142 | Publish to the public ledger now | checkbox | Publish to the public ledger now | On new expenses only, stages a local choice to publish after creation; disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Otherwise the expense stays visible to officers only.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-143 | Unsaved changes status | text | Unsaved changes status | Shows Unsaved changes in the dialog footer while the form is dirty and registers a browser beforeunload warning; browser-controlled prompt text is not specified by the component. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
-| F-144 | Cancel | button | Cancel | Closes the form when clean; opens the discard confirmation when dirty; is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-145 | Save expense or Try publishing again | button | Save expense or Try publishing again | Submits the create/update server action; after a created expense fails optional publishing, offers Try publishing again. Pending submissions disable the button and show a spinner. | Saves to site | ☐ | ☐ | ☐ | ☐ | Rendered in the shared dialog footer, outside the independently scrollable form body; its accessible name remains explicit while loading.<br>Options: Save expense; Try publishing again<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-146 | Expense action pending | loading state | Expense action pending | Disables duplicate form submission while create, update, or optional publish is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-136 | Close dialog | icon button | Close dialog | Closes a clean expense dialog; when dirty, opens the discard confirmation. Close requests are ignored while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-137 | Expense form error summary | error message | Expense form error summary | When validation or a server action fails, shows the shared There is a problem heading and linked errors, then focuses the first invalid field. | — | ☐ | ☐ | ☐ | ☐ | Client validation: receipt: Use a receipt number like OR-2026-041.; description: Use 3 to 160 characters.; category: Choose a listed expense category.; date: Use a real calendar date.; amount: Enter an amount greater than zero.<br>Server action failures use the message returned by the action.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-138 | Receipt number | input(text) | Receipt number | Required. Defaults to the next OR-YYYY-NNN receipt on creation. Editable before first publication. A duplicate within the term shows a field error. Saving a new number carries forward the project link and audit history. | On screen only | ☐ | ☐ | ☐ | ☐ | Disabled while a save or publish action is pending. If the sequence is exhausted, the creation field starts empty.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-139 | Description | input(text) | Description | Required; accepts at most 160 characters, shows a live character count, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: A short line saying what the money bought.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-140 | Category | select | Category | Required; starts at Choose a category, offers the finance categories, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Required indicator: *.<br>Options: Choose a category; Learning facilities; Student support; Student engagement; Operations; Training; Communications; Student services; Community engagement<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-141 | Date of purchase | input(date) | Date of purchase | Required; defaults to today's date in Asia/Manila, validates an actual ISO calendar date, and is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: The day the money was spent.<br>Required indicator: *.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-142 | Amount | input(text) | Amount | Required; kit peso field (number input) that rounds entries to whole centavos and reports whole-peso validation through the shared error summary; disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Type the receipt total in pesos.<br>Required indicator: *.<br>Client validation: Enter an amount greater than zero.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-143 | Publish to the public ledger now | checkbox | Publish to the public ledger now | On new expenses only, stages a local choice to publish after creation; disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Hint: Otherwise the expense stays visible to officers only.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-144 | Unsaved changes status | text | Unsaved changes status | Shows Unsaved changes in the dialog footer while the form is dirty and registers a browser beforeunload warning; browser-controlled prompt text is not specified by the component. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
+| F-145 | Cancel | button | Cancel | Closes the form when clean; opens the discard confirmation when dirty; is disabled while a save or publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-146 | Save expense or Try publishing again | button | Save expense or Try publishing again | Submits the create/update server action; after a created expense fails optional publishing, offers Try publishing again. Pending submissions disable the button and show a spinner. | Saves to site | ☐ | ☐ | ☐ | ☐ | Rendered in the shared dialog footer, outside the independently scrollable form body; its accessible name remains explicit while loading.<br>Options: Save expense; Try publishing again<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-147 | Expense action pending | loading state | Expense action pending | Disables duplicate form submission while create, update, or optional publish is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
 
 #### Dialog: Discard unsaved changes?
 
-Warns before closing a dirty form; Stay keeps values and Discard closes the form and drops them. (opened by `F-144`).
+Warns before closing a dirty form; Stay keeps values and Discard closes the form and drops them. (opened by `F-145`).
 Source: src/components/admin/ui/form-actions.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 Notes: Description: Your changes will be lost if you discard them.<br>Body: Choose Stay to keep editing, or Discard to close this form.
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-147 | Close dialog | icon button | Close dialog | Closes the discard warning without confirming discard. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-148 | Stay | button | Stay | Closes the warning and keeps the form values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
-| F-149 | Discard | button | Discard | Closes the form and discards unsaved values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
+| F-148 | Close dialog | icon button | Close dialog | Closes the discard warning without confirming discard. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-149 | Stay | button | Stay | Closes the warning and keeps the form values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
+| F-150 | Discard | button | Discard | Closes the form and discards unsaved values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/form-actions.tsx |
 
 #### Dialog: Discard unsaved changes?
 
-Warns before Escape, backdrop, or the dialog close control closes a dirty expense form. (opened by `F-135`).
+Warns before Escape, backdrop, or the dialog close control closes a dirty expense form. (opened by `F-136`).
 Source: src/components/admin/finances/expense-sheets.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 Notes: Description: Your changes will be lost if you close this form.<br>Body: Choose Stay to keep editing, or Discard to close this form.
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-150 | Close dialog | icon button | Close dialog | Closes the dialog-level discard confirmation and keeps the form open. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-151 | Stay | button | Stay | Closes the warning and keeps the form values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-152 | Discard | button | Discard | Closes the form and discards unsaved values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-151 | Close dialog | icon button | Close dialog | Closes the dialog-level discard confirmation and keeps the form open. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-152 | Stay | button | Stay | Closes the warning and keeps the form values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-153 | Discard | button | Discard | Closes the form and discards unsaved values. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
 
 ### Region: Expense details and status actions
 
@@ -2039,54 +2060,54 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F-07 | Transaction details | feature | Transaction details | Shows details for a selected expense transaction. | — | ✅ | ✅ | ✅ | ☐ | The detail dialog shows an Open receipt file link that stays unadorned until hover, opens in a new tab announced as (opens in new tab), and requires a void reason of at least 10 characters disclosed upfront; its close IconButton is 44 by 44. Valid void reasons save and the detail state persists after reload.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-D204 | Expense {receipt} or Expense | dialog | Expense {receipt} or Expense | Opens for a receipt URL parameter that matches an expense; closing removes the receipt parameter. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-125.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-D205 | Publish to the public ledger? | dialog | Publish to the public ledger? | Confirms publishing the selected receipt; description says visitors will see it. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-156.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-D206 | Void {receipt}? | dialog | Void {receipt}? | Requires a reason before submitting the void action, using the shared reason dialog. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-157.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-D204 | Expense {receipt} or Expense | dialog | Expense {receipt} or Expense | Opens for a receipt URL parameter that matches an expense; closing removes the receipt parameter. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-126.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-D205 | Publish to the public ledger? | dialog | Publish to the public ledger? | Confirms publishing the selected receipt; description says visitors will see it. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-157.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-D206 | Void {receipt}? | dialog | Void {receipt}? | Requires a reason before submitting the void action, using the shared reason dialog. | — | ☐ | ☐ | ☐ | ☐ | Opened by F-158.<br>Source: src/components/admin/finances/expense-sheets.tsx |
 
 #### Dialog: Expense {receipt} or Expense
 
-Opens for a receipt URL parameter that matches an expense; closing removes the receipt parameter. (opened by `F-125`).
+Opens for a receipt URL parameter that matches an expense; closing removes the receipt parameter. (opened by `F-126`).
 Source: src/components/admin/finances/expense-sheets.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-153 | Close dialog | icon button | Close dialog | Uses the shared 44 by 44 IconButton to close the detail dialog and remove the receipt URL parameter unless a publish or void action is pending. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-154 | Expense detail fields | list | Expense detail fields | Shows Description, Receipt number, Category, Project (derived from project linked receipts, or an em dash when unlinked), Date of purchase, Amount, Status, and Receipt file; when a file path exists it renders an Open receipt file link in a new tab instead of displaying the raw path; conditionally shows Published on and, for Voided expenses, Void reason and Voided on. | — | ☐ | ☐ | ☐ | ☐ | Receipt file falls back to No file attached; when present, its link stays unadorned until hover, opens in a new tab announced as (opens in new tab) with an external marker, and uses noreferrer; void reason falls back to No reason recorded. Absence strings (unlinked-project em dash, No linked project, No reason recorded) render muted.<br>Options: Description; Receipt number; Category; Project; Date of purchase; Amount; Status; Published on (when present); Receipt file; Void reason (when voided); Voided on (when present)<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-155 | Edit | button | Edit | For an Approved (Not yet public) expense, removes the receipt URL parameter and opens the edit expense dialog using local state. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-156 | Publish to ledger | button | Publish to ledger | For an Approved expense, opens the publish confirmation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-157 | Void… | button | Void… | For an Approved or Published expense, closes the detail dialog and opens the required-reason void dialog (fix round 1: Approved gains the void path; the server allows void from any non-voided status). | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-158 | Public expense editing note | text | Public expense editing note | For a Published expense shows: Public expenses can't be edited. Void it and log a corrected one. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-159 | Voided expense information | text | Voided expense information | Shows the reason and void date when available. To replace a voided expense, log a corrected expense. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-154 | Close dialog | icon button | Close dialog | Uses the shared 44 by 44 IconButton to close the detail dialog and remove the receipt URL parameter unless a publish or void action is pending. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-155 | Expense detail fields | list | Expense detail fields | Shows Description, Receipt number, Category, Project (derived from project linked receipts, or an em dash when unlinked), Date of purchase, Amount, Status, and Receipt file; when a file path exists it renders an Open receipt file link in a new tab instead of displaying the raw path; conditionally shows Published on and, for Voided expenses, Void reason and Voided on. | — | ☐ | ☐ | ☐ | ☐ | Receipt file falls back to No file attached; when present, its link stays unadorned until hover, opens in a new tab announced as (opens in new tab) with an external marker, and uses noreferrer; void reason falls back to No reason recorded. Absence strings (unlinked-project em dash, No linked project, No reason recorded) render muted.<br>Options: Description; Receipt number; Category; Project; Date of purchase; Amount; Status; Published on (when present); Receipt file; Void reason (when voided); Voided on (when present)<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-156 | Edit | button | Edit | For an Approved (Not yet public) expense, removes the receipt URL parameter and opens the edit expense dialog using local state. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-157 | Publish to ledger | button | Publish to ledger | For an Approved expense, opens the publish confirmation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-158 | Void… | button | Void… | For an Approved or Published expense, closes the detail dialog and opens the required-reason void dialog (fix round 1: Approved gains the void path; the server allows void from any non-voided status). | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-159 | Public expense editing note | text | Public expense editing note | For a Published expense shows: Public expenses can't be edited. Void it and log a corrected one. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-160 | Voided expense information | text | Voided expense information | Shows the reason and void date when available. To replace a voided expense, log a corrected expense. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
 
 #### Dialog: Publish to the public ledger?
 
-Confirms publishing the selected receipt; description says visitors will see it. (opened by `F-156`).
+Confirms publishing the selected receipt; description says visitors will see it. (opened by `F-157`).
 Source: src/components/admin/finances/expense-sheets.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 Notes: Dynamic description: Publish {receipt} to the public ledger? Visitors will see it.
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-160 | Close dialog | icon button | Close dialog | Closes the publish confirmation unless the publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-161 | Cancel | button | Cancel | Closes the publish confirmation without changing the expense; is disabled while publishing is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-162 | Publish | button | Publish | Submits publishExpenseAction; while pending, disables the button and shows a spinner; on success refreshes the route and shows the save toast. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-163 | Publish error summary | error message | Publish error summary | Shows the returned publish action error under There is a problem and focuses the summary. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-161 | Close dialog | icon button | Close dialog | Closes the publish confirmation unless the publish action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-162 | Cancel | button | Cancel | Closes the publish confirmation without changing the expense; is disabled while publishing is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-163 | Publish | button | Publish | Submits publishExpenseAction; while pending, disables the button and shows a spinner; on success refreshes the route and shows the save toast. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-164 | Publish error summary | error message | Publish error summary | Shows the returned publish action error under There is a problem and focuses the summary. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
 
 #### Dialog: Void {receipt}?
 
-Requires a reason before submitting the void action, using the shared reason dialog. (opened by `F-157`).
+Requires a reason before submitting the void action, using the shared reason dialog. (opened by `F-158`).
 Source: src/components/admin/finances/expense-sheets.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 Notes: Summary: Voiding removes {receipt} from the public ledger and the balance. Only officers can see the reason. Refused or unconfirmed voids preserve the entered reason and show an inline error with Reload; an uncertain outcome requires checking the expense status before another attempt.
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-164 | Close dialog | icon button | Close dialog | Closes the void dialog and clears its reason unless the void action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
-| F-165 | Reason | textarea | Reason | Requires 10 to 200 trimmed characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Required indicator: *. Client error: Write at least 10 characters.<br>Source: src/components/admin/finances/expense-sheets.tsx |
-| F-166 | Void error summary | error message | Void error summary | Shows refused or unconfirmed void details in the error summary and next to the retained reason. Focus returns to the reason field; Reload is offered to check the expense status. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-167 | Cancel | button | Cancel | Closes the void confirmation without voiding the expense; is disabled while voiding is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-168 | Void expense | button | Void expense | Submits voidExpenseAction; while pending, disables the button and shows a spinner; on confirmed success refreshes the route, shows the save toast and clears the reason. A refused or unconfirmed result does not refresh, call completion or clear the entered reason. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-165 | Close dialog | icon button | Close dialog | Closes the void dialog and clears its reason unless the void action is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/dialogs.tsx |
+| F-166 | Reason | textarea | Reason | Requires 10 to 200 trimmed characters. | On screen only | ☐ | ☐ | ☐ | ☐ | Required indicator: *. Client error: Write at least 10 characters.<br>Source: src/components/admin/finances/expense-sheets.tsx |
+| F-167 | Void error summary | error message | Void error summary | Shows refused or unconfirmed void details in the error summary and next to the retained reason. Focus returns to the reason field; Reload is offered to check the expense status. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-168 | Cancel | button | Cancel | Closes the void confirmation without voiding the expense; is disabled while voiding is pending. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-169 | Void expense | button | Void expense | Submits voidExpenseAction; while pending, disables the button and shows a spinner; on confirmed success refreshes the route, shows the save toast and clears the reason. A refused or unconfirmed result does not refresh, call completion or clear the entered reason. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
 
 ### Region: Route loading and error states
 
@@ -2097,12 +2118,12 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F-01 | Page loads | feature | Page loads | Loads the finance page and its current balance and transaction summaries. | — | ✅ | ✅ | ✅ | ☐ | The sandbox route renders the finance page at 320, 390, 768, 1024, and 1440 pixels in both themes with one H1 and no horizontal overflow.<br>Source: app/(admin)/admin/finances/page.tsx |
-| F-169 | Loading finances | loading state | Loading finances | Shows the Suspense fallback while the finances client is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/finances/page.tsx |
-| F-170 | Admin finance reader | text | Admin finance reader | Requires admin access, then loads expenses including voided rows, the funds summary, linked projects when visible, and the corrections flag. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/finances/page.tsx |
-| F-171 | This page couldn’t load | error message | This page couldn’t load | The admin route error state shows Something went wrong, This page couldn’t load, and Your work elsewhere in the council workspace is unaffected. You can retry or return to the dashboard. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
-| F-172 | Try again | button | Try again | Calls the error boundary reset function to retry the route. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
-| F-173 | Back to dashboard | link | Back to dashboard | Navigates to /admin from the route error state. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: /admin<br>Source: app/(admin)/admin/error.tsx |
-| F-174 | Support code | text | Support code | When an error digest exists, shows Support code: {digest}. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
+| F-170 | Loading finances | loading state | Loading finances | Shows the Suspense fallback while the finances client is pending. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/finances/page.tsx |
+| F-171 | Admin finance reader | text | Admin finance reader | Requires admin access, then loads expenses including voided rows, the funds summary, linked projects when visible, and the corrections flag. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/finances/page.tsx |
+| F-172 | This page couldn’t load | error message | This page couldn’t load | The admin route error state shows Something went wrong, This page couldn’t load, and Your work elsewhere in the council workspace is unaffected. You can retry or return to the dashboard. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
+| F-173 | Try again | button | Try again | Calls the error boundary reset function to retry the route. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
+| F-174 | Back to dashboard | link | Back to dashboard | Navigates to /admin from the route error state. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: /admin<br>Source: app/(admin)/admin/error.tsx |
+| F-175 | Support code | text | Support code | When an error digest exists, shows Support code: {digest}. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/error.tsx |
 
 ### Region: Action feedback
 
@@ -2112,10 +2133,10 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-175 | Download result | toast | Download result | Shows Downloaded {count} expense or expenses after the CSV download. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
-| F-176 | Save result | toast | Save result | After a successful create, update, publish, void, or correction, shows Expense logged, Expense updated, Expense published, Expense voided, or Correction saved, each with ' in test mode' appended when the server action ran in sandbox mode. Void failures retain the entered reason and surface as inline errors rather than success notifications. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
-| F-177 | Dismiss notification | icon button | Dismiss notification | Dismisses the visible toast notification. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toast.tsx |
-| F-178 | Notifications region | text | Notifications region | Places visible toasts in the Notifications live region; success uses a status announcement. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toast.tsx |
+| F-176 | Download result | toast | Download result | Shows Downloaded {count} expense or expenses after the CSV download. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/finances-client.tsx |
+| F-177 | Save result | toast | Save result | After a successful create, update, publish, void, or correction, shows Expense logged, Expense updated, Expense published, Expense voided, or Correction saved, each with ' in test mode' appended when the server action ran in sandbox mode. Void failures retain the entered reason and surface as inline errors rather than success notifications. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/finances/expense-sheets.tsx |
+| F-178 | Dismiss notification | icon button | Dismiss notification | Dismisses the visible toast notification. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toast.tsx |
+| F-179 | Notifications region | text | Notifications region | Places visible toasts in the Notifications live region; success uses a status announcement. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/ui/toast.tsx |
 
 ### Region: Finance page layout
 
@@ -2131,7 +2152,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F-179 | Legacy finance documents | feature | Legacy finance documents | Lists the current term's legacy finance document entries. A council admin who confirms the exact title and gives a reason moves the entry to Trash for 7 days. | Saves to site | ☐ | ☐ | ☐ | ☐ | Deletion also removes project links that identify the same entry. The file URL is unchanged.<br>Source: src/components/admin/shared/legacy-document-list.tsx |
+| F-180 | Legacy finance documents | feature | Legacy finance documents | Lists the current term's legacy finance document entries. A council admin who confirms the exact title and gives a reason moves the entry to Trash for 7 days. | Saves to site | ☐ | ☐ | ☐ | ☐ | Deletion also removes project links that identify the same entry. The file URL is unchanged.<br>Source: src/components/admin/shared/legacy-document-list.tsx |
 
 ## 13. PAY Payments (`/admin/payments`)
 
@@ -2143,223 +2164,235 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Implementation lane only. No hosted migrations or release approval. Student services links to open collections and payment status; routes stay noindex and outside the sitemap.
 
-Elements listed: 36 (0 dialogs)
+Elements listed: 38 (0 dialogs)
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-101 | redirect | feature | redirect | Sends the old report address to the Section report tab. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/report/page.tsx |
+| PAY-101 | paymentAction | feature | paymentAction | Checks returned cash receipts, submission updates and stale release counts against the request. If the result is uncertain, reload and check the records before retrying. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/api.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-102 | Section report | feature | Section report | Imports expected-payer rosters, exports formula-safe reports and records remittances before closing. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+| PAY-102 | useCollection | feature | useCollection | Cancels superseded reads and checks the collection ID, version, report and totals before showing a refreshed snapshot. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/collection-data.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-103 | OfficerReceipt | feature | OfficerReceipt | Shares the masked printable receipt with authorized officers. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/receipts/[id]/page.tsx |
+| PAY-103 | redirect | feature | redirect | Sends the old report address to the Section report tab. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/report/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-104 | Receipt not found | notice | Receipt not found | Shows a generic fallback without payer or receipt details and links back to Payments or the dashboard. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/receipts/[id]/not-found.tsx |
+| PAY-104 | Section report | feature | Section report | Imports expected-payer rosters, exports formula-safe reports and records remittances before closing. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-105 | Sections | table | Sections | Shows verified, pending and not-yet-paid counts per section, with a roster-based paid share. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/section-report.tsx |
+| PAY-105 | OfficerReceipt | feature | OfficerReceipt | Shares the masked printable receipt with authorized officers. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/receipts/[id]/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-106 | Check list | button | Check list | Previews a pasted or uploaded roster before it replaces the expected payers. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/roster-import.tsx |
+| PAY-106 | Receipt not found | notice | Receipt not found | Shows a generic fallback without payer or receipt details and links back to Payments or the dashboard. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/receipts/[id]/not-found.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-107 | Use student roster | button | Use student roster | Previews additions, removals, program and year before saving the expected payers. A student with no program or year in the student roster keeps the one already in this list. IDs match with or without dashes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/settings-roster-choice.tsx |
+| PAY-107 | Sections | table | Sections | Shows verified, pending and not-yet-paid counts per section, with a roster-based paid share. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/section-report.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-108 | importSettingsRoster | feature | importSettingsRoster | Saves the previewed student roster as expected payers. It refuses the save if the student roster or the payable changed after the preview. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/payment-settings-roster.ts |
+| PAY-108 | Check list | button | Check list | Previews a pasted or uploaded roster before it replaces the expected payers. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/roster-import.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-109 | loadRosterForSection | feature | loadRosterForSection | Checks Payments or Event attendance access before returning the student roster. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/settings-roster-actions.ts |
+| PAY-109 | Use student roster | button | Use student roster | Previews additions, removals, program and year before saving the expected payers. A student with no program or year in the student roster keeps the one already in this list. IDs match with or without dashes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/settings-roster-choice.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-110 | readSettingsRoster | feature | readSettingsRoster | Reads and validates each student ID, name, program and year. Details an older database does not return are blank. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/settings-roster-reader.ts |
+| PAY-110 | importSettingsRoster | feature | importSettingsRoster | Saves the previewed student roster as expected payers. It refuses the save if the student roster or the payable changed after the preview. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/payment-settings-roster.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-111 | Close out collection | button | Close out collection | Records remittances and locks the collection after a reason is given. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/closeout.tsx |
+| PAY-111 | loadRosterForSection | feature | loadRosterForSection | Checks Payments or Event attendance access before returning the student roster. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/settings-roster-actions.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-112 | Payments are separate from Finances. | feature | Payments are separate from Finances. | States that payments never change public Finances. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/separation-note.tsx |
+| PAY-112 | readSettingsRoster | feature | readSettingsRoster | Reads and validates each student ID, name, program and year. Details an older database does not return are blank. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/settings-roster-reader.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-113 | Resend receipt | feature | Resend receipt | Shows delivery status and sends snapshot-checked manual resends for eligible, opted-in payers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/receipt-email.tsx |
+| PAY-113 | Close out collection | button | Close out collection | Records remittances and locks the collection after a reason is given. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/closeout.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-114 | resend_receipt_checked | feature | resend_receipt_checked | Handles collection reports, rosters, close-out and snapshot-checked manual receipt resends (rejecting legacy resend_receipt with 400, returning 409 on stale snapshots, and preserving 200 cooldown within the 1-minute protection window). | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/payments/upgrade/route.ts |
+| PAY-114 | Payments are separate from Finances. | feature | Payments are separate from Finances. | States that payments never change public Finances. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/separation-note.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-115 | EmailSettingsSection | feature | EmailSettingsSection | Requires super-admin access and redirects /admin/settings/email to the Settings Email (SMTP) tab; renders no SMTP controls itself. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/settings/email/page.tsx |
+| PAY-115 | Resend receipt | feature | Resend receipt | Shows delivery status and sends snapshot-checked manual resends for eligible, opted-in payers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/receipt-email.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-116 | Email (SMTP) | feature | Email (SMTP) | Edits SMTP settings in the super-admin Email (SMTP) Settings tab with a write-only password and sends a test email; /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
+| PAY-116 | resend_receipt_checked | feature | resend_receipt_checked | Handles collection reports, rosters, close-out and snapshot-checked manual receipt resends (rejecting legacy resend_receipt with 400, returning 409 on stale snapshots, and preserving 200 cooldown within the 1-minute protection window). | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/payments/upgrade/route.ts |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-117 | Using server settings | notice | Using server settings | Distinguishes server defaults from saved settings and explicitly says when payment receipt emails are off. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
+| PAY-117 | EmailSettingsSection | feature | EmailSettingsSection | Requires super-admin access and redirects /admin/settings/email to the Settings Email (SMTP) tab; renders no SMTP controls itself. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/settings/email/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-118 | Payables | table | Payables | Lists submitted and verified order values in separate labeled rows with aligned amounts. Actual receipts and net cash may differ. Payments remain separate from Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
+| PAY-118 | Email (SMTP) | feature | Email (SMTP) | Edits SMTP settings in the super-admin Email (SMTP) Settings tab with a write-only password and sends a test email; /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-119 | PaymentsList | feature | PaymentsList | Loads authorized collection summaries. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/page.tsx |
+| PAY-119 | Using server settings | notice | Using server settings | Distinguishes server defaults from saved settings and explicitly says when payment receipt emails are off. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/email-section.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-120 | requireAdminSection | feature | requireAdminSection | Requires Payments access for all section routes. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/layout.tsx |
+| PAY-120 | Payables | table | Payables | Lists submitted and verified order values in separate labeled rows with aligned amounts. Actual receipts and net cash may differ. Payments remain separate from Finances. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payments-list.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-121 | PayableEditor | feature | PayableEditor | Starts a draft collection. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/new/page.tsx |
+| PAY-121 | PaymentsList | feature | PaymentsList | Loads authorized collection summaries. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-122 | PayableEditor | feature | PayableEditor | Loads a payable for version-checked edits. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/edit/page.tsx |
+| PAY-122 | requireAdminSection | feature | requireAdminSection | Requires Payments access for all section routes. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/layout.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-123 | PayableDetail | feature | PayableDetail | Loads submissions for reconciliation. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/page.tsx |
+| PAY-123 | PayableEditor | feature | PayableEditor | Starts a draft collection. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/new/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-124 | Save draft / Save changes | button | Save draft / Save changes | Saves dates, pricing, variants, identity fields, payment methods, the uploaded cover reference and privacy notice. Waits for image uploads and requires rebuilding variants after option-group changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-124 | PayableEditor | feature | PayableEditor | Loads a payable for version-checked edits. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/edit/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-125 | Acknowledge notice | select | Acknowledge notice | Offers Ask for consent and Acknowledge notice. Notice acknowledgement requires an institution-approved basis other than consent. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Ask for consent; Acknowledge notice<br>Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-125 | PayableDetail | feature | PayableDetail | Loads submissions for reconciliation. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/payments/[id]/page.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-126 | The responsible institution approved why we collect this data | checkbox | The responsible institution approved why we collect this data | Confirms institutional approval of the collection purpose, fields, full notice and deletion oversight before opening a payable. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
+| PAY-126 | Save draft / Save changes | button | Save draft / Save changes | Saves dates, pricing, variants, identity fields, payment methods, the uploaded cover reference and privacy notice. Waits for image uploads and requires rebuilding variants after option-group changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-127 | PaymentOptions | feature | PaymentOptions | Edits the parent-owned custom-field and payment-method arrays, using file uploads for method QR images instead of pasted image links. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-options.tsx |
+| PAY-127 | Acknowledge notice | select | Acknowledge notice | Offers Ask for consent and Acknowledge notice. Notice acknowledgement requires an institution-approved basis other than consent. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Ask for consent; Acknowledge notice<br>Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-128 | PaymentImageUpload | feature | PaymentImageUpload | Explains public visibility before selecting a cover or QR image and states the upload limits: JPG, PNG or WebP, up to 200 KiB and 1440 pixels wide. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-image-upload.tsx |
+| PAY-128 | The responsible institution approved why we collect this data | checkbox | The responsible institution approved why we collect this data | Confirms institutional approval of the collection purpose, fields, full notice and deletion oversight before opening a payable. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-editor.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-129 | PublicImageUpload | feature | PublicImageUpload | Uploads public payment covers and method QR images through Payments authorization, with progress, cancel and retry. Keeps existing image references on failure; the payable must be saved separately to attach a successful upload. | Saves to site | ☐ | ☐ | ☐ | ☐ | JPG, PNG or WebP, at most 200 KiB. Uploaded files are public immediately, not private student payment proofs. Removing a draft reference does not delete storage. Production bucket provisioning is a separate integration gate.<br>Source: src/components/admin/public-image-upload.tsx |
+| PAY-129 | PaymentOptions | feature | PaymentOptions | Edits the parent-owned custom-field and payment-method arrays, using file uploads for method QR images instead of pasted image links. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-options.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-130 | StaleHolds | feature | StaleHolds | Officer selects aged pending claims for version-checked rejection with audit evidence; no automatic expiry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/stale-holds.tsx |
+| PAY-130 | PaymentImageUpload | feature | PaymentImageUpload | Explains public visibility before selecting a cover or QR image and states the upload limits: JPG, PNG or WebP, up to 200 KiB and 1440 pixels wide. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payment-image-upload.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-131 | ProofPreview | feature | ProofPreview | Lazily loads authorized image proofs into revocable object URLs; PDFs retain the download fallback. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/proof-preview.tsx |
+| PAY-131 | PublicImageUpload | feature | PublicImageUpload | Uploads public payment covers and method QR images through Payments authorization, with progress, cancel and retry. Keeps existing image references on failure; the payable must be saved separately to attach a successful upload. | Saves to site | ☐ | ☐ | ☐ | ☐ | JPG, PNG or WebP, at most 200 KiB. Uploaded files are public immediately, not private student payment proofs. Removing a draft reference does not delete storage. Production bucket provisioning is a separate integration gate.<br>Source: src/components/admin/public-image-upload.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-132 | Class cash list | button | Class cash list | Class treasurers paste a class list, tick cash payers with OR numbers and record each as a verified cash payment with its own PAY code. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/class-cash.tsx |
+| PAY-132 | StaleHolds | feature | StaleHolds | Officer selects aged pending claims for version-checked rejection with audit evidence; no automatic expiry. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/stale-holds.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-133 | ReviewShortcuts | feature | ReviewShortcuts | Optional, off-by-default review keys (V, R, N, P, ?) that only move focus or open steps; they never decide on their own. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/review-shortcuts.tsx |
+| PAY-133 | ProofPreview | feature | ProofPreview | Lazily loads authorized image proofs into revocable object URLs; PDFs retain the download fallback. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/proof-preview.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-134 | Verify payment | button | Verify payment | Checks receipts, records cash, exports CSV and tracks goods with an audit history. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+| PAY-134 | Class cash list | button | Class cash list | Class treasurers paste a class list, tick cash payers with OR numbers and record each as a verified cash payment with its own PAY code. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/class-cash.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-135 | Record cash | button | Record cash | Opens the Record cash payment dialog from the collection. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+| PAY-135 | ReviewShortcuts | feature | ReviewShortcuts | Optional, off-by-default review keys (V, R, N, P, ?) that only move focus or open steps; they never decide on their own. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/review-shortcuts.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PAY-136 | .pay-variants table | feature | .pay-variants table | Removes the minimum table width in stacked payment-variant cards at up to 640px; larger layouts retain their normal width. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-payments.css |
+| PAY-136 | Verify payment | button | Verify payment | Checks receipts, records cash, exports CSV and tracks goods with an audit history. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+
+### Page items
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PAY-137 | Record cash | button | Record cash | Opens the Record cash payment dialog from the collection. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/payments/payable-detail.tsx |
+
+### Page items
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| PAY-138 | .pay-variants table | feature | .pay-variants table | Removes the minimum table width in stacked payment-variant cards at up to 640px; larger layouts retain their normal width. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-payments.css |
 
 ## 14. R Records (`/admin/records`)
 
@@ -2982,7 +3015,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Settings owns eight tabs in this order: Homepage, Footer, Terms, Lists, Attendance privacy, Officer accounts, Email (SMTP) and History. Terms, Officer accounts and Email (SMTP) are super-admin only. The student roster has its own page at /admin/roster.<br>Officer accounts and SMTP email administration render inside Settings as tabs outside the public settings form; only the active administration panel mounts. The standalone /admin/settings/accounts and /admin/settings/email routes require super-admin access and redirect to ?tab=accounts and ?tab=email; /admin/settings/roster and ?tab=roster redirect to /admin/roster. The settings page server-fetches the account list when the Officer accounts tab is active and owns its refresh action; /api/admin/settings/roster and /api/admin/settings/smtp keep their existing request contracts.<br>The old workspace administration cards are removed; the legacy #officer-accounts and #email-smtp anchors select the matching tab, and #student-roster opens /admin/roster.<br>The shell supplies the top bar, mobile navigation and Test mode notice; this page does not render them again.<br>One form submits all editable settings through saveSiteSettingsAction. The action validates the request, checks the admin session and origin, saves through the admin store and revalidates the public routes.<br>Council admins manage Terms here: add a draft, edit versioned metadata, publish, switch current, archive with a reason, and restore. Published metadata uses the corrections review flow. A council admin who types the name and gives a reason moves a non-current term to Trash for 7 days. Everything that belongs only to that term moves with it, including projects, finances, records, meetings, officers, messages and clearance setup. Students, accounts and settings shared with other terms stay. History retains a deletion note.<br>primaryCta, secondaryCta, featuredInitiative, featuredEvent and announcementCount are not shown because the public site has no matching rendered control. The save action preserves those saved values; Reset everything restores their shared defaults.<br>Show the announcement on the homepage is the only announcement control. Announcements always stays in sections, so its position is kept; visibility is only showAnnouncements. The public page hides the starting title and message on purpose.<br>The public copy reader uses the sandbox admin store only in development when writes run in sandbox mode. Live public requests keep using the public settings reader.<br>End-to-end checks run against the isolated local sandbox on http://localhost:3002.
 
-Elements listed: 147 (2 dialogs)
+Elements listed: 149 (2 dialogs)
 
 ### Region: Amount privacy
 
@@ -3289,14 +3322,16 @@ Notes: src/server/admin/settings-roster-access.ts resolves who may open /admin/r
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S-229 | Officer accounts tab | feature | Officer accounts tab | Renders AccountSetupClient in the super-admin-only Officer accounts tab with the server-fetched account list and the Settings page refreshAccounts server action; the panel mounts only while the tab is active, and a standalone /admin/settings/accounts request redirects here. | — | ☐ | ☐ | ☐ | ☐ | Tab id: accounts. Hidden from Settings editors who are not super admins.<br>Source: app/(admin)/admin/settings/page.tsx |
-| S-230 | Officer account list server fetch | feature | Officer account list server fetch | Loads adminReader.for(access).listAdminAccounts() when a super admin opens the Officer accounts tab and passes initialAccounts plus the refreshAccounts server action to AccountSetupClient; an unavailable list stays null for the client refresh notice. | — | ☐ | ☐ | ☐ | ☐ | The Settings page owns account loading and the guarded refresh action.<br>Source: app/(admin)/admin/settings/page.tsx |
-| S-231 | Old student roster address | feature | Old student roster address | Redirects /admin/settings/roster to /admin/roster, which checks access itself. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/roster.<br>Source: app/(admin)/admin/settings/roster/page.tsx |
-| S-232 | Email (SMTP) tab | feature | Email (SMTP) tab | Renders EmailSettingsSection in the super-admin-only Email (SMTP) tab; the panel mounts only while the tab is active and /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Tab id: email. Hidden from Settings editors who are not super admins.<br>Source: app/(admin)/admin/settings/page.tsx |
-| S-233 | Officer accounts URL redirect | feature | Officer accounts URL redirect | Requires super-admin access, then redirects /admin/settings/accounts to /admin/settings?tab=accounts without rendering account controls. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/settings?tab=accounts.<br>Source: app/(admin)/admin/settings/accounts/page.tsx |
-| S-234 | Email settings URL redirect | feature | Email settings URL redirect | Requires super-admin access, then redirects /admin/settings/email to /admin/settings?tab=email without rendering SMTP controls. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/settings?tab=email.<br>Source: app/(admin)/admin/settings/email/page.tsx |
-| S-235 | Legacy workspace anchors | feature | Legacy workspace anchors | Selects the matching Settings tab from the old #officer-accounts and #email-smtp card anchors, then scrolls to the panel wrapper that now carries the anchor; an unavailable tab is ignored. | — | ☐ | ☐ | ☐ | ☐ | Anchors: #officer-accounts, #email-smtp. #student-roster opens /admin/roster.<br>Source: src/components/admin/settings/settings-tab-state.ts |
-| S-236 | Roster access helper | feature | Roster access helper | getRosterAccess(access) returns canView for council admins, officers with Clearance and roster operators, plus the connected, operatorAuthorized and canManageAccounts props. Only operators receive student data. | — | ☐ | ☐ | ☐ | ☐ | Used by /admin/roster.<br>Source: src/server/admin/settings-roster-access.ts |
+| S-229 | usePanelDraft | feature | usePanelDraft | Guards navigation while edits are unsaved or a request is pending. Reports the active panel state to Settings and clears it when the panel closes. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/panel-draft.ts |
+| S-230 | claimSmtpTest | feature | claimSmtpTest | Limits test email requests to one per minute. Reports an unconfirmed delivery separately from a known failure or successful send. | — | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/settings/smtp/route.ts |
+| S-231 | Officer accounts tab | feature | Officer accounts tab | Renders AccountSetupClient in the super-admin-only Officer accounts tab with the server-fetched account list and the Settings page refreshAccounts server action; the panel mounts only while the tab is active, and a standalone /admin/settings/accounts request redirects here. | — | ☐ | ☐ | ☐ | ☐ | Tab id: accounts. Hidden from Settings editors who are not super admins.<br>Source: app/(admin)/admin/settings/page.tsx |
+| S-232 | Officer account list server fetch | feature | Officer account list server fetch | Loads adminReader.for(access).listAdminAccounts() when a super admin opens the Officer accounts tab and passes initialAccounts plus the refreshAccounts server action to AccountSetupClient; an unavailable list stays null for the client refresh notice. | — | ☐ | ☐ | ☐ | ☐ | The Settings page owns account loading and the guarded refresh action.<br>Source: app/(admin)/admin/settings/page.tsx |
+| S-233 | Old student roster address | feature | Old student roster address | Redirects /admin/settings/roster to /admin/roster, which checks access itself. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/roster.<br>Source: app/(admin)/admin/settings/roster/page.tsx |
+| S-234 | Email (SMTP) tab | feature | Email (SMTP) tab | Renders EmailSettingsSection in the super-admin-only Email (SMTP) tab; the panel mounts only while the tab is active and /api/admin/settings/smtp keeps its existing Settings-section guard and request contract. | — | ☐ | ☐ | ☐ | ☐ | Tab id: email. Hidden from Settings editors who are not super admins.<br>Source: app/(admin)/admin/settings/page.tsx |
+| S-235 | Officer accounts URL redirect | feature | Officer accounts URL redirect | Requires super-admin access, then redirects /admin/settings/accounts to /admin/settings?tab=accounts without rendering account controls. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/settings?tab=accounts.<br>Source: app/(admin)/admin/settings/accounts/page.tsx |
+| S-236 | Email settings URL redirect | feature | Email settings URL redirect | Requires super-admin access, then redirects /admin/settings/email to /admin/settings?tab=email without rendering SMTP controls. | — | ☐ | ☐ | ☐ | ☐ | Redirect target: /admin/settings?tab=email.<br>Source: app/(admin)/admin/settings/email/page.tsx |
+| S-237 | Legacy workspace anchors | feature | Legacy workspace anchors | Selects the matching Settings tab from the old #officer-accounts and #email-smtp card anchors, then scrolls to the panel wrapper that now carries the anchor; an unavailable tab is ignored. | — | ☐ | ☐ | ☐ | ☐ | Anchors: #officer-accounts, #email-smtp. #student-roster opens /admin/roster.<br>Source: src/components/admin/settings/settings-tab-state.ts |
+| S-238 | Roster access helper | feature | Roster access helper | getRosterAccess(access) returns canView for council admins, officers with Clearance and roster operators, plus the connected, operatorAuthorized and canManageAccounts props. Only operators receive student data. | — | ☐ | ☐ | ☐ | ☐ | Used by /admin/roster.<br>Source: src/server/admin/settings-roster-access.ts |
 
 ## 18. ACC Officer accounts (`/admin/settings?tab=accounts`)
 
@@ -3337,7 +3372,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Settings access alone does not grant access to student records. The server verifies the setup scope, signed operator session and current term read and configure authority. A durable primary administrator or an active officer with the Clearance section needs no separate import grant.<br>The page has its own menu item below Officers, shown to council admins and officers with Clearance. Old Settings links redirect to it. The local sandbox opens an in-memory sample. Read-only mode keeps search and export available. Disconnected and unauthorized screens return no student list.<br>With term profiles, the name, program, year and archive status apply to this term. Clearance keeps the verified identity. New attendance and payment lists use the active directory. Existing lists and history stay intact. An older database supports additions only.<br>Changes remain local until Save. Leaving with a draft opens the navigation guard. A source note alone does not trigger it.
 
-Elements listed: 56 (3 dialogs)
+Elements listed: 60 (4 dialogs)
 
 ### Region: Access and navigation
 
@@ -3351,9 +3386,22 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | RST-102 | StudentRosterSection | feature | StudentRosterSection | Shows the roster only when connected and authorized. A stale revision requires a fresh comparison before saving. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-103 | Officer accounts | link | Officer accounts | Opens Officer accounts for council admins when the roster is not connected. | Navigates | ☐ | ☐ | ☐ | ☐ | Options: /admin/settings?tab=accounts<br>Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-104 | Open clearance setup | link | Open clearance setup | Opens policy review and initialization for authorized operators. | Navigates | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
-| RST-105 | Refresh list | button | Refresh list | In More actions. Refreshes the saved term directory and looks up unresolved operations without discarding local edits. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
+| RST-105 | Refresh list | button | Refresh list | In More actions. Refreshes the saved term directory and looks up unresolved operations without discarding local edits. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
 | RST-106 | Student roster management is not connected yet for this term. | notice | Student roster management is not connected yet for this term. | Explains how to request access to a disconnected roster. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
 | RST-107 | Compare with latest list | button | Compare with latest list | Reapplies only changed fields to the latest saved students. If a student left, discard that edit first. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
+| RST-D4 | Compare changes | dialog | Compare changes | When two editors changed the same name, program or year differently, shows both values one field at a time. The last choice updates the draft in one undoable step. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-107.<br>Source: src/components/admin/settings/roster/compare-draft.tsx |
+
+#### Dialog: Compare changes
+
+When two editors changed the same name, program or year differently, shows both values one field at a time. The last choice updates the draft in one undoable step. (opened by `RST-107`).
+Source: src/components/admin/settings/roster/compare-draft.tsx
+Status: [ ☐ ☐ ☐ ☐ ]
+
+| ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| RST-108 | Cancel | button | Cancel | Discards all choices and leaves the draft unchanged. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/compare-draft.tsx |
+| RST-109 | Use latest | button | Use latest | Takes the saved value for this field and preserves unrelated edits. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/compare-draft.tsx |
+| RST-110 | Keep mine | button | Keep mine | Keeps the local value for this field in the draft. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/compare-draft.tsx |
 
 ### Region: Find and edit students
 
@@ -3363,21 +3411,22 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-108 | Search students | input(search) | Search students | Matches names without case or accents, and IDs with or without dashes. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-109 | Filter | select | Filter | Shows active, unsaved, archived or all students. Adds program and year on rosters with term profiles, and the sort order on phones. The button counts active filters. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Active; Unsaved changes; Archived; All students<br>Source: src/components/admin/settings/roster/directory.tsx |
-| RST-110 | Sort | select | Sort | Chooses a field and direction without changing saved order. Column headings sort too and show an arrow. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Student ID; Name; Program; Year<br>Source: src/components/admin/settings/roster/directory.tsx |
-| RST-111 | Student roster | table | Student roster | The first row starts a student, and Add student opens it. Icons, words and a bar mark added, edited, archived and problem rows. Click a row number or press Shift + Space to select the row. Type to replace a cell, use F2 or double-click to edit, Enter or Tab to move and Escape to cancel. Shift extends a selection. Saved IDs are fixed. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/grid.tsx |
-| RST-112 | Select all | button | Select all | In More actions. Selects all filtered students, including those outside the visible window. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-113 | Apply | button | Apply | Under Edit details. Sets a program or year on the selected students as one undoable change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-114 | Archive | button | Archive | Marks saved students for removal from the active directory. Restore reverses an archive without deleting history. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-115 | Discard selected changes | button | Discard selected changes | In the menu for selected students. Drops pending additions and reverts selected edits locally. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-116 | Undo | button | Undo | Reverses one edit, paste, fill, clear or bulk change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
-| RST-117 | Redo | button | Redo | Reapplies the last undone change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
-| RST-118 | Next problem | button | Next problem | Shows pending changes and focuses the next flagged field. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-119 | Copy | button | Copy | In the menu for selected students. Copies selected cells as tab-separated text for a spreadsheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-120 | Download CSV | button | Download CSV | In More actions. Downloads the currently visible list, including pending values, with formula prefixes escaped. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-121 | MoreMenu | feature | MoreMenu | Holds less common actions, and supplies the icons and row states shared by the table and the phone list. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/parts.tsx |
-| RST-122 | rg-grid | feature | rg-grid | Styles the windowed grid, focus indicator, problem states and touch controls. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-page-roster.css |
+| RST-111 | Search students | input(search) | Search students | Matches names without case or accents, and IDs with or without dashes. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-112 | Filter | select | Filter | Shows active, unsaved, archived or all students. Adds program and year on rosters with term profiles, and the sort order on phones. The button counts active filters. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Active; Unsaved changes; Archived; All students<br>Source: src/components/admin/settings/roster/directory.tsx |
+| RST-113 | Sort | select | Sort | Chooses a field and direction without changing saved order. Column headings sort too and show an arrow. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Student ID; Name; Program; Year<br>Source: src/components/admin/settings/roster/directory.tsx |
+| RST-114 | Student roster | table | Student roster | The first row starts a student, and Add student opens it. Icons, words and a bar mark added, edited, archived and problem rows. Click a row number or press Shift + Space to select the row. Type to replace a cell, use F2 or double-click to edit, Enter or Tab to move and Escape to cancel. Shift extends a selection. Saved IDs are fixed. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/grid.tsx |
+| RST-115 | Select all | button | Select all | In More actions. Selects all filtered students, including those outside the visible window. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-116 | Apply | button | Apply | Under Edit details. Sets a program or year on the selected students as one undoable change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-117 | Archive | button | Archive | Marks saved students for removal from the active directory. Restore reverses an archive without deleting history. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-118 | Discard selected changes | button | Discard selected changes | In the menu for selected students. Drops pending additions and reverts selected edits locally. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-119 | Undo | button | Undo | Reverses one edit, paste, fill, clear or bulk change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
+| RST-120 | Redo | button | Redo | Reapplies the last undone change. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
+| RST-121 | Next problem | button | Next problem | Shows pending changes and focuses the next flagged field. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-122 | Copy | button | Copy | In the menu for selected students. Copies selected cells as tab-separated text for a spreadsheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-123 | Download saved CSV | button | Download saved CSV | Exports filtered saved records without pending edits. Unavailable in the Unsaved changes view. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-124 | Download draft CSV | button | Download draft CSV | When there are pending changes, exports the visible list including those edits. Both CSV downloads escape formula prefixes. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-125 | MoreMenu | feature | MoreMenu | Holds less common actions, and supplies the icons and row states shared by the table and the phone list. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/parts.tsx |
+| RST-126 | rg-grid | feature | rg-grid | Styles the windowed grid, focus indicator, problem states and touch controls. | — | ☐ | ☐ | ☐ | ☐ | Source: styles/admin-page-roster.css |
 
 ### Region: Phone and touch list
 
@@ -3387,20 +3436,20 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-123 | Add student | button | Add student | Opens a blank student sheet. On a computer it opens the first row of the table. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
-| RST-124 | Edit student | row action | Edit student | Opens the selected record with labeled fields and any problems. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
-| RST-D1 | Add student | sheet | Add student | Collects ID and name, plus program and year where supported. Editing an existing student uses the same sheet. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-123.<br>Source: src/components/admin/settings/roster/phone.tsx |
+| RST-127 | Add student | button | Add student | Opens a blank student sheet. On a computer it opens the first row of the table. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
+| RST-128 | Edit student | row action | Edit student | Opens the selected record with labeled fields and any problems. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
+| RST-D1 | Add student | sheet | Add student | Collects ID and name, plus program and year where supported. Editing an existing student uses the same sheet. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-127.<br>Source: src/components/admin/settings/roster/phone.tsx |
 
 #### Dialog: Add student
 
-Collects ID and name, plus program and year where supported. Editing an existing student uses the same sheet. (opened by `RST-123`).
+Collects ID and name, plus program and year where supported. Editing an existing student uses the same sheet. (opened by `RST-127`).
 Source: src/components/admin/settings/roster/phone.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-125 | Add another | button | Add another | Adds the student to the local draft and opens a fresh sheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
-| RST-126 | Keep changes | button | Keep changes | Returns to the list with the draft updated. New students show Add to list. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
+| RST-129 | Add another | button | Add another | Adds the student to the local draft and opens a fresh sheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
+| RST-130 | Keep changes | button | Keep changes | Returns to the list with the draft updated. New students show Add to list. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/phone.tsx |
 
 ### Region: Spreadsheet import
 
@@ -3411,26 +3460,26 @@ Notes: Files can contain up to 5,000 students and 10 MB. Choose batches of up to
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-127 | Import Excel (.xlsx) or CSV file | input(file) | Import Excel (.xlsx) or CSV file | Reads a chosen or dropped XLSX, CSV or TSV file in the browser, then opens the preview. On older databases, saved students that cannot be changed yet are listed with the rows to fix. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-128 | Adjust sheet or columns | feature | Adjust sheet or columns | Selects a worksheet, header row, and the ID, name, program and year columns. Common headings are recognized. Without them, columns are suggested only when the cells leave one clear choice. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-129 | Batch | select | Batch | Chooses a range from a file larger than one batch. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Batch 1; Batch 2; Batch 3<br>Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-130 | Replace my unsaved details with this list | checkbox | Replace my unsaved details with this list | Appears when the list differs from details typed but not saved. Those details are kept unless this is ticked. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-131 | Download template | button | Download template | Under Need a template? Downloads example rows with Student ID, Name, Program and Year. Older databases get the student_id, name and source_note version. Files with a source note still work. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-132 | Import list | button | Import list | Opens one dialog for a file or a list pasted from a spreadsheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
-| RST-D2 | Import list | dialog | Import list | Finds the columns, compares the rows and shows what will happen to each student before loading. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-132.<br>Source: src/components/admin/settings/roster/import-file.tsx |
-| RST-134 | reconcile | feature | reconcile | Matches IDs across saved and pending records, preserving leading zeros and reporting duplicate source rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/grid-state.ts |
-| RST-135 | readStudentId | feature | readStudentId | Reads a school ID as year, semester and number, such as 23-1-00241. New IDs with eight digits get their dashes when the cell, paste or file is entered, unless existing separators split the digits another way, as in 2020-0241 or a date. An exact match with a saved or pending student is kept. A missing digit is never guessed. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/domain/student-id.ts |
-| RST-136 | mapChanges | feature | mapChanges | Keeps the verified name separate from term details and binds edits to the original revision. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/draft.ts |
+| RST-131 | Import Excel (.xlsx) or CSV file | input(file) | Import Excel (.xlsx) or CSV file | Reads a chosen or dropped XLSX, CSV or TSV file in the browser, then opens the preview. On older databases, saved students that cannot be changed yet are listed with the rows to fix. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-132 | Adjust sheet or columns | feature | Adjust sheet or columns | Selects a worksheet, header row, and the ID, name, program and year columns. Common headings are recognized. Without them, columns are suggested only when the cells leave one clear choice. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-133 | Batch | select | Batch | Chooses a range from a file larger than one batch. | On screen only | ☐ | ☐ | ☐ | ☐ | Options: Batch 1; Batch 2; Batch 3<br>Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-134 | Replace my unsaved details with this list | checkbox | Replace my unsaved details with this list | Appears when the list differs from details typed but not saved. Those details are kept unless this is ticked. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-135 | Download template | button | Download template | Under Need a template? Downloads example rows with Student ID, Name, Program and Year. Older databases get the student_id, name and source_note version. Files with a source note still work. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/csv-import-guide.tsx |
+| RST-136 | Import list | button | Import list | Opens one dialog for a file or a list pasted from a spreadsheet. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/directory.tsx |
+| RST-D2 | Import list | dialog | Import list | Finds the columns, compares the rows and shows what will happen to each student before loading. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-136.<br>Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-138 | reconcile | feature | reconcile | Matches IDs across saved and pending records, preserving leading zeros and reporting duplicate source rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/grid-state.ts |
+| RST-139 | readStudentId | feature | readStudentId | Reads a school ID as year, semester and number, such as 23-1-00241. New IDs with eight digits get their dashes when the cell, paste or file is entered, unless existing separators split the digits another way, as in 2020-0241 or a date. An exact match with a saved or pending student is kept. A missing digit is never guessed. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/domain/student-id.ts |
+| RST-140 | mapChanges | feature | mapChanges | Keeps the verified name separate from term details and binds edits to the original revision. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/draft.ts |
 
 #### Dialog: Import list
 
-Finds the columns, compares the rows and shows what will happen to each student before loading. (opened by `RST-132`).
+Finds the columns, compares the rows and shows what will happen to each student before loading. (opened by `RST-136`).
 Source: src/components/admin/settings/roster/import-file.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-133 | Load changes | button | Load changes | Shows the number of added and edited students, or Nothing to load. Puts them in the table as unsaved changes. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
+| RST-137 | Load changes | button | Load changes | Shows the number of added and edited students, or Nothing to load. Puts them in the table as unsaved changes. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/import-file.tsx |
 
 ### Region: Review changes
 
@@ -3440,26 +3489,26 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-137 | Review and save | button | Review and save | Appears with the number of unsaved changes, in a bar above the tab bar on phones. Opens a read-only server preview with totals and before-and-after values in groups of 50. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
-| RST-D3 | Review and save | dialog | Review and save | Requires a source note and explicit approval of the exact IDs. The server checks the source digest again before staging. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-137.<br>Source: src/components/admin/settings/roster/review.tsx |
-| RST-146 | matchesReview | feature | matchesReview | Rejects an unexpected staged result so the officer can inspect the original operation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/request.ts |
+| RST-141 | Review and save | button | Review and save | Appears with the number of unsaved changes, in a bar above the tab bar on phones. Opens a read-only server preview with totals and before-and-after values in groups of 50. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/student-roster-section.tsx |
+| RST-D3 | Review and save | dialog | Review and save | Requires a source note and explicit approval of the exact IDs. The server checks the source digest again before staging. | — | ☐ | ☐ | ☐ | ☐ | Opened by RST-141.<br>Source: src/components/admin/settings/roster/review.tsx |
+| RST-150 | matchesReview | feature | matchesReview | Rejects an unexpected staged result so the officer can inspect the original operation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/request.ts |
 
 #### Dialog: Review and save
 
-Requires a source note and explicit approval of the exact IDs. The server checks the source digest again before staging. (opened by `RST-137`).
+Requires a source note and explicit approval of the exact IDs. The server checks the source digest again before staging. (opened by `RST-141`).
 Source: src/components/admin/settings/roster/review.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-138 | Back to roster | button | Back to roster | Keeps exclusions, corrections and reasons in the draft for the next preview. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-139 | Source note | input(text) | Source note | Identifies the batch source. Individual file evidence takes priority for each row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-140 | Correct student ID | input(text) | Correct student ID | Changes a proposed ID for this review while preserving the original source row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-141 | Same student, use this name | checkbox | Same student, use this name | Council admins only; other officers are asked to go to one. Acknowledges a verified ID with a different name in another term. Requires a reason and term profiles. The earlier name stays private. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-142 | Exclude from this save | checkbox | Exclude from this save | Leaves the row out of the save, clears its correction and requires a reason. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-143 | Check corrections | button | Check corrections | Revalidates decisions and retained rows. A stale review clears obsolete decisions and keeps the source rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-144 | I checked the exact student IDs and approve these changes | checkbox | I checked the exact student IDs and approve these changes | Enables Save only after the preview and source checks pass. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
-| RST-145 | Save | button | Save | Stages an audited plan. Confirms only when the returned IDs, names, source positions and profiles match the approved changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-142 | Back to roster | button | Back to roster | Keeps exclusions, corrections and reasons in the draft for the next preview. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-143 | Source note | input(text) | Source note | Identifies the batch source. Individual file evidence takes priority for each row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-144 | Correct student ID | input(text) | Correct student ID | Changes a proposed ID for this review while preserving the original source row. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-145 | Same student, use this name | checkbox | Same student, use this name | Council admins only; other officers are asked to go to one. Acknowledges a verified ID with a different name in another term. Requires a reason and term profiles. The earlier name stays private. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-146 | Exclude from this save | checkbox | Exclude from this save | Leaves the row out of the save, clears its correction and requires a reason. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-147 | Check corrections | button | Check corrections | Revalidates decisions and retained rows. A stale review clears obsolete decisions and keeps the source rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-148 | I checked the exact student IDs and approve these changes | checkbox | I checked the exact student IDs and approve these changes | Enables Save only after the preview and source checks pass. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
+| RST-149 | Save | button | Save | Stages an audited plan. Confirms only when the returned IDs, names, source positions and profiles match the approved changes. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/review.tsx |
 
 ### Region: Unfinished saves and receipts
 
@@ -3470,16 +3519,16 @@ Notes: The server discovers up to 4,999 active handles in one scoped read. Overf
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RST-147 | Check save result | button | Check save result | Reads the original handle without replay. An applied result opens its historical receipt. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-148 | Dismiss expired save | button | Dismiss expired save | Dismisses a server-confirmed expired handle and checks for another outstanding operation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-149 | Dismiss unfinished save | button | Dismiss unfinished save | Dismisses a handle the server reports as unknown. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-150 | Save these changes | button | Save these changes | Requires fresh approval of a recovered review before claiming and applying the original plan. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-151 | Done | button | Done | Closes the historical receipt and preserves unrelated draft work. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-152 | Go back to editing | button | Go back to editing | Keeps the draft after an unapplied review. On a migrated database it expires that exact plan under lock. Legacy dismissal affects this tab only. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-153 | Search these students | input(search) | Search these students | Finds a staged name or ID when the review exceeds 50 rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
-| RST-154 | useRosterSave | feature | useRosterSave | Records the handle before sending a mutation and locks uncertain outcomes until inspection. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/use-roster-save.ts |
-| RST-155 | migrateLegacyClearanceRosterRecovery | feature | migrateLegacyClearanceRosterRecovery | Moves valid roster handles into session-scoped recovery and keeps up to 50 dismissed handles. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/recovery.ts |
-| RST-156 | rosterSettingsRuntime | feature | rosterSettingsRuntime | Accepts bounded same-origin POST requests and checks session, term, permissions and revision. Clients without profile support cannot confirm profile-bearing reviews. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/settings/roster/route.ts |
+| RST-151 | Check save result | button | Check save result | Reads the original handle without replay. An applied result opens its historical receipt. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-152 | Dismiss expired save | button | Dismiss expired save | Dismisses a server-confirmed expired handle and checks for another outstanding operation. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-153 | Dismiss unfinished save | button | Dismiss unfinished save | Dismisses a handle the server reports as unknown. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-154 | Save these changes | button | Save these changes | Requires fresh approval of a recovered review before claiming and applying the original plan. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-155 | Done | button | Done | Closes the historical receipt and preserves unrelated draft work. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-156 | Go back to editing | button | Go back to editing | Keeps the draft after an unapplied review. On a migrated database it expires that exact plan under lock. Legacy dismissal affects this tab only. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-157 | Search these students | input(search) | Search these students | Finds a staged name or ID when the review exceeds 50 rows. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/confirmation.tsx |
+| RST-158 | useRosterSave | feature | useRosterSave | Records the handle before sending a mutation and locks uncertain outcomes until inspection. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/use-roster-save.ts |
+| RST-159 | migrateLegacyClearanceRosterRecovery | feature | migrateLegacyClearanceRosterRecovery | Moves valid roster handles into session-scoped recovery and keeps up to 50 dismissed handles. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/settings/roster/recovery.ts |
+| RST-160 | rosterSettingsRuntime | feature | rosterSettingsRuntime | Accepts bounded same-origin POST requests and checks session, term, permissions and revision. Clients without profile support cannot confirm profile-bearing reviews. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: app/api/admin/settings/roster/route.ts |
 
 ## 20. X Admin implementation map (`Behind the scenes`)
 
@@ -3491,7 +3540,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: This map records source paths and current code contracts; it does not confirm deployment or migration application state.<br>Only source and test files were inspected for this page. No credentials or environment values were read, and no screenshots were interpreted.
 
-Elements listed: 84 (0 dialogs)
+Elements listed: 86 (0 dialogs)
 
 ### Region: Admin APIs and server actions
 
@@ -3501,12 +3550,13 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| X-101 | documentScope | list item template | documentScope | Rechecks the term after finding a project or meeting and rejects a changed project address. Public downloads check the requested file again and exclude hidden project documents. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/document-uploads.ts |
 | X-01 | Admin code split into per-page modules | feature | Admin code split into per-page modules | Tracks the split of admin routes and page modules. | — | ✅ | ✅ | — | ✅ | 5a32a65.<br>Source: docs/ADMIN-CHECKLIST.md |
-| X-101 | Admin HTTP route inventory | list | Admin HTTP route inventory | Lists all current app/api/admin/* endpoints: projects (PATCH), site-settings (GET/PUT), media (POST), settings/smtp (GET/POST), settings/roster (POST), payments/* (route, proof, upgrade), event-attendance/* (route, excuses, scanner), clearance/setup (POST), clearance/desk (POST), and clearance/print (POST), alongside public API routes such as POST /api/feedback. The retired clearance/setup/offices endpoint is gone. | — | ☐ | ☐ | ☐ | ☐ | Officers, messages, records, expenses, meetings, terms, and account access continue using guarded Next.js server actions rather than app/api/admin HTTP routes.<br>POST /api/admin/clearance/setup rejects retired *_roster actions with HTTP 400; student roster operations live exclusively at POST /api/admin/settings/roster.<br>The Student roster page and the Settings Email (SMTP) tab use the existing Settings HTTP endpoints. Officer account management uses guarded server actions; selecting the Clearance section enables desk, sign-off and setup without a separate clearance access grant, and term rollover clears that section for departing officers. Environment-only super administrators cannot open operational Clearance; the direct page explains that a hosted officer or primary administrator account is required.<br>The clearance_office_administration function was removed, including its execute grants. Historical office assignment and grant tables remain for audit. The migration deactivates every active legacy Clearance grant. The old setup URL remains as a compatibility redirect.<br>Options: PATCH /api/admin/projects; GET, PUT /api/admin/site-settings; POST /api/admin/media; GET, POST /api/admin/settings/smtp; POST /api/admin/settings/roster; GET, POST /api/admin/payments (+ /proof GET, /upgrade GET/POST); GET, POST /api/admin/event-attendance (+ /excuses, /scanner); POST /api/admin/clearance/setup; POST /api/admin/clearance/desk; POST /api/admin/clearance/print<br>Source: app/api/admin/projects/route.ts |
-| X-102 | Project visibility PATCH | list item template | Project visibility PATCH | Checks a guarded admin mutation, reads a bounded JSON body, strips and forwards an optional reason in MutationCtx (hiding public details needs at least 10 characters in the store), validates project visibility, and delegates to AdminStore; live mode returns saved project visibility and sandbox mode returns preview=true. | — | ☐ | ☐ | ☐ | ☐ | Reason forwarding added in DAL3b; covered by tests/api-admin-errors.test.ts.<br>Source: app/api/admin/projects/route.ts |
-| X-103 | Site settings GET and PUT | list item template | Site settings GET and PUT | GET requires an admin session and reads site settings. PUT guards and validates the request, calls AdminStore, then reports either a live save or a sandbox preview. | — | ☐ | ☐ | ☐ | ☐ | PersistentSettingsForm submits PUT to this route.<br>Source: app/api/admin/site-settings/route.ts |
-| X-104 | Message status server action | list item template | Message status server action | Validates a message ID and status, guards the mutation, calls AdminStore.setMessageStatus, and revalidates /admin/messages and /admin on success. | — | ☐ | ☐ | ☐ | ☐ | message-detail.tsx calls setMessageStatusAction; the result uses the configured sandbox or live admin store.<br>Source: src/server/admin/actions/messages.ts |
-| X-105 | Officer create and edit preview boundary | list item template | Officer create and edit preview boundary | The officers page still reads fixtureRepository and uses PrototypeFormDialog; guarded officer Server Actions now write through the shared admin store, but this UI does not call them yet. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/officers/page.tsx |
+| X-102 | Admin HTTP route inventory | list | Admin HTTP route inventory | Lists all current app/api/admin/* endpoints: projects (PATCH), site-settings (GET/PUT), media (POST), settings/smtp (GET/POST), settings/roster (POST), payments/* (route, proof, upgrade), event-attendance/* (route, excuses, scanner), clearance/setup (POST), clearance/desk (POST), and clearance/print (POST), alongside public API routes such as POST /api/feedback. The retired clearance/setup/offices endpoint is gone. | — | ☐ | ☐ | ☐ | ☐ | Officers, messages, records, expenses, meetings, terms, and account access continue using guarded Next.js server actions rather than app/api/admin HTTP routes.<br>POST /api/admin/clearance/setup rejects retired *_roster actions with HTTP 400; student roster operations live exclusively at POST /api/admin/settings/roster.<br>The Student roster page and the Settings Email (SMTP) tab use the existing Settings HTTP endpoints. Officer account management uses guarded server actions; selecting the Clearance section enables desk, sign-off and setup without a separate clearance access grant, and term rollover clears that section for departing officers. Environment-only super administrators cannot open operational Clearance; the direct page explains that a hosted officer or primary administrator account is required.<br>The clearance_office_administration function was removed, including its execute grants. Historical office assignment and grant tables remain for audit. The migration deactivates every active legacy Clearance grant. The old setup URL remains as a compatibility redirect.<br>Options: PATCH /api/admin/projects; GET, PUT /api/admin/site-settings; POST /api/admin/media; GET, POST /api/admin/settings/smtp; POST /api/admin/settings/roster; GET, POST /api/admin/payments (+ /proof GET, /upgrade GET/POST); GET, POST /api/admin/event-attendance (+ /excuses, /scanner); POST /api/admin/clearance/setup; POST /api/admin/clearance/desk; POST /api/admin/clearance/print<br>Source: app/api/admin/projects/route.ts |
+| X-103 | Project visibility PATCH | list item template | Project visibility PATCH | Checks a guarded admin mutation, reads a bounded JSON body, strips and forwards an optional reason in MutationCtx (hiding public details needs at least 10 characters in the store), validates project visibility, and delegates to AdminStore; live mode returns saved project visibility and sandbox mode returns preview=true. | — | ☐ | ☐ | ☐ | ☐ | Reason forwarding added in DAL3b; covered by tests/api-admin-errors.test.ts.<br>Source: app/api/admin/projects/route.ts |
+| X-104 | Site settings GET and PUT | list item template | Site settings GET and PUT | GET requires an admin session and reads site settings. PUT guards and validates the request, calls AdminStore, then reports either a live save or a sandbox preview. | — | ☐ | ☐ | ☐ | ☐ | PersistentSettingsForm submits PUT to this route.<br>Source: app/api/admin/site-settings/route.ts |
+| X-105 | Message status server action | list item template | Message status server action | Validates a message ID and status, guards the mutation, calls AdminStore.setMessageStatus, and revalidates /admin/messages and /admin on success. | — | ☐ | ☐ | ☐ | ☐ | message-detail.tsx calls setMessageStatusAction; the result uses the configured sandbox or live admin store.<br>Source: src/server/admin/actions/messages.ts |
+| X-106 | Officer create and edit preview boundary | list item template | Officer create and edit preview boundary | The officers page still reads fixtureRepository and uses PrototypeFormDialog; guarded officer Server Actions now write through the shared admin store, but this UI does not call them yet. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(admin)/admin/officers/page.tsx |
 
 ### Region: Authentication and request guard
 
@@ -3516,11 +3566,11 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| X-106 | Access login and logout server actions | list item template | Access login and logout server actions | Authenticates an account, checks request origin and throttling, creates or revokes a signed session cookie, and redirects between /access and /admin. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(site)/(public)/access/actions.ts |
-| X-107 | Local admin account and session implementation | list item template | Local admin account and session implementation | Validates configured account shapes; verifies credentials with scrypt and timing-safe comparison; signs sessions; checks expiry, origin binding, and per-process login/write throttles. | — | ☐ | ☐ | ☐ | ☐ | Session lifetime is one hour with a 30-minute idle window for version-2 account sessions.<br>Source: src/lib/auth/local-auth.ts |
-| X-108 | Page session guard | list item template | Page session guard | Checks the account session and request host; redirects unauthenticated page requests to /access. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/auth/require-admin.ts |
-| X-109 | Mutation guard and actor context | list item template | Mutation guard and actor context | Requires an admin actor (env super admin or officer session), checks same-origin, enforces the single namespace-to-section table with unknown namespaces failing closed, applies a namespaced write throttle, and returns actor and request ID context. | — | ☐ | ☐ | ☐ | ☐ | Guard namespaces: admin-expenses, admin-records, admin-meetings, admin-messages, admin-projects, admin-officers map to their sections; admin-terms, admin-settings and site-settings map to settings; admin-access is super admin only.<br>Source: src/server/admin/guard.ts |
-| X-110 | Bounded JSON reader | list item template | Bounded JSON reader | Rejects missing, malformed, or oversized JSON request bodies; default maximum is 65,536 bytes. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/auth/api-input.ts |
+| X-107 | Access login and logout server actions | list item template | Access login and logout server actions | Authenticates an account, checks request origin and throttling, creates or revokes a signed session cookie, and redirects between /access and /admin. | — | ☐ | ☐ | ☐ | ☐ | Source: app/(site)/(public)/access/actions.ts |
+| X-108 | Local admin account and session implementation | list item template | Local admin account and session implementation | Validates configured account shapes; verifies credentials with scrypt and timing-safe comparison; signs sessions; checks expiry, origin binding, and per-process login/write throttles. | — | ☐ | ☐ | ☐ | ☐ | Session lifetime is one hour with a 30-minute idle window for version-2 account sessions.<br>Source: src/lib/auth/local-auth.ts |
+| X-109 | Page session guard | list item template | Page session guard | Checks the account session and request host; redirects unauthenticated page requests to /access. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/auth/require-admin.ts |
+| X-110 | Mutation guard and actor context | list item template | Mutation guard and actor context | Requires an admin actor (env super admin or officer session), checks same-origin, enforces the single namespace-to-section table with unknown namespaces failing closed, applies a namespaced write throttle, and returns actor and request ID context. | — | ☐ | ☐ | ☐ | ☐ | Guard namespaces: admin-expenses, admin-records, admin-meetings, admin-messages, admin-projects, admin-officers map to their sections; admin-terms, admin-settings and site-settings map to settings; admin-access is super admin only.<br>Source: src/server/admin/guard.ts |
+| X-111 | Bounded JSON reader | list item template | Bounded JSON reader | Rejects missing, malformed, or oversized JSON request bodies; default maximum is 65,536 bytes. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/auth/api-input.ts |
 
 ### Region: Admin data layer and repositories
 
@@ -3530,32 +3580,32 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| X-111 | AdminStore contract and result types | list item template | AdminStore contract and result types | Defines message notes/status, public feedback submission, audit appends, project create/update/visibility, expense, record, meeting/attendance and officer commands, site settings, audit reads, terms, private admin settings, corrections, deletes, entity history, and typed live/sandbox results. MutationCtx carries an optional reason saved on sandbox audit entries and sent as x-admin-reason-b64 to Supabase. | — | ☐ | ☐ | ☐ | ☐ | HistoryKind includes account for the officer-access ledger.<br>Source: src/server/admin/store.ts |
-| X-112 | Store mode selection | list item template | Store mode selection | getAdminStore() returns SupabaseAdminStore when Supabase configuration and the service-role key are present; otherwise it returns SandboxAdminStore only when the explicit sandbox gate permits it (NODE_ENV=test, or NODE_ENV=development with FTE_DATA_MODE=sandbox and no Supabase configuration), and fails closed by throwing database unavailable on missing or partial configuration. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/get-store.ts |
-| X-113 | Sandbox admin store | list item template | Sandbox admin store | Seeds cloned messages, projects, expenses, records, meetings, officers, settings, and audit state in process memory; command writes update this sandbox state and append before/after audit entries. | — | ☐ | ☐ | ☐ | ☐ | Process-memory sandbox data is not the live site database.<br>Source: src/server/admin/sandbox-store.ts |
-| X-114 | Supabase admin store | list item template | Supabase admin store | Uses server-side service-role REST requests for projects, expenses, records, meetings, attendance, officers, messages, settings and audit reads; mutation requests include actor and request IDs for the database audit triggers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/supabase-store.ts |
-| X-115 | Admin reader | list item template | Admin reader | Exposes messages, projects with merged detail data, expenses and funds, records, meetings with derived status and attendance, officers with attendance counts, settings, and audit reads. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/reader.ts |
-| X-116 | Fixture repository and page data | list item template | Fixture repository and page data | The officers and messages routes call fixtureRepository for officer profiles, attendance, meetings, and message rows. | — | ☐ | ☐ | ☐ | ☐ | Public reads still use fixtures. When they move to Supabase, filter expenses with status <> 'Voided' and officers with active = true.<br>Source: src/domain/repository.ts |
+| X-112 | AdminStore contract and result types | list item template | AdminStore contract and result types | Defines message notes/status, public feedback submission, audit appends, project create/update/visibility, expense, record, meeting/attendance and officer commands, site settings, audit reads, terms, private admin settings, corrections, deletes, entity history, and typed live/sandbox results. MutationCtx carries an optional reason saved on sandbox audit entries and sent as x-admin-reason-b64 to Supabase. | — | ☐ | ☐ | ☐ | ☐ | HistoryKind includes account for the officer-access ledger.<br>Source: src/server/admin/store.ts |
+| X-113 | Store mode selection | list item template | Store mode selection | getAdminStore() returns SupabaseAdminStore when Supabase configuration and the service-role key are present; otherwise it returns SandboxAdminStore only when the explicit sandbox gate permits it (NODE_ENV=test, or NODE_ENV=development with FTE_DATA_MODE=sandbox and no Supabase configuration), and fails closed by throwing database unavailable on missing or partial configuration. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/get-store.ts |
+| X-114 | Sandbox admin store | list item template | Sandbox admin store | Seeds cloned messages, projects, expenses, records, meetings, officers, settings, and audit state in process memory; command writes update this sandbox state and append before/after audit entries. | — | ☐ | ☐ | ☐ | ☐ | Process-memory sandbox data is not the live site database.<br>Source: src/server/admin/sandbox-store.ts |
+| X-115 | Supabase admin store | list item template | Supabase admin store | Uses server-side service-role REST requests for projects, expenses, records, meetings, attendance, officers, messages, settings and audit reads; mutation requests include actor and request IDs for the database audit triggers. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/supabase-store.ts |
+| X-116 | Admin reader | list item template | Admin reader | Exposes messages, projects with merged detail data, expenses and funds, records, meetings with derived status and attendance, officers with attendance counts, settings, and audit reads. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/reader.ts |
+| X-117 | Fixture repository and page data | list item template | Fixture repository and page data | The officers and messages routes call fixtureRepository for officer profiles, attendance, meetings, and message rows. | — | ☐ | ☐ | ☐ | ☐ | Public reads still use fixtures. When they move to Supabase, filter expenses with status <> 'Voided' and officers with active = true.<br>Source: src/domain/repository.ts |
 | X-07 | Project admin commands | feature | Project admin commands | Validates project create and partial update input, generates sequential IDs using current-year lookup and unique slugs scoped to the current term, validates SDGs, atomically merges live detail JSON, and records guarded sandbox or trigger-backed live writes. | — | ✅ | ✅ | — | ☐ | Includes slug and ID generation plus SDG validation. Live ID lookup is limited to the current year; slug collision checks follow the database's current-term uniqueness.<br>Source: src/server/admin/actions/projects.ts |
 | X-08 | Expense and funds commands | feature | Expense and funds commands | Creates and edits Approved expenses, publishes or voids entries, parses peso values at the action boundary, and excludes voided entries from funds spent totals. | — | ✅ | ✅ | — | ☐ | Published expenses cannot be edited; voiding requires a reason of at least 10 characters. The finances opening comes from the current academic term.<br>Source: src/server/admin/actions/expenses.ts |
 | X-09 | Official record commands | feature | Official record commands | Creates Draft records, edits record metadata, and enforces the allowed status transition graph. | — | ✅ | ✅ | — | ☐ | File bytes are not uploaded; filePath is optional metadata.<br>Source: src/server/admin/actions/records.ts |
 | X-10 | Meeting and attendance commands | feature | Meeting and attendance commands | Creates and updates meetings, derives Upcoming/Today/Held from the date, and atomically stores explicitly marked attendance only for active officers. | — | ✅ | ✅ | — | ☐ | Unmarked officers display as Not recorded; inactive officers are not attendance options. A saved live change with an unreadable representation or failed roster refresh is marked mutationApplied and revalidated.<br>Source: src/server/admin/actions/meetings.ts |
 | X-11 | Officer admin commands | feature | Officer admin commands | Creates and edits officers, retains their meeting history when deactivated, and excludes inactive officers from new attendance options. | — | ✅ | ✅ | — | ☐ | Email is optional and validated when provided.<br>Source: src/server/admin/actions/officers.ts |
 | X-12 | Internal message notes | feature | Internal message notes | Adds validated internal notes through a guarded action, returns them in admin message reads, and appends them atomically in the trigger-audited live store. | — | ✅ | ✅ | — | ☐ | Notes are internal and are not included in public messages. Live appends use the service-role-only admin_add_message_note RPC to avoid lost concurrent updates; it locks the message and rejects malformed stored note arrays before appending. Malformed arrays also make reads unavailable. Retries after an ambiguous network failure may append a duplicate because the RPC has no idempotency key.<br>Source: src/server/admin/actions/messages.ts |
-| X-117 | Academic term commands | feature | Academic term commands | Lists terms, resolves the current term from the stored flag with a date-rule fallback, creates terms with year and overlap checks, edits dates and opening funds, and swaps the current flag with an audit entry. Term writes (create, edit, publish, opening funds, make-current) are super admin only through the admin-terms guard namespace; term reads stay available with the settings section. | — | ☐ | ☐ | ☐ | ☐ | The sandbox seeds fixture terms with the fixture current term flagged. The finances opening comes from the current term. Term ids and slugs follow the fixture pattern. Covered by tests/admin-dal3c.test.ts (officer with settings is denied admin-terms).<br>Source: src/domain/terms.ts |
-| X-118 | Admin section permissions | feature | Admin section permissions | Defines the admin sections, reports the signed-in super admin with all sections, guards each admin page by section, and gates the corrections switch behind the super admin. | — | ☐ | ☐ | ☐ | ☐ | Every env account is a super admin for now; officer roles arrive later by changing only the internals. The layout passes sections and identity to the shell.<br>Source: src/server/admin/permissions.ts |
-| X-119 | Correction and deletion commands | feature | Correction and deletion commands | Applies a correction patch, reason, and history event in one operation. Super admins can move supported items to Trash for 7 days. Officers with the relevant section can request deletion through the Approvals queue. | — | ☐ | ☐ | ☐ | ☐ | Corrections are off by default. Permanent deletion and deletion requests require a reason of at least 10 characters. The approval decision checks the captured version, scope, and confirmation.<br>Source: src/server/admin/actions/corrections.ts |
-| X-120 | Entity history | feature | Entity history | Maps audit entries to the latest critical events per item, hides routine edits, and serves them through a read-only action that needs a session and section permission. listEntityHistoryPage returns newest-first pages of 10 with a before cursor and hasOlder; events carry actorDisplayName (Unknown admin fallback) and ISO time for Asia/Manila formatting; the settings kind records coalesced public-site text saves and current-term changes. | — | ☐ | ☐ | ☐ | ☐ | Shows created, published, unpublished, status changes, voids, corrections, deletes and deactivations with the saved reason. Audit entries also carry the reason. Covered by tests/admin-dal3c.test.ts (23-event paging).<br>Source: src/server/admin/history.ts |
-| X-121 | Private admin settings and corrections switch | feature | Private admin settings and corrections switch | Reads and saves the private admin settings row through a super-admin-only action; the corrections switch stays off by default. | — | ☐ | ☐ | ☐ | ☐ | The admin_settings table has no public policies and is service-role only. Sandbox defaults to corrections off.<br>Source: src/server/admin/actions/admin-settings.ts |
-| X-122 | Correction conflicts and deletion versions | feature | Correction conflicts and deletion versions | Corrections and permanent deletion compare the expected version with the current item. An approval keeps its captured version and term when it runs the deletion. | — | ☐ | ☐ | ☐ | ☐ | Versions are per-item ISO stamps bumped on every write; the UI passes the rendered version back.<br>Source: src/server/admin/delete-policy.ts |
-| X-123 | Term finance and public finance readers | feature | Term finance and public finance readers | getTermFinance returns opening, inflow, spent, committed, balance plus the documented spent rules; getPublicFinance counts Published only so the UI can compare honestly. | — | ☐ | ☐ | ☐ | ☐ | Spent sums non-voided expenses (Approved counts); voided never counts; committed is disjoint from spent.<br>Source: src/server/admin/finance.ts |
-| X-124 | Permission-filtered dashboard data | feature | Permission-filtered dashboard data | getDashboardData takes the access object and omits finance, messages, officers and activity sections the account may not see; super-admin data never reaches other roles. | — | ☐ | ☐ | ☐ | ☐ | Activity entries map to sections by action and entity type; unmapped entries are super-admin-only.<br>Source: src/server/admin/dashboard.ts |
-| X-125 | Access lifecycle states and invite expiry | feature | Access lifecycle states and invite expiry | Accounts carry invited, active and off states with a server-supplied invite expiry; duplicate invites leave the account unchanged; explicit resend rotates the link; own-access revocation is blocked and revocation needs a reason. | — | ☐ | ☐ | ☐ | ☐ | Officer email edits warn when a login account uses a different email.<br>Source: src/server/admin/admin-accounts.ts |
-| X-126 | Email test status and saved-key removal | feature | Email test status and saved-key removal | Tracks not configured, configured but not tested, last test succeeded and last test failed with time and detail; test sends use saved values with an explicit recipient; removing the saved key needs confirmation. | — | ☐ | ☐ | ☐ | ☐ | Test mode never calls the provider for tests, invites, replies or notifications.<br>Source: src/server/admin/email.ts |
-| X-127 | Paged history with display names and settings events | feature | Paged history with display names and settings events | Lists the newest history first, 10 per page with a before cursor and an older-events flag; resolves actor display names with an Unknown admin fallback; records public-site text saves and current-term changes. | — | ☐ | ☐ | ☐ | ☐ | Times stay ISO; the UI formats them in Asia/Manila.<br>Source: src/server/admin/history.ts |
-| X-128 | Canonical site settings contract | list item template | Canonical site settings contract | Defines the council ID, defaults, allowed sections, field limits, parsing, validation, and database row mapping. | — | ☐ | ☐ | ☐ | ☐ | Settings page values are constrained to the fte-ssc council contract.<br>Source: src/domain/site-settings.ts |
-| X-129 | Public site settings reader | list item template | Public site settings reader | Reads the public site_settings row through the anon REST client and falls back to built-in defaults when unavailable or invalid. | — | ☐ | ☐ | ☐ | ☐ | Source: src/domain/supabase-board-repository.ts |
-| X-130 | Supabase credentials boundary | list item template | Supabase credentials boundary | Separates public anon REST client setup from the server-only service-role key reader used for admin writes. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/supabase/env.ts |
+| X-118 | Academic term commands | feature | Academic term commands | Lists terms, resolves the current term from the stored flag with a date-rule fallback, creates terms with year and overlap checks, edits dates and opening funds, and swaps the current flag with an audit entry. Term writes (create, edit, publish, opening funds, make-current) are super admin only through the admin-terms guard namespace; term reads stay available with the settings section. | — | ☐ | ☐ | ☐ | ☐ | The sandbox seeds fixture terms with the fixture current term flagged. The finances opening comes from the current term. Term ids and slugs follow the fixture pattern. Covered by tests/admin-dal3c.test.ts (officer with settings is denied admin-terms).<br>Source: src/domain/terms.ts |
+| X-119 | Admin section permissions | feature | Admin section permissions | Defines the admin sections, reports the signed-in super admin with all sections, guards each admin page by section, and gates the corrections switch behind the super admin. | — | ☐ | ☐ | ☐ | ☐ | Every env account is a super admin for now; officer roles arrive later by changing only the internals. The layout passes sections and identity to the shell.<br>Source: src/server/admin/permissions.ts |
+| X-120 | Correction and deletion commands | feature | Correction and deletion commands | Applies a correction patch, reason, and history event in one operation. Super admins can move supported items to Trash for 7 days. Officers with the relevant section can request deletion through the Approvals queue. | — | ☐ | ☐ | ☐ | ☐ | Corrections are off by default. Permanent deletion and deletion requests require a reason of at least 10 characters. The approval decision checks the captured version, scope, and confirmation.<br>Source: src/server/admin/actions/corrections.ts |
+| X-121 | Entity history | feature | Entity history | Maps audit entries to the latest critical events per item, hides routine edits, and serves them through a read-only action that needs a session and section permission. listEntityHistoryPage returns newest-first pages of 10 with a before cursor and hasOlder; events carry actorDisplayName (Unknown admin fallback) and ISO time for Asia/Manila formatting; the settings kind records coalesced public-site text saves and current-term changes. | — | ☐ | ☐ | ☐ | ☐ | Shows created, published, unpublished, status changes, voids, corrections, deletes and deactivations with the saved reason. Audit entries also carry the reason. Covered by tests/admin-dal3c.test.ts (23-event paging).<br>Source: src/server/admin/history.ts |
+| X-122 | Private admin settings and corrections switch | feature | Private admin settings and corrections switch | Reads and saves the private admin settings row through a super-admin-only action; the corrections switch stays off by default. | — | ☐ | ☐ | ☐ | ☐ | The admin_settings table has no public policies and is service-role only. Sandbox defaults to corrections off.<br>Source: src/server/admin/actions/admin-settings.ts |
+| X-123 | Correction conflicts and deletion versions | feature | Correction conflicts and deletion versions | Corrections and permanent deletion compare the expected version with the current item. An approval keeps its captured version and term when it runs the deletion. | — | ☐ | ☐ | ☐ | ☐ | Versions are per-item ISO stamps bumped on every write; the UI passes the rendered version back.<br>Source: src/server/admin/delete-policy.ts |
+| X-124 | Term finance and public finance readers | feature | Term finance and public finance readers | getTermFinance returns opening, inflow, spent, committed, balance plus the documented spent rules; getPublicFinance counts Published only so the UI can compare honestly. | — | ☐ | ☐ | ☐ | ☐ | Spent sums non-voided expenses (Approved counts); voided never counts; committed is disjoint from spent.<br>Source: src/server/admin/finance.ts |
+| X-125 | Permission-filtered dashboard data | feature | Permission-filtered dashboard data | getDashboardData takes the access object and omits finance, messages, officers and activity sections the account may not see; super-admin data never reaches other roles. | — | ☐ | ☐ | ☐ | ☐ | Activity entries map to sections by action and entity type; unmapped entries are super-admin-only.<br>Source: src/server/admin/dashboard.ts |
+| X-126 | Access lifecycle states and invite expiry | feature | Access lifecycle states and invite expiry | Accounts carry invited, active and off states with a server-supplied invite expiry; duplicate invites leave the account unchanged; explicit resend rotates the link; own-access revocation is blocked and revocation needs a reason. | — | ☐ | ☐ | ☐ | ☐ | Officer email edits warn when a login account uses a different email.<br>Source: src/server/admin/admin-accounts.ts |
+| X-127 | Email test status and saved-key removal | feature | Email test status and saved-key removal | Tracks not configured, configured but not tested, last test succeeded and last test failed with time and detail; test sends use saved values with an explicit recipient; removing the saved key needs confirmation. | — | ☐ | ☐ | ☐ | ☐ | Test mode never calls the provider for tests, invites, replies or notifications.<br>Source: src/server/admin/email.ts |
+| X-128 | Paged history with display names and settings events | feature | Paged history with display names and settings events | Lists the newest history first, 10 per page with a before cursor and an older-events flag; resolves actor display names with an Unknown admin fallback; records public-site text saves and current-term changes. | — | ☐ | ☐ | ☐ | ☐ | Times stay ISO; the UI formats them in Asia/Manila.<br>Source: src/server/admin/history.ts |
+| X-129 | Canonical site settings contract | list item template | Canonical site settings contract | Defines the council ID, defaults, allowed sections, field limits, parsing, validation, and database row mapping. | — | ☐ | ☐ | ☐ | ☐ | Settings page values are constrained to the fte-ssc council contract.<br>Source: src/domain/site-settings.ts |
+| X-130 | Public site settings reader | list item template | Public site settings reader | Reads the public site_settings row through the anon REST client and falls back to built-in defaults when unavailable or invalid. | — | ☐ | ☐ | ☐ | ☐ | Source: src/domain/supabase-board-repository.ts |
+| X-131 | Supabase credentials boundary | list item template | Supabase credentials boundary | Separates public anon REST client setup from the server-only service-role key reader used for admin writes. | — | ☐ | ☐ | ☐ | ☐ | Source: src/lib/supabase/env.ts |
 
 ### Region: Database migrations and audit records
 
@@ -3567,18 +3617,18 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | X-02 | Database migrations 20260928000001–5 | feature | Database migrations 20260928000001–5 | Tracks the admin-related database migrations for table grants, audit records, meeting fields and DAL-2 write support. | — | ⚠️ | ☐ | — | ☐ | 00001–00003 are authored, not applied; 00004 application state is unknown; 00005 is authored, not applied.<br>Source: docs/ADMIN-CHECKLIST.md |
 | X-03 | Audit log of admin changes | feature | Audit log of admin changes | Tracks the append-only admin audit table and its mutation writers. | — | ⚠️ | ☐ | — | ☐ | The database trigger audits DAL-1 and DAL-2 writes in the same transaction; migration application state remains separate from code state.<br>Source: docs/ADMIN-CHECKLIST.md |
-| X-131 | Explicit table grants | list item template | Explicit table grants | Revokes broad table privileges, leaves public read grants on selected tables, and grants server service_role DML; messages are not granted to anon or authenticated roles. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000001_explicit_table_grants.sql |
-| X-132 | Append-only admin audit table | list item template | Append-only admin audit table | Creates admin_audit_log, enables row-level security, grants server service_role select/insert, and rejects update/delete operations. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000002_admin_audit_log.sql |
-| X-133 | Meeting fields and attendance table | list item template | Meeting fields and attendance table | Adds meeting title, time, location, type, agenda, and minutes path fields plus term-scoped meeting_attendance rows and service-role grants. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000003_meeting_management_fields.sql |
-| X-134 | Audit triggers | list item template | Audit triggers | Adds triggers for covered admin tables; each trigger records actor, action, entity, before/after values, and request ID from PostgREST request headers. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000004_admin_audit_triggers.sql |
-| X-135 | DAL-2 write support migration | list item template | DAL-2 write support migration | Dynamically replaces expense, record and attendance status checks; adds expense void metadata, officer active state and service-role-only RPCs for atomic project-detail merges, active attendance writes and internal note appends. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. Public Supabase reads must filter Voided expenses and inactive officers when those reads replace fixtures.<br>Source: supabase/migrations/20260928000005_admin_write_support.sql |
-| X-136 | Term current-flag and opening-funds migration | list item template | Term current-flag and opening-funds migration | Adds the current-term flag with one-current-per-council enforcement and the term opening funds column; backfills the flag from the date rule only when no term is flagged. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. The unique partial index keeps exactly one current term per council.<br>Source: supabase/migrations/20260929000001_term_current_opening.sql |
-| X-137 | Private admin settings migration | list item template | Private admin settings migration | Creates the service-role-only admin settings table holding the corrections switch. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. No public policies; anon and authenticated roles have no grants.<br>Source: supabase/migrations/20260929000002_admin_settings.sql |
-| X-138 | Audit reason migration | list item template | Audit reason migration | Adds the audit reason column and teaches the audit trigger to decode the base64 reason header; adds the academic-terms audit trigger. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. The reason header is trimmed and stored as null when empty.<br>Source: supabase/migrations/20260929000003_audit_reason.sql |
-| X-139 | Officer accounts migration | list item template | Officer accounts migration | Creates the service-role-only admin_accounts table for officer logins, setup token hashes and session epochs. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000004_admin_accounts.sql |
-| X-140 | Council email settings migration | list item template | Council email settings migration | Adds council email columns to admin_settings plus the encrypted provider-key vault in admin_secrets. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000005_admin_email.sql |
-| X-141 | Message sender email migration | list item template | Message sender email migration | Adds the sender email column to messages for council replies. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000006_messages_sender_email.sql |
-| X-142 | Email test-status migration (DAL3c #17) | list item template | Email test-status migration (DAL3c #17) | Adds the email delivery test state, timestamp and detail columns to admin_settings. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. Service role only.<br>Source: supabase/migrations/20260929000007_admin_email_test_status.sql |
+| X-132 | Explicit table grants | list item template | Explicit table grants | Revokes broad table privileges, leaves public read grants on selected tables, and grants server service_role DML; messages are not granted to anon or authenticated roles. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000001_explicit_table_grants.sql |
+| X-133 | Append-only admin audit table | list item template | Append-only admin audit table | Creates admin_audit_log, enables row-level security, grants server service_role select/insert, and rejects update/delete operations. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000002_admin_audit_log.sql |
+| X-134 | Meeting fields and attendance table | list item template | Meeting fields and attendance table | Adds meeting title, time, location, type, agenda, and minutes path fields plus term-scoped meeting_attendance rows and service-role grants. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000003_meeting_management_fields.sql |
+| X-135 | Audit triggers | list item template | Audit triggers | Adds triggers for covered admin tables; each trigger records actor, action, entity, before/after values, and request ID from PostgREST request headers. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260928000004_admin_audit_triggers.sql |
+| X-136 | DAL-2 write support migration | list item template | DAL-2 write support migration | Dynamically replaces expense, record and attendance status checks; adds expense void metadata, officer active state and service-role-only RPCs for atomic project-detail merges, active attendance writes and internal note appends. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. Public Supabase reads must filter Voided expenses and inactive officers when those reads replace fixtures.<br>Source: supabase/migrations/20260928000005_admin_write_support.sql |
+| X-137 | Term current-flag and opening-funds migration | list item template | Term current-flag and opening-funds migration | Adds the current-term flag with one-current-per-council enforcement and the term opening funds column; backfills the flag from the date rule only when no term is flagged. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. The unique partial index keeps exactly one current term per council.<br>Source: supabase/migrations/20260929000001_term_current_opening.sql |
+| X-138 | Private admin settings migration | list item template | Private admin settings migration | Creates the service-role-only admin settings table holding the corrections switch. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. No public policies; anon and authenticated roles have no grants.<br>Source: supabase/migrations/20260929000002_admin_settings.sql |
+| X-139 | Audit reason migration | list item template | Audit reason migration | Adds the audit reason column and teaches the audit trigger to decode the base64 reason header; adds the academic-terms audit trigger. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. The reason header is trimmed and stored as null when empty.<br>Source: supabase/migrations/20260929000003_audit_reason.sql |
+| X-140 | Officer accounts migration | list item template | Officer accounts migration | Creates the service-role-only admin_accounts table for officer logins, setup token hashes and session epochs. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000004_admin_accounts.sql |
+| X-141 | Council email settings migration | list item template | Council email settings migration | Adds council email columns to admin_settings plus the encrypted provider-key vault in admin_secrets. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000005_admin_email.sql |
+| X-142 | Message sender email migration | list item template | Message sender email migration | Adds the sender email column to messages for council replies. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied.<br>Source: supabase/migrations/20260929000006_messages_sender_email.sql |
+| X-143 | Email test-status migration (DAL3c #17) | list item template | Email test-status migration (DAL3c #17) | Adds the email delivery test state, timestamp and detail columns to admin_settings. | — | ☐ | ☐ | ☐ | ☐ | Authored but not applied. Service role only.<br>Source: supabase/migrations/20260929000007_admin_email_test_status.sql |
 
 ### Region: Checks and public visual lock
 
@@ -3591,12 +3641,12 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | X-04 | End-to-end tests run only against the safe sandbox | feature | End-to-end tests run only against the safe sandbox | Tracks the sandbox boundary for authenticated admin review tests. | — | ✅ | ✅ | — | ✅ | 2deed40.<br>Source: docs/ADMIN-CHECKLIST.md |
 | X-05 | Per-page performance budget | feature | Per-page performance budget | Tracks the per-page performance budget requirement. | — | ☐ | ☐ | — | ☐ | Source: docs/ADMIN-CHECKLIST.md |
 | X-06 | Public site unchanged (pixel lock on 13 pages) | feature | Public site unchanged (pixel lock on 13 pages) | Tracks public-page visual regression coverage across the 13 public route templates. | — | ✅ | — | — | ⚠️ | Re-run after every wave.<br>Source: docs/ADMIN-CHECKLIST.md |
-| X-143 | Officer and message behavior checks | list item template | Officer and message behavior checks | Covers unrecorded attendance, attendance counts, long names, empty directory states, message status-cycle behavior, empty states, date values, focus return, and error retry. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/admin-officers-page.test.ts |
-| X-144 | Auth and request security checks | list item template | Auth and request security checks | Contains focused coverage for local authentication, request security, migration policies, and security boundaries. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/local-auth.test.ts |
-| X-145 | DAL commands and site-settings checks | list item template | DAL commands and site-settings checks | Covers DAL-2 sandbox/live commands and actor/request headers, guarded action checks in tests/admin-dal-actions.test.ts, API behavior, validated setting writes, and settings round trips. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/admin-dal-commands.test.ts |
-| X-146 | Authenticated admin review E2E | list item template | Authenticated admin review E2E | Reviews authenticated admin routes at 1440px and 390px, captures screenshots, and checks page overflow; screenshot capture is disabled when the injected test credentials are unavailable. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/e2e/local-admin-review.spec.ts |
-| X-147 | Public route templates in the 13-page lock | list | Public route templates in the 13-page lock | Lists the public route templates named by the visual-lock checklist. | — | ☐ | ☐ | ☐ | ☐ | Options: /; /board-team; /contact; /events; /events/[slug]; /feedback; /funds; /privacy; /projects; /projects/[slug]; /records; /reports; /terms<br>Source: app/(site)/(public)/page.tsx |
-| X-148 | Public visual and theme checks | list item template | Public visual and theme checks | Provides reference-shell CSS assertions, theme parity coverage, and public experience route/viewports checks as existing non-regression sources. | — | ☐ | ☐ | ☐ | ☐ | This source inventory does not verify rendered pixel equality or execute a screenshot comparison.<br>Source: docs/public-ui-design-contract.md |
+| X-144 | Officer and message behavior checks | list item template | Officer and message behavior checks | Covers unrecorded attendance, attendance counts, long names, empty directory states, message status-cycle behavior, empty states, date values, focus return, and error retry. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/admin-officers-page.test.ts |
+| X-145 | Auth and request security checks | list item template | Auth and request security checks | Contains focused coverage for local authentication, request security, migration policies, and security boundaries. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/local-auth.test.ts |
+| X-146 | DAL commands and site-settings checks | list item template | DAL commands and site-settings checks | Covers DAL-2 sandbox/live commands and actor/request headers, guarded action checks in tests/admin-dal-actions.test.ts, API behavior, validated setting writes, and settings round trips. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/admin-dal-commands.test.ts |
+| X-147 | Authenticated admin review E2E | list item template | Authenticated admin review E2E | Reviews authenticated admin routes at 1440px and 390px, captures screenshots, and checks page overflow; screenshot capture is disabled when the injected test credentials are unavailable. | — | ☐ | ☐ | ☐ | ☐ | Source: tests/e2e/local-admin-review.spec.ts |
+| X-148 | Public route templates in the 13-page lock | list | Public route templates in the 13-page lock | Lists the public route templates named by the visual-lock checklist. | — | ☐ | ☐ | ☐ | ☐ | Options: /; /board-team; /contact; /events; /events/[slug]; /feedback; /funds; /privacy; /projects; /projects/[slug]; /records; /reports; /terms<br>Source: app/(site)/(public)/page.tsx |
+| X-149 | Public visual and theme checks | list item template | Public visual and theme checks | Provides reference-shell CSS assertions, theme parity coverage, and public experience route/viewports checks as existing non-regression sources. | — | ☐ | ☐ | ☐ | ☐ | This source inventory does not verify rendered pixel equality or execute a screenshot comparison.<br>Source: docs/public-ui-design-contract.md |
 
 ### Region: Reusable admin UI modules
 
@@ -3607,19 +3657,19 @@ Notes: The admin UI barrel is src/components/admin/ui/index.tsx; entries disting
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| X-149 | Dismissible admin surface module | feature | Dismissible admin surface module | Keeps a surface mounted through its exit transition, supports a keyed active item, and calls the close callback after unmounting. | — | ☐ | ☐ | ☐ | ☐ | No current admin route or component imports useDismissible from this module.<br>Source: src/components/admin/admin-dismissible.tsx#AdminDismissible |
-| X-150 | Interactive primitives module | feature | Interactive primitives module | Exports keyboard-navigable tabs, a confirmation dialog, a sheet, and a toast button. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/interactive.tsx |
-| X-151 | Button components module | feature | Button components module | Exports Button, ButtonLink, and IconButton with four visual variants, two sizes, optional icons, loading behavior, and full-width support. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin routes and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/buttons.tsx |
-| X-152 | Shared display components module | feature | Shared display components module | Exports page headers, cards, sections, stat displays, badges, a basic table, empty state, skeleton, preview banner, test notice, and error summary. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin routes and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/core.tsx |
-| X-153 | Responsive data table module | feature | Responsive data table module | Defines a sortable desktop table and a mobile card-list renderer with optional row links and an empty state. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by RecordsExplorer and the /admin/ui-kit showcase; it imports EmptyState from ui/core.tsx.<br>Source: src/components/admin/ui/data-table.tsx |
-| X-154 | Dialog and sheet module | feature | Dialog and sheet module | Defines native modal dialogs, sheets, and a confirmation dialog with cancel and confirm controls, backdrop closing, and focus restoration. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, forms, and /admin/ui-kit showcase; imports Button and IconButton from ui/buttons.tsx.<br>Source: src/components/admin/ui/dialogs.tsx |
-| X-155 | Unsaved changes link guard module | feature | Unsaved changes link guard module | Defines a link guard and a beforeunload prompt for navigation while edits are dirty. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, project editor, and /admin/ui-kit showcase.<br>Source: src/components/admin/ui/guarded-link.tsx |
-| X-156 | Toast wrapper module | feature | Toast wrapper module | Defines a status or alert toast and re-exports ToastProvider and useToast from the shared UI toast module. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, forms, and /admin/ui-kit showcase; the shell also wraps it with the shared provider from src/components/ui/toast.tsx.<br>Source: src/components/admin/ui/toast.tsx |
-| X-157 | Toolbar and pagination module | feature | Toolbar and pagination module | Defines list search, filter chips, a responsive mobile filters sheet, result text, and pagination controls. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by RecordsExplorer and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/toolbar.tsx |
-| X-158 | Field primitives module | feature | Field primitives module | Exports labeled text, textarea, select, number, date, file, money, checkbox, switch, and radio fields with optional hints, errors, and character counts. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin forms and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/fields.tsx |
-| X-159 | Form action controls module | feature | Form action controls module | Defines cancel and submit controls, optional unsaved-change status, and confirmation before cancelling dirty form changes. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by project, officer, and record forms; it imports the button and guarded-link modules.<br>Source: src/components/admin/ui/form-actions.tsx |
-| X-160 | Download template | button | Download template | Downloads the displayed header and two example rows for class cash and Settings student roster imports. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/csv-import-guide.tsx |
-| X-161 | Paste or upload a CSV instead | feature | Paste or upload a CSV instead | Opens the attendance and payable CSV fields with a copyable header, one example row, field rules, and a downloadable template. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/roster-csv-fallback.tsx |
+| X-150 | Dismissible admin surface module | feature | Dismissible admin surface module | Keeps a surface mounted through its exit transition, supports a keyed active item, and calls the close callback after unmounting. | — | ☐ | ☐ | ☐ | ☐ | No current admin route or component imports useDismissible from this module.<br>Source: src/components/admin/admin-dismissible.tsx#AdminDismissible |
+| X-151 | Interactive primitives module | feature | Interactive primitives module | Exports keyboard-navigable tabs, a confirmation dialog, a sheet, and a toast button. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/interactive.tsx |
+| X-152 | Button components module | feature | Button components module | Exports Button, ButtonLink, and IconButton with four visual variants, two sizes, optional icons, loading behavior, and full-width support. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin routes and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/buttons.tsx |
+| X-153 | Shared display components module | feature | Shared display components module | Exports page headers, cards, sections, stat displays, badges, a basic table, empty state, skeleton, preview banner, test notice, and error summary. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin routes and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/core.tsx |
+| X-154 | Responsive data table module | feature | Responsive data table module | Defines a sortable desktop table and a mobile card-list renderer with optional row links and an empty state. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by RecordsExplorer and the /admin/ui-kit showcase; it imports EmptyState from ui/core.tsx.<br>Source: src/components/admin/ui/data-table.tsx |
+| X-155 | Dialog and sheet module | feature | Dialog and sheet module | Defines native modal dialogs, sheets, and a confirmation dialog with cancel and confirm controls, backdrop closing, and focus restoration. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, forms, and /admin/ui-kit showcase; imports Button and IconButton from ui/buttons.tsx.<br>Source: src/components/admin/ui/dialogs.tsx |
+| X-156 | Unsaved changes link guard module | feature | Unsaved changes link guard module | Defines a link guard and a beforeunload prompt for navigation while edits are dirty. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, project editor, and /admin/ui-kit showcase.<br>Source: src/components/admin/ui/guarded-link.tsx |
+| X-157 | Toast wrapper module | feature | Toast wrapper module | Defines a status or alert toast and re-exports ToastProvider and useToast from the shared UI toast module. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by the admin shell, forms, and /admin/ui-kit showcase; the shell also wraps it with the shared provider from src/components/ui/toast.tsx.<br>Source: src/components/admin/ui/toast.tsx |
+| X-158 | Toolbar and pagination module | feature | Toolbar and pagination module | Defines list search, filter chips, a responsive mobile filters sheet, result text, and pagination controls. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by RecordsExplorer and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/toolbar.tsx |
+| X-159 | Field primitives module | feature | Field primitives module | Exports labeled text, textarea, select, number, date, file, money, checkbox, switch, and radio fields with optional hints, errors, and character counts. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by admin forms and the /admin/ui-kit showcase.<br>Source: src/components/admin/ui/fields.tsx |
+| X-160 | Form action controls module | feature | Form action controls module | Defines cancel and submit controls, optional unsaved-change status, and confirmation before cancelling dirty form changes. | — | ☐ | ☐ | ☐ | ☐ | Re-exported from src/components/admin/ui/index.tsx and used by project, officer, and record forms; it imports the button and guarded-link modules.<br>Source: src/components/admin/ui/form-actions.tsx |
+| X-161 | Download template | button | Download template | Downloads the displayed header and two example rows for class cash and Settings student roster imports. | Download | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/csv-import-guide.tsx |
+| X-162 | Paste or upload a CSV instead | feature | Paste or upload a CSV instead | Opens the attendance and payable CSV fields with a copyable header, one example row, field rules, and a downloadable template. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/shared/roster-csv-fallback.tsx |
 
 ### Region: Meetings route and retained modules
 
@@ -3629,8 +3679,8 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| X-162 | (source) Meetings server route | list item template | (source) Meetings server route | Requires an admin session, reads meetings and attendance options, derives the current Manila date, and mounts the Meetings page client. | — | ☐ | ☐ | ☐ | ☐ | The page-specific data loader and error state are also mapped in the Meetings page.<br>Source: app/(admin)/admin/meetings/page.tsx |
-| X-163 | (source module) Admin drawer | list item template | (source module) Admin drawer | Wraps the shared responsive dialog with admin drawer styling and an optional footer. | — | ☐ | ☐ | ☐ | ☐ | No current admin component imports this module.<br>Source: src/components/admin/shared/drawer.tsx |
+| X-163 | (source) Meetings server route | list item template | (source) Meetings server route | Requires an admin session, reads meetings and attendance options, derives the current Manila date, and mounts the Meetings page client. | — | ☐ | ☐ | ☐ | ☐ | The page-specific data loader and error state are also mapped in the Meetings page.<br>Source: app/(admin)/admin/meetings/page.tsx |
+| X-164 | (source module) Admin drawer | list item template | (source module) Admin drawer | Wraps the shared responsive dialog with admin drawer styling and an optional footer. | — | ☐ | ☐ | ☐ | ☐ | No current admin component imports this module.<br>Source: src/components/admin/shared/drawer.tsx |
 
 ### Region: Officer access, email, and public feedback
 
@@ -3640,15 +3690,16 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| X-164 | Officer session tokens and cookie policy | list item template | Officer session tokens and cookie policy | Signs and verifies officer sessions carrying account id and session epoch under the shared session secret; the cookie name follows the primary env account policy (Secure __Host- on HTTPS, plain only for loopback dev), and sign-in, setup, and logout set and clear the same name. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-dal3c.test.ts (B1 cookie names, B3 setup clearing).<br>Source: src/lib/auth/officer-session.ts |
-| X-165 | Officer account store and access lifecycle | list item template | Officer account store and access lifecycle | Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites leave the account unchanged. Use Resend to rotate the setup link; revoking your own access is blocked and turning access off needs a reason; invite delivery reports sent, failed, not_configured, or test_mode. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-officer-access.test.ts, tests/admin-officer-guard.test.ts, and tests/admin-dal3c.test.ts (#16 lifecycle).<br>Source: src/server/admin/admin-accounts.ts |
-| X-166 | Access management and setup actions | list item template | Access management and setup actions | Super-admin-only invite, access update, and re-invite actions plus the rate-limited public password-setup completion. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/access.ts |
-| X-167 | Password setup page and form | list item template | Password setup page and form | Serves /access/setup with password fields reusing the sign-in card, or the expired-link message for bad tokens. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/e2e/admin-access-setup.spec.ts.<br>Source: app/(site)/(public)/access/setup/page.tsx |
-| X-168 | Council email settings, test status, and outbox | list item template | Council email settings, test status, and outbox | Stores council email settings and the encrypted provider key, tracks the delivery test status (not_configured, configured_untested, test_succeeded, test_failed with time and detail), sends test mail through saved settings to an explicit recipient, removes the saved key only with confirmation, sends through Resend, and records sandbox mail in memory. Sandbox and test mode never call the provider. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-email-settings.test.ts and tests/admin-dal3c.test.ts (#17).<br>Source: src/server/admin/email.ts |
-| X-169 | Email management, test, key-removal, and reply actions | list item template | Email management, test, key-removal, and reply actions | Super-admin-only settings save, saved-settings test send to an explicit recipient, key removal with confirmation, and message reply actions with reply history entries. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/email.ts |
-| X-170 | Public feedback submission | list item template | Public feedback submission | Validates public feedback with a honeypot and per-address throttles, stores it as New, and notifies the council. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/api-feedback.test.ts. The public dialog keeps one request pending across close/reopen, preserves a newer edited draft when an earlier request completes, and reports sent versus unconfirmed status without automatic retry. Client lifecycle coverage is in tests/feedback-double-submit.test.ts and tests/feedback-mounted-lifecycle.test.ts; native-browser acceptance is separate.<br>Source: app/api/feedback/route.ts |
-| X-171 | Admin input validation | list item template | Admin input validation | Checks and trims every admin form value, including amounts and dates in Manila time, before a store write. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/validation.ts |
-| X-172 | DAL3b migrations | list item template | DAL3b migrations | Adds admin accounts, council email settings and secrets, and the message sender email column with service-role-only access. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260929000004_admin_accounts.sql |
+| X-165 | Officer session tokens and cookie policy | list item template | Officer session tokens and cookie policy | Signs and verifies officer sessions carrying account id and session epoch under the shared session secret; the cookie name follows the primary env account policy (Secure __Host- on HTTPS, plain only for loopback dev), and sign-in, setup, and logout set and clear the same name. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-dal3c.test.ts (B1 cookie names, B3 setup clearing).<br>Source: src/lib/auth/officer-session.ts |
+| X-166 | Officer account store and access lifecycle | list item template | Officer account store and access lifecycle | Invites, re-invites, updates access, completes password setup, and verifies officer credentials with scrypt and per-email lockout. Duplicate invites leave the account unchanged. Use Resend to rotate the setup link; revoking your own access is blocked and turning access off needs a reason; invite delivery reports sent, failed, not_configured, or test_mode. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-officer-access.test.ts, tests/admin-officer-guard.test.ts, and tests/admin-dal3c.test.ts (#16 lifecycle).<br>Source: src/server/admin/admin-accounts.ts |
+| X-167 | Access management and setup actions | list item template | Access management and setup actions | Super-admin-only invite, access update, and re-invite actions plus the rate-limited public password-setup completion. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/access.ts |
+| X-168 | Password setup page and form | list item template | Password setup page and form | Serves /access/setup with password fields reusing the sign-in card, or the expired-link message for bad tokens. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/e2e/admin-access-setup.spec.ts.<br>Source: app/(site)/(public)/access/setup/page.tsx |
+| X-169 | Council email settings, test status, and outbox | list item template | Council email settings, test status, and outbox | Stores council email settings and the encrypted provider key, tracks the delivery test status (not_configured, configured_untested, test_succeeded, test_failed with time and detail), sends test mail through saved settings to an explicit recipient, removes the saved key only with confirmation, sends through Resend, and records sandbox mail in memory. Sandbox and test mode never call the provider. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/admin-email-settings.test.ts and tests/admin-dal3c.test.ts (#17).<br>Source: src/server/admin/email.ts |
+| X-170 | Email management, test, key-removal, and reply actions | list item template | Email management, test, key-removal, and reply actions | Super-admin-only settings save, saved-settings test send to an explicit recipient, key removal with confirmation, and message reply actions with reply history entries. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/email.ts |
+| X-171 | getMessageContact | list item template | getMessageContact | Only super admins with Messages access can retrieve a validated reply address for one message. The inbox can distinguish an unavailable lookup from an anonymous sender without exposing upstream errors. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/message-contacts.ts |
+| X-172 | Public feedback submission | list item template | Public feedback submission | Validates public feedback with a honeypot and per-address throttles, stores it as New, and notifies the council. | — | ☐ | ☐ | ☐ | ☐ | Covered by tests/api-feedback.test.ts. The public dialog keeps one request pending across close/reopen, preserves a newer edited draft when an earlier request completes, and reports sent versus unconfirmed status without automatic retry. Client lifecycle coverage is in tests/feedback-double-submit.test.ts and tests/feedback-mounted-lifecycle.test.ts; native-browser acceptance is separate.<br>Source: app/api/feedback/route.ts |
+| X-173 | Admin input validation | list item template | Admin input validation | Checks and trims every admin form value, including amounts and dates in Manila time, before a store write. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/validation.ts |
+| X-174 | DAL3b migrations | list item template | DAL3b migrations | Adds admin accounts, council email settings and secrets, and the message sender email column with service-role-only access. | — | ☐ | ☐ | ☐ | ☐ | Source: supabase/migrations/20260929000004_admin_accounts.sql |
 
 ## 21. K UI kit (`/admin/ui-kit`)
 
@@ -3882,7 +3933,7 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 Notes: Only super admins can open Trash and see its link under Setup on desktop and More on phones. The link shows how many items are waiting.<br>Every delete in the admin moves the item, everything deleted with it and its files to Trash. A daily cleanup removes items whose 7 days have passed.<br>Restoring a term brings back everything the term delete removed. Restore stops with a message when a newer item now uses the same name or code, or when the item's term is gone.
 
-Elements listed: 16 (3 dialogs)
+Elements listed: 20 (3 dialogs)
 
 ### Region: Deleted items
 
@@ -3896,13 +3947,15 @@ Status: [ ☐ ☐ ☐ ☐ ]
 | TRS-102 | Could not load Trash | error message | Could not load Trash | Shows when deleted items cannot be read. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-103 | Search Trash | input(search) | Search Trash | Filters by name, reason, the person who deleted it, term or type. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-104 | Filter | button | Filter | Filters by item type and term. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
-| TRS-105 | Empty Trash | button | Empty Trash | Opens the confirmation to remove every item in Trash for good. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-105 | Empty Trash | button | Empty Trash | Opens a batch confirmation that includes items hidden by search or filters across all terms. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-106 | Deleted item | list item template | Deleted item | Shows the name, type, term, who deleted it, when, and the reason. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-107 | Deletes in N days | chip/badge | Deletes in N days | Counts Manila calendar days until the item can no longer be restored. Turns amber on the last two days. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-108 | Restore | button | Restore | Opens the restore confirmation for this item. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-109 | Delete forever… | menu item | Delete forever… | Opens the confirmation to remove this item for good. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 | TRS-110 | Trash is empty | empty state | Trash is empty | Shows “Deleted items will appear here.” when Trash is empty. The introduction explains the seven-day retention period. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
-| TRS-111 | Nothing in Trash matches | empty state | Nothing in Trash matches | Shows when the search or filters hide every item, with Clear filters. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-111 | Nothing in Trash matches | empty state | Nothing in Trash matches | Shows when no item matches after the whole list has loaded. Earlier searches report only on loaded items. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-112 | Load more items | button | Load more items | Fetches older items so the search and filters can include them. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-113 | .moreItems | feature | .moreItems | Lets the loaded count and the button wrap onto separate lines in narrow views. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash.module.css |
 
 ### Page items
 
@@ -3918,7 +3971,8 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TRS-112 | Restore | button | Restore | Brings the item back, moves its files back and refreshes the affected pages. Errors show inside the dialog with the fix. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-114 | Restore | button | Restore | Restores the item and refreshes the affected pages. Errors appear inside the dialog. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-115 | restoreNotice | feature | restoreNotice | Warns when changed links were skipped, files are unavailable or files are still moving back. | — | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-helpers.ts |
 
 ### Page items
 
@@ -3934,22 +3988,23 @@ Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TRS-113 | Type the exact name to confirm | input(text) | Type the exact name to confirm | Enables Delete forever when the input matches the item name. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
-| TRS-114 | Delete forever | button | Delete forever | Removes the item and its stored files. This cannot be undone. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-116 | Type the exact name to confirm | input(text) | Type the exact name to confirm | Enables Delete forever when the input matches the item name. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-117 | Delete forever | button | Delete forever | Removes the item and its stored files. This cannot be undone. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
 
 ### Page items
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TRS-D3 | Empty Trash | dialog | Empty Trash | Removes every item in Trash and their files for good. | — | ☐ | ☐ | ☐ | ☐ | Opened by TRS-105.<br>Source: src/components/admin/trash/trash-client.tsx |
+| TRS-D3 | Empty Trash | dialog | Empty Trash | Shows how many items will be permanently removed and how many will remain. | — | ☐ | ☐ | ☐ | ☐ | Opened by TRS-105.<br>Source: src/components/admin/trash/trash-client.tsx |
 
 #### Dialog: Empty Trash
 
-Removes every item in Trash and their files for good. (opened by `TRS-105`).
+Shows how many items will be permanently removed and how many will remain. (opened by `TRS-105`).
 Source: src/components/admin/trash/trash-client.tsx
 Status: [ ☐ ☐ ☐ ☐ ]
 
 | ID | Element | Type | Label / text shown | What it does | Saves? | Rev | Fix | Easy | Ver | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TRS-115 | Type EMPTY to confirm | input(text) | Type EMPTY to confirm | Enables Empty Trash when the input is EMPTY. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
-| TRS-116 | Empty Trash | button | Empty Trash | Removes every item in Trash. Files still used by live items are kept. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-118 | Type EMPTY to confirm | input(text) | Type EMPTY to confirm | Enables Empty Trash when the input is EMPTY. | On screen only | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-119 | Empty Trash | button | Empty Trash | Removes the confirmed batch. Files still used by live items are kept. | Saves to site | ☐ | ☐ | ☐ | ☐ | Source: src/components/admin/trash/trash-client.tsx |
+| TRS-120 | prepareEmptyTrashAction | feature | prepareEmptyTrashAction | Prepares up to 200 items for the current operator. The confirmation ID identifies which batch to check again if cleanup is incomplete. | — | ☐ | ☐ | ☐ | ☐ | Source: src/server/admin/actions/trash.ts |

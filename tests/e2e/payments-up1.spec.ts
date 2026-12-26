@@ -260,6 +260,11 @@ test.describe("PAY UP1 API-level Gherkin", () => {
   test("Scenario: a refund on a closed-out collection needs a correction reason of 10 characters", async ({
     page,
   }, info) => {
+    const updateErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Maximum update depth exceeded"))
+        updateErrors.push(message.text());
+    });
     await adminLogin(page);
     const p = await collection(page);
     const s = (
@@ -329,6 +334,17 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     });
     expect(writes).toBe(1);
     await expect(dialog.getByText("Refunded", { exact: true }).first()).toBeVisible();
+    // Wait for the server-refreshed list as well as the local dialog update.
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole("region", { name: "Submissions", exact: true });
+    await expect(list.getByRole("button", { name: `Review ${s.reference}` })).toBeVisible();
+    await expect(
+      list.getByText("Refunded", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.locator("#admin-page-title")).toContainText(p.title);
+    expect(writes).toBe(1);
+    expect(updateErrors).toEqual([]);
   });
   test("Scenario: section roster CSV matches 3 paid, 1 pending, 2 absent; close-out requires audited corrections", async ({
     page,
@@ -381,7 +397,11 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     await expect(page.getByText("Payments are separate from Finances.")).toBeVisible();
     await expect(page.locator('.pay-admin-stack a[href^="/admin/finances"]')).toHaveCount(0);
     if (info.project.name === "chromium") await shots(page, "section-report");
-    const refused = await send(page, "/api/admin/payments/upgrade", await reviewedClose(page, p.id));
+    const refused = await send(
+      page,
+      "/api/admin/payments/upgrade",
+      await reviewedClose(page, p.id),
+    );
     expect(refused.status()).toBe(400);
     expect((await refused.json()).error).toBe(
       "Verify or reject the 1 pending submission before closing out.",

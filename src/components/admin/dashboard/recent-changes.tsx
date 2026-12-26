@@ -7,7 +7,8 @@ import { Surface } from "@/components/admin/ui/surface";
 import type { RecentRow } from "./dashboard-data";
 import { ScrollRegion } from "./scroll-region";
 
-const scope = "Up to 50 actions you can view across terms, drawn from the latest 200. Repeated actions are grouped.";
+const scope =
+  "Up to 50 actions you can view across terms, drawn from the latest 200. Repeated actions are grouped.";
 
 function groupedActionsLabel(meta: string): string | undefined {
   // The leading comma is load-bearing: this sentence renders directly after
