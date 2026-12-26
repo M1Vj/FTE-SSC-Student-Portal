@@ -975,8 +975,14 @@ test.describe("dashboard showpiece", () => {
     const after = await page.evaluate(() => {
       const surface = document.querySelector(".dash-activity");
       const scroller = surface?.querySelector(".dash-scroll");
+      const scope = surface?.querySelector(".adm-surface__body > .dash-activity-meta");
       return {
         surface: Math.round(surface?.getBoundingClientRect().height ?? 0),
+        scope: Math.ceil(scope?.getBoundingClientRect().height ?? 0),
+        scopeText: scope?.textContent,
+        spill:
+          (scroller?.getBoundingClientRect().bottom ?? 0) -
+          (surface?.getBoundingClientRect().bottom ?? 0),
         scrollerClient: scroller?.clientHeight ?? 0,
         scrollerScroll: scroller?.scrollHeight ?? 0,
         focusable: scroller?.getAttribute("tabindex") === "0",
@@ -992,9 +998,13 @@ test.describe("dashboard showpiece", () => {
     if (after.scrollerScroll > after.scrollerClient) {
       expect(after.focusable, "a scrolling list is a keyboard stop").toBe(true);
     }
-    // Surface = header + capped body, so it can never grow with the feed.
+    // The scope is outside the capped feed so it stays visible while scrolling.
+    expect(after.scopeText).toContain("across terms");
+    expect(after.scope).toBeGreaterThan(0);
+    expect(after.spill).toBeLessThanOrEqual(1);
     if ((page.viewportSize()?.width ?? 0) >= 768) {
-      expect(after.surface).toBeLessThanOrEqual(after.scrollerClient + 112);
+      expect(after.scope, "scope fits in four lines").toBeLessThanOrEqual(64);
+      expect(after.surface).toBeLessThanOrEqual(after.scrollerClient + after.scope + 112);
     }
 
     const results = await new AxeBuilder({ page })

@@ -113,6 +113,22 @@ describe.skipIf(!jsdomModule)("feedback from contact to the officer inbox", () =
     await click(field("#feedback"));
     await type("#feedbackMessage", message);
   }
+  it("keeps duplicate risk and a private contact link beside the retry action after a 503", async () => {
+    post.mockResolvedValueOnce(Response.json({ ok: false }, { status: 503 }));
+    const contact = document.createElement("a");
+    contact.dataset.feedbackContact = "";
+    contact.href = "https://example.test/contact?term=fall&private=draft";
+    document.body.append(contact);
+    await publicDraft();
+    await click(button("Send feedback"));
+    const retry = button("Send again");
+    const warning = retry.closest(".feedback-actions")?.querySelector("#feedbackRetry");
+    expect(warning?.textContent).toContain("duplicate");
+    expect(retry.getAttribute("aria-describedby")).toBe(warning?.id);
+    expect(warning?.querySelector("a")?.getAttribute("href")).toBe("/contact?term=fall");
+    expect(field("#feedbackMessage").value).toBe("Please review this proposal");
+    expect(post).toHaveBeenCalledOnce();
+  });
   it.each([
     new Response("<html>Offline</html>", { status: 200 }),
     Response.json({ ok: false }, { status: 201 }),

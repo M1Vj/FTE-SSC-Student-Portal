@@ -4,9 +4,21 @@ import { optionList } from "@/domain/site-settings";
 
 const uploadsSupported = false;
 
-import { useActionState, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import type { AdminRecord } from "@/domain/admin-data";
-import { createRecordAction, updateRecordAction } from "@/server/admin/actions/records";
+import {
+  checkRecordCreationAction,
+  createRecordAction,
+  updateRecordAction,
+} from "@/server/admin/actions/records";
 import type { AdminResult } from "@/server/admin/result";
 import {
   Button,
@@ -26,6 +38,25 @@ import {
   validateRecordForm,
   validateRecordFile,
 } from "./records-helpers";
+
+type SaveResult = AdminResult<AdminRecord | null> & { checkRequired?: boolean };
+
+function pendingKey(slot: string) {
+  try {
+    return window.sessionStorage.getItem(slot);
+  } catch {
+    return null;
+  }
+}
+
+function rememberKey(slot: string, key: string | null) {
+  try {
+    if (key) window.sessionStorage.setItem(slot, key);
+    else window.sessionStorage.removeItem(slot);
+  } catch {
+    // The mounted dialog still retains its original submission.
+  }
+}
 
 export function RecordFormDialog({
   open,
@@ -49,18 +80,61 @@ export function RecordFormDialog({
     [optionSettings, record?.type],
   );
   const types = options.map((option) => option.value);
-  const action = record ? updateRecordAction : createRecordAction;
   // A fresh dialog key starts each draft. A background refresh must not retarget it.
   const [reviewedTerm] = useState(term);
-  // A thrown action (network loss) would leave submitBusyRef stuck true and the
-  // form permanently dead, so every write is wrapped in runRecordWrite.
+  const slot = `admin:record-create:${reviewedTerm?.id}`;
+  const [restoredKey] = useState(() => (open && !record ? pendingKey(slot) : null));
+  // Only the UUID survives a reload. Keep the complete submitted form in
+  // memory so disabled fields and background refreshes cannot change a retry.
+  const submitted = useRef<FormData | null>(null);
   const [result, formAction, pending] = useActionState(
-    (previous: AdminResult<AdminRecord> | null, formData: FormData) =>
-      runRecordWrite(() => action(previous, formData)),
+    async (previous: SaveResult | null, formData: FormData): Promise<SaveResult> => {
+      if (record) return runRecordWrite(() => updateRecordAction(null, formData));
+      const recovering = Boolean(submitted.current || restoredKey);
+      if (!submitted.current) {
+        const key = restoredKey ?? crypto.randomUUID();
+        rememberKey(slot, key);
+        formData.set("creationKey", key);
+        submitted.current = formData;
+      }
+      const original = submitted.current;
+      const checkOnly = recovering && !previous?.ok;
+      const outcome = await runRecordWrite(() =>
+        checkOnly ? checkRecordCreationAction(original) : createRecordAction(null, original),
+      );
+      if (!outcome.ok && (recovering || outcome.error.code === "upstream_error")) {
+        return {
+          ok: false,
+          checkRequired: true,
+          error:
+            outcome.error.code === "upstream_error"
+              ? {
+                  code: "upstream_error",
+                  message:
+                    "We could not confirm the save. Your draft is kept. Check the save before trying again.",
+                }
+              : !checkOnly
+                ? {
+                    code: outcome.error.code,
+                    message:
+                      "The retry did not confirm the original save. Check the save before trying again.",
+                  }
+                : outcome.error,
+        };
+      }
+      if (!outcome.ok || outcome.data) {
+        rememberKey(slot, null);
+        submitted.current = null;
+      }
+      return outcome;
+    },
     null,
   );
+  const retryReady = result?.ok && result.data === null;
+  const saved = result?.ok && result.data !== null;
+  const locked = pending || saved || retryReady || result?.checkRequired;
   const submitBusyRef = useRef(false);
-  const handledResultRef = useRef<AdminResult<AdminRecord> | null>(null);
+  const handledResultRef = useRef<SaveResult | null>(null);
   const notify = useToast();
   const initial = useMemo(
     () => ({
@@ -80,7 +154,7 @@ export function RecordFormDialog({
   const [attachmentName, setAttachmentName] = useState("");
   const [fileError, setFileError] = useState("");
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
-  const [dismissedResult, setDismissedResult] = useState<AdminResult<AdminRecord> | null>(null);
+  const [dismissedResult, setDismissedResult] = useState<SaveResult | null>(null);
   const stack = useDialogStack({ id: "form", title: "Add record", body: null });
   const activeServerError =
     result && !result.ok && result !== dismissedResult && !pending ? result.error : null;
@@ -102,6 +176,7 @@ export function RecordFormDialog({
     [activeServerError, clientErrors, fileError],
   );
   const dirty =
+    Boolean(restoredKey) ||
     title !== initial.title ||
     type !== initial.type ||
     docDate !== initial.docDate ||
@@ -109,7 +184,7 @@ export function RecordFormDialog({
   useUnsavedChangesGuard(open && dirty && !pending);
   const actions = (
     <div className="rec-form-footer">
-      {dirty ? <span role="status">Unsaved changes</span> : null}
+      {dirty && !locked ? <span role="status">Unsaved changes</span> : null}
       <Button
         type="button"
         variant="secondary"
@@ -118,15 +193,30 @@ export function RecordFormDialog({
       >
         Cancel
       </Button>
-      <Button
-        type="submit"
-        form="record-form"
-        variant="primary"
-        loading={pending}
-        disabled={pending}
-      >
-        Save record
-      </Button>
+      {result?.checkRequired ? (
+        <Button
+          type="button"
+          variant="primary"
+          loading={pending}
+          onClick={() => {
+            if (pending || submitBusyRef.current || !submitted.current) return;
+            submitBusyRef.current = true;
+            startTransition(() => formAction(new FormData()));
+          }}
+        >
+          Check save
+        </Button>
+      ) : (
+        <Button
+          type="submit"
+          form="record-form"
+          variant="primary"
+          loading={pending}
+          disabled={pending || saved}
+        >
+          {retryReady ? "Retry save" : restoredKey ? "Check save" : "Save record"}
+        </Button>
+      )}
     </div>
   );
 
@@ -135,6 +225,7 @@ export function RecordFormDialog({
     handledResultRef.current = result;
     submitBusyRef.current = false;
     if (result.ok) {
+      if (!result.data) return;
       notify(result.mode === "sandbox" ? "Saved in test mode" : "Saved", { tone: "success" });
       onSaved();
       return;
@@ -173,8 +264,12 @@ export function RecordFormDialog({
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending || submitBusyRef.current) {
+    if (pending || submitBusyRef.current || saved || result?.checkRequired) {
       event.preventDefault();
+      return;
+    }
+    if (retryReady) {
+      submitBusyRef.current = true;
       return;
     }
     const validation = validateRecordForm({ title, type, docDate }, types);
@@ -211,6 +306,14 @@ export function RecordFormDialog({
         <input type="hidden" name="expectedUpdatedAt" value={record.updatedAt} />
       ) : null}
       <ErrorSummary errors={errorItems} />
+      {retryReady ? (
+        <p role="status">No matching record was found. Retry save to send this same draft again.</p>
+      ) : restoredKey && !result ? (
+        <p role="status">
+          A previous save is unconfirmed. Enter the original details to check it, or review Records
+          before discarding the attempt.
+        </p>
+      ) : null}
       <TextField
         id="record-title"
         name="title"
@@ -225,7 +328,7 @@ export function RecordFormDialog({
         maxLength={160}
         required
         error={fieldErrors.title}
-        disabled={pending}
+        disabled={locked}
       />
       <div className="rec-form-pair">
         <SelectField
@@ -240,7 +343,7 @@ export function RecordFormDialog({
           }}
           required
           error={fieldErrors.type}
-          disabled={pending}
+          disabled={locked}
         >
           {options.map((option) => (
             <option value={option.value} key={option.value}>
@@ -261,7 +364,7 @@ export function RecordFormDialog({
           }}
           required
           error={fieldErrors.docDate}
-          disabled={pending}
+          disabled={locked}
         />
       </div>
       {uploadsSupported ? (
@@ -281,7 +384,7 @@ export function RecordFormDialog({
             });
           }}
           error={fieldErrors.file}
-          disabled={pending}
+          disabled={locked}
         />
       ) : null}
       {attachmentName ? (
@@ -302,7 +405,9 @@ export function RecordFormDialog({
     showBack: false,
     body: (
       <p>
-        Your changes will be lost. Choose Keep editing to stay here, or Discard to close the form.
+        {result?.checkRequired || retryReady || restoredKey
+          ? "This record may already be saved. Discard forgets this attempt. Check Records before starting another draft."
+          : "Your changes will be lost. Choose Keep editing to stay here, or Discard to close the form."}
       </p>
     ),
     footer: (
@@ -314,6 +419,7 @@ export function RecordFormDialog({
           type="button"
           variant="danger"
           onClick={() => {
+            if (!record) rememberKey(slot, null);
             stack.reset({ id: "form", title: "Add record", body: null });
             onOpenChange(false);
           }}

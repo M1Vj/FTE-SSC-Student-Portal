@@ -3,13 +3,14 @@ import type { HelpEntry } from "../help-entry";
 export const content: Record<string, HelpEntry> = {
   "dashboard.todo": {
     title: "To do",
-    what: "Up to six things needing you: new messages, records awaiting review and expenses not public yet. Each row opens the relevant list or item.",
+    what: "Up to six links to messages, records, unpublished expenses, payments, excuses or appeals you can review.",
     changes: [
-      "Opening an item takes you to the page where you act on it.",
-      "Acting on it removes it from this list.",
+      "Unassigned payments appear by submission date. Excuses use the event date.",
+      "Return here after each review. If a check fails, choose Reload dashboard.",
     ],
-    publicSees: "Students never see this list, only the results after you act.",
-    example: "“3 new messages” opens Messages filtered to new mail.",
+    publicSees:
+      "Only authorized officers see these links. Payment details and excuse reasons stay private.",
+    example: "“Review pending payments” opens one collection with Pending selected.",
   },
   "dashboard.meetings": {
     title: "Next meetings",

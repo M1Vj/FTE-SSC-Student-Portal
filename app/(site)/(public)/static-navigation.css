@@ -1,9 +1,7 @@
 @media (max-width: 767px) and (scripting: enabled) {
   :root .reference-shell .public-site-header[data-public-shell-ready="false"] .public-nav {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
+    /* Match the compact menu while it hydrates. An extra row covers the title. */
+    display: none;
   }
 
   :root .reference-shell .public-site-header[data-public-shell-ready="false"] .term-selector {
@@ -15,5 +13,51 @@
     .public-site-header[data-public-shell-ready="false"]
     :is(.public-menu-trigger, .public-menu-placeholder) {
     display: inline-flex;
+  }
+}
+
+@media (scripting: none) {
+  :root .reference-shell .public-loader-reserve:has(~ .static-feedback-help),
+  :root .reference-shell :is(#feedback, [data-testid="feedback-page-open-dialog"]),
+  :root
+    .reference-shell
+    .public-site-header
+    :is(.public-theme-toggle, .public-menu-trigger, .term-selector, .public-term-separator) {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) and (scripting: none) {
+  :root .reference-shell .public-site-header .public-header-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  :root .reference-shell .public-site-header .public-brand {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  :root .reference-shell .public-site-header .public-brand-copy {
+    display: none;
+  }
+
+  :root .reference-shell .public-site-header .public-nav {
+    display: flex;
+    min-width: 0;
+    gap: 4px;
+    margin: 0;
+    overflow-x: auto;
+    justify-content: start;
+    scroll-snap-type: x proximity;
+  }
+
+  :root .reference-shell .public-site-header .public-nav a {
+    flex: none;
+    min-height: 44px;
+    padding: 8px;
+    scroll-snap-align: start;
+    outline-offset: -3px;
   }
 }

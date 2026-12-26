@@ -313,10 +313,17 @@ export function DocumentViewerDialog({
   const coreMetadata: AdditionalMetadataEntry[] = [
     { label: "Reference", value: <code>{document.id}</code> },
     document.type ? { label: "Type", value: document.type } : null,
-    document.date ? { label: "Published", value: formatPublicDate(document.date) } : null,
-    document.format ? { label: "Format", value: document.format } : null,
+    document.date
+      ? {
+          label: withheld ? "Record published" : "Published",
+          value: formatPublicDate(document.date),
+        }
+      : null,
+    document.format ? { label: withheld ? "File format" : "Format", value: document.format } : null,
     document.fileSize ? { label: "File size", value: document.fileSize } : null,
-    document.status ? { label: "Status", value: document.status } : null,
+    document.status
+      ? { label: withheld ? "Record status" : "Status", value: document.status }
+      : null,
     ...additionalMetadata,
   ].filter((entry): entry is AdditionalMetadataEntry => entry !== null);
 

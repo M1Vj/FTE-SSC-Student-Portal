@@ -15,6 +15,7 @@ import { PermanentDeleteButton } from "@/components/admin/ui/permanent-delete-bu
 import { ReasonDialog } from "@/components/admin/ui/reason-dialog";
 import { RecordsIcon } from "@/components/ui/icons";
 import {
+  DOCUMENT_LINK_SECONDS,
   documentLabels,
   documentMetadata,
   documentNeedsCorrection,
@@ -246,7 +247,7 @@ export function DocumentList({
   const confirmLabel = unpublishing ? "Unpublish" : "Move to Trash";
   const description = selection
     ? unpublishing
-      ? `Hide ${selection.document.name} from the public site.`
+      ? `Hide ${selection.document.name} from the public site. Existing download links may work for up to ${DOCUMENT_LINK_SECONDS} seconds after issue. Downloaded copies cannot be recalled.`
       : `${selection.document.name} and its stored file move to Trash. You can restore them from Trash for 7 days.`
     : "";
 

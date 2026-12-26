@@ -1,6 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 import { adminLogin } from "./helpers/admin-login.mjs";
 
+test("the first spending action waits for the page to be interactive", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await scripts.promise;
+    await route.fallback();
+  });
+  const funds = page.locator("#funds");
+  const explorer = funds.getByRole("button", { name: /^All spending \(/ });
+  const download = funds.getByRole("button", { name: "Download all published expenses as CSV" });
+  try {
+    await page.goto("/#funds", { waitUntil: "commit" });
+    await expect(explorer).toBeDisabled();
+    await expect(download).toBeDisabled();
+    await expect(funds.locator('[data-metric="Starting Balance"]')).toBeDisabled();
+  } finally {
+    scripts.resolve();
+  }
+  await expect(download).toBeEnabled();
+  await explorer.click();
+  await expect(page.locator("#funds-explorer-dialog")).toBeVisible();
+});
+
 async function saveMode(page: Page, label: string) {
   await page.goto("/admin/settings?tab=homepage");
   const radio = page.getByRole("radio", { name: label, exact: true });
@@ -10,6 +32,13 @@ async function saveMode(page: Page, label: string) {
     page.getByRole("tab", { name: "Homepage, unsaved changes", exact: true }),
   ).toHaveAttribute("data-unsaved", "true");
   await page.getByRole("tab", { name: "Footer", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Footer", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    page.getByRole("tab", { name: "Homepage, unsaved changes", exact: true }),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "Homepage, unsaved changes", exact: true }).click();
   await expect(radio).toBeChecked();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -71,7 +100,7 @@ test("privacy modes save with the Homepage draft, affect CSV and projects, and l
     for (const [label, summary, receipt] of [
       ["Hide last three peso digits and centavos", "₱135,***.**", "₱12,***.**"],
       ["Hide all digits", "₱***,***.**", "₱**,***.**"],
-      ["Show full amounts", "₱135,000.00", "₱12,450.00"],
+      ["Show full amounts", "₱135,000.00", "12450.00"],
     ]) {
       await saveMode(page, label);
       const visitor = await context.newPage();
@@ -82,7 +111,11 @@ test("privacy modes save with the Homepage draft, affect CSV and projects, and l
       const stream = await (await download).createReadStream();
       let csv = "";
       for await (const chunk of stream!) csv += chunk.toString();
-      expect(csv).toContain(receipt);
+      const full = label === "Show full amounts";
+      expect(csv.split("\r\n")[0]).toContain(full ? ",Amount (PHP)," : ",Amount (PHP - masked),");
+      const row = csv.split("\r\n").find((line) => line.startsWith('"OR-2026-041",'));
+      expect(row).toContain(`,"${receipt}","Published"`);
+      if (!full) expect(csv).not.toContain("12450.00");
       await visitor.goto("/projects/project-basa");
       const amounts = visitor.locator(".public-project-story-hero-facts");
       if (label === "Show full amounts") await expect(amounts).toContainText("₱18,320.50");

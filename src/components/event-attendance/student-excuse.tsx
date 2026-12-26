@@ -45,6 +45,14 @@ function rememberAttempt(key: string, attempt?: Attempt) {
   }
 }
 
+function attemptStorageKey(code: string) {
+  return `fte-excuse-attempt:${code}`;
+}
+
+export function hasPendingExcuse(code: string) {
+  return !!savedAttempt(attemptStorageKey(code));
+}
+
 function savedAttempt(key: string): Attempt | undefined {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -143,6 +151,7 @@ type Props = {
   event: PublicAttendanceEvent;
   deadline: string;
   closed: boolean;
+  focusOnLoad?: boolean;
   studentPlaceholders?: Partial<StudentDetailPlaceholders>;
 };
 
@@ -150,21 +159,69 @@ export function StudentExcuse(props: Props) {
   return <EventExcuseForm key={props.event.code} {...props} />;
 }
 
-function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props) {
+function EventExcuseForm({
+  event,
+  deadline,
+  closed,
+  focusOnLoad = false,
+  studentPlaceholders,
+}: Props) {
   const [receipt, setReceipt] = useState<Receipt>();
-  const attemptKey = `fte-excuse-attempt:${event.code}`;
-  const [pending, setPending] = useState<Attempt>();
+  const attemptKey = attemptStorageKey(event.code);
+  // Only null means the storage check finished and a new submission is safe.
+  const [pending, setPending] = useState<Attempt | null>();
+  const entryHeading = useRef<HTMLHeadingElement>(null);
+  const recoveryHeading = useRef<HTMLHeadingElement>(null);
+  const focusEntry = useRef(focusOnLoad);
   const request = useRef<AbortController | null>(null);
   const sending = useRef(false);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!sending.current) setPending(savedAttempt(attemptKey));
-    }, 0);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const saved = savedAttempt(attemptKey);
+      if (saved) focusEntry.current = true;
+      setPending(saved ?? null);
+    });
     return () => {
-      clearTimeout(timer);
+      active = false;
       request.current?.abort();
     };
   }, [attemptKey]);
+  useEffect(() => {
+    if (pending === undefined || !focusEntry.current) return;
+    focusEntry.current = false;
+    // Don't interrupt someone who already started typing or moved elsewhere.
+    const focusEntryHeading = () => {
+      const current = document.activeElement;
+      const heading = pending ? recoveryHeading.current : entryHeading.current;
+      if (
+        current === document.body ||
+        current === heading ||
+        current?.matches('[data-public-main], .ea-choice-links a[aria-current="page"]')
+      ) {
+        focusAttendance(heading);
+        if (pending && heading?.getClientRects().length) {
+          const header = document.querySelector<HTMLElement>(".public-site-header");
+          const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+          const top = window.scrollY + heading.getBoundingClientRect().top - headerBottom - 16;
+          if (top > window.scrollY) window.scrollTo({ top, behavior: "auto" });
+        }
+      }
+    };
+    focusEntryHeading();
+    // The public shell restores scroll to the top on a reload's pageshow. A
+    // short second pass keeps the recovery action below the sticky header.
+    const retry = setTimeout(focusEntryHeading, 100);
+    const onPageShow = () => {
+      setTimeout(focusEntryHeading, 0);
+    };
+    window.addEventListener("pageshow", onPageShow, { once: true });
+    return () => {
+      clearTimeout(retry);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [pending]);
   const [error, setError] = useState("");
   const [fileError, setFileError] = useState("");
   const [hasFile, setHasFile] = useState(false);
@@ -190,7 +247,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
       () => {
         request.current?.abort();
         rememberAttempt(attemptKey);
-        setPending(undefined);
+        setPending(null);
         setError(
           "The recovery window ended. Ask an officer to check before sending another excuse.",
         );
@@ -202,7 +259,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
 
   function forgetAttempt() {
     rememberAttempt(attemptKey);
-    setPending(undefined);
+    setPending(null);
     setError("");
   }
 
@@ -238,6 +295,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
       if (
         !response.ok ||
         controller.signal.aborted ||
+        pending.expires <= Date.now() ||
         typeof result?.reference !== "string" ||
         !referencePattern.test(result.reference) ||
         !EXCUSE_STATUSES.includes(result.status) ||
@@ -269,7 +327,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (sending.current || pending || closed) return;
+    if (sending.current || pending !== null || closed) return;
     const form = new FormData(e.currentTarget);
     const sessionIds = form.getAll("sessionIds").map(String);
     const file = form.get("attachment");
@@ -408,7 +466,9 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
 
   const recovery = pending && (
     <form className="ea-form" aria-label="Recover excuse code" onSubmit={recover}>
-      <h2>Check your original attempt</h2>
+      <h2 ref={recoveryHeading} tabIndex={-1} data-ea-heading>
+        Check your original attempt
+      </h2>
       <AttendanceAlert id="ea-excuse-recovery-error" message={error} />
       <p>
         Enter your student ID within five minutes of submitting. This checks the original attempt
@@ -421,7 +481,15 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
       <button type="submit" disabled={busy}>
         {busy ? "Checking…" : "Recover excuse code"}
       </button>
-      <button type="button" className="ea-link-button" disabled={busy} onClick={forgetAttempt}>
+      <button
+        type="button"
+        className="ea-link-button"
+        disabled={busy}
+        onClick={() => {
+          focusEntry.current = true;
+          forgetAttempt();
+        }}
+      >
         Forget the recovery key in this tab
       </button>
     </form>
@@ -432,7 +500,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
       <section className="ea-excuse">
         {recovery}
         <section className="ea-confirm" aria-labelledby="ea-excuse-closed">
-          <h2 id="ea-excuse-closed" tabIndex={-1} data-ea-heading>
+          <h2 id="ea-excuse-closed" ref={entryHeading} tabIndex={-1} data-ea-heading>
             Excuse submissions are closed
           </h2>
           {!pending && error && <AttendanceAlert id="ea-excuse-submit-error" message={error} />}
@@ -502,7 +570,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
           if (!pending && error) setError("");
         }}
       >
-        <h2 tabIndex={-1} data-ea-heading>
+        <h2 ref={entryHeading} tabIndex={-1} data-ea-heading>
           Submit an excuse
         </h2>
         <IdentityFields
@@ -643,7 +711,7 @@ function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props
         </p>
         <button
           type="submit"
-          disabled={busy || compressing || !!pending}
+          disabled={busy || compressing || pending !== null}
           aria-describedby="ea-excuse-review-hint"
         >
           {busy && !pending ? "Submitting…" : "Submit excuse"}

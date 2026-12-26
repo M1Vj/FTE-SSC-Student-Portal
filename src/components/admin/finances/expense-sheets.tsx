@@ -764,7 +764,7 @@ export function ExpenseFormDialog({
 type DetailView =
   | { name: "detail" }
   | { name: "history" }
-  | { name: "publish" }
+  | { name: "publish"; receipt: string; termId: string; stamp: string }
   | { name: "correct" }
   | { name: "correct-review" };
 
@@ -779,6 +779,7 @@ function DescriptionRow({ term, children }: { term: string; children: ReactNode 
 
 export function ExpenseDetailDialog({
   expense,
+  termId,
   projectTitle,
   allowCorrections,
   onClose,
@@ -786,6 +787,7 @@ export function ExpenseDetailDialog({
   onVoidRequest,
 }: {
   expense: AdminExpense;
+  termId?: string;
   projectTitle: string | null;
   categories: readonly string[];
   allowCorrections: boolean;
@@ -799,7 +801,16 @@ export function ExpenseDetailDialog({
   const notify = useToast();
   const [view, setView] = useState<DetailView>({ name: "detail" });
   const [publishPending, setPublishPending] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publication, setPublication] = useState<{
+    next: "publish" | "check" | "close";
+    message: string;
+  } | null>(null);
+  const publishChanged =
+    view.name === "publish" &&
+    (view.termId !== termId ||
+      view.receipt !== expense.receipt ||
+      view.stamp !== expense.updatedAt ||
+      expense.status !== "Approved");
   const [correctDraft, setCorrectDraft] = useState<DraftFields | null>(null);
   const [correctBase, setCorrectBase] = useState<AdminExpense | null>(null);
   const [correctPending, setCorrectPending] = useState(false);
@@ -842,42 +853,93 @@ export function ExpenseDetailDialog({
   }
 
   function backToDetail() {
-    setPublishError(null);
+    setPublication(null);
     setCorrectError(null);
     showView({ name: "detail" });
   }
 
-  async function runPublish(stamp: string | undefined) {
-    // Lesson 3: publish carries the rendered version stamp (never "" or made
-    // up); a stale stamp conflicts instead of overwriting.
-    const formData = buildPublishFormData(expense.receipt, stamp);
-    const result = await publishExpenseAction(null, formData);
-    if (!result.ok) {
-      setPublishError(result.error.message);
-      return null;
+  // A missing response can follow a committed PATCH. Read the pinned receipt
+  // before offering another publish, and never advance the reviewed version.
+  async function checkPublication(target: Extract<DetailView, { name: "publish" }>) {
+    const result = await checkExpenseReceiptAction(target.receipt, target.termId).catch(() => null);
+    if (result && !result.ok && result.error.code !== "upstream_error") {
+      setPublication({
+        next: "close",
+        message: `Publishing could not be confirmed. ${result.error.message}`,
+      });
+      return;
     }
-    return result;
+    if (!result?.ok) {
+      setPublication({
+        next: "check",
+        message:
+          "Publishing could not be confirmed. Check this receipt in Finances before publishing again.",
+      });
+      return;
+    }
+    const current = result.data;
+    if (
+      current?.receipt === target.receipt &&
+      current.status === "Approved" &&
+      current.updatedAt === target.stamp
+    ) {
+      setPublication({
+        next: "publish",
+        message:
+          "Confirmation could not be completed. We checked this receipt and it is still not public. Review it before publishing again.",
+      });
+      return;
+    }
+    setPublication({
+      next: "close",
+      message:
+        current?.receipt === target.receipt && current.status === "Published"
+          ? "This receipt is already published. Close to reload Finances."
+          : "The receipt changed or could not be found. Close and review Finances.",
+    });
+  }
+
+  function leavePublication() {
+    if (publishInflightRef.current) return;
+    if (publication || publishChanged) {
+      router.refresh();
+      onClose();
+    } else backToDetail();
   }
 
   async function confirmPublish() {
-    // Adversary F7: the void path already uses try/finally; mirror it here so
-    // a thrown action (network abort) can never leave Publish stuck loading.
-    // FIN-C: synchronous ref guard — the disabled button only applies after
-    // re-render, so two same-tick clicks would otherwise double-submit.
-    if (publishInflightRef.current) return;
+    if (
+      view.name !== "publish" ||
+      publishChanged ||
+      publication?.next === "close" ||
+      publishInflightRef.current
+    )
+      return;
     publishInflightRef.current = true;
     setPublishPending(true);
-    setPublishError(null);
     try {
-      const result = await runPublish(expense.updatedAt);
-      if (!result) return;
+      if (publication?.next === "check") {
+        await checkPublication(view);
+        return;
+      }
+      const formData = buildPublishFormData(view.receipt, view.stamp);
+      formData.set("expectedTermId", view.termId);
+      const result = await publishExpenseAction(null, formData).catch(() => null);
+      if (
+        !result ||
+        (!result.ok && result.error.code === "upstream_error") ||
+        (result.ok && (result.data.receipt !== view.receipt || result.data.status !== "Published"))
+      ) {
+        await checkPublication(view);
+        return;
+      }
+      if (!result.ok) {
+        setPublication({ next: "close", message: result.error.message });
+        return;
+      }
       notify(`Expense published${testModeSuffix(result.mode)}`, { tone: "success" });
       router.refresh();
       onClose();
-    } catch {
-      // FIN-K1: a thrown publish (network abort) must say so in the dialog,
-      // never fail silently behind a re-enabled button.
-      setPublishError("The publish could not be completed. Check your connection and try again.");
     } finally {
       setPublishPending(false);
       publishInflightRef.current = false;
@@ -947,13 +1009,17 @@ export function ExpenseDetailDialog({
   }
 
   if (view.name === "publish") {
+    const closeOnly = publishChanged || publication?.next === "close";
+    const message = publishChanged
+      ? "The term or expense changed. Close and review Finances."
+      : publication?.message;
     return (
       <Dialog
         open
         onOpenChange={(next) => {
-          if (!next && !publishPending) backToDetail();
+          if (!next) leavePublication();
         }}
-        title={`Publish ${expense.receipt}?`}
+        title={`Publish ${view.receipt}?`}
         {...viewProps}
         size="md"
         initialFocus="cancel"
@@ -962,19 +1028,21 @@ export function ExpenseDetailDialog({
             <Button
               variant="secondary"
               type="button"
-              onClick={backToDetail}
+              onClick={leavePublication}
               disabled={publishPending}
             >
-              Cancel
+              {publication || publishChanged ? "Close and reload" : "Cancel"}
             </Button>
-            <Button
-              variant="primary"
-              type="button"
-              onClick={confirmPublish}
-              loading={publishPending}
-            >
-              Publish
-            </Button>
+            {!closeOnly ? (
+              <Button
+                variant="primary"
+                type="button"
+                onClick={confirmPublish}
+                loading={publishPending}
+              >
+                {publication?.next === "check" ? "Check receipt" : "Publish"}
+              </Button>
+            ) : null}
           </>
         }
       >
@@ -982,15 +1050,7 @@ export function ExpenseDetailDialog({
           Students will see the description, amount, date, category and receipt number in the public
           Finances table, and the balance will move. This cannot be undone except by voiding.
         </p>
-        {publishError ? (
-          <>
-            <div id="fin-publish-error" tabIndex={-1} />
-            <ErrorSummary errors={[{ fieldId: "fin-publish-error", message: publishError }]} />
-            <Button variant="secondary" type="button" onClick={() => router.refresh()}>
-              Reload
-            </Button>
-          </>
-        ) : null}
+        {message ? <p role="alert">{message}</p> : null}
       </Dialog>
     );
   }
@@ -1331,7 +1391,20 @@ export function ExpenseDetailDialog({
             <Button variant="secondary" type="button" onClick={() => onEdit(expense.receipt)}>
               Edit
             </Button>
-            <Button variant="primary" type="button" onClick={() => showView({ name: "publish" })}>
+            <Button
+              variant="primary"
+              type="button"
+              disabled={!termId}
+              onClick={() => {
+                if (termId && expense.updatedAt)
+                  showView({
+                    name: "publish",
+                    receipt: expense.receipt,
+                    termId,
+                    stamp: expense.updatedAt,
+                  });
+              }}
+            >
               Publish
             </Button>
           </>

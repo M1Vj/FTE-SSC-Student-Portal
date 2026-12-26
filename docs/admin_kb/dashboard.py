@@ -104,7 +104,7 @@ _welcome_target = _element(
     "Anchors the first-visit guided tour to the greeting paragraph.",
     _PAGE_COMPONENT,
     options=["data-tour=dashboard-welcome", "carries the dash-greeting paragraph"],
-    notes=["The six tour steps are configured in src/components/admin/help/tours/dashboard.ts; this anchor is the first stop."],
+    notes=["The tour starts here and skips hidden targets."],
 )
 
 _attention_heading = _element(
@@ -112,17 +112,20 @@ _attention_heading = _element(
     "To do",
     "Names the to-do block.",
     _ATTENTION,
-    notes=[f"{_SURFACE} renders the block title as an h2 with a HelpTip."],
+    notes=[f"{_SURFACE} renders the block title as an h2. The dashboard tour explains the queues. The shared concise help list has no inline tip for dashboard.todo."],
 )
 _attention_list = _element(
     Kind.LIST,
     "To do",
-    "Shows at most six attention links: new messages, records waiting for review and expenses not public yet.",
+    "Shows up to six links for New messages, records Waiting for review, Approved private expenses and permitted payment and excuse reviews.",
     _ATTENTION,
     notes=[
-        f"Items come from {_DASHBOARD_DATA}#buildAttention. Schedules and missing contact emails alone do not establish actionable tasks. The reader has no intended-access-grant or due-meeting-action DTO.",
+        f"{_DASHBOARD_DATA}#buildAttention groups related tasks when needed to keep every available queue in the list.",
+        "Review pending payments requires Payments access and opens one payable filtered to pending submissions. The dashboard checks explicit current-term associations first, then unassigned payables with a submission during this term in Manila. The payable page covers all pending submissions for that payable.",
+        "Review pending excuses requires Event attendance access and opens the Excuses tab for one event dated this term with a Submitted or Appealed request. Only the event code or payable ID is needed for navigation. Review details stay on the destination page.",
+        "Return after review for the next queue. If a check fails or the term changes, the status identifies affected sections and Reload dashboard retries. Other available links remain usable.",
     ],
-    evidence=[_UNIT_SPEC + ":orders messages, records, expenses, meetings, then officers without email"],
+    evidence=[_UNIT_SPEC + ":Dashboard review queues", "tests/admin-dashboard-review-reads.test.ts"],
 )
 _attention_row = _element(
     Kind.LIST_ITEM,
@@ -133,8 +136,8 @@ _attention_row = _element(
 )
 _attention_empty = _element(
     Kind.EMPTY_STATE,
-    "Nothing needs your attention.",
-    "Shown centered and muted when no item needs attention.",
+    "No tasks to show on your dashboard.",
+    "Applies only to the dashboard. Payments and Event attendance links let authorized officers check other dates. Accounts with only Dashboard access get guidance instead. An unavailable queue suppresses this empty state.",
     _ATTENTION,
     options=["role=status"],
 )
@@ -165,14 +168,14 @@ _meetings_list = _element(
 _meeting_row = _element(
     Kind.LIST_ITEM,
     "dash-meeting-item",
-    "Shows a 40px date badge with the month over the day, the meeting title, and only the time and venue parts that are set.",
+    "Shows the meeting date, title, time and available venue. No time listed means the time is missing.",
     _UPCOMING_MEETINGS,
     options=["badge=40x40", "meta example=4:00 PM, SSC Conference Hall"],
 )
 _meetings_empty = _element(
     Kind.EMPTY_STATE,
-    "No meetings scheduled.",
-    "Shown as a status message when no meeting is upcoming.",
+    "No meetings scheduled from today onward.",
+    "A failed check shows Meetings are temporarily unavailable. Reload dashboard before relying on the schedule.",
     _UPCOMING_MEETINGS,
     options=["role=status"],
 )
@@ -190,7 +193,7 @@ _recent_list = _element(
     "Shows up to four recent readable activity groups with relative times; View all shows up to 50 readable entries from the newest 200 audit entries, with consecutive repeats grouped.",
     _RECENT_CHANGES,
     notes=[
-        f"Rows are resolved by {_DASHBOARD_DATA}#resolveRecentRows: entity ids map to names through reader data, unknown references fall back to a plain noun, and consecutive identical rows collapse with xN.",
+        f"{_DASHBOARD_DATA}#resolveRecentRows uses audit labels across terms. A generic name can appear. Never match a historical item by a current name alone.",
     ],
     evidence=[_UNIT_SPEC + ":collapses consecutive identical activity and never shows raw ids"],
 )
@@ -240,7 +243,7 @@ _spending_balance = _element(
     _SPENDING_BARS,
     status=Status(rev=Mark.DONE, fix=Mark.DONE, easy=Mark.DONE),
     options=["figure=20/28/600 tabular", "label=12/16 muted Available balance"],
-    notes=["Balance is funds.availableCents formatted as money. Admin balance includes Approved unpublished expenses; public balance includes Published expenses only. Negative balance means spending and commitments exceed funds."],
+    notes=["Balance is funds.availableCents formatted as money. Admin spending includes Approved private expenses. Public Spent uses published expenses in Automatic mode or the saved manual amount. Negative balance means spending and commitments exceed funds."],
     evidence=[_E2E_SPEC + ":balance appears exactly once on the page"],
 )
 _spending_finances = _element(
@@ -279,22 +282,22 @@ _spending_empty = _element(
 
 _loading_state = _element(
     Kind.LOADING_STATE,
-    "Loading council workspace",
-    "Shows a heading skeleton, three card skeletons, one panel skeleton, and the screen-reader status Council workspace is loading.",
-    _ADMIN_LOADING,
-    options=["aria-busy=true", "aria-label=Loading council workspace", "role=status"],
+    "Loading page",
+    "Wait for the dashboard before checking totals.",
+    "src/components/public/route-pending-overlay.tsx#RouteLoadingFallback",
+    options=["role=status"],
 )
 
 _error_label = _element(
-    Kind.ERROR_MESSAGE,
-    "Something went wrong",
-    "Shows the label above the admin route error heading inside a role=alert section.",
+    Kind.BUTTON,
+    "Reload this page",
+    "Reloading can discard unsaved changes. Keep any support code.",
     _ADMIN_ERROR,
-    options=["role=alert"],
+    saves=Saves.NAVIGATES,
 )
 _error_heading = _element(
     Kind.HEADING,
-    "This page could not load",
+    "This page couldn’t load",
     "Names the admin route error state.",
     _ADMIN_ERROR,
 )
@@ -306,22 +309,22 @@ _error_retry = _element(
 )
 _error_back = _element(
     Kind.LINK,
-    "Back to dashboard",
-    "Returns to the dashboard route.",
+    "Go to the public board",
+    "Leaves the dashboard for the public site.",
     _ADMIN_ERROR,
     saves=Saves.NAVIGATES,
-    options=["/admin"],
+    options=["/"],
 )
 
 
 def _d_features() -> list[Element]:
     return [
         _feature("D-01", "Page title", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The shell top bar names the page Dashboard with no duplicate title in the body."),
-        _feature("D-02", "To do", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "At most six attention links cover actionable messages, review records and unpublished expenses; overflow opens the relevant list. Schedule-only meetings and officers with no intended grant are excluded. Records links use the supported Waiting for review alias."),
+        _feature("D-02", "To do", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Up to six links cover New messages and current-term records Waiting for review, Approved private expenses, pending payments and pending excuses or appeals. Groups can open a list. Meetings and account access are separate."),
         _feature("D-03", "Balance figure", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The term balance appears exactly once, as the Spending block header figure."),
         _feature("D-04", "Next meetings", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The next three meetings show month-over-day badges with time and venue."),
         _feature("D-05", "Spending this term", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The top five categories plus Other render with aligned columns and animated bars."),
-        _feature("D-06", "Welcome tour", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The desktop tour walks Welcome, To do, Spending, Recent activity, Menu and Help in six steps. On phones the hidden Menu target is safely skipped, leaving five steps."),
+        _feature("D-06", "Welcome tour", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The tour covers visible stops from Welcome through Account menu. Hidden steps are skipped."),
         _feature("D-07", "Responsive grid", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "Row pairs keep equal heights with 24px gaps at desktop and stack below 768px."),
         _feature("D-08", "Keyboard and contrast", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Rows are links and the activity content measures the shared dialog-body scroller for keyboard access. Escape precedence for help inside the dialog remains a reproduced shared-kit verification gap."),
         _feature("D-09", "Legacy sections removed", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "Stat tiles, Getting started and duplicate headings are gone."),
@@ -339,7 +342,7 @@ def _place_dashboard_features(page: Page) -> None:
         "D-03": ("D-R4", "Shows the term balance once, in the Spending block header."),
         "D-04": ("D-R3", "Shows the next three meetings with date badges."),
         "D-05": ("D-R4", "Shows the top five spending categories plus Other."),
-        "D-06": ("D-R1", "Welcomes first-time officers with the six-step guided tour."),
+        "D-06": ("D-R1", "Introduces the dashboard through visible tour steps."),
         "D-07": ("D-R4", "Keeps row pairs at equal heights with 24px gaps."),
         "D-08": ("D-R2", "Keeps to-do rows and the dialog usable by keyboard."),
         "D-09": ("D-R1", "Keeps removed legacy sections out of the page."),
@@ -363,8 +366,8 @@ PAGE = Page(
     purpose="Shows what needs attention, the next meetings, term spending and recent activity in one responsive grid.",
     notes=[
         "The shell top bar carries the only page title; the body starts with the greeting line.",
-        "Every block is a kit Surface with equal heights per row and 24px gaps.",
-        "The page has no search, filter, sort or pagination state of its own.",
+        "Only assigned queues appear. Meetings requires Meetings access and spending requires Finances. Recent activity covers permitted changes across terms.",
+        "If the term changes, stop and verify the original term before using a link. Reload dashboard retries failed reads. Check working sections directly.",
     ],
     children=[
         Region(
@@ -418,14 +421,14 @@ PAGE = Page(
         Region(
             id="D-R7",
             title="Loading state",
-            does="Shows the admin route skeleton while the page loads.",
+            does="Shows the route loader while the page loads.",
             source=_ADMIN_LOADING,
             children=[_loading_state],
         ),
         Region(
             id="D-R8",
             title="Error state",
-            does="Shows an alert and recovery controls if the admin route fails.",
+            does="Shows a heading and recovery controls if the admin route fails.",
             source=_ADMIN_ERROR,
             children=[
                 _error_label,
@@ -467,8 +470,17 @@ PAGE = Page(
         Region(
             id="D-R16",
             title="Dashboard tour",
-            does="Guides first-time officers through visible permitted blocks, then the menu and Help button.",
+            does="Guides first-time officers through visible permitted blocks, then Menu and Account menu.",
             source="src/components/admin/help/tours/dashboard.ts#tour",
+        ),
+        Region(
+            id="D-R17", title="Review queues and recovery", source=_PAGE,
+            does="Open the permitted queue, review the item there and return for the next queue. A missing link cannot rule out other work.",
+            children=[
+                _element(Kind.LINK, "Review pending payments", "Opens one payable’s pending submissions. Verify the date and term, especially on an unassigned payable.", _DASHBOARD_DATA, saves=Saves.NAVIGATES),
+                _element(Kind.LINK, "Review pending excuses", "Opens one event’s Excuses tab for a submitted request or appeal. Check the event before deciding.", _DASHBOARD_DATA, saves=Saves.NAVIGATES),
+                _element(Kind.BUTTON, "Reload dashboard", "Rechecks unavailable data. After a term change verify the term again before opening a task.", _PAGE, saves=Saves.NAVIGATES),
+            ],
         ),
     ],
 )

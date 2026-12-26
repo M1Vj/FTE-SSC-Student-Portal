@@ -1,5 +1,7 @@
 # Clearance Node runtime (not activated)
 
+> Historical integration note. For current route availability, access and recovery, use the [operator release](clearance-operator-release.md) and [desk guide](desk-guide.md#signing-and-printing).
+
 `createOfficerClearanceRuntime` creates one lazy node-postgres pool and a request handler. It is not imported by any production route. Calling it does not create credentials, change database grants, apply migrations or connect until the first authorized request needs SQL.
 
 The host uses existing signed officer sessions with database-backed account activity and session epochs. Environment administrator cookies are deliberately not accepted. Durable primary accounts and accounts with the Clearance section receive derived term read/configure/sign-all authority. Only durable primary accounts also derive override, another person's revocation, manual verification and abandoned-case resolution; regular Clearance officers revoke only their own recorded sign-off, and historical grant rows are deactivated. Legacy role values remain signable, and accounts without the Clearance section have no operational clearance access. Existing pinned-origin policy and request-local revalidation protect each operation. Read throttling is bounded to3000 requests/minute/account and1024 account windows; mutations use the existing30/minute limiter once per HTTP request. These limits are process-local abuse reduction, not distributed protection or an uptime guarantee.

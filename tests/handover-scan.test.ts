@@ -82,10 +82,9 @@ async function press(label: string) {
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
 }
-async function scanner() {
-  await act(async () =>
-    root.render(createElement(EventScanner, { event: attendance, actor: "officer" })),
-  );
+async function scanner(event = attendance, now = Date.parse("2026-12-01T01:00Z")) {
+  vi.setSystemTime(now);
+  await act(async () => root.render(createElement(EventScanner, { event, actor: "officer" })));
 }
 async function admin() {
   await act(async () =>
@@ -312,6 +311,240 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     );
   });
 
+  async function chooseSession(id: string) {
+    const select = document.querySelector("select")!;
+    await act(async () => {
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  async function findStudent() {
+    await press("Find student");
+    const input = document.querySelector<HTMLInputElement>("#ea-student-search")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        "test",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await press("Search registrations");
+    return document.querySelector<HTMLElement>(".ea-find")!;
+  }
+
+  it("hydrates a neutral selection across handover before choosing the new line", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const view = createElement(EventScanner, { event: attendance, actor: "officer" });
+    vi.setSystemTime("2026-12-01T01:59:59Z");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = renderToString(view);
+    expect(host.querySelector("select")!.value).toBe("");
+    // JSDOM parses the muted attribute but does not initialize media playback state.
+    const video = host.querySelector("video")!;
+    video.muted = video.defaultMuted;
+    vi.setSystemTime("2026-12-01T02:00Z");
+    const onRecoverableError = vi.fn();
+    const error = vi.spyOn(console, "error");
+    let hydrated: Root | undefined;
+    try {
+      await act(async () => {
+        hydrated = hydrateRoot(host, view, { onRecoverableError });
+      });
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(host.querySelector("select")!.value).toBe("s2");
+    } finally {
+      error.mockRestore();
+      await act(async () => hydrated?.unmount());
+    }
+  });
+
+  it("reloads on the only open session at handover despite a stale event date and submits the visible lookup session", async () => {
+    const event = { ...attendance, date: "2025-01-01" };
+    const now = Date.parse("2026-12-01T02:00Z");
+    await scanner(event, now);
+    await chooseSession("s1");
+    await press("Switch to Morning");
+    await chooseSession("s2");
+    await press("Switch to Afternoon");
+    expect(document.querySelector("select")!.value).toBe("s2");
+    await act(async () => root.render(null));
+    await scanner(event, now);
+    expect(document.querySelector("select")!.value).toBe("s2");
+    const lookup = await findStudent();
+    expect(lookup.textContent).toContain("Session: Afternoon");
+    post.mockResolvedValueOnce(Response.json({ error: "Session is closed" }, { status: 400 }));
+    await press("Record test");
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sessionId: "s2", registrationId: "r" }),
+    );
+    expect(document.querySelector(".ea-scan-error")?.textContent).toContain("Afternoon is closed");
+    expect(store.enqueueAttempt).not.toHaveBeenCalled();
+  });
+
+  it.each(["door", "desk"])(
+    "reviews an apparently open alternative from %s without submitting or losing the lookup",
+    async (mode) => {
+      await scanner(attendance, Date.parse("2026-12-01T02:00Z"));
+      await chooseSession("s1");
+      await press("Switch to Morning");
+      if (mode === "desk")
+        await act(async () =>
+          document.querySelector<HTMLInputElement>('input[value="desk"]')!.click(),
+        );
+      const lookup = await findStudent();
+      expect(lookup.textContent).toContain("clock");
+      const review = [...lookup.querySelectorAll("button")].find(
+        (node) => node.textContent === "Review switch to Afternoon",
+      )!;
+      expect(review).toBeDefined();
+      await act(async () => review.click());
+      expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+      expect(document.querySelector("select")!.value).toBe("s1");
+      await press("Cancel");
+      expect(document.querySelector("select")!.value).toBe("s1");
+      expect(lookup.querySelector<HTMLButtonElement>(".ea-find-match button")!.disabled).toBe(
+        false,
+      );
+      await act(async () => review.click());
+      await press("Switch to Afternoon");
+      expect(document.querySelector("select")!.value).toBe("s2");
+      expect(lookup.textContent).toContain("Session: Afternoon");
+      expect(lookup.textContent).not.toContain("appears closed");
+      expect(post).not.toHaveBeenCalled();
+      post.mockResolvedValueOnce(Response.json({ error: "Session is closed" }, { status: 400 }));
+      await press("Record test");
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ sessionId: "s2", registrationId: "r" }),
+      );
+      expect(store.enqueueAttempt).not.toHaveBeenCalled();
+    },
+  );
+
+  it("lets the server decide when the officer confirms a different line than the clock suggests", async () => {
+    await scanner(attendance, Date.parse("2026-12-01T02:00Z"));
+    await chooseSession("s1");
+    expect(document.querySelector("dialog[open]")?.textContent).toContain("clock");
+    await press("Switch to Morning");
+    await findStudent();
+    post.mockResolvedValueOnce(
+      Response.json({
+        duplicate: false,
+        record: { id: "record", sessionId: "s1", student: { studentId: "test" } },
+      }),
+    );
+    await press("Record test");
+    expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s1" }));
+    expect(document.querySelector(".ea-scan-recorded")).not.toBeNull();
+  });
+
+  it("requires confirmation again after reload when both sessions are open", async () => {
+    const event = {
+      ...attendance,
+      sessions: attendance.sessions.map((s) => ({ ...s, opensAt: "2026-12-01T00:00Z" })),
+    };
+    await scanner(event);
+    expect(document.querySelector("select")!.value).toBe("");
+    await chooseSession("s2");
+    await press("Cancel");
+    expect(document.querySelector("select")!.value).toBe("");
+    await chooseSession("s2");
+    await press("Switch to Afternoon");
+    expect(document.querySelector("select")!.value).toBe("s2");
+    await act(async () => root.render(null));
+    await scanner(event);
+    expect(document.querySelector("select")!.value).toBe("");
+    await press("Start camera");
+    expect(camera.decode).toBeNull();
+    const lookup = await findStudent();
+    expect(lookup.textContent).toContain("Choose and confirm");
+    expect(lookup.querySelector<HTMLButtonElement>(".ea-find-match button")!.disabled).toBe(true);
+    await press("Not in this list? Record a walk-in");
+    expect(lookup.querySelector(".ea-walkin")).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("explains when no session is open and still permits an officer to confirm if the phone clock is wrong", async () => {
+    await scanner(attendance, Date.parse("2026-12-01T05:00Z"));
+    expect(document.querySelector("select")!.value).toBe("");
+    expect(document.querySelector(".ea-scanner-session")?.textContent).toContain("No session");
+    expect(document.querySelector(".ea-scanner-session")?.textContent).toContain("correction");
+    await chooseSession("s2");
+    await press("Switch to Afternoon");
+    await press("Start camera");
+    expect(document.querySelector(".ea-scan-ready")?.textContent).toContain("Afternoon");
+    expect(document.querySelector(".ea-scan-ready")?.textContent).toContain("correction");
+    post.mockResolvedValueOnce(Response.json({ error: "Session is closed" }, { status: 400 }));
+    await act(async () => camera.decode!({ data: `FTE1:${"Q".repeat(32)}` }));
+    expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s2" }));
+  });
+
+  it("keeps a live line through close and directs lookup and walk-ins to the open session", async () => {
+    vi.useFakeTimers();
+    store.queuedAttempts.mockResolvedValue([]);
+    store.readOfflineScope.mockResolvedValue({ ...scope, attempts: [] });
+    await scanner(attendance, Date.parse("2026-12-01T01:59:59Z"));
+    await press("Start camera");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(document.querySelector("select")!.value).toBe("s1");
+    const ready = document.querySelector(".ea-scan-ready")!.textContent;
+    expect(ready).toContain("Morning");
+    expect(ready).toContain("Afternoon");
+    const lookup = await findStudent();
+    expect(lookup.textContent).toContain("Session: Morning");
+    expect(lookup.textContent).toContain("Afternoon");
+    await press("Not in this list? Record a walk-in");
+    expect(lookup.querySelector(".ea-walkin")?.textContent).toContain("Afternoon");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("names the sole session in the desk and explains a server-side walk-in closure", async () => {
+    await scanner({ ...attendance, sessions: attendance.sessions.slice(0, 1) });
+    await act(async () => document.querySelector<HTMLInputElement>('input[value="desk"]')!.click());
+    const lookup = await findStudent();
+    expect(lookup.textContent).toContain("Session: Morning");
+    await press("Not in this list? Record a walk-in");
+    const walkin = lookup.querySelector<HTMLFormElement>(".ea-walkin")!;
+    walkin.querySelector<HTMLInputElement>('[name="walkin-studentId"]')!.value = "test";
+    walkin.querySelector<HTMLInputElement>('[name="idChecked"]')!.checked = true;
+    post.mockResolvedValueOnce(
+      Response.json(
+        { error: "Check-in is outside the session window or closed." },
+        { status: 400 },
+      ),
+    );
+    await press("Record walk-in for Morning");
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ action: "walkin", sessionId: "s1" }),
+    );
+    expect(walkin.querySelector('[role="alert"]')?.textContent).toContain("Morning is closed");
+    expect(walkin.querySelector('[role="alert"]')?.textContent).toContain("correction");
+  });
+
+  it("keeps a removed selection empty even when a newer offline revision has one open session", async () => {
+    store.readOfflineScope.mockResolvedValue({
+      ...scope,
+      snapshot: {
+        ...attendance,
+        actor: "officer",
+        deviceId: "device",
+        revision: 2,
+        expiresAt: "2026-12-02T00:00Z",
+        sessions: [{ ...attendance.sessions[0], id: "replacement", title: "Replacement" }],
+      },
+    });
+    await scanner();
+    expect(document.querySelector("select")!.value).toBe("");
+    expect(document.querySelector(".ea-scanner-session")?.textContent).toContain("Replacement");
+    await chooseSession("replacement");
+    await press("Switch to Replacement");
+    expect(document.querySelector("select")!.value).toBe("replacement");
+  });
+
   it("prevents repeat undo and retains the action after an unconfirmed reply", async () => {
     await scanner();
     await press("Start camera");
@@ -396,11 +629,7 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     await act(async () => camera.decode!(frame));
     expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s1" }));
     post.mockClear();
-    const select = document.querySelector("select")!;
-    await act(async () => {
-      select.value = "s2";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await chooseSession("s2");
     await act(async () => camera.decode!(frame));
     expect(post).not.toHaveBeenCalled();
     await press("Switch to Afternoon");
@@ -415,6 +644,42 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s2" }));
     expect(document.querySelector(".ea-scan-error")?.textContent).toContain("Afternoon is closed.");
     expect(store.enqueueAttempt).not.toHaveBeenCalled();
+  });
+
+  it("marks a synced count stale until a valid poll started after acceptance returns", async () => {
+    vi.useFakeTimers();
+    const old = Promise.withResolvers<Response>();
+    const request = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(old.promise);
+    await scanner();
+    expect(request.mock.calls[0]![0]).toContain("counts=");
+    post.mockResolvedValueOnce(
+      Response.json({ acks: [{ attemptId: "pending", status: "accepted" }] }),
+    );
+    await act(async () => window.dispatchEvent(new Event("online")));
+    store.queuedAttempts.mockResolvedValue([]);
+    store.readOfflineScope.mockResolvedValue({ ...scope, attempts: [], pendingCount: 0 });
+    const summary = () => document.querySelector(".ea-scanner-session")!.textContent;
+    expect(document.body.textContent).toContain("Synced: 1 accepted");
+    expect(summary()).toContain("Count may be out of date");
+    await act(async () => old.resolve(Response.json({ counts: { s1: 0 } })));
+    expect(summary()).toContain("Count may be out of date");
+    request.mockRejectedValueOnce(new TypeError("offline"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(summary()).toContain("Count may be out of date");
+    request.mockResolvedValueOnce(Response.json({ counts: { s1: -1 } }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(summary()).toContain("Count may be out of date");
+    request.mockResolvedValueOnce(Response.json({ counts: { s1: 1 } }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(summary()).toContain("1 recorded");
+    expect(summary()).not.toContain("Count may be out of date");
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the last successful batch summary when a manual sync follows automatic sync", async () => {
@@ -436,7 +701,7 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     "never queues a known %i rejection with an interrupted JSON body",
     async (status) => {
       const data = `FTE1:${"X".repeat(32)}`;
-      const now = Date.now();
+      const now = Date.parse("2026-12-01T01:00Z");
       store.readOfflineScope.mockResolvedValue({
         ...scope,
         activeDeviceId: "device",
@@ -507,11 +772,12 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
           ? new Response("Gateway error", { status })
           : Response.json({ error: "Unavailable" }, { status });
       });
-      await scanner();
+      await scanner(attendance, start);
       await press("Start camera");
       await act(async () => camera.decode!({ data }));
       expect(store.enqueueAttempt).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
+          sessionId: "s1",
           attemptId: post.mock.calls[0]![0].attemptId,
           capturedAt: new Date(start).toISOString(),
         }),

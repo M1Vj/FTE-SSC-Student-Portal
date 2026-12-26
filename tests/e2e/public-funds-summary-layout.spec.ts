@@ -19,6 +19,22 @@ for (const theme of ["light", "dark"] as const) {
     const popover = page.locator("#metricPopover");
 
     await expect(semestralBudget).toBeVisible();
+    // A moving hit area can oscillate under a pointer at the lower edge.
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.fonts.ready);
+    await semestralBudget.scrollIntoViewIfNeeded();
+    const bounds = await semestralBudget.boundingBox();
+    if (!bounds) throw new Error("The budget button is missing");
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 1);
+    const positions = await semestralBudget.evaluate(async (button) => {
+      const samples = [];
+      for (let i = 0; i < 8; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        samples.push(button.getBoundingClientRect().top + window.scrollY);
+      }
+      return samples;
+    });
+    expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1);
 
     for (const width of [1440, 721]) {
       await page.mouse.move(0, 0);

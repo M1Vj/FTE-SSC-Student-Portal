@@ -810,6 +810,7 @@ export function FinancesClient({
         <ExpenseDetailDialog
           key={detailExpense.receipt}
           expense={detailExpense}
+          termId={termId}
           projectTitle={projectTitleOf(detailExpense.receipt)}
           categories={categories}
           allowCorrections={allowCorrections}

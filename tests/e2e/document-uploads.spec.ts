@@ -337,6 +337,8 @@ test("Given a published project, two uploads start private, one publishes, and r
     await test.step("An ever-public project file requires a reason to unpublish and remove", async () => {
       await visibility(shared).click();
       const unpublish = page.getByRole("dialog", { name: "Unpublish document?", exact: true });
+      await expect(unpublish).toContainText("up to 90 seconds after issue");
+      await expect(unpublish).toContainText("Downloaded copies cannot be recalled");
       const confirm = unpublish.getByRole("button", { name: "Unpublish", exact: true });
       await confirm.click();
       await expect(unpublish.getByRole("alert")).toContainText("at least 10 characters");

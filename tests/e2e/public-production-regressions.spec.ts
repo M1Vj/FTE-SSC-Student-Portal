@@ -5,6 +5,68 @@ const widths = [1440, 834, 390, 320];
 const themes = ["light", "dark"] as const;
 const artifacts = "tmp/admin-loop/shots-PUBPROD";
 
+const previousTerm = "ay-2025-2026-second-semester";
+
+for (const width of [320, 390, 834, 1440]) {
+  test.describe(`Student entry points at ${width}px`, () => {
+    const touch = width !== 1440;
+    test.use({
+      viewport: { width, height: width === 320 ? 610 : 900 },
+      hasTouch: touch,
+      isMobile: touch,
+      reducedMotion: "reduce",
+    });
+
+    test("Quick links accept a pointer on current and archived event boards", async ({ page }) => {
+      test.setTimeout(120_000);
+      for (const suffix of ["", `?term=${previousTerm}`]) {
+        const links = [
+          [/^(Pay fees|Fee collections)$/, "/pay"],
+          [/^Payment status$/, "/pay/status"],
+          [/^Attendance$/, `/attendance${suffix}`],
+        ] as const;
+        for (const [name, destination] of links) {
+          await page.goto(`/${suffix}`);
+          await page.locator('[data-public-shell-ready="true"]').waitFor();
+          const group = page.getByRole("navigation", { name: "Quick links", exact: true });
+          const link = group.getByRole("link", { name });
+          await expect(link).toHaveAttribute("href", destination);
+          if (touch) await link.tap({ timeout: 5_000 });
+          else await link.click({ timeout: 5_000 });
+          await expect(page).toHaveURL(destination);
+        }
+      }
+    });
+  });
+}
+
+test.describe("Help without scripts", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 610 } });
+  test("Feedback offers a direct route to the same semester's council", async ({ page }) => {
+    for (const suffix of ["", `?term=${previousTerm}`]) {
+      await page.goto(`/feedback${suffix}`, { waitUntil: "load" });
+      const main = page.locator("main");
+      await expect(main.getByText(/form needs JavaScript/)).toBeVisible();
+      await expect(main.locator(".public-loader-reserve")).toBeHidden();
+      await expect(main.getByRole("button", { name: /Share feedback/ })).toHaveCount(0);
+      const contact = main.getByRole("link", { name: "Contact", exact: true });
+      await expect(contact).toHaveAttribute("href", `/contact${suffix}`);
+      await contact.click();
+      await expect(page).toHaveURL(`/contact${suffix}`);
+      await expect(page.getByRole("link", { name: /View the council/ })).toHaveAttribute(
+        "href",
+        `/${suffix}#officers`,
+      );
+      const brand = page.locator(".public-site-header .public-brand").first();
+      expect((await brand.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect(page.locator(".feedback-fab")).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      );
+    }
+  });
+});
+
 test("footer statement and legacy quote keep all glyphs visible with short and long copy", async ({
   page,
 }) => {

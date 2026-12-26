@@ -113,6 +113,10 @@
   max-height: 22.5rem;
 }
 
+.admin-shell .dash-activity .adm-surface__body > .dash-activity-meta {
+  margin: 0 0 var(--ds-space-2);
+}
+
 /* The Spending list scrolls inside its own measured region instead of the
    surface body, so the scrollable element is the one recent-changes and
    spending-bars make focusable (WCAG 2.1.1 scrollable-region-focusable). */

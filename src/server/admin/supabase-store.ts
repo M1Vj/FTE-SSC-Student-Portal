@@ -61,6 +61,8 @@ import type {
 import { fail, failAfterMutation, ok, type AdminResult } from "./result";
 import {
   creationTermConflict,
+  recordCreationConflict,
+  type RecordCreationCtx,
   meetingStatus,
   type AdminStore,
   type AuditEntry,
@@ -367,6 +369,23 @@ function parseExpenseRow(value: unknown): AdminExpense | null {
     // Lane DAL2 item E1: carry the CAS stamp so editors can send it back.
     ...(typeof value.updated_at === "string" ? { updatedAt: value.updated_at } : {}),
   };
+}
+
+function recordInsert(id: string, termId: string, input: CreateRecordInput) {
+  return {
+    id,
+    council_id: "fte-ssc",
+    term_id: termId,
+    title: input.title,
+    type: input.type,
+    doc_date: input.docDate,
+    status: "Draft",
+    file_path: input.filePath ?? null,
+  };
+}
+
+function matchesRecordInsert(row: UnknownRecord, expected: ReturnType<typeof recordInsert>) {
+  return Object.entries(expected).every(([column, value]) => row[column] === value);
 }
 
 function parseRecordRow(value: unknown): AdminRecord | null {
@@ -1723,7 +1742,9 @@ export class SupabaseAdminStore implements AdminStore {
           );
     }
     const expense = parseExpenseRow(row);
-    return expense
+    return expense?.receipt === checkedReceipt.value &&
+      expense.status === "Published" &&
+      (ctx.expectedTermId === undefined || row.term_id === termId)
       ? ok(this.mode, expense)
       : fail("upstream_error", "The published expense could not be verified.");
   }
@@ -1799,7 +1820,71 @@ export class SupabaseAdminStore implements AdminStore {
     return records.filter((record): record is AdminRecord => record !== null);
   }
 
-  async createRecord(input: CreateRecordInput, ctx: MutationCtx) {
+  private async recordAttempt(input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const id = encodeURIComponent(ctx.creationId);
+    const readAudit = async () => {
+      const result = await this.request({
+        path: `admin_audit_log?entity_type=eq.official_records&action=eq.official_records.insert&entity_id=eq.${id}&select=actor,request_id,entity_id,after&limit=2`,
+        method: "GET",
+      });
+      return result.ok && Array.isArray(result.data) ? result.data : null;
+    };
+    const unknown = fail(
+      "upstream_error",
+      "The save could not be checked. Check again before retrying.",
+    );
+    let audit = await readAudit();
+    if (!audit) return unknown;
+    const saved = await this.request({
+      path: `official_records?term_id=eq.${encodeURIComponent(ctx.expectedTermId)}&id=eq.${id}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+    if (!audit.length && !saved.data.length) {
+      // A hard delete removes the original audit row as well as the draft.
+      const deleted = await this.request({
+        path: `admin_tombstones?entity_kind=eq.record&entity_id=eq.${id}&select=entity_id&limit=1`,
+        method: "GET",
+      });
+      if (!deleted.ok || !Array.isArray(deleted.data)) return unknown;
+      return deleted.data.length ? recordCreationConflict() : null;
+    }
+    // Another request may have committed between the two reads.
+    if (!audit.length) {
+      audit = await readAudit();
+      if (!audit) return unknown;
+    }
+    const entry = oneRow(audit);
+    const original = entry?.after;
+    const row = oneRow(saved.data);
+    const expected = recordInsert(ctx.creationId, ctx.expectedTermId, input);
+    if (
+      !entry ||
+      entry.entity_id !== ctx.creationId ||
+      entry.actor !== sanitizeActor(ctx.actor) ||
+      entry.request_id !== ctx.requestId ||
+      !isRecord(original) ||
+      !matchesRecordInsert(original, expected) ||
+      typeof original.created_at !== "string" ||
+      !original.created_at ||
+      !row ||
+      row.created_at !== original.created_at ||
+      !matchesRecordInsert(row, expected)
+    )
+      return recordCreationConflict();
+    const record = parseRecordRow(row);
+    return record ? ok(this.mode, record) : unknown;
+  }
+
+  async checkRecordCreation(input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const termId = await this.currentTermId();
+    if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (termId !== ctx.expectedTermId)
+      return fail("conflict", "The academic term changed. Check Records in the original term.");
+    return (await this.recordAttempt(input, ctx)) ?? ok(this.mode, null);
+  }
+
+  async createRecord(input: CreateRecordInput, ctx: MutationCtx | RecordCreationCtx) {
     const checked = parseCreateRecord(
       input,
       await this.optionValuesFor("documentTypes", undefined),
@@ -1809,33 +1894,35 @@ export class SupabaseAdminStore implements AdminStore {
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
     const conflict = creationTermConflict(ctx, termId);
     if (conflict) return conflict;
-    const year = manilaTodayISO().slice(0, 4);
-    const id = `REC-${year}-${randomUUID().slice(0, 8)}`;
+    const attempt = "creationId" in ctx ? ctx : null;
+    if (attempt) {
+      const prior = await this.recordAttempt(checked.value, attempt);
+      if (prior) return prior;
+    }
+    const id =
+      attempt?.creationId ?? `REC-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const body = recordInsert(id, termId, checked.value);
     const result = await this.request({
       path: "official_records?select=*",
       method: "POST",
       creationTermId: termId,
-      body: {
-        id,
-        council_id: "fte-ssc",
-        term_id: termId,
-        title: checked.value.title,
-        type: checked.value.type,
-        doc_date: checked.value.docDate,
-        status: "Draft",
-        file_path: checked.value.filePath ?? null,
-      },
+      body,
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
+    if (!result.ok) {
+      // A competing insert can commit after both reads. Never upsert or
+      // allocate another ID on a unique violation.
+      if (attempt && result.status === 409 && isRecord(result.data) && result.data.code === "23505")
+        return (await this.recordAttempt(checked.value, attempt)) ?? recordCreationConflict();
       return this.creationFailure(
         result,
         "The record could not be created because its ID is already in use.",
         "Record could not be saved. Contact the administrator.",
       );
+    }
     const row = oneRow(result.data);
-    const record = row?.term_id === termId && row.id === id ? parseRecordRow(row) : null;
+    const record = row && matchesRecordInsert(row, body) ? parseRecordRow(row) : null;
     return record
       ? ok(this.mode, record)
       : fail("upstream_error", "The saved record could not be verified.");

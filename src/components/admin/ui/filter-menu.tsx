@@ -437,6 +437,7 @@ export function FilterMenu({ groups, activeCount, onClear, dataTour, helpId }: F
     <button
       type="button"
       className="adm-btn adm-btn--secondary adm-filter-button"
+      disabled={!mounted}
       aria-haspopup="dialog"
       aria-label={count > 0 ? `Filter, ${count} filter${count === 1 ? "" : "s"} active` : "Filter"}
       {...(dataTour ? { "data-tour": dataTour } : {})}

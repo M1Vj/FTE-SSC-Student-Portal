@@ -1,6 +1,6 @@
 # Deployment runbook — FTE SSC Student Portal
 
-This application uses Next 16.5.3 and React 19.3.1, with fixture and Supabase-backed operation. A successful fixture build does not establish production configuration or acceptance. This runbook records the release gates separately.
+This application uses Next 16.5.3 and React 19.3.1, with fixture and Supabase-backed operation. A successful build with synthetic inputs cannot establish production configuration or acceptance. This runbook records the release gates separately.
 
 Companion docs: `docs/deploy.md` (existing headless build/verify detail), `docs/SECURITY.md`, `docs/BACKUP-RECOVERY.md`, `docs/ISO-COMPLIANCE.md`, `docs/ADMIN-DATA.md`.
 
@@ -13,12 +13,12 @@ node scripts/validate-env.mjs
 node scripts/validate-env.mjs --strict
 ```
 
-Strict mode requires the Supabase trio (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`) plus the full local-admin set. Set the server-only `CRON_SECRET` for scheduled Trash maintenance; it is required for `--strict` and Vercel production, including ordinary production builds. Required variables and their formats are listed in `docs/deploy.md` section 1 and `.env.example`. Never commit `.env`; only `.env.example` is tracked.
+The script reads process variables. Both modes require `NEXT_PUBLIC_SITE_URL`, `LOCAL_ADMIN_USERNAME`, `LOCAL_ADMIN_PASSWORD_HASH`, `LOCAL_ADMIN_SESSION_SECRET` and `LOCAL_ADMIN_ORIGIN`. Supply the Supabase URL and anonymous key (either alias per [environment](deploy.md#1-environment)) plus `SUPABASE_SERVICE_ROLE_KEY` for strict mode. Missing Supabase slots produce warnings otherwise. Scheduled Trash maintenance needs the server-only `CRON_SECRET`. Validation requires it with `--strict` or `VERCEL_ENV=production`. A pass cannot confirm the hosted accounts, mail, database or scheduled service. Keep secrets outside version control.
 
 Additional production gates (all must hold before serving real data):
 
 - `NEXT_PUBLIC_SITE_URL` equals the canonical public origin, and `LOCAL_ADMIN_ORIGIN` exactly equals it.
-- `LOCAL_ADMIN_TRUST_PROXY=true` only after verifying ingress overwrites forwarded client address headers; otherwise one shared rate-limit bucket applies.
+- Verify that ingress overwrites forwarded client address headers before trusting them. Vercel defaults to trust when `VERCEL=1`. Set `LOCAL_ADMIN_TRUST_PROXY=false` to opt out. Other hosts use a shared bucket unless explicitly enabled.
 - Session secret is 64 lowercase hex chars; session epoch rotation procedure is understood by the operator.
 
 ## 2. Migration order
@@ -46,16 +46,23 @@ Student roster details (program, year, archived, corrected names) require [`2026
 
 Program and year in payment and attendance lists come from [`20261223020000_settings_roster_details.sql`](../supabase/migrations/20261223020000_settings_roster_details.sql). It needs `20261223010000` first and only replaces `admin_read_settings_roster`, keeping its signature, owner, OID and `service_role`-only execute right. It can run while the current app is in use, because that app ignores the two new fields. The updated app also works before it is applied and treats both fields as blank. It waits at most five seconds for a lock, then rolls back. After applying, confirm the OID and roster count are unchanged and that `anon` and `authenticated` still have no execute right.
 
-#### Checked payment close-out and term-scoped creation
+### Checked close and current-term creation
 
-Deploy the database changes first. Verify the inventory through `20261223020000` and rehearse both transactions with synthetic data before an authorized rollout. Neither migration rewrites existing rows. Both use plain `CREATE`, so verify migration history before retrying a failed release.
+After the backup, isolated rehearsal, dry run and owner authorization above, pause collection close-out and new expense and official record entry. Verify the full migration history through `20261223010000_roster_term_profiles.sql` and then `20261223020000_settings_roster_details.sql`. Apply both additions in filename order **before** switching the app. They protect separate operations and each commits independently.
 
-1. Apply [`20261224010000_payment_close_checked.sql`](../supabase/migrations/20261224010000_payment_close_checked.sql). The new invoker RPC calls the existing collection function under its payable lock. A stale version or mismatched verified, remitted or variance amount rolls back the close and audit writes. Confirm that only the service role among API roles can execute the new signature.
-2. Apply [`20261224020000_guard_current_term_creates.sql`](../supabase/migrations/20261224020000_guard_current_term_creates.sql). Confirm both insert triggers are enabled on `expenses` and `official_records`. Trigger creation takes write-conflicting locks. Use a short session lock timeout and a quiet window. If lock acquisition times out, roll back that transaction and retry later. A zero-interruption rollout cannot be guaranteed.
-3. Refresh the PostgREST schema cache and confirm the checked RPC is discoverable. In rehearsal, verify the gateway forwards `x-admin-current-term` into `request.headers` on both creates. A changed term must return `PT409` with no insert or audit entry. Headerless historical imports and Trash restores remain supported.
-4. Cut traffic to the updated application and drain old servers before relying on either guard. Keep close-out and these two creates paused during mixed-version traffic if the guards must hold throughout. Old servers can still close through the legacy function or insert without the header. Stale browser tabs must reload and review again. Never retry a checked close through the old RPC.
+1. [20261224010000_payment_close_checked.sql](../supabase/migrations/20261224010000_payment_close_checked.sql) wraps the existing `public.council_payment_collection_change` (including reconciliation in `20261025000112`). Verify the invoker function `public.council_payment_close_checked(uuid,integer,text,text,integer,bigint,bigint)` is executable by `service_role` alone among API roles. The existing close locks the payable, checks the records version and rejects pending proofs. The wrapper verifies the payable version increment and last close audit’s verified, remitted and variance amounts in that transaction. A mismatch rolls the close and audit back together.
+2. [20261224020000_guard_current_term_creates.sql](../supabase/migrations/20261224020000_guard_current_term_creates.sql) adds `expenses_guard_current_term_create` and `official_records_guard_current_term_create`. Verify both enabled BEFORE INSERT triggers and no direct EXECUTE on `public.guard_current_term_create()` for PUBLIC, anon, authenticated, service_role or either clearance role. The store sends `x-admin-current-term` for these new admin inserts. After taking the same transaction lock as `admin_manage_term`, the trigger checks the published FTE-SSC current term, preferring an explicit selection to a Manila date match. A wrong council, term mismatch or missing current term raises `PT409 creation_term_changed`. Distinguish this from duplicate key `23505`. Headerless historical imports and Trash restores intentionally bypass the check. The header supplies context only. Existing access controls still apply.
 
-For rollback, leave the additive SQL installed, revert the application, and keep affected writes paused until the safeguards are restored or an authorized operator accepts the older behavior. Reconcile uncertain outcomes from the stored result before resubmitting anything.
+Neither file sets a lock timeout. Use a short session lock timeout and a quiet window. Creating the triggers takes locks that conflict with writes until commit. If a lock times out, roll back that transaction and inspect migration history and the catalog before retrying. Both files create new objects without replacement. A successful first migration stays committed if the second fails.
+
+Refresh the PostgREST schema cache explicitly and verify the new RPC is visible. Recheck both clearance ACL assertions. Drain old app instances, prevent fallback and ask officers with open tabs to reload and review the current values. Keep affected actions paused while versions overlap, either migration is missing, the cache is stale or privileges are incorrect.
+
+In the isolated rehearsal, exercise the actual app and PostgREST path with synthetic records. Use [close tests](../tests/handover-r2close.test.ts) and [term tests](../tests/handover-r2term.test.ts) as leads.
+
+- Require `close_checked` on `/api/admin/payments/upgrade`. Reject legacy `close`, pending proofs and a stale review after a refund even at the same records version. Check unchanged records and audits on refusal and one close event on success. Never fall back to the unchecked RPC. For a missing acknowledgment, [reconcile the original collection](desk-guide.md#collection-close-out).
+- Confirm the header reaches both inserts. Test valid creation and a term switch between review and insert, including a wait behind term management. Expect no new row or audit on stale creation. Check a controlled historical restore separately. Old callers without the header can still write.
+
+**Rollback.** Retain the SQL. Neither file supplies a down migration. Follow the [compatibility rehearsal](deploy.md#5-rollback) and earlier roster rollback gate. Keep affected writes paused if a prior build can bypass either protection. Recover a compatible build and verify the guards again. An app rollback cannot resolve a lost reply or reverse committed data, audit or Storage changes.
 
 ### Historical baseline (2026-09-28)
 

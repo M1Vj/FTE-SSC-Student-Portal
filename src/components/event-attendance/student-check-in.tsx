@@ -11,7 +11,7 @@ import {
 } from "@/domain/student-detail-placeholders";
 import { PassCard } from "./pass-card";
 import { PinCheckIn } from "./pin-check-in";
-import { StudentExcuse } from "./student-excuse";
+import { hasPendingExcuse, StudentExcuse } from "./student-excuse";
 import { AttendancePrivacyNotice } from "./privacy-notice";
 import {
   AttendanceAlert,
@@ -135,6 +135,8 @@ function StudentCheckInForm({
 
   useEffect(() => {
     if (
+      // The excuse form chooses its heading after reading the tab's recovery key.
+      mode !== "excuse" &&
       ((focusOnLoad && requestedMode === mode) || previousMode.current !== mode) &&
       (ready || mode !== "registration")
     ) {
@@ -160,10 +162,12 @@ function StudentCheckInForm({
             : "Browser storage is unavailable. Enable it before registering, or ask an officer at the desk.",
         );
       }
+      // A default excuse flow can outlive its deadline. Explicit links still win.
+      if (hasPendingExcuse(event.code)) setStartedMode("excuse");
       setReady(true);
     }, 0);
     return () => clearTimeout(timer);
-  }, [key]);
+  }, [event.code, key]);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (sending.current) return;
@@ -295,6 +299,7 @@ function StudentCheckInForm({
               event={event}
               deadline={deadline}
               closed={!excuse}
+              focusOnLoad={focusOnLoad}
               studentPlaceholders={studentPlaceholders}
             />
           ) : (

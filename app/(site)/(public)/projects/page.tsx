@@ -40,6 +40,7 @@ export default async function ProjectsPage(props: PublicRouteProps) {
         </p>
       ) : null}
       <AllProjects
+        key={board.term.id}
         projects={projectCardsWithCovers(
           board.term.id,
           board.publication,

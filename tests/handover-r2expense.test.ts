@@ -452,3 +452,61 @@ it("treats a mismatched insert receipt or term as unconfirmed", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("publishes only the reviewed version and treats a mismatched PATCH reply as unconfirmed", async () => {
+  const live = new SupabaseAdminStore("https://expenses.invalid", "synthetic");
+  const ctx = {
+    actor: "test",
+    requestId: "test",
+    expectedTermId: "term-a",
+    expectedUpdatedAt: "v1",
+  };
+  const replies = [{ receipt: next }, { term_id: "term-b" }, { status: "Approved" }, {}];
+  const writes: URLSearchParams[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    if (init.method === "GET")
+      return Response.json([
+        {
+          id: "term-a",
+          is_current: true,
+          publication_status: "published",
+          starts_on: "2026-08-01",
+          ends_on: "2026-12-31",
+        },
+      ]);
+    if (init.method !== "PATCH") throw new Error("Unexpected write");
+    writes.push(new URL(input).searchParams);
+    return Response.json([
+      {
+        ...expense,
+        term_id: "term-a",
+        transacted_on: expense.transactedOn,
+        amount_cents: 1000,
+        ...JSON.parse(String(init.body)),
+        ...replies.shift(),
+      },
+    ]);
+  });
+  try {
+    for (let i = 0; i < 3; i++) {
+      expect(await live.publishExpense(receipt, ctx)).toMatchObject({
+        ok: false,
+        error: { code: "upstream_error" },
+      });
+    }
+    expect(await live.publishExpense(receipt, ctx)).toMatchObject({
+      ok: true,
+      data: { status: "Published", receipt },
+    });
+    expect(writes).toHaveLength(4);
+    for (const params of writes)
+      expect(Object.fromEntries(params)).toMatchObject({
+        receipt: "eq." + receipt,
+        term_id: "eq.term-a",
+        updated_at: "eq.v1",
+        status: "eq.Approved",
+      });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

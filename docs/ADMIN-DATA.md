@@ -17,6 +17,8 @@ Live writes add `x-admin-actor` and `x-request-id` headers. The database trigger
 
 Account, email-settings, meeting-correction and project-deletion writes are the exception: they carry their audit inside dedicated atomic RPCs (`rpc/admin_save_officer_account`, `rpc/admin_save_email_settings`, `rpc/admin_correct_meeting`, `rpc/admin_delete_project`, migrations `20260929000009`–`20260929000011`) instead of the header trigger, so the change and its audit can never commit apart. The sandbox mirrors the atomicity by publishing nothing when the audit append fails. Meeting corrections upsert only the supplied attendance rows; project and meeting writes carry a mandatory version (corrections reject a missing version, direct edits send the loaded stamp). Lane DAL2 extends the mandatory version to record and expense writes: their DTOs expose `updatedAt`, a missing stamp (including `""`) is `invalid_input`, a stale stamp is `conflict`, and edit actions never re-read a fresh stamp to fill a missing one. Ordinary `updateRecord` rejects metadata edits on Published/Archived records outside the authorized correction flow (reason plus the corrections switch plus the version); Published records unpublish to Draft with a 10–500 character reason recorded in history (migration `20260930000001` adds `updated_at` to `expenses` and `official_records`).
 
+New expense and official record inserts also send `x-admin-current-term`. The [creation guard](DEPLOYMENT.md#checked-close-and-current-term-creation) checks the reviewed term inside the transaction. Imports and Trash restores can omit the header. Reconcile a lost response in the original term before considering another insert.
+
 ## Live and sandbox behavior
 
 - Live writes require a Supabase URL, anon key, and service-role key. The service-role key is read only by server modules and is sent in headers to the configured Supabase REST endpoint.
@@ -34,7 +36,7 @@ Account, email-settings, meeting-correction and project-deletion writes are the 
 
 The project, expense, record, meeting, officer, and message actions live in `src/server/admin/actions/`. Each action rejects unknown or repeated form keys, trims text, validates its fields, calls `guardMutation` for its entity, writes through `AdminStore`, and revalidates the entity route plus `/admin` after success. Settings saves call `revalidateAfterAdminChange("settings")`, which refreshes `/admin/settings`, `/admin`, and every public page through `revalidatePath("/", "layout")` — including `/events` — so there is no separate `/events` call. If a live meeting write succeeds but its representation or full attendance roster cannot be confirmed, the action returns `upstream_error` with `mutationApplied: true`, explains that the meeting was saved, and still revalidates the route; it does not return a partial roster as complete. The sandbox store mirrors these writes in process memory and appends before/after audit entries. Live mutations send `x-admin-actor` and `x-request-id`; the audit trigger writes the audit row in the same transaction.
 
-`adminReader` exposes current-term projects with their full merged details, expenses, records, meetings, officers, attendance options, messages with internal notes, and a funds summary. Record, expense, meeting, and project DTOs expose the `updatedAt` version that publish, void, edit, status, correction, and delete writes must send back unchanged (`expectedUpdatedAt` on actions, `version` on the meeting/project edit forms). The live store resolves the current published term from the Manila date range and filters project, expense, record, meeting, and officer reads to that term. Admin expense reads include voided rows by default and accept `includeVoided: false` to filter them. Funds spent totals exclude voided expenses; opening funds, inflow, and committed amounts come from the fixture. Meeting status is derived from the date in the `Asia/Manila` time zone. Unmarked attendance is rendered as “Not recorded” without creating a database attendance row, and inactive officers are omitted from new attendance options while their existing attendance history remains readable. Live read failures throw safe unavailable errors rather than presenting missing expenses, records, or attendance as valid empty data.
+`adminReader` exposes current-term projects with their full merged details, expenses, records, meetings, officers, attendance options, messages with internal notes, and a funds summary. Record, expense, meeting, and project DTOs expose the `updatedAt` version that publish, void, edit, status, correction, and delete writes must send back unchanged (`expectedUpdatedAt` on actions, `version` on the meeting/project edit forms). The live store prefers an explicit current published term, falls back to the Manila date range and filters project, expense, record, meeting, and officer reads to that term. Admin expense reads include voided rows by default and accept `includeVoided: false` to filter them. Live internal funds use `academic_terms.opening_cents` and `term_funds` inflow and commitments. Available funds subtract commitments and all non-void spending, including private Approved expenses. Check [public figures](stakeholder-handoff.md#finances-and-records) separately. Meeting status is derived from the date in the `Asia/Manila` time zone. Unmarked attendance is rendered as “Not recorded” without creating a database attendance row, and inactive officers are omitted from new attendance options while their existing attendance history remains readable. Live read failures throw safe unavailable errors rather than presenting missing expenses, records, or attendance as valid empty data.
 
 Project IDs use the next number after the highest project ID for the current year because the database ID is globally unique. Slug collision checks follow the database's `(term_id, slug)` uniqueness.
 
@@ -48,31 +50,9 @@ Accepted limitation (#82, PR #108 S2): if an external refresh reaches an open me
 
 These actions accept an optional `filePath` and do not move file bytes. Projects, meetings and finances upload documents through `app/api/admin/documents`.
 
-## Connect a form with `useActionState`
+## Message status and notes
 
-This 15-line client example uses the message status action. Server Actions are public POST entry points, so each action validates its form and checks the session, origin, and write limit before it reaches the store.
-
-```tsx
-"use client";
-import { useActionState } from "react";
-import type { Message } from "@/domain/fixture";
-import { setMessageStatusAction } from "@/server/admin/actions/messages";
-export function MessageStatusForm({ message }: { message: Message }) {
-  const [state, formAction, pending] = useActionState(setMessageStatusAction, null);
-  return (
-    <form action={formAction}>
-      <input type="hidden" name="id" value={message.id} />
-      <select name="status" defaultValue={message.status}>
-        <option>New</option>
-        <option>In review</option>
-        <option>Resolved</option>
-      </select>
-      <button disabled={pending}>Save</button>
-      {state?.ok === false && <p>{state.error.message}</p>}
-    </form>
-  );
-}
-```
+Follow the [message editor](../src/components/admin/messages/message-detail.tsx) and [guarded actions](../src/server/admin/actions/messages.ts). Send the message ID, status, rendered `expectedUpdatedAt` and any necessary reason for a status change. Reconcile a conflict before editing again. Append a note separately with only the ID and note. Adopt the returned version before another status change. If one action fails, [check each result](stakeholder-handoff.md#messages) before retrying.
 
 ## Add an admin command
 

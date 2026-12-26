@@ -17,9 +17,11 @@ import {
 } from "@/components/admin/dashboard";
 import { Surface } from "@/components/admin/ui/surface";
 import { unstable_rethrow } from "next/navigation";
+import { isIsoDate, manilaTodayISO, pickCurrentTerm } from "@/domain/terms";
 import { adminReader } from "@/server/admin/reader";
 import { filterAuditByAccess } from "@/server/admin/dashboard";
 import { requireAdminSection } from "@/server/admin/permissions";
+import { clearanceReleaseAvailable } from "@/server/clearance/installed-runtime";
 import "../../../styles/admin-page-dashboard.css";
 
 /** Audit rows to read; the feed shows this many after filtering. */
@@ -48,27 +50,61 @@ export default async function AdminDashboardPage() {
   // Audit is filtered to the officer's sections so no other tab leaks.
   const showRecords = access.sections.includes("records");
   const { showMeetings, showSpending } = visibility;
-  const needsTerm = showRecords || showMeetings || showSpending;
+  const showPayments = access.sections.includes("payments");
+  // The Excuses tab and its decision API both require Event attendance.
+  const showExcuses = access.sections.includes("event-attendance");
+  const clearanceOnly =
+    !access.isSuperAdmin &&
+    access.sections.includes("clearance") &&
+    access.sections.every((section) => section === "dashboard" || section === "clearance");
+  const needsTerm = showRecords || showMeetings || showSpending || showPayments || showExcuses;
   const messagesRead = access.sections.includes("messages") ? readCard(reader.listMessages) : [];
   const auditRead = readCard(() => reader.listAudit(AUDIT_WINDOW, true));
   const term = await readCard(reader.getCurrentTerm);
 
+  // The resolver also accepts a published term selected by date without a current flag.
+  const reviewTerm =
+    typeof term?.id === "string" &&
+    term.id.trim() &&
+    (!term.publicationStatus || term.publicationStatus === "published") &&
+    isIsoDate(term.startsOn) &&
+    isIsoDate(term.endsOn) &&
+    term.startsOn <= term.endsOn
+      ? pickCurrentTerm([term], manilaTodayISO(now))
+      : null;
+
   // Meetings still resolve the current term internally. Recheck after all
   // reads, including slow activity, before offering current-term deep links.
-  const [messages, rawAudit, records, meetings, expenses, funds] = await Promise.all([
-    messagesRead,
-    auditRead,
-    term && showRecords ? readCard(() => reader.listRecords(term.id)) : [],
-    term && showMeetings ? readCard(reader.listMeetings) : [],
-    term && showSpending ? readCard(() => reader.listExpenses(true, term.id)) : [],
-    term && showSpending ? readCard(() => reader.getFundsSummary(term.id)) : null,
-  ]);
+  const [messages, rawAudit, records, meetings, expenses, funds, payment, excuseCode] =
+    await Promise.all([
+      messagesRead,
+      auditRead,
+      term && showRecords ? readCard(() => reader.listRecords(term.id)) : [],
+      term && showMeetings ? readCard(reader.listMeetings) : [],
+      term && showSpending ? readCard(() => reader.listExpenses(true, term.id)) : [],
+      term && showSpending ? readCard(() => reader.getFundsSummary(term.id)) : null,
+      reviewTerm && showPayments
+        ? readCard(async () => {
+            const { pendingPaymentForTerm } = await import("@/server/payments/store");
+            return pendingPaymentForTerm(reviewTerm);
+          })
+        : null,
+      reviewTerm && showExcuses
+        ? readCard(async () => {
+            const { pendingExcuseEventCode } = await import("@/server/event-attendance/excuses");
+            return pendingExcuseEventCode(reviewTerm);
+          })
+        : null,
+    ]);
   const confirmed = term && needsTerm ? await readCard(reader.getCurrentTerm) : term;
   const termChanged =
     term &&
     confirmed !== undefined &&
     (term.id !== confirmed?.id ||
       term.updatedAt !== confirmed?.updatedAt ||
+      term.isCurrent !== confirmed?.isCurrent ||
+      term.isPublished !== confirmed?.isPublished ||
+      term.publicationStatus !== confirmed?.publicationStatus ||
       term.startsOn !== confirmed?.startsOn ||
       term.endsOn !== confirmed?.endsOn);
   const currentTerm = termChanged ? undefined : confirmed;
@@ -81,6 +117,8 @@ export default async function AdminDashboardPage() {
     !messages && "Messages",
     showRecords && (!records || !currentTerm) && "Records",
     showSpending && (!expenses || !currentTerm) && "Expenses",
+    showPayments && (!currentTerm || !reviewTerm || payment === undefined) && "Payments",
+    showExcuses && (!currentTerm || !reviewTerm || excuseCode === undefined) && "Event attendance",
   ].filter((source): source is string => !!source);
   const retry =
     currentTerm === undefined ||
@@ -93,6 +131,8 @@ export default async function AdminDashboardPage() {
     messages: messages ?? [],
     records: currentTerm && records ? records : [],
     expenses: currentTerm && expenses ? expenses : [],
+    pendingPayment: currentTerm ? payment : null,
+    pendingExcuseCode: currentTerm ? excuseCode : null,
   });
 
   // History spans terms. A current receipt, record ID or slug may belong to
@@ -125,7 +165,14 @@ export default async function AdminDashboardPage() {
       ) : null}
       <div className="dash-grid">
         <div className={visibility.showMeetings ? "dash-todo" : "dash-todo dash-span-full"}>
-          <AttentionList items={attention.items} dashboardOnly={dashboardOnly} missing={missing} />
+          <AttentionList
+            items={attention.items}
+            dashboardOnly={dashboardOnly}
+            missing={missing}
+            showPayments={showPayments}
+            showExcuses={showExcuses}
+            signingDesk={clearanceOnly ? clearanceReleaseAvailable() : undefined}
+          />
         </div>
         {visibility.showMeetings ? (
           <div className="dash-meetings">

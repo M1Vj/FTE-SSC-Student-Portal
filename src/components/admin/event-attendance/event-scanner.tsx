@@ -36,6 +36,7 @@ import {
   ButtonLink,
   Card,
   Dialog,
+  type DialogProps,
   Sheet,
   SelectField,
   TextField,
@@ -59,7 +60,8 @@ import {
   type ScanAck,
 } from "./scanner-feedback";
 import { createScannerPause } from "./scanner-pause";
-import { FIELD_LABELS, WALKIN_REASONS } from "@/domain/event-attendance";
+import { formatManila } from "@/components/event-attendance/format";
+import { FIELD_LABELS, sessionOpen, WALKIN_REASONS } from "@/domain/event-attendance";
 const endpoint = "/api/admin/event-attendance/scanner";
 const clearReadError =
   "Offline data was cleared, but current local status could not be re-checked. Reopen or check pending scans before leaving this device.";
@@ -239,30 +241,37 @@ function FindHost({
   desk,
   open,
   onOpenChange,
+  switchDialog,
   children,
 }: {
   desk: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  switchDialog: Omit<DialogProps, "children">;
   children: React.ReactNode;
 }) {
-  if (desk)
-    return (
-      <section className="ea-desk-panel" aria-label="Help desk">
-        <h2 className="ea-desk-panel__title">Help desk</h2>
-        <p className="ea-hint">Check the physical school ID before recording.</p>
-        {children}
-      </section>
-    );
+  const description = "Check the physical school ID before recording.";
+  // Reuse the lookup dialog for confirmation. Keep the search and any walk-in
+  // fields mounted without opening a second modal over the first.
+  const switching = switchDialog.open;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Find student"
-      description="Check the physical school ID before recording."
-    >
-      {children}
-    </Dialog>
+    <>
+      {desk && (
+        <section className="ea-desk-panel" aria-label="Help desk">
+          <h2 className="ea-desk-panel__title">Help desk</h2>
+          <p className="ea-hint">{description}</p>
+          {children}
+        </section>
+      )}
+      <Dialog
+        {...(switching || desk
+          ? switchDialog
+          : { open, onOpenChange, title: "Find student", description })}
+        focusView={switching ? "switch" : "find"}
+      >
+        {!desk && <div hidden={switching}>{children}</div>}
+      </Dialog>
+    </>
   );
 }
 async function deviceHasCamera(): Promise<boolean> {
@@ -293,6 +302,31 @@ function attemptLabel(a: QueuedAttempt, snapshot: OfflineSnapshot | undefined) {
     }),
   };
 }
+// The device clock suggests a line. Only the server and the existing offline
+// capture checks decide whether an attempt can count.
+function scheduledSessions(event: PublicAttendanceEvent, now: number) {
+  const full = { ...event, roster: [] };
+  return event.sessions.filter((s) => sessionOpen(full, s, now));
+}
+
+function sessionAdvice(event: PublicAttendanceEvent, sessionId: string, now: number | null) {
+  if (now === null) return "";
+  const open = scheduledSessions(event, now);
+  if (open.some((s) => s.id === sessionId)) return "";
+  const selected = event.sessions.find((s) => s.id === sessionId);
+  const status = selected
+    ? event.status === "open" && Date.parse(selected.opensAt) > now
+      ? `${selected.title} opens ${formatManila(selected.opensAt)}.`
+      : `${selected.title} appears closed.`
+    : "";
+  if (selected && open.length === 1)
+    return `${status} ${open[0]!.title} appears open. Only continue here if the device clock is wrong.`;
+  const action = open.length
+    ? `Choose and confirm ${open.length === 1 ? open[0]!.title : "your line"} under Scanner session.`
+    : "No session appears open. Check the schedule or ask the event lead for a correction.";
+  return [status, action].filter(Boolean).join(" ");
+}
+
 export function EventScanner({
   event: initialEvent,
   actor,
@@ -306,8 +340,12 @@ export function EventScanner({
   const [event, setEvent] = useState(initialEvent);
   // Camera callbacks outlive renders; keep their revision check current too.
   const eventRevision = useRef(event.revision);
-  const [sessionId, setSessionId] = useState(event.sessions[0]!.id);
+  const [sessionId, setSessionId] = useState(
+    event.sessions.length === 1 ? event.sessions[0]!.id : "",
+  );
+  const [scheduleTime, setScheduleTime] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const resultPanel = useRef<HTMLElement>(null);
   const [camera, setCamera] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [cameraError, setCameraError] = useState<"" | "blocked" | "missing">("");
@@ -324,6 +362,8 @@ export function EventScanner({
   const searching = lookupStatus === "Searching…";
   const [notice, setNotice] = useState<string | Error>("");
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const countRevision = useRef(0);
+  const [countsStale, setCountsStale] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [online, setOnline] = useState(true);
@@ -354,6 +394,7 @@ export function EventScanner({
   const [walkinBusy, setWalkinBusy] = useState(false);
   const [walkinError, setWalkinError] = useState("");
   const cameraPaused = Boolean(
+    !sessionId ||
     resumeRequired ||
     findOpen ||
     pendingSession ||
@@ -383,6 +424,11 @@ export function EventScanner({
     }, 0);
     return () => clearTimeout(timer);
   }, []);
+  // A wrapped session name can push the short-lived ID check below the camera viewport.
+  useLayoutEffect(() => {
+    if (camera && result && !cameraPaused)
+      resultPanel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [camera, cameraPaused, result]);
   // Successful results fade back to "Ready for next pass" so the next student never
   // mistakes the previous name for their own. Errors stay until the next scan.
   useEffect(() => {
@@ -395,7 +441,8 @@ export function EventScanner({
     const timer = setTimeout(() => setLastUndo(null), Math.max(0, lastUndo.until - Date.now()));
     return () => clearTimeout(timer);
   }, [lastUndo]);
-  const sessionTitle = event.sessions.find((s) => s.id === sessionId)?.title ?? "This session";
+  const selectedSession = event.sessions.find((s) => s.id === sessionId);
+  const sessionTitle = selectedSession?.title ?? "No session selected";
   const video = useRef<HTMLVideoElement>(null);
   const scanner = useRef<QrScanner | null>(null);
   const cameraEpoch = useRef(0);
@@ -918,8 +965,13 @@ export function EventScanner({
       retryAt.current = 0;
       if (!live.current || !session.isCurrent()) return;
       await reconcileScope();
-      if (live.current && session.isCurrent() && !denied.current)
+      if (live.current && session.isCurrent() && !denied.current) {
+        if (data.acks.some((ack) => ack.status === "accepted")) {
+          countRevision.current++;
+          setCountsStale(true);
+        }
         setNotice(scannerSyncStatus(data.acks));
+      }
     } catch (e) {
       if (isAuthDenial(e)) {
         if (!live.current || !(await session.verify())) return;
@@ -989,6 +1041,15 @@ export function EventScanner({
           if (active && !current) invalidate();
           return;
         }
+        // Choose once after hydration. Neither a later clock tick nor a revision
+        // that removes the selection may silently move a running scanner.
+        const mountedAt = Date.now();
+        setScheduleTime(mountedAt);
+        const open = scheduledSessions(event, mountedAt);
+        if (!selection.current && eventRevision.current === event.revision && open.length === 1) {
+          selection.current = open[0]!.id;
+          setSessionId(selection.current);
+        }
         const epoch = scopeEpoch.current;
         const seq = ++scopeReadSeq.current;
         const scope = await readOfflineScope(actor, event.code, settlementWriteGuard);
@@ -1033,6 +1094,7 @@ export function EventScanner({
     const visibility = () => {
       if (document.hidden) stopCamera();
       else {
+        setScheduleTime(Date.now());
         checkGeneration();
         handleSnapshotExpiry();
         if (!signingOut.current) void reconcileScope();
@@ -1059,6 +1121,7 @@ export function EventScanner({
     window.addEventListener("fte-attendance-signout-start", onSigningOut);
     window.addEventListener("fte-attendance-signout-cancel", cancelledSignOut);
     const timer = setInterval(() => {
+      setScheduleTime(Date.now());
       checkGeneration();
       handleSnapshotExpiry();
       if (!signingOut.current) {
@@ -1088,10 +1151,23 @@ export function EventScanner({
     async function poll() {
       try {
         if (navigator.onLine && !document.hidden && rosterWriteGuard.canWrite()) {
+          // A poll started before a batch was accepted cannot confirm the new total.
+          const revision = countRevision.current;
           const data = await request<{ counts: Record<string, number> }>(
             `${endpoint}?code=${event.code}&counts=1`,
           );
-          if (active && rosterWriteGuard.canWrite()) setCounts(data.counts);
+          if (
+            active &&
+            rosterWriteGuard.canWrite() &&
+            revision === countRevision.current &&
+            data?.counts &&
+            typeof data.counts === "object" &&
+            !Array.isArray(data.counts) &&
+            Object.values(data.counts).every((n) => Number.isSafeInteger(n) && n >= 0)
+          ) {
+            setCounts(data.counts);
+            setCountsStale(false);
+          }
         }
       } catch (e) {
         if (isAuthDenial(e)) {
@@ -1516,7 +1592,7 @@ export function EventScanner({
     }
   }
   async function startCamera() {
-    if (starting.current || scanner.current || !canUseRoster()) return;
+    if (!selection.current || starting.current || scanner.current || !canUseRoster()) return;
     const epoch = cameraEpoch.current;
     const isCurrent = () => canUseRoster() && cameraEpoch.current === epoch;
     starting.current = true;
@@ -2018,7 +2094,7 @@ export function EventScanner({
     setWalkinBusy(true);
     setWalkinError("");
     try {
-      if (!(await verifySession())) return;
+      if (!(await verifySession()) || !selection.current || selection.current !== sessionId) return;
       const result = await request<ScanResult>(endpoint, {
         action: "walkin",
         code: event.code,
@@ -2056,10 +2132,13 @@ export function EventScanner({
         return;
       }
       if (!canUseRoster() || !(await verifySession())) return;
+      const message = (error as Error).message;
       setWalkinError(
-        /roster/i.test((error as Error).message)
+        /roster/i.test(message)
           ? "Not on this event's list. Check the ID or ask the event lead."
-          : (error as Error).message,
+          : /outside the session window|session is closed|session is now closed/i.test(message)
+            ? `${sessionTitle} is closed. Switch session or ask the event lead for a correction.`
+            : message,
       );
       giveFeedback("error", feedbackRef.current);
     } finally {
@@ -2091,7 +2170,59 @@ export function EventScanner({
       </div>
     );
 
+  const advice = sessionAdvice(event, sessionId, scheduleTime);
   const nextSessionTitle = event.sessions.find((s) => s.id === pendingSession)?.title;
+  const switchAdvice = pendingSession ? sessionAdvice(event, pendingSession, scheduleTime) : "";
+  const openSessions = scheduleTime === null ? [] : scheduledSessions(event, scheduleTime);
+  const alternative =
+    selectedSession && advice && openSessions.length === 1 ? openSessions[0] : undefined;
+  const reviewSwitch = alternative && (
+    <Button
+      className="ea-review-switch"
+      disabled={busy || walkinBusy || undoBusy || accessDenied}
+      aria-haspopup="dialog"
+      onClick={() => {
+        if (inFlight.current || walkinInFlight.current || denied.current) return;
+        setPendingSession(alternative.id);
+      }}
+    >
+      Review switch to {alternative.title}
+    </Button>
+  );
+  const switchDialog: Omit<DialogProps, "children"> = {
+    open: !!pendingSession,
+    onOpenChange: (open) => {
+      if (!open) setPendingSession("");
+    },
+    title: `Switch to ${nextSessionTitle ?? "this session"}?`,
+    description: `${switchAdvice || `Scans after this count for ${nextSessionTitle ?? "the new session"}.`} ${camera ? "Remove the current pass before you resume scanning." : "Check that your line is for that session."}`,
+    initialFocus: "cancel",
+    footer: (
+      <>
+        <Button data-dialog-cancel="" onClick={() => setPendingSession("")}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!nextSessionTitle || busy || walkinBusy}
+          onClick={() => {
+            if (inFlight.current || walkinInFlight.current || !nextSessionTitle) return;
+            setResumeRequired(Boolean(scanner.current || starting.current));
+            selection.current = pendingSession;
+            setSessionId(pendingSession);
+            setWalkinError("");
+            setResult(null);
+            setLastUndo(null);
+            scanAck.current = undefined;
+            failedScan.current = undefined;
+            setPendingSession("");
+          }}
+        >
+          Switch to {nextSessionTitle ?? "session"}
+        </Button>
+      </>
+    ),
+  };
   const pendingCount = queueCounts?.pending;
   const reviewCount = queueCounts?.review;
   const offlineReady = Boolean(
@@ -2136,8 +2267,9 @@ export function EventScanner({
         </span>
         <SelectField
           label="Scanner session"
+          aria-describedby="ea-session-summary"
           value={sessionId}
-          disabled={busy || walkinBusy || accessDenied}
+          disabled={scheduleTime === null || busy || walkinBusy || accessDenied}
           onChange={(e) => {
             if (inFlight.current || denied.current) return;
             setPendingSession(e.target.value);
@@ -2150,17 +2282,30 @@ export function EventScanner({
             </option>
           ))}
         </SelectField>
-        <p className="ea-scanner-session" ref={sessionSummary} tabIndex={-1}>
+        <p
+          id="ea-session-summary"
+          className="ea-scanner-session"
+          ref={sessionSummary}
+          tabIndex={-1}
+        >
           {camera ? (cameraPaused ? "Scanning paused ·" : "Scanning") : "Session:"}{" "}
           <strong>{sessionTitle}</strong>
-          {(() => {
-            const closes = event.sessions.find((s) => s.id === sessionId)?.closesAt;
-            return closes
-              ? ` · closes ${new Date(closes).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}`
-              : "";
-          })()}{" "}
-          · {counts[sessionId] ?? 0} recorded
+          {selectedSession && (
+            <>
+              {!advice &&
+                scheduleTime !== null &&
+                ` · closes ${formatManila(selectedSession.closesAt)}`}
+              {" · "}
+              {countsStale ? (
+                <span role="status">Count may be out of date</span>
+              ) : (
+                `${counts[sessionId] ?? 0} recorded`
+              )}
+            </>
+          )}
+          {advice && <span aria-live="polite"> · {advice}</span>}
         </p>
+        {mode === "door" && !findOpen && reviewSwitch}
         {camera && <span className="ea-camera-on">Camera on</span>}
         <RadioGroupField
           id="ea-scanner-station"
@@ -2210,7 +2355,7 @@ export function EventScanner({
               <Button
                 variant={cameraError || (!online && !offlineReady) ? "secondary" : "primary"}
                 onClick={startCamera}
-                disabled={busy || accessDenied}
+                disabled={!sessionId || busy || accessDenied}
               >
                 {cameraError ? "Retry camera" : "Start camera"}
               </Button>
@@ -2232,11 +2377,12 @@ export function EventScanner({
         )}
         {!result && camera && (
           <p className="ea-scan-ready" aria-hidden="true">
-            {cameraPaused ? "Scanning paused" : "Ready for next pass"}
+            {cameraPaused ? "Scanning paused" : advice || "Ready for next pass"}
           </p>
         )}
         {result && (
           <section
+            ref={resultPanel}
             className={`ea-scan-result ea-scan-${result.kind}`}
             role={result.kind === "error" ? "alert" : "status"}
           >
@@ -2406,6 +2552,7 @@ export function EventScanner({
         </div>
       </Sheet>
       <FindHost
+        switchDialog={switchDialog}
         desk={mode === "desk"}
         open={findOpen}
         onOpenChange={(open) => {
@@ -2415,6 +2562,12 @@ export function EventScanner({
         }}
       >
         <div className="ea-find">
+          <p id="ea-lookup-session" aria-live="polite">
+            Session: <strong>{sessionTitle}</strong>
+            {advice &&
+              ` · ${advice}${mode === "door" && !alternative ? " Close Find student to change sessions." : ""}`}
+          </p>
+          {reviewSwitch}
           <form className="ea-admin-form" onSubmit={search}>
             <TextField
               id="ea-student-search"
@@ -2454,7 +2607,8 @@ export function EventScanner({
                   {r.student.studentId} · {r.student.name} · {r.student.program}
                 </span>
                 <Button
-                  disabled={busy || undoBusy || walkinBusy || accessDenied}
+                  aria-describedby="ea-lookup-session"
+                  disabled={!sessionId || busy || undoBusy || walkinBusy || accessDenied}
                   onClick={() => void scan(undefined, r.id)}
                 >
                   Record {r.student.studentId}
@@ -2467,7 +2621,8 @@ export function EventScanner({
                 setWalkin(true);
                 setWalkinError("");
               }}
-              disabled={!online || accessDenied}
+              aria-describedby="ea-lookup-session"
+              disabled={!sessionId || !online || accessDenied}
             >
               {matches.length ? "Not in this list? Record a walk-in" : "Record walk-in"}
             </Button>
@@ -2478,6 +2633,7 @@ export function EventScanner({
           {walkin && (
             <form className="ea-admin-form ea-walkin" onSubmit={recordWalkin}>
               <h3>Record a walk-in for {sessionTitle}</h3>
+              {advice && <p>{advice}</p>}
               <p>
                 For students with no pass, for example no phone or a dead battery. Walk-ins are
                 marked as lower assurance in reports.
@@ -2507,7 +2663,7 @@ export function EventScanner({
               )}
               <PendingButton
                 type="submit"
-                disabled={!online || accessDenied || busy || undoBusy}
+                disabled={!sessionId || !online || accessDenied || busy || undoBusy}
                 pending={walkinBusy}
                 pendingLabel="Recording"
               >
@@ -2517,41 +2673,6 @@ export function EventScanner({
           )}
         </div>
       </FindHost>
-      <Dialog
-        open={!!pendingSession}
-        onOpenChange={(open) => {
-          if (!open) setPendingSession("");
-        }}
-        title={`Switch to ${nextSessionTitle ?? "this session"}?`}
-        description={`Scans after this count for ${nextSessionTitle ?? "the new session"}. ${camera ? "Remove the current pass before you resume scanning." : "Check that your line is for that session."}`}
-        initialFocus="cancel"
-        footer={
-          <>
-            <Button data-dialog-cancel="" onClick={() => setPendingSession("")}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!nextSessionTitle || busy || walkinBusy}
-              onClick={() => {
-                if (inFlight.current || walkinInFlight.current || !nextSessionTitle) return;
-                setResumeRequired(Boolean(scanner.current || starting.current));
-                selection.current = pendingSession;
-                setSessionId(pendingSession);
-                setResult(null);
-                setLastUndo(null);
-                scanAck.current = undefined;
-                failedScan.current = undefined;
-                setPendingSession("");
-              }}
-            >
-              Switch to {nextSessionTitle ?? "session"}
-            </Button>
-          </>
-        }
-      >
-        {null}
-      </Dialog>
       {!accessDenied && (
         <ConfirmDialog
           open={!!discardPrompt}

@@ -277,6 +277,146 @@ describe.skipIf(!jsdomModule)("student attendance handover", () => {
     expect(button("Check my attendance")?.disabled).toBe(false);
   });
 
+  it("checks for a tab key before allowing submit and focuses recovery after a lost 201", async () => {
+    const view = createElement(StudentCheckIn, {
+      event,
+      initialTime: now,
+      requestedMode: "excuse",
+    });
+    await mount(view);
+    expect(document.activeElement?.textContent).toBe("Submit an excuse");
+    fillExcuse();
+    const response = Promise.withResolvers<Response>();
+    send.mockReturnValueOnce(response.promise);
+    await submit();
+    await submit();
+    expect(send).toHaveBeenCalledTimes(1);
+    const sent = JSON.parse(String(send.mock.calls[0]![1]?.body));
+    expect(JSON.stringify(sessionStorage)).toContain(sent.attempt);
+    await act(async () => response.reject(new TypeError("Lost 201")));
+    expect(document.activeElement?.id).toBe("ea-excuse-recovery-error");
+    await mount(null);
+    act(() => root.render(view));
+    // During restoration even a programmatic submit must not replace the proof.
+    expect(button("Submit excuse")?.disabled).toBe(true);
+    fillExcuse();
+    await submit(document.querySelector<HTMLFormElement>('form[aria-label="Submit excuse"]')!);
+    expect(send).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const recovery = field("recoveryId").form!;
+    const heading = recovery.querySelector("h2")!;
+    expect(document.activeElement).toBe(heading);
+    expect(heading.textContent).toBe("Check your original attempt");
+    expect(heading.hasAttribute("data-ea-heading")).toBe(true);
+    expect(field("recoveryId").value).toBe("");
+    expect(button("Submit excuse")?.disabled).toBe(true);
+    field("recoveryId").value = "bad id";
+    await submit(recovery);
+    expect(document.activeElement?.id).toBe("ea-excuse-recovery-error");
+    expect(send).toHaveBeenCalledTimes(1);
+    field("recoveryId").value = "S-01";
+    send.mockResolvedValueOnce(Response.json(receipt));
+    await submit(recovery);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(send.mock.calls[1]![1]?.body))).toMatchObject({
+      action: "status",
+      reference: "FTEATTEMPT1:" + sent.attempt,
+    });
+    expect(document.activeElement?.textContent).toBe("Excuse code recovered");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each([false, true])(
+    "restores an active key before the closed heading (standalone %s)",
+    async (standalone) => {
+      const closed = { ...event, status: "closed" as const, excuseDeadline: opensAt };
+      sessionStorage.setItem(
+        "fte-excuse-attempt:synthetic",
+        JSON.stringify({ proof: "a".repeat(43), expires: now + 1000 }),
+      );
+      await mount(
+        createElement(StudentCheckIn, {
+          event: closed,
+          initialTime: now,
+          requestedMode: "excuse",
+          focusOnLoad: !standalone,
+        }),
+      );
+      expect(document.activeElement?.textContent).toBe("Check your original attempt");
+      expect(button("Submit excuse")).toBeUndefined();
+      await act(async () => button("Forget the recovery key in this tab")!.click());
+      expect(document.activeElement?.textContent).toBe("Excuse submissions are closed");
+      expect(sessionStorage.length).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reopens the original default excuse task after the deadline without overriding an explicit pass link", async () => {
+    const closed = { ...event, status: "closed" as const, excuseDeadline: opensAt };
+    sessionStorage.setItem(
+      "fte-excuse-attempt:synthetic",
+      JSON.stringify({ proof: "a".repeat(43), expires: now + 1000 }),
+    );
+    await mount(
+      createElement(StudentCheckIn, {
+        event: closed,
+        initialTime: now,
+        requestedMode: "registration",
+      }),
+    );
+    expect(field("recoveryId")).toBeNull();
+    await mount(null);
+    await mount(createElement(StudentCheckIn, { event: closed, initialTime: now }));
+    expect(document.activeElement?.textContent).toBe("Check your original attempt");
+    expect(button("Submit excuse")).toBeUndefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1001);
+    });
+    expect(document.activeElement?.textContent).toContain("recovery window ended");
+    expect(field("recoveryId")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not move focus out of a field when the tab check completes late", async () => {
+    sessionStorage.setItem(
+      "fte-excuse-attempt:synthetic",
+      JSON.stringify({ proof: "a".repeat(43), expires: now + 1000 }),
+    );
+    act(() =>
+      root.render(
+        createElement(StudentCheckIn, { event, initialTime: now, requestedMode: "excuse" }),
+      ),
+    );
+    field("studentId").focus();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(document.activeElement).toBe(field("studentId"));
+    expect(button("Submit excuse")?.disabled).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("leaves standalone entry alone when the stored proof has expired", async () => {
+    sessionStorage.setItem(
+      "fte-excuse-attempt:synthetic",
+      JSON.stringify({ proof: "a".repeat(43), expires: now }),
+    );
+    await mount(
+      createElement(StudentCheckIn, {
+        event,
+        initialTime: now,
+        requestedMode: "excuse",
+        focusOnLoad: false,
+      }),
+    );
+    expect(field("recoveryId")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(button("Submit excuse")?.disabled).toBe(false);
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it("recovers a lost reply by checking the same private attempt after reload and expiry", async () => {
     await mount(createElement(StudentExcuse, { event, deadline: closesAt, closed: false }));
     fillExcuse();
@@ -347,6 +487,7 @@ describe.skipIf(!jsdomModule)("student attendance handover", () => {
     await act(async () => button("Forget the recovery key in this tab")!.click());
     expect(field("recoveryId")).toBeNull();
     expect(button("Submit excuse")?.disabled).toBe(false);
+    expect(document.activeElement?.textContent).toBe("Submit an excuse");
     expect(field("reason").value).toContain("Synthetic reason");
   });
 

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -507,6 +508,11 @@ function getCategoryColor(index: number): string {
 
 export function FundsOverview({ publication, term, children }: FundsOverviewProps) {
   const settings = usePublicCopy();
+  const interactive = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const showToast = useToast();
   const fundsId = useId();
   const [ExplorerContent, setExplorerContent] = useState<
@@ -1232,6 +1238,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             <div className="available-label">Available balance</div>
             <button
               className="balance-trigger metric-trigger"
+              disabled={!interactive}
               type="button"
               data-metric="Available balance"
               data-percent={availablePct?.toFixed(1) ?? "unavailable"}
@@ -1248,6 +1255,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item metric-trigger"
               type="button"
               data-metric="Starting Balance"
+              disabled={!interactive}
               data-percent={sourcePoolPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Starting Balance", sourcePoolCents)}
               aria-expanded={activeMetricKey === "starting"}
@@ -1263,6 +1271,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item primary metric-trigger"
               type="button"
               data-metric="Expenditure"
+              disabled={!interactive}
               data-percent={publishedSpendPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Expenditure", funds.outflowCents)}
               aria-expanded={activeMetricKey === "expenditure"}
@@ -1278,6 +1287,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item metric-trigger"
               type="button"
               data-metric="Semestral Budget"
+              disabled={!interactive}
               data-percent={committedPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Semestral Budget", funds.committedCents)}
               aria-expanded={activeMetricKey === "budget"}
@@ -1298,6 +1308,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             <button
               className="reconcile-toggle"
               id="reconcileToggle"
+              disabled={!interactive}
               ref={reconcileToggleRef}
               type="button"
               aria-expanded={reconcileOpen}
@@ -1534,7 +1545,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                     type="button"
                     className="funds-csv-trigger ds-button ds-button--secondary outline-btn"
                     onClick={() => exportRows(visibleExpenses, effectiveSelectedCategory)}
-                    disabled={!visibleExpenses.length}
+                    disabled={!interactive || !visibleExpenses.length}
                     aria-describedby={overviewMasked ? `${fundsId}-csv-policy` : undefined}
                     aria-label={explorerCsvAriaLabel({
                       displayedCount: visibleExpenses.length,
@@ -1558,6 +1569,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                     className="funds-view-all ds-button ds-button--secondary"
                     aria-haspopup="dialog"
                     aria-controls="funds-explorer-dialog"
+                    disabled={!interactive}
                     onClick={() => {
                       const openingKey = publicationKey;
                       setActiveMetricKey(null);

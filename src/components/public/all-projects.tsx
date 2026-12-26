@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "./intent-link";
 import { ActionArrow } from "./action-arrow";
 import { ProjectImage } from "@/design-system/project-image";
@@ -14,6 +14,26 @@ import {
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
 
 const filters = ["All", "Completed", "Ongoing", "Proposed"] as const;
+type ProjectSearch = { termId: string; filter: (typeof filters)[number]; query: string };
+
+// Keep search text on this history entry, out of shared links and other semesters.
+function previousSearch(): ProjectSearch | null {
+  const saved = window.history.state?.fteProjectSearch;
+  return saved && filters.includes(saved.filter) && typeof saved.query === "string" ? saved : null;
+}
+
+function subscribeToHistory(restore: () => void) {
+  window.addEventListener("popstate", restore);
+  return () => window.removeEventListener("popstate", restore);
+}
+
+function rememberSearch(search: ProjectSearch | null) {
+  try {
+    window.history.replaceState({ ...window.history.state, fteProjectSearch: search }, "");
+  } catch {
+    // Navigation and the search controls still work when history writes are unavailable.
+  }
+}
 
 export function AllProjects({
   projects,
@@ -22,8 +42,10 @@ export function AllProjects({
   projects: readonly TermProjectPublication[];
   term: AcademicTerm;
 }) {
-  const [filter, setFilter] = useState<(typeof filters)[number]>("All");
-  const [query, setQuery] = useState("");
+  const saved = useSyncExternalStore(subscribeToHistory, previousSearch, () => null);
+  const [edited, setEdited] = useState<ProjectSearch | null>(null);
+  const search = edited ?? (saved?.termId === term.id ? saved : null);
+  const { filter, query } = search ?? { filter: "All" as const, query: "" };
   const searchRef = useRef<HTMLInputElement>(null);
   const visible = carouselProjects(projects, filter, query);
   const counts = Object.fromEntries(
@@ -73,7 +95,7 @@ export function AllProjects({
               type="button"
               aria-pressed={filter === value}
               aria-label={`${value} projects (${counts[value]})`}
-              onClick={() => setFilter(value)}
+              onClick={() => setEdited({ termId: term.id, filter: value, query })}
             >
               {value}
               <span className="all-projects-filter-count" aria-hidden="true">
@@ -89,7 +111,7 @@ export function AllProjects({
             type="search"
             placeholder="Search projects…"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => setEdited({ termId: term.id, filter, query: event.target.value })}
           />
         </label>
       </div>
@@ -110,8 +132,8 @@ export function AllProjects({
             className="ds-button ds-button--secondary"
             type="button"
             onClick={() => {
-              setFilter("All");
-              setQuery("");
+              rememberSearch(null);
+              setEdited({ termId: term.id, filter: "All", query: "" });
               searchRef.current?.focus({ preventScroll: true });
             }}
           >
@@ -171,7 +193,11 @@ export function AllProjects({
                   <h2>{title}</h2>
                   <p>{project.summary}</p>
                   {viewable ? (
-                    <Link className="all-projects-link" href={href}>
+                    <Link
+                      className="all-projects-link"
+                      href={href}
+                      onNavigate={() => rememberSearch(search)}
+                    >
                       Read the project story <span className="sr-only"> for {title}</span>{" "}
                       <ActionArrow className="all-projects-link-arrow" />
                     </Link>

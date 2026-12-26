@@ -237,7 +237,8 @@ it("keeps setup disabled and officer release independent", async () => {
   m.release.mockReturnValue(true);
   const landing = renderToStaticMarkup(await ClearancePage());
   expect(landing).not.toContain('href="/admin/clearance/setup"');
-  expect(landing).toContain("Clearance isn’t set up for this term");
+  expect(landing).not.toContain('href="/admin/clearance?view=desk"');
+  expect(landing).toContain("Clearance setup is unavailable");
   expect(landing).toContain("SSC system administrator");
   expect(landing).toContain('href="/admin/settings"');
   expect(landing).toContain("Open Settings");
@@ -246,15 +247,39 @@ it("keeps setup disabled and officer release independent", async () => {
   m.operator.mockResolvedValue(null);
   await expect(SetupPage()).rejects.toThrow("not-found");
 });
-it("offers fixed recovery links for unavailable setup", () => {
+it("links a primary signer to the released desk even when setup is disabled", async () => {
+  m.setup.mockReturnValue(false);
+  m.release.mockReturnValue(true);
+  m.deskAccess.mockResolvedValue(true);
+  const landing = renderToStaticMarkup(await ClearancePage());
+  expect(landing).toContain('href="/admin/clearance?view=desk"');
+  expect(landing).toContain("Open signing desk");
+  expect(landing).not.toContain('href="/admin/clearance/setup"');
+  expect(landing).not.toContain("isn’t set up for this term");
+  expect(renderToStaticMarkup(await ClearancePage(deskQuery))).toContain(
+    "Checking clearance access",
+  );
+});
+it("keeps unavailable desk and account links out of a restricted officer’s recovery path", async () => {
+  m.access.mockResolvedValue({ isSuperAdmin: false, sections: ["dashboard", "clearance"] });
+  m.setup.mockReturnValue(false);
+  m.release.mockReturnValue(true);
+  m.deskAccess.mockRejectedValue(Error("Access check failed"));
+  const landing = renderToStaticMarkup(await ClearancePage(deskQuery));
+  expect(landing).not.toContain('href="/admin/settings');
+  expect(landing).not.toContain('href="/admin/clearance?view=desk"');
+  expect(landing).toContain("SSC system administrator");
+  expect(landing).toContain('href="/admin"');
+});
+it("offers only shared recovery links when setup cannot verify an officer’s access", () => {
   const html = renderToStaticMarkup(h(SetupNotFound));
   expect(html).toContain("Clearance setup unavailable");
   expect(html).toContain('href="/admin/clearance"');
   expect(html).toContain("Back to Clearance");
   expect(html).toContain('href="/admin"');
   expect(html).toContain("Go to Dashboard");
-  expect(html).toContain('href="/admin/settings"');
-  expect(html).toContain("Open Settings");
+  expect(html).not.toContain('href="/admin/settings');
+  expect(html).toContain("SSC system administrator");
 });
 it.each([
   { operator: "primary", isSuperAdmin: true, session: primarySession },

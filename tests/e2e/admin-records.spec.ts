@@ -1068,7 +1068,7 @@ test.describe.serial("records v3", () => {
       ]);
       expect(refreshed.ok()).toBe(true);
       await expect(page.locator(".admin-kit-toast-region")).toContainText(
-        "Reloaded the latest version",
+        "Loaded the latest saved version. Review it before saving.",
       );
       // A refresh read can leave its Flight stream open too. Return to the
       // detail view and observe the concurrently saved status to prove the
@@ -1080,6 +1080,14 @@ test.describe.serial("records v3", () => {
       await expect(detail.getByText("Draft", { exact: true })).toBeVisible();
       await detail.getByRole("button", { name: "Correct…", exact: true }).click();
       await expect(reason).toHaveValue(reasonText);
+      // Reloading shows the new status but cannot silently authorize a stale write.
+      const save = correction.getByRole("button", { name: "Save correction", exact: true });
+      await expect(save).toBeDisabled();
+      await correction.getByRole("button", { name: "Use latest version", exact: true }).click();
+      await expect(input).toHaveValue(updatedTitle);
+      await correction.getByRole("button", { name: "Review correction", exact: true }).click();
+      await expect(reason).toHaveValue(reasonText);
+      await expect(save).toBeEnabled();
       const posts: string[] = [];
       const count = (request: { method: () => string; url: () => string }) => {
         if (request.method() === "POST" && new URL(request.url()).pathname === "/admin/records")
@@ -1087,7 +1095,6 @@ test.describe.serial("records v3", () => {
       };
       page.on("request", count);
       response = recordsPost(page);
-      const save = correction.getByRole("button", { name: "Save correction", exact: true });
       await save.evaluate((button) => {
         if (!(button instanceof HTMLButtonElement))
           throw new Error("Expected correction save button");

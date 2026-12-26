@@ -12,7 +12,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='dashboard-todo']",
       title: "To do",
-      body: "Review up to six tasks from sections you can access.",
+      body: "Review up to six tasks from your sections, including payments and attendance excuses.",
     },
     {
       target: "[data-tour='dashboard-spending']",

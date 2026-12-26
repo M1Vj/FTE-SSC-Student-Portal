@@ -22,7 +22,10 @@ const RESULT: Record<ExcuseStatus, { heading: string; body: string }> = {
   },
   Approved: { heading: "Excuse approved", body: "The sessions below are marked Excused." },
   Rejected: { heading: "Excuse rejected", body: "You can appeal once." },
-  Appealed: { heading: "Appeal sent", body: "Another officer will review your appeal." },
+  Appealed: {
+    heading: "Appeal sent",
+    body: "Your appeal is waiting for review. Check back here for the final decision.",
+  },
   "Appeal approved": {
     heading: "Appeal approved",
     body: "The sessions below are marked Excused. This decision is final.",

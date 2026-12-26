@@ -119,6 +119,12 @@ test("R5 public empty-field boundaries contrast in both themes", async ({ page }
       await shot(page, `public-registration-${width}-${theme}`);
     }
 });
+async function confirmMorning(page: Page) {
+  const select = page.getByRole("combobox", { name: "Scanner session", exact: true });
+  await expect(select).toHaveValue("");
+  await select.selectOption({ label: "AM In" });
+  await page.getByRole("button", { name: "Switch to AM In", exact: true }).click();
+}
 test("R5 camera respects current feedback and holds the session until response", async ({
   page,
 }) => {
@@ -178,6 +184,7 @@ test("R5 camera respects current feedback and holds the session until response",
     });
   });
   await page.goto(`/admin/event-attendance/${event.code}/scan`);
+  await confirmMorning(page);
   await page.getByRole("button", { name: "Start camera", exact: true }).click();
   await expect(page.getByText("Camera on", { exact: true })).toBeVisible();
   await expect(
@@ -366,6 +373,7 @@ test("Scanner cannot restart after access denial and sign-out cancellation", asy
     },
   );
   await page.goto(`/admin/event-attendance/${event.code}/scan`);
+  await confirmMorning(page);
   const start = page.getByRole("button", { name: "Start camera", exact: true });
   await expect(start).toBeEnabled();
   await start.click();
@@ -375,7 +383,10 @@ test("Scanner cannot restart after access denial and sign-out cancellation", asy
       "function",
   );
   deny = true;
-  await expect(page.getByText(denial, { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Scanner access was denied. Sign in again" }),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(denial, { exact: true })).toHaveCount(0);
   await expect(start).toBeDisabled();
   await page.evaluate(() => {
     window.dispatchEvent(new Event("fte-attendance-signout-start"));
@@ -434,7 +445,10 @@ test("R5 live rows, provisional caption and removal failure inside modal", async
       return route.continue();
     });
     await dialog.getByRole("button", { name: "Confirm removal", exact: true }).click();
-    await expect(dialog.getByRole("alert")).toHaveText("Synthetic removal outage");
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "Could not confirm the correction. Refresh the attendee table before retrying.",
+    );
+    await expect(page.getByText("Synthetic removal outage", { exact: true })).toHaveCount(0);
     await expect(dialog.getByLabel("Removal reason")).toHaveValue("Synthetic correction");
     await shot(page, `admin-removal-error-${test.info().project.name}`);
     await page.unroute(`**${endpoint}`);

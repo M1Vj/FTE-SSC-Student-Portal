@@ -14,6 +14,8 @@ import { readRawMultiParam } from "@/components/admin/finances/finances-lib";
 const actions = vi.hoisted(() => ({
   create: vi.fn(),
   createRecord: vi.fn(),
+  checkRecord: vi.fn(),
+  checkExpense: vi.fn(),
   publish: vi.fn(),
   update: vi.fn(),
   history: vi.fn(),
@@ -24,10 +26,12 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: actions.refresh }) }));
 vi.mock("@/server/admin/actions/records", () => ({
   createRecordAction: actions.createRecord,
+  checkRecordCreationAction: actions.checkRecord,
   updateRecordAction: vi.fn(),
 }));
 vi.mock("@/server/admin/actions/expenses", () => ({
   createExpenseAction: actions.create,
+  checkExpenseReceiptAction: actions.checkExpense,
   publishExpenseAction: actions.publish,
   updateExpenseAction: actions.update,
   voidExpenseAction: vi.fn(),
@@ -163,6 +167,7 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
+    window.sessionStorage.clear();
     vi.clearAllMocks();
   });
   afterAll(() => {
@@ -184,6 +189,287 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       );
     });
   }
+  const button = (name: string) =>
+    Array.from(document.querySelectorAll("button")).find((item) => item.textContent === name)!;
+  const doubleClick = (name: string) =>
+    act(async () => {
+      const target = button(name);
+      target.click();
+      target.click();
+    });
+
+  async function recordDraft(key = 1, id = "term-a") {
+    const { RecordFormDialog } = await import("@/components/admin/records/record-form-dialog");
+    const saved = vi.fn();
+    await act(async () =>
+      root.render(
+        createElement(RecordFormDialog, {
+          key,
+          open: true,
+          record: null,
+          term: { id, label: id },
+          types: ["Minutes"],
+          today: "2026-10-01",
+          onSaved: saved,
+          onOpenChange: vi.fn(),
+        }),
+      ),
+    );
+    return saved;
+  }
+
+  it.each(["thrown", "upstream"])(
+    "requires an exact read after a record save error (%s)",
+    async (kind) => {
+      if (kind === "thrown") actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+      else
+        actions.createRecord.mockResolvedValueOnce({
+          ok: false,
+          error: { code: "upstream_error", message: "Unknown" },
+        });
+      actions.checkRecord
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({ ok: true, mode: "live", data: null });
+      mount();
+      await recordDraft();
+      await fill("#record-title", "Committee supplies");
+      await doubleClick("Save record");
+      const submit = () =>
+        act(async () => document.querySelector<HTMLFormElement>("#record-form")!.requestSubmit());
+      await submit();
+      expect(actions.createRecord).toHaveBeenCalledOnce();
+      const first = actions.createRecord.mock.calls[0]![1] as FormData;
+      const sent = [...first];
+      expect(Object.fromEntries(sent)).toMatchObject({
+        title: "Committee supplies",
+        docDate: "2026-10-01",
+        type: "Minutes",
+        expectedTermId: "term-a",
+      });
+      expect(first.get("creationKey")).toMatch(/^[0-9a-f-]{36}$/);
+      expect(window.sessionStorage.length).toBe(1);
+      expect(window.sessionStorage.getItem(window.sessionStorage.key(0)!)).toBe(
+        first.get("creationKey"),
+      );
+      const saved = await recordDraft(1, "term-b");
+      expect(document.querySelector<HTMLInputElement>("#record-title")!.disabled).toBe(true);
+      expect(document.body.textContent).toMatch(/could not confirm|could not be confirmed/i);
+      await doubleClick("Check save");
+      await submit();
+      expect(actions.createRecord).toHaveBeenCalledOnce();
+      expect(actions.checkRecord).toHaveBeenCalledOnce();
+      await doubleClick("Check save");
+      expect(actions.checkRecord).toHaveBeenCalledTimes(2);
+      expect([...actions.checkRecord.mock.calls[1]![0]]).toEqual(sent);
+      expect(actions.createRecord).toHaveBeenCalledOnce();
+      expect(saved).not.toHaveBeenCalled();
+      actions.createRecord.mockResolvedValueOnce({
+        ok: false,
+        error: { code: "conflict", message: "Late conflict" },
+      });
+      await doubleClick("Retry save");
+      await submit();
+      expect(actions.createRecord).toHaveBeenCalledTimes(2);
+      expect([...actions.createRecord.mock.calls[1]![1]]).toEqual(sent);
+      expect(button("Check save")).toBeDefined();
+      expect(document.body.textContent).toContain("did not confirm the original save");
+      expect(saved).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks a pending UUID after remount without a second insert and clears it on confirmation", async () => {
+    actions.createRecord.mockRejectedValueOnce(new Error("response lost"));
+    mount();
+    await recordDraft();
+    await fill("#record-title", "Committee supplies");
+    await doubleClick("Save record");
+    const saved = await recordDraft(2);
+    await fill("#record-title", "Committee supplies");
+    actions.checkRecord.mockResolvedValueOnce({
+      ok: true,
+      mode: "live",
+      data: { id: "REC-found" },
+    });
+    await act(async () => document.querySelector<HTMLFormElement>("#record-form")!.requestSubmit());
+    expect(actions.createRecord).toHaveBeenCalledOnce();
+    expect(actions.checkRecord).toHaveBeenCalledOnce();
+    expect([...actions.checkRecord.mock.calls[0]![0]]).toEqual([
+      ...actions.createRecord.mock.calls[0]![1],
+    ]);
+    expect(saved).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it("checks the original submission in place when tab storage is disabled", async () => {
+    const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      mount();
+      const saved = await recordDraft();
+      actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+      actions.checkRecord.mockResolvedValueOnce({
+        ok: true,
+        mode: "live",
+        data: { id: "REC-confirmed" },
+      });
+      await fill("#record-title", "Original draft");
+      await doubleClick("Save record");
+      await doubleClick("Check save");
+      expect(actions.createRecord).toHaveBeenCalledOnce();
+      expect(actions.checkRecord.mock.calls[0]![0]).toBe(actions.createRecord.mock.calls[0]![1]);
+      expect(saved).toHaveBeenCalledOnce();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+  it("can explicitly discard another officer's pending token without confirming or reusing it", async () => {
+    actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+    mount();
+    await recordDraft();
+    await fill("#record-title", "Original draft");
+    await doubleClick("Save record");
+    const oldKey = actions.createRecord.mock.calls[0]![1].get("creationKey");
+    const saved = await recordDraft(2);
+    expect(document.body.textContent).not.toContain("Original draft");
+    await fill("#record-title", "New draft");
+    actions.checkRecord.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "conflict", message: "Review Records." },
+    });
+    await act(async () => button("Check save").click());
+    expect(saved).not.toHaveBeenCalled();
+    expect(actions.createRecord).toHaveBeenCalledOnce();
+    await act(async () => button("Cancel").click());
+    expect(document.body.textContent).toContain("may already be saved");
+    await act(async () => button("Discard").click());
+    expect(window.sessionStorage.length).toBe(0);
+    await recordDraft(3);
+    await fill("#record-title", "New draft");
+    actions.createRecord.mockResolvedValueOnce({ ok: true, mode: "live", data: { id: "REC-new" } });
+    await doubleClick("Save record");
+    expect(actions.createRecord.mock.calls[1]![1].get("creationKey")).not.toBe(oldKey);
+  });
+
+  const purchase = {
+    receipt: "OR-2026-456",
+    description: "Paper",
+    category: "Operations",
+    amountCents: 100,
+    status: "Approved" as const,
+    transactedOn: "2026-10-01",
+    postedOn: null,
+    voidedAt: null,
+    voidReason: null,
+    updatedAt: "v1",
+  };
+  async function expenseDetail(termId = "term-a", updatedAt = "v1") {
+    const { ExpenseDetailDialog } = await import("@/components/admin/finances/expense-sheets");
+    const close = vi.fn();
+    await act(async () =>
+      root.render(
+        createElement(ExpenseDetailDialog, {
+          expense: { ...purchase, updatedAt },
+          termId,
+          projectTitle: null,
+          categories: ["Operations"],
+          allowCorrections: false,
+          onClose: close,
+          onEdit: vi.fn(),
+          onVoidRequest: vi.fn(),
+        }),
+      ),
+    );
+    return close;
+  }
+  it.each(["thrown", "upstream"])(
+    "checks standalone publication before another write (%s)",
+    async (kind) => {
+      actions.checkExpense.mockRejectedValueOnce(new Error("first read offline"));
+      if (kind === "thrown") actions.publish.mockRejectedValueOnce(new Error("lost"));
+      else
+        actions.publish.mockResolvedValueOnce({
+          ok: false,
+          error: { code: "upstream_error", message: "unknown" },
+        });
+      mount();
+      const close = await expenseDetail();
+      await act(async () => button("Publish").click());
+      await doubleClick("Publish");
+      expect(actions.publish).toHaveBeenCalledOnce();
+      expect(document.body.textContent).toMatch(/could not be confirmed/i);
+      expect(document.body.textContent).toMatch(/check.*receipt/i);
+      expect(document.body.textContent).not.toMatch(/try again/i);
+      expect(button("Publish")?.disabled ?? true).toBe(true);
+      const sent = actions.publish.mock.calls[0]![1] as FormData;
+      expect(Object.fromEntries(sent)).toEqual({
+        receipt: purchase.receipt,
+        expectedUpdatedAt: "v1",
+        expectedTermId: "term-a",
+      });
+      expect(close).not.toHaveBeenCalled();
+      expect(actions.notify).not.toHaveBeenCalled();
+      actions.checkExpense.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+        ok: true,
+        data: { ...purchase, status: "Published", updatedAt: "v2" },
+      });
+      await doubleClick("Check receipt");
+      expect(actions.checkExpense).toHaveBeenCalledTimes(2);
+      expect(button("Publish")?.disabled ?? true).toBe(true);
+      await doubleClick("Check receipt");
+      expect(actions.checkExpense).toHaveBeenLastCalledWith(purchase.receipt, "term-a");
+      expect(actions.publish).toHaveBeenCalledOnce();
+      expect(document.body.textContent).toMatch(/already published/i);
+      expect(button("Publish")?.disabled ?? true).toBe(true);
+    },
+  );
+  it.each([
+    null,
+    { ...purchase, updatedAt: "v2" },
+    { ...purchase, status: "Voided" },
+    { ...purchase, receipt: "OR-2026-457" },
+  ])("does not republish a missing, changed or mismatched receipt (%#)", async (data) => {
+    actions.publish.mockRejectedValueOnce(new Error("lost"));
+    actions.checkExpense.mockResolvedValueOnce({ ok: true, data });
+    mount();
+    await expenseDetail();
+    await act(async () => button("Publish").click());
+    await doubleClick("Publish");
+    expect(button("Publish")).toBeUndefined();
+    expect(button("Close and reload")).toBeDefined();
+    expect(actions.publish).toHaveBeenCalledOnce();
+    expect(actions.notify).not.toHaveBeenCalled();
+  });
+  it("retries an unchanged, checked Approved receipt only by explicit request", async () => {
+    actions.publish.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce({
+      ok: true,
+      mode: "live",
+      data: { ...purchase, status: "Published" },
+    });
+    actions.checkExpense.mockResolvedValueOnce({ ok: true, data: purchase });
+    mount();
+    const close = await expenseDetail();
+    await act(async () => button("Publish").click());
+    await doubleClick("Publish");
+    expect(actions.checkExpense).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain("could not be completed");
+    expect(actions.publish).toHaveBeenCalledOnce();
+    await doubleClick("Publish");
+    expect(actions.publish).toHaveBeenCalledTimes(2);
+    expect([...actions.publish.mock.calls[1]![1]]).toEqual([...actions.publish.mock.calls[0]![1]]);
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["term-b", "v1"],
+    ["term-a", "v2"],
+  ])("never retargets a publication confirmation after refresh to %s / %s", async (term, stamp) => {
+    mount();
+    await expenseDetail();
+    await act(async () => button("Publish").click());
+    await expenseDetail(term, stamp);
+    await act(async () => button("Publish")?.click());
+    expect(actions.publish).not.toHaveBeenCalled();
+  });
   it.each(["expense", "record"])(
     "keeps an open %s draft on its reviewed term after refresh",
     async (kind) => {

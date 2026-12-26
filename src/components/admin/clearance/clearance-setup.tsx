@@ -15,26 +15,45 @@ export function ClearanceSetup({
   setupAvailable = false,
   deskAvailable = false,
   canSign = false,
+  canManageAccounts = false,
 }: {
   setupAvailable?: boolean;
   deskAvailable?: boolean;
   canSign?: boolean;
+  canManageAccounts?: boolean;
 }) {
   usePageTitle({ title: "Clearance" });
   if (!setupAvailable) {
+    const showDesk = deskAvailable && canSign;
     return (
-      <Card title="Clearance setup" className="clearance-disconnected">
+      <Card
+        title={showDesk ? "Signing desk" : "Clearance setup"}
+        className="clearance-disconnected"
+      >
         <div className="clearance-operator-setup">
           <p role="status">
-            Clearance isn’t set up for this term. Ask your SSC system administrator to enable it.
+            {showDesk
+              ? "You can review students and sign at the desk. Checklist setup is unavailable."
+              : "Clearance setup is unavailable. Ask your SSC system administrator to check access."}
           </p>
-          <nav aria-label="Clearance setup navigation" className="clearance-operator-setup__nav">
-            <ButtonLink variant="primary" href="/admin/settings">
-              Open Settings
-            </ButtonLink>
-            <ButtonLink variant="ghost" href="/admin/settings?tab=accounts">
-              Officer accounts
-            </ButtonLink>
+          <nav aria-label="Clearance navigation" className="clearance-operator-setup__nav">
+            {showDesk && (
+              <ButtonLink variant="primary" href="/admin/clearance?view=desk">
+                Open signing desk
+              </ButtonLink>
+            )}
+            {canManageAccounts ? (
+              <>
+                <ButtonLink variant={showDesk ? "secondary" : "primary"} href="/admin/settings">
+                  Open Settings
+                </ButtonLink>
+                <ButtonLink variant="ghost" href="/admin/settings?tab=accounts">
+                  Officer accounts
+                </ButtonLink>
+              </>
+            ) : (
+              <ButtonLink href="/admin">Go to Dashboard</ButtonLink>
+            )}
           </nav>
         </div>
       </Card>

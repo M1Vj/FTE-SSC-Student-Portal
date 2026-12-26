@@ -50,6 +50,16 @@ export type MutationCtx = {
   expectedTermId?: string;
 };
 
+/** Only the guarded record action derives these identifiers. */
+export type RecordCreationCtx = MutationCtx & { creationId: string; expectedTermId: string };
+
+export function recordCreationConflict() {
+  return fail(
+    "conflict",
+    "This save does not match the original draft. Review Records before starting another draft.",
+  );
+}
+
 export function creationTermConflict(ctx: MutationCtx, currentTermId: string) {
   if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== currentTermId)
     return fail(
@@ -244,7 +254,14 @@ export interface AdminStore {
     ctx: MutationCtx,
   ): Promise<AdminResult<AdminExpense>>;
   listRecords(termId?: string): Promise<readonly AdminRecord[]>;
-  createRecord(input: CreateRecordInput, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
+  checkRecordCreation(
+    input: CreateRecordInput,
+    ctx: RecordCreationCtx,
+  ): Promise<AdminResult<AdminRecord | null>>;
+  createRecord(
+    input: CreateRecordInput,
+    ctx: MutationCtx | RecordCreationCtx,
+  ): Promise<AdminResult<AdminRecord>>;
   updateRecord(id: string, patch: RecordPatch, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
   setRecordStatus(
     id: string,

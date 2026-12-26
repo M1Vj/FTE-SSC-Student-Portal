@@ -18,6 +18,7 @@ import {
   publicExcuseDecisions,
   type EventExcuse,
 } from "@/domain/event-excuses";
+import type { AdminTerm } from "@/domain/terms";
 import { database, getAttendanceEvent, memory } from "./store";
 import {
   compressExcuseFile,
@@ -310,6 +311,36 @@ export async function appealExcuse(code: string, input: Record<string, unknown>)
   });
   return publicReceipt(e);
 }
+/** Behind the Event attendance grant. Only the event code leaves the store. */
+export async function pendingExcuseEventCode(term: Pick<AdminTerm, "startsOn" | "endsOn">) {
+  const db = database();
+  let code: string;
+  if (db) {
+    const rows = await db<{ code: string }[]>(
+      "event_attendance_events?select=code,event_attendance_excuses!inner()" +
+        `&data->>date=gte.${term.startsOn}&data->>date=lte.${term.endsOn}` +
+        "&event_attendance_excuses.data->>status=in.(Submitted,Appealed)" +
+        "&order=data->>date.asc,id.asc&limit=1",
+    );
+    if (!Array.isArray(rows)) throw new Error("Attendance unavailable.");
+    if (!rows.length) return null;
+    code = rows[0].code;
+  } else {
+    const pending = new Set<string>();
+    for (const entry of excuseMemory.entries.values()) {
+      if (entry.status === "Submitted" || entry.status === "Appealed") pending.add(entry.eventId);
+    }
+    const event = [...memory.events.values()]
+      .filter((e) => pending.has(e.id) && term.startsOn <= e.date && e.date <= term.endsOn)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0];
+    if (!event) return null;
+    code = event.code;
+  }
+  if (typeof code !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(code))
+    throw new Error("Invalid attendance event code.");
+  return code;
+}
+
 export async function listEventExcuses(eventId: string): Promise<EventExcuse[]> {
   const db = database();
   if (!db)

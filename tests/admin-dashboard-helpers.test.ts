@@ -734,9 +734,9 @@ describe("dashboard blocks", () => {
     expect(markup).toContain('href="/admin/messages?id=FB-001"');
   });
 
-  it("renders the to-do empty state when nothing needs attention", () => {
+  it("limits the empty state to the dashboard", () => {
     const markup = renderToStaticMarkup(createElement(AttentionList, { items: [] }));
-    expect(markup).toContain("Nothing needs your attention.");
+    expect(markup).toContain("No tasks to show on your dashboard.");
   });
 
   it("renders next meetings with month-over-day badges and venue lines", () => {
@@ -1614,7 +1614,11 @@ async function buildAdminPage(setup: {
   fixturePeriod?: string;
   currentTerm?: TermStub | null;
   termError?: boolean;
+  confirmedTerm?: TermStub | null;
+  pendingPayment?: () => Promise<{ payableId: string; unassigned: boolean } | null>;
+  pendingExcuse?: () => Promise<string | null>;
   sections?: string[];
+  clearanceEnabled?: boolean;
   officers?: { id: string; name: string; email?: string }[];
   meetings?: AdminMeeting[];
 }) {
@@ -1632,6 +1636,7 @@ async function buildAdminPage(setup: {
     displayName: setup.displayName ?? "Mari Santos",
   };
   const term = setup.currentTerm === undefined ? null : setup.currentTerm;
+  let termRead = false;
   const store = {
     listRecords: async () => [],
     listMessages: async () => [],
@@ -1643,6 +1648,8 @@ async function buildAdminPage(setup: {
     listAudit: async () => [],
     getCurrentTerm: async () => {
       if (setup.termError) throw new Error("term unavailable");
+      if (termRead && setup.confirmedTerm !== undefined) return setup.confirmedTerm;
+      termRead = true;
       return term;
     },
   };
@@ -1650,6 +1657,15 @@ async function buildAdminPage(setup: {
   vi.doMock("server-only", () => ({}));
   vi.doMock("@/server/admin/permissions", () => ({
     requireAdminSection: async () => access,
+  }));
+  vi.doMock("@/server/clearance/installed-runtime", () => ({
+    clearanceReleaseAvailable: () => setup.clearanceEnabled ?? false,
+  }));
+  vi.doMock("@/server/payments/store", () => ({
+    pendingPaymentForTerm: setup.pendingPayment ?? (async () => null),
+  }));
+  vi.doMock("@/server/event-attendance/excuses", () => ({
+    pendingExcuseEventCode: setup.pendingExcuse ?? (async () => null),
   }));
   vi.doMock("@/server/admin/get-store", () => ({ getAdminStore: () => store }));
   vi.doMock("@/domain/repository", () => ({
@@ -1664,6 +1680,210 @@ async function buildAdminPage(setup: {
 async function renderAdminPage(setup: Parameters<typeof buildAdminPage>[0]): Promise<string> {
   return JSON.stringify(await buildAdminPage(setup));
 }
+
+const reviewTerm = {
+  id: "now",
+  academicYear: "2031-2032",
+  semester: "Midyear",
+  startsOn: "2032-06-01",
+  endsOn: "2032-07-31",
+  isCurrent: true,
+  isPublished: true,
+} as const;
+
+describe("Dashboard review queues", () => {
+  it("guides a clearance officer without implying a signing grant or exposing other desks", async () => {
+    const sections = ["dashboard", "clearance"];
+    const disabled = renderToStaticMarkup(await buildAdminPage({ sections }));
+    expect(disabled).toContain("The signing desk is not enabled");
+    expect(disabled).not.toContain('href="/admin/clearance?view=desk"');
+    const enabled = renderToStaticMarkup(
+      await buildAdminPage({ sections, clearanceEnabled: true }),
+    );
+    expect(enabled).toContain('href="/admin/clearance?view=desk"');
+    expect(enabled).toContain("Check desk access");
+    const other = renderToStaticMarkup(
+      await buildAdminPage({ sections: ["dashboard", "payments"], clearanceEnabled: true }),
+    );
+    expect(other).not.toContain('href="/admin/clearance?view=desk"');
+    expect(other).not.toContain("signing desk");
+  });
+
+  const payableId = "00000000-0000-4000-8000-000000000001";
+  const code = "a".repeat(32);
+  const paymentLink = `/admin/payments/${payableId}?status=pending`;
+  const excuseLink = `/admin/event-attendance/${code}/upgrade`;
+
+  it.each([
+    { section: "payments", payment: true, excuse: false },
+    { section: "event-attendance", payment: false, excuse: true },
+    { section: "events", payment: false, excuse: false },
+    { section: "finances", payment: false, excuse: false },
+    { section: "scanner", payment: false, excuse: false },
+  ])("checks only the queues granted to $section", async ({ section, payment, excuse }) => {
+    const pendingPayment = vi.fn(async () => ({ payableId, unassigned: false }));
+    const pendingExcuse = vi.fn(async () => code);
+    const html = renderToStaticMarkup(
+      await buildAdminPage({
+        currentTerm: reviewTerm,
+        sections: ["dashboard", section],
+        pendingPayment,
+        pendingExcuse,
+      }),
+    );
+    expect(pendingPayment).toHaveBeenCalledTimes(Number(payment));
+    expect(pendingExcuse).toHaveBeenCalledTimes(Number(excuse));
+    expect(html.includes(`href="${paymentLink}"`)).toBe(payment);
+    expect(html.includes(`href="${excuseLink}"`)).toBe(excuse);
+    expect(html.includes("Review pending payments")).toBe(payment);
+    expect(html.includes("Review pending excuses")).toBe(excuse);
+    expect(html).not.toContain("Nothing needs your attention");
+    if (!payment && !excuse) expect(html).not.toMatch(/\/admin\/(payments|event-attendance)/);
+  });
+
+  it.each(["payments", "event-attendance"])(
+    "offers only the permitted %s register for other dates",
+    async (section) => {
+      const html = renderToStaticMarkup(
+        await buildAdminPage({
+          sections: ["dashboard", section],
+          currentTerm: reviewTerm,
+        }),
+      );
+      expect(html).toContain("Check other dates in");
+      expect(html).toContain(`href="/admin/${section}"`);
+      expect(html).not.toContain(
+        section === "payments" ? "/admin/event-attendance" : "/admin/payments",
+      );
+      expect(countAttentionRows(html)).toBe(0);
+    },
+  );
+
+  it.each([
+    null,
+    { ...reviewTerm, isPublished: false },
+    { ...reviewTerm, id: "" },
+    { ...reviewTerm, isCurrent: false, startsOn: "2000-01-01", endsOn: "2000-01-30" },
+    { ...reviewTerm, startsOn: "invalid" },
+    { ...reviewTerm, publicationStatus: "archived" },
+  ])("skips both reads without a usable current term %j", async (currentTerm) => {
+    const pendingPayment = vi.fn(async () => null);
+    const pendingExcuse = vi.fn(async () => null);
+    const html = renderToStaticMarkup(
+      await buildAdminPage({
+        sections: ["dashboard", "payments", "event-attendance"],
+        currentTerm,
+        pendingPayment,
+        pendingExcuse,
+      }),
+    );
+    expect(pendingPayment).not.toHaveBeenCalled();
+    expect(pendingExcuse).not.toHaveBeenCalled();
+    expect(html).toContain("Could not check Payments, Event attendance");
+    expect(html).toContain("Reload dashboard");
+    expect(html).not.toContain("No tasks");
+  });
+
+  it.each([{ ...reviewTerm, id: "another" }, { ...reviewTerm, isPublished: false }, null])(
+    "suppresses stale destinations if the term changes during review reads %j",
+    async (confirmedTerm) => {
+      const html = renderToStaticMarkup(
+        await buildAdminPage({
+          sections: ["dashboard", "payments", "event-attendance"],
+          currentTerm: reviewTerm,
+          confirmedTerm,
+          pendingPayment: async () => ({ payableId, unassigned: false }),
+          pendingExcuse: async () => code,
+        }),
+      );
+      expect(html).toContain("The current term changed");
+      expect(html).not.toContain(payableId);
+      expect(html).not.toContain(code);
+      expect(html).toContain("Reload dashboard");
+    },
+  );
+
+  it("preserves card order and only serializes review destinations, even for administrators", async () => {
+    const tree = await buildAdminPage({
+      sections: [...ALL_ADMIN_SECTIONS],
+      isSuperAdmin: true,
+      currentTerm: reviewTerm,
+      pendingPayment: async () => ({
+        payableId,
+        unassigned: false,
+        identity: "PRIVATE",
+        proofPath: "PRIVATE",
+      }),
+      pendingExcuse: async () => code,
+    });
+    const html = renderToStaticMarkup(tree);
+    expect(JSON.stringify(tree)).not.toContain("PRIVATE");
+    expect(html).not.toContain("PRIVATE");
+    expect(html.match(/data-tour="dashboard-(?:todo|meetings|spending|activity)"/g)).toEqual([
+      'data-tour="dashboard-todo"',
+      'data-tour="dashboard-meetings"',
+      'data-tour="dashboard-spending"',
+      'data-tour="dashboard-activity"',
+    ]);
+    expect(html).toContain(paymentLink);
+    expect(html).toContain(excuseLink);
+  });
+
+  it("keeps a pending appeal visible if Payments fails", async () => {
+    const html = renderToStaticMarkup(
+      await buildAdminPage({
+        sections: ["dashboard", "payments", "event-attendance"],
+        currentTerm: reviewTerm,
+        pendingPayment: async () => {
+          throw new Error("PRIVATE-DETAIL");
+        },
+        pendingExcuse: async () => code,
+      }),
+    );
+    expect(html).toContain(excuseLink);
+    expect(html).toContain("Could not check Payments");
+    expect(html).not.toMatch(/PRIVATE-DETAIL|No tasks|Nothing needs your attention/);
+  });
+
+  it("keeps a working review link beside a failed queue without exposing error details", async () => {
+    const html = renderToStaticMarkup(
+      await buildAdminPage({
+        sections: ["dashboard", "payments", "event-attendance"],
+        currentTerm: reviewTerm,
+        pendingPayment: async () => ({ payableId, unassigned: true }),
+        pendingExcuse: async () => {
+          throw new Error("PRIVATE-DETAIL");
+        },
+      }),
+    );
+    expect(html).toContain(paymentLink);
+    expect(html).toContain("Submitted this term");
+    expect(html).toContain("Could not check Event attendance");
+    expect(html).toContain("Reload dashboard");
+    expect(html).not.toMatch(/PRIVATE-DETAIL|No tasks|Nothing needs your attention/);
+  });
+
+  it("keeps every queue in reading order within six links when all three older groups have pairs", () => {
+    const { items } = buildAttention({
+      messages: [message("1"), message("2")],
+      records: [record("1"), record("2")],
+      expenses: [expense("1"), expense("2")],
+      pendingPayment: { payableId, unassigned: false },
+      pendingExcuseCode: code,
+    });
+    expect(items.length).toBeLessThanOrEqual(6);
+    expect([...new Set(items.map((item) => item.kind))]).toEqual([
+      "message",
+      "record",
+      "expense",
+      "payment",
+      "excuse",
+    ]);
+    const html = attentionMarkup(items);
+    expect(html).toContain(paymentLink);
+    expect(html).toContain(excuseLink);
+  });
+});
 
 describe("Dashboard access in the empty To do card", () => {
   it.each([
@@ -1696,13 +1916,13 @@ describe("Dashboard access in the empty To do card", () => {
       await buildAdminPage({
         sections,
         isSuperAdmin,
-        currentTerm: { id: "now", academicYear: "2031-2032", semester: "Midyear" },
+        currentTerm: reviewTerm,
       }),
     );
     const guidance =
       "Your account only has access to the Dashboard. Ask a council administrator if you need another section.";
-    const quiet = "Nothing needs your attention.";
-    expect(markup).toContain(`role="status">${showGuidance ? guidance : quiet}</p>`);
+    const quiet = "No tasks to show on your dashboard.";
+    expect(markup).toContain(`role="status">${showGuidance ? guidance : quiet}`);
     expect(markup).not.toContain(showGuidance ? quiet : guidance);
   });
 
@@ -1718,7 +1938,7 @@ describe("Dashboard access in the empty To do card", () => {
     expect(countAttentionRows(markup)).toBe(1);
     expect(markup).toContain('href="/admin/messages?id=FB-001"');
     expect(markup).not.toContain("Ask a council administrator");
-    expect(markup).not.toContain("Nothing needs your attention.");
+    expect(markup).not.toContain("No tasks to show on your dashboard.");
   });
 });
 

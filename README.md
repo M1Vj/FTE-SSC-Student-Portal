@@ -1,19 +1,21 @@
 # FTE SSC Student Portal
 
-The FTE SSC Student Portal for Visayas State University — Baybay Campus lets students browse semester-specific events and projects, inspect spending and linked documents, and find council officers and attendance records. It also implements guarded administration, public feedback, payments, and event attendance. Fixture names, events, articles, and financial records are fictional examples for development and testing, not verified council publications.
+The FTE SSC Student Portal serves Visayas State University — Baybay Campus. Students can browse council publications, send feedback and use student services without an officer account.
 
-Implemented paths do not establish production acceptance. See [requirements traceability](docs/requirements-traceability.md) for the requirement-to-evidence map, [deployment verification](docs/DEPLOYMENT.md#current-release-verification) for release checks, and the [stakeholder handoff checklist](docs/stakeholder-handoff.md) for role-based operator workflows.
+- **Students** · [Find a semester, event pass, excuse or receipt](docs/student-guide.md). Already sent money? [Check the original payment](docs/student-guide.md#check-a-payment) before sending anything else.
+- **Officers** · [Start a shift, manage access or publish records](docs/stakeholder-handoff.md). For a queue at the desk, use the [roster, attendance, payments and clearance guide](docs/desk-guide.md).
+- **Reviewers** · Use the [21 handover journeys](docs/handover-acceptance.md), [requirements traceability](docs/requirements-traceability.md) and [deployment checks](docs/DEPLOYMENT.md#current-release-verification). Implementation and fictional test data establish neither council publication nor production acceptance.
 
 ## Run locally
 
-Requirements: Node.js 22.24.0 and pnpm 11.9.0.
+Use Node.js 22.24.0 and pnpm 11.9.0 as in CI. For a public demo, use an isolated development checkout without service settings or environment files.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev
+pnpm dev --hostname 127.0.0.1 --port 3000
 ```
 
-Open `http://localhost:3000`. Public routes include `/`, `/events`, `/events/[slug]`, `/projects`, `/projects/[slug]`, `/pay`, `/pay/status`, `/attendance`, `/attend/[code]`, and `/feedback`. The legacy `/funds`, `/records`, `/board-team`, and `/reports` routes redirect to the corresponding board section. Administration lives under `/admin`; sign-in starts at `/access`. Local admin access requires the configured loopback server on port 3002; follow the [local access guide](docs/local-admin.md) and [deployment runbook](docs/DEPLOYMENT.md#current-release-verification) for configuration and migration verification.
+Open `http://127.0.0.1:3000`. Public routes include `/`, `/events`, `/events/[slug]`, `/projects`, `/projects/[slug]`, `/pay`, `/pay/status`, `/attendance`, `/attend/[code]`, and `/feedback`. The legacy `/funds`, `/records`, `/board-team`, and `/reports` routes redirect to the corresponding board section. Administration lives under `/admin`; sign-in starts at `/access`. For isolated admin work, follow the [local access guide](docs/local-admin.md) on port 3002. Environment accounts need explicit sandbox mode. A working public demo alone does not enable admin writes.
 
 ## Architecture
 
@@ -25,18 +27,17 @@ Open `http://localhost:3000`. Public routes include `/`, `/events`, `/events/[sl
 - `supabase/migrations/` contains the committed schema, RLS, RPC, and audit migrations. Verify the complete reviewed inventory against the intended database; committed SQL does not prove it has been applied.
 - `src/components/` separates page composition from client interactions for public and admin workflows.
 
-Authentication and persistence have implemented paths; fixture/demo behavior does not validate production authentication or anonymity. Storage support is feature-specific: officer portraits, payment proofs, and attendance excuse attachments have storage adapters. **Official-record file uploads remain deferred**: record dialogs set `uploadsSupported = false`, and record actions can reference existing files but do not upload bytes. See the [admin data contract](docs/ADMIN-DATA.md#not-yet-supported). Hosted authentication, permissions, migrations, privacy controls, and operational recovery still require verification for the intended deployment.
+Authentication and persistence have implemented paths; fixture/demo behavior does not validate production authentication or anonymity. Storage adapters cover portraits, media, payment proofs, excuse attachments and uploads under Projects, Meetings and Finances. **Official-record file uploads remain deferred**: record dialogs set `uploadsSupported = false`, and record actions can reference existing files but do not upload bytes. See the [admin data contract](docs/ADMIN-DATA.md#not-yet-supported). Hosted authentication, permissions, migrations, privacy controls, and operational recovery still require verification for the intended deployment.
 
 ## Events
 
-The hero replaces the financial summary card with full-width event photographs.
-It advances every 6.5 seconds, slides between images, and links the active title
-to its article. Previous/next controls work without autoplay. Keyboard focus,
-pointer hover, a hidden browser tab, and reduced-motion preferences stop rotation.
+When multiple events are featured, the banner can rotate every 7.2 seconds.
+Use Pause or Resume and the previous or next controls. Keyboard focus,
+pointer hover, a hidden tab and reduced motion can suspend automatic rotation.
 
 Development fixtures exercise populated, archived, and empty event layouts.
-The event index and articles preserve the selected semester and never substitute
-another semester's article. Fixture photographs are illustrative.
+Check the semester shown on an article, especially after a selection warning.
+Fixture photographs are illustrative.
 
 Manage events through `/admin/events` with the required section access. The
 [event actions](src/server/admin/actions/events.ts) support guarded writes through
@@ -46,6 +47,8 @@ setup. Fixture-only changes belong in `src/domain/events-fixture.ts` and
 `src/design-system/README.md`.
 
 ## Verification
+
+Use a complete isolated checkout. Before the build, supply the [build environment](docs/deploy.md#1-environment) in the process running the commands. The validation script does not load Next.js environment files. Keep the browser sandbox port free.
 
 ```bash
 pnpm format:check

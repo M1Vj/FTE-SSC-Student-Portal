@@ -1,5 +1,6 @@
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const DOCUMENT_CHUNK_BYTES = 4 * 1024 * 1024;
+export const DOCUMENT_LINK_SECONDS = 90;
 
 export const DOCUMENT_TYPES = {
   "application/pdf": { label: "PDF", extension: "pdf" },

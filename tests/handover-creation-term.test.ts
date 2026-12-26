@@ -31,7 +31,12 @@ const scenarios = [
   {
     table: "official_records",
     create: createRecordAction,
-    fields: { title: "Committee minutes", type: "Minutes", docDate: "2026-09-01" },
+    fields: {
+      creationKey: "83956b67-b7bd-4ec3-b7dc-22164ae60f2e",
+      title: "Committee minutes",
+      type: "Minutes",
+      docDate: "2026-09-01",
+    },
   },
 ] as const;
 

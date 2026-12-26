@@ -152,6 +152,8 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   const submissionStatus = typeof notice === "string" ? notice : notice.text;
   const [contactHref, setContactHref] = useState("/contact");
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const focusFailure = useRef(false);
   const submission = useRef(createFeedbackSubmissionState());
   const mountedRef = useRef(true);
   // Honeypot: bots fill it, people never see it. Wired as a real input so a
@@ -173,6 +175,13 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
   useEffect(() => {
     window.dispatchEvent(new window.Event("feedback-status-change"));
   }, [submissionStatus]);
+
+  useEffect(() => {
+    if (!focusFailure.current || isSubmitting) return;
+    focusFailure.current = false;
+    if (!dialogRef.current?.open || closingRef.current) return;
+    statusRef.current?.focus();
+  }, [isSubmitting, submissionStatus]);
 
   const openFeedback = () => {
     setContactHref(feedbackContactHref());
@@ -447,6 +456,14 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
       setIsSubmitting(false);
       const hidden = closingRef.current || !dialogRef.current?.open;
       if (!success) {
+        // Disabling Send can drop keyboard focus onto the document. Leave anyone
+        // who has already moved to edit their draft in the field they chose.
+        const active = document.activeElement;
+        focusFailure.current =
+          !hidden &&
+          (active === document.body ||
+            active === dialogRef.current ||
+            active === form.querySelector('[type="submit"]'));
         const uncertain = outcome === "unconfirmed" || outcome === "unavailable";
         if (uncertain) setUnconfirmed(true);
         if (hidden) {
@@ -508,6 +525,12 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
       }
     })();
   };
+
+  const contactLink = (
+    <a href={contactHref} target="_blank" rel="noopener noreferrer">
+      Contact the council (opens in a new tab)
+    </a>
+  );
 
   return (
     <>
@@ -698,16 +721,7 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
                 onChange={(e) => setMessage(e.target.value)}
               />
             </label>
-            {unconfirmed && (
-              <p className="feedback-field" id="feedbackRetry">
-                Your earlier message may have arrived. Sending it again could create a duplicate.
-              </p>
-            )}
-            <p className="feedback-field">
-              <a href={contactHref} target="_blank" rel="noopener noreferrer">
-                Contact the council (opens in a new tab)
-              </a>
-            </p>
+            {!unconfirmed && <p className="feedback-field">{contactLink}</p>}
           </div>
 
           {/* Honeypot: invisible to people, catches bots. No layout effect. */}
@@ -721,7 +735,22 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
             aria-hidden="true"
             style={{ display: "none" }}
           />
+          <p
+            ref={statusRef}
+            id="feedbackStatus"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            tabIndex={-1}
+          >
+            {submissionStatus}
+          </p>
           <div className="feedback-actions">
+            {unconfirmed && (
+              <p id="feedbackRetry">
+                Your message may have arrived. Sending again could create a duplicate. {contactLink}
+              </p>
+            )}
             <button
               className="public-feedback-cancel"
               type="button"
@@ -739,9 +768,6 @@ export function FeedbackDialog({ hideTrigger = false }: { hideTrigger?: boolean 
               {isSubmitting ? "Sending…" : unconfirmed ? "Send again" : "Send feedback"}
             </button>
           </div>
-          <p id="feedbackStatus" role="status" aria-live="polite" aria-atomic="true">
-            {submissionStatus}
-          </p>
         </form>
       </dialog>
     </>

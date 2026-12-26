@@ -3,6 +3,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { hasAnySupabaseConfiguration, getSupabaseEnv } from "@/lib/supabase/env";
 import { readServiceRoleKey } from "@/lib/supabase/service-role";
+import type { AdminTerm } from "@/domain/terms";
 import { paymentFixtures } from "@/domain/payments-fixture";
 import { markPayablesReadFailure, upstreamPayablesFailure } from "./read-diagnostics";
 import {
@@ -280,6 +281,62 @@ export async function submissionPage(
     }),
   });
 }
+/** Behind the Payments grant. Return just one review destination, never a submission. */
+export async function pendingPaymentForTerm(term: Pick<AdminTerm, "id" | "startsOn" | "endsOn">) {
+  const start = Date.parse(`${term.startsOn}T00:00:00+08:00`);
+  const end = Date.parse(`${term.endsOn}T00:00:00+08:00`) + 86_400_000;
+  const local = paymentBackend().mode === "sandbox";
+
+  // An explicit association covers the whole payable. Only unassigned payables
+  // use the submission window, and the dashboard labels that distinction.
+  for (const unassigned of [false, true]) {
+    let payableId: string;
+    if (local) {
+      const { payables, submissions } = sandbox();
+      const pending = new Set<string>();
+      for (const submission of submissions) {
+        if (submission.paymentStatus !== "pending") continue;
+        if (unassigned) {
+          const at = Date.parse(submission.createdAt);
+          if (!(start <= at && at < end)) continue;
+        }
+        pending.add(submission.payableId);
+      }
+      const payable = payables
+        .filter(
+          (p) =>
+            pending.has(p.id) &&
+            (unassigned
+              ? p.termId == null && p.councilId == null
+              : p.termId === term.id && p.councilId === "fte-ssc"),
+        )
+        .sort((a, b) => a.id.localeCompare(b.id))[0];
+      if (!payable) continue;
+      payableId = payable.id;
+    } else {
+      const scope = unassigned
+        ? "config->>termId=is.null&config->>councilId=is.null" +
+          `&council_payment_submissions.created_at=gte.${new Date(start).toISOString()}` +
+          `&council_payment_submissions.created_at=lt.${new Date(end).toISOString()}`
+        : `config->>termId=eq.${encodeURIComponent(term.id)}&config->>councilId=eq.fte-ssc`;
+      const rows = await remote<{ id: string }[]>(
+        "council_payables?select=id,council_payment_submissions!inner()" +
+          `&council_payment_submissions.payment_status=eq.pending&${scope}&order=id.asc&limit=1`,
+      );
+      if (!Array.isArray(rows)) throw new Error("Payments unavailable.");
+      if (!rows.length) continue;
+      payableId = rows[0].id;
+    }
+    if (
+      typeof payableId !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(payableId)
+    )
+      throw new Error("Invalid payable ID.");
+    return { payableId, unassigned };
+  }
+  return null;
+}
+
 export async function paymentSummaries(payableId?: string): Promise<PaymentSummary[]> {
   if (paymentBackend().mode === "sandbox")
     return summarizePayments(

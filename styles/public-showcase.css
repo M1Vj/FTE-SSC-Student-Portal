@@ -281,6 +281,8 @@
 }
 
 .reference-shell .home-hero-cta {
+  /* The headline lets gestures pass through to the event carousel. Links must take the tap. */
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 10px;

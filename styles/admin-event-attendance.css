@@ -107,6 +107,13 @@
   font-size: 14px;
   line-height: 20px;
 }
+.admin-shell .ea-scanner .ea-review-switch {
+  grid-column: 1 / -1;
+  justify-self: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
 .ea-scanner-queue {
   grid-column: 1 / -1;
   display: grid;
@@ -420,11 +427,11 @@
 }
 @media (max-width: 767px) {
   .ea-scanner-camera.is-active .ea-scanner-video {
-    height: clamp(240px, calc(50dvh - 24px), 520px);
+    height: clamp(240px, calc(50dvh - 48px), 520px);
   }
 
   .ea-scanner:has(.ea-connectivity.is-offline) .ea-scanner-camera.is-active .ea-scanner-video {
-    height: clamp(240px, calc(50dvh - 72px), 448px);
+    height: clamp(240px, calc(50dvh - 96px), 448px);
   }
 }
 .ea-scanner-camera:not(.is-active) .ea-scanner-video {

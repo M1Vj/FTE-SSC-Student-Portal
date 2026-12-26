@@ -96,9 +96,10 @@ import type {
   HistoryPage,
   HistoryPageOptions,
   MutationCtx,
+  RecordCreationCtx,
   VersionedAdminOfficer as AdminOfficer,
 } from "./store";
-import { creationTermConflict, meetingStatus } from "./store";
+import { creationTermConflict, meetingStatus, recordCreationConflict } from "./store";
 import {
   captureFeedbackContacts,
   recordFeedbackContact,
@@ -1923,13 +1924,53 @@ export class SandboxAdminStore implements AdminStore {
     return state.records.map((record) => stampRecord(record));
   }
 
-  async createRecord(input: CreateRecordInput, ctx: MutationCtx) {
+  // Keep lookup and insertion synchronous so two overlapping saves cannot
+  // both observe an unused identity in the in-memory store.
+  private recordAttempt(state: SandboxState, input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const entries = state.audit.filter(
+      (entry) => entry.action === "record.create" && entry.entityId === ctx.creationId,
+    );
+    const current = state.records.find((row) => row.id === ctx.creationId);
+    if (!entries.length && !current) {
+      const deleted = state.tombstones?.some(
+        (row) => row.entityType === "official_record" && row.entityId === ctx.creationId,
+      );
+      return deleted ? recordCreationConflict() : null;
+    }
+    const [entry] = entries;
+    const expected = { id: ctx.creationId, ...input, status: "Draft" };
+    if (
+      entries.length !== 1 ||
+      !entry ||
+      entry.actor !== ctx.actor ||
+      entry.termId !== ctx.expectedTermId ||
+      entry.requestId !== ctx.requestId ||
+      !isDeepStrictEqual(entry.after, expected) ||
+      !current ||
+      !isDeepStrictEqual(current, expected)
+    )
+      return recordCreationConflict();
+    return ok(this.mode, stampRecord(current));
+  }
+
+  async checkRecordCreation(input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const state = getCurrentTermState();
+    if (state.termData?.activeTermId !== ctx.expectedTermId)
+      return fail("conflict", "The academic term changed. Check Records in the original term.");
+    return this.recordAttempt(state, input, ctx) ?? ok(this.mode, null);
+  }
+
+  async createRecord(input: CreateRecordInput, ctx: MutationCtx | RecordCreationCtx) {
     const checked = parseCreateRecord(input, sandboxOptionValues("documentTypes", undefined));
     if (!checked.ok) return validationFailure("Record input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
     const conflict = creationTermConflict(ctx, state.termData?.activeTermId ?? CURRENT_TERM_ID);
     if (conflict) return conflict;
-    const id = nextId(allTermItems(state, "records"), "REC");
+    if ("creationId" in ctx) {
+      const prior = this.recordAttempt(state, checked.value, ctx);
+      if (prior) return prior;
+    }
+    const id = "creationId" in ctx ? ctx.creationId : nextId(allTermItems(state, "records"), "REC");
     const record: AdminRecord = { id, ...checked.value, status: "Draft" };
     state.records.unshift(record);
     recordAudit(ctx, "record.create", "official_record", id, null, record);

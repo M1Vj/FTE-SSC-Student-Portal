@@ -125,13 +125,23 @@ describe.skipIf(!jsdomModule)("independent mounted document-copy lifecycle", () 
       ]) {
         await render(
           {
-            document: { id: file.path, title: "Record details", status: "Published", filePath },
+            document: {
+              id: file.path,
+              title: "Record details",
+              status: "Published",
+              format: "PDF",
+              date: "2026-10-01",
+              filePath,
+            },
             open: true,
           },
           true,
         );
         expect(container.textContent).toContain(WITHHELD_DOCUMENT_MESSAGE);
         expect(container.textContent).toContain("Published");
+        expect(container.textContent).toContain("Record status");
+        expect(container.textContent).toContain("Record published");
+        expect(container.textContent).toContain("File format");
         expect(container.querySelector("iframe")).toBeNull();
         expect(container.querySelector("a[download], a.document-viewer-fallback-link")).toBeNull();
         expect(fetchGuard).not.toHaveBeenCalled();

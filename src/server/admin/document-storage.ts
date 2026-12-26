@@ -4,6 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   DOCUMENT_ID,
   DOCUMENT_CHUNK_BYTES,
+  DOCUMENT_LINK_SECONDS,
   DOCUMENT_SIZE_ERROR,
   DOCUMENT_TYPE_ERROR,
   DOCUMENT_TYPES,
@@ -19,7 +20,7 @@ import { readServiceRoleKey } from "@/lib/supabase/service-role";
 import { getDataMode } from "./data-mode";
 
 export const DOCUMENT_BUCKET = "council-documents";
-export const DOCUMENT_LINK_SECONDS = 90;
+export { DOCUMENT_LINK_SECONDS };
 export const DOCUMENT_OBJECT_PATH =
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(pdf|jpg|png|webp)$/;
 
