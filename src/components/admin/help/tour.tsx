@@ -52,6 +52,19 @@ function tourPageForPath(pathname: string): string {
   return parts[1];
 }
 
+/**
+ * Identity of the contextual help currently shown by a page. Settings keeps
+ * one pathname while its active tab and help entry change, so pathname alone
+ * cannot tell a mounted tour that its target and copy are stale.
+ */
+export function tourContextKey(root?: ParentNode): string {
+  const source = root ?? (typeof document === "undefined" ? null : document);
+  if (!source) return "|";
+  const help = source.querySelector<HTMLElement>("[data-tour='settings-help']");
+  const tab = source.querySelector<HTMLElement>("[role='tab'][aria-selected='true']");
+  return [help?.dataset.helpId ?? "", tab?.id ?? tab?.textContent?.trim() ?? ""].join("|");
+}
+
 type TourContextValue = { start: (page?: string) => boolean; available: boolean };
 
 const TourContext = createContext<TourContextValue>({ start: () => false, available: false });
@@ -176,11 +189,49 @@ export function TourProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [popStyle, setPopStyle] = useState<{ top: number; left: number } | null>(null);
   const [visibleSteps, setVisibleSteps] = useState<TourStep[]>([]);
+  const [contextKey, setContextKey] = useState("");
+  const previousContextKey = useRef<string | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const replayFrame = useRef<number | null>(null);
 
   const tour = Object.hasOwn(tours, page) ? tours[page] : undefined;
+
+  // A Settings tab can change through client state, browser Back, or a
+  // responsive tab control without changing pathname. Observe the contextual
+  // help identity so an active tour cannot retain the Accounts step after the
+  // page returns to Homepage (or another tab).
+  useEffect(() => {
+    const read = () => (page === "settings" ? tourContextKey() : "");
+    const update = () =>
+      setContextKey((current) => {
+        const next = read();
+        return current === next ? current : next;
+      });
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-selected", "data-help-id", "id"],
+    });
+    return () => observer.disconnect();
+  }, [page, pathname]);
+
+  useEffect(() => {
+    const previous = previousContextKey.current;
+    previousContextKey.current = contextKey;
+    if (previous === null || previous === contextKey) return;
+    if (replayFrame.current !== null) cancelAnimationFrame(replayFrame.current);
+    replayFrame.current = null;
+    openerRef.current = null;
+    setActive(false);
+    setModal(false);
+    setRect(null);
+    setPopStyle(null);
+    setVisibleSteps([]);
+  }, [contextKey]);
 
   useEffect(() => {
     let cancelled = false;

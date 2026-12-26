@@ -165,7 +165,7 @@ function settings(superAdmin: boolean) {
 it("limits contextual settings help to the active permitted panel", () => {
   const admin = renderToStaticMarkup(settings(true));
   expect(admin).toContain("About Officer accounts");
-  expect(admin).toContain("replaces the previous setup link");
+  expect(admin).toContain("Regenerate setup link replaces an existing link");
   const editor = renderToStaticMarkup(settings(false));
   expect(editor).toContain("About Homepage");
   expect(editor).not.toMatch(/setup link|Officer accounts|SMTP/);

@@ -13,7 +13,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.accounts": {
     title: "Officer accounts",
-    what: "Grant only the sections an officer needs. If a change is uncertain, refresh and review the account before trying again. Resending an invitation replaces the previous setup link.",
+    what: "Grant only the sections an officer needs. Create invitation starts setup for a new officer. Regenerate setup link replaces an existing link when that officer needs a new one.",
     publicSees: "Login access is separate from the public officer directory.",
   },
   "settings.email": {
@@ -28,7 +28,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.attendance-privacy": {
     title: "Attendance privacy",
-    what: "Explain what attendance information you collect, why you need it and whom students can contact. Review all edits before saving.",
+    what: "Set the default attendance privacy notice used for new events. Explain what you collect, why you need it and whom students can contact. Review all edits before saving.",
     publicSees: "The saved attendance privacy notice.",
   },
   "settings.amount-privacy": {

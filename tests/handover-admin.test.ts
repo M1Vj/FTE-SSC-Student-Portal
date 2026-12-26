@@ -155,11 +155,14 @@ describe.skipIf(!jsdomModule)("admin keyboard and route handover", () => {
     const link = find('.admin-more-list a[href="/admin/messages"]');
     link.focus();
     await act(async () => link.click());
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    // The More sheet remains mounted behind the unsaved-changes dialog so a
+    // Stay choice preserves the menu the officer was using.
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(2);
     const stay = find("dialog[open] [data-dialog-cancel]");
     expect(stay.textContent).toBe("Stay");
     await act(async () => stay.click());
-    expect(document.activeElement).toBe(more);
+    expect(document.activeElement).toBe(link);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
     expect((find("main input") as HTMLInputElement).value).toBe("Draft");
   });
 

@@ -1004,6 +1004,59 @@ function ShellBody({
   }, [pathname, railExpanded]);
 
   const mainColumnRef = useRef<HTMLDivElement>(null);
+  const transferSidebarFocus = useCallback((source?: HTMLElement | null) => {
+    const sidebar =
+      source?.closest<HTMLElement>(".admin-sidebar") ??
+      document.querySelector<HTMLElement>(".admin-sidebar");
+    if (!sidebar || (source && !sidebar.contains(source))) return;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (
+      source &&
+      active !== source &&
+      active &&
+      active !== document.body &&
+      !sidebar.contains(active)
+    )
+      return;
+    const smallViewport = !window.matchMedia("(min-width: 768px)").matches;
+    const railToggleHidden =
+      active?.matches(".admin-rail-toggle") && !window.matchMedia("(min-width: 1024px)").matches;
+    const sidebarHidden = getComputedStyle(sidebar).display === "none";
+    const activeHidden = active
+      ? active.hidden ||
+        getComputedStyle(active).display === "none" ||
+        getComputedStyle(active).visibility === "hidden"
+      : false;
+    if (!smallViewport && !sidebarHidden && !railToggleHidden && !activeHidden) return;
+    const column = mainColumnRef.current;
+    if (!column) return;
+    const candidates = [
+      column.querySelector<HTMLElement>('.admin-tabbar [aria-current="page"]'),
+      sidebar.querySelector<HTMLElement>('.admin-nav-item[aria-current="page"]'),
+      column.querySelector<HTMLButtonElement>(".admin-topbar .admin-account-button:enabled"),
+      column.querySelector<HTMLElement>("#admin-page-title"),
+    ];
+    const target = candidates.find((candidate) => {
+      if (!candidate || candidate === active || !candidate.isConnected) return false;
+      const style = getComputedStyle(candidate);
+      return !candidate.hidden && style.display !== "none" && style.visibility !== "hidden";
+    });
+    target?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const sidebar = active?.closest<HTMLElement>(".admin-sidebar");
+      if (!active || !sidebar) return;
+      requestAnimationFrame(() => {
+        if (document.activeElement === active) transferSidebarFocus(active);
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [transferSidebarFocus]);
+
   const [compactDock, setCompactDock] = useState(false);
   useEffect(() => {
     const column = mainColumnRef.current;
@@ -1108,6 +1161,7 @@ function ShellBody({
               aria-label="Admin sections"
               className="admin-nav"
               ref={navRef}
+              onBlur={(event) => transferSidebarFocus(event.currentTarget)}
               onFocusCapture={(event) =>
                 revealNavItem(event.currentTarget, event.target.closest(".admin-nav-item"))
               }
@@ -1162,6 +1216,7 @@ function ShellBody({
               aria-controls="admin-nav"
               aria-label={railExpanded ? "Collapse sidebar" : "Expand sidebar"}
               title={railExpanded ? "Collapse sidebar" : "Expand sidebar"}
+              onBlur={(event) => transferSidebarFocus(event.currentTarget)}
               onClick={toggleRail}
             >
               <span className="admin-nav-icon" aria-hidden="true">
@@ -1302,7 +1357,7 @@ function ShellBody({
                                   href={item.href}
                                   prefetch={true}
                                   aria-current={isCurrent ? "page" : undefined}
-                                  onNavigate={() => setMoreMenu(null)}
+                                  onNavigationAccepted={() => setMoreMenu(null)}
                                   aria-label={item.count ? navName(item) : undefined}
                                 >
                                   <Icon className="admin-nav-icon" />
@@ -1327,7 +1382,7 @@ function ShellBody({
                       aria-labelledby={`${groupId}-more-account`}
                     >
                       <li>
-                        <GuardedLink href="/" onNavigate={() => setMoreMenu(null)}>
+                        <GuardedLink href="/" onNavigationAccepted={() => setMoreMenu(null)}>
                           <span className="admin-nav-icon" aria-hidden="true">
                             ↗
                           </span>
