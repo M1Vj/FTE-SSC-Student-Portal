@@ -1856,9 +1856,11 @@
     aspect-ratio: 1;
     min-height: 110px;
   }
-  .reference-shell .all-projects-card:not([data-featured="true"]) .all-projects-sdgs,
-  .reference-shell .all-projects-card:not([data-featured="true"]) p {
+  .reference-shell .all-projects-card:not([data-featured="true"]) .all-projects-sdgs {
     display: none;
+  }
+  .reference-shell .all-projects-card .all-projects-summary {
+    overflow-wrap: anywhere;
   }
 
   .reference-shell .all-projects-card .all-projects-link {

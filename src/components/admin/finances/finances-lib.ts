@@ -63,14 +63,27 @@ export function formatExpenseDateShort(iso: string): string {
   return formatAdminDate(iso);
 }
 
+// Mark new category links so a literal comma is never interpreted as a separator.
+export function writeCategorySelection(params: URLSearchParams, values: readonly string[]): void {
+  params.delete("category");
+  params.delete("categoryEncoding");
+  if (values.length === 0) return;
+  for (const value of values) params.append("category", value);
+  params.set("categoryEncoding", "literal");
+}
+
 export function readRawMultiParam(
   searchParams: { getAll(key: string): string[] },
   key: string,
   known: readonly string[],
 ): string[] {
-  const raw = searchParams
-    .getAll(key)
-    .flatMap((value) => (known.includes(value.trim()) ? [value] : value.split(",")))
+  const values = searchParams.getAll(key);
+  const literal = key === "category" && searchParams.getAll("categoryEncoding")[0] === "literal";
+  const raw = (
+    literal
+      ? values
+      : values.flatMap((value) => (known.includes(value.trim()) ? [value] : value.split(",")))
+  )
     .map((value) => value.trim())
     .filter((value) => value !== "" && value !== "__all__");
   return [...new Set(raw.filter((value) => known.includes(value)))];

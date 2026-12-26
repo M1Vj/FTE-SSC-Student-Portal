@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
 import type { paymentReceipt } from "@/domain/payments-up1";
@@ -22,19 +22,23 @@ const NOT_FOUND =
   "We couldn't find a receipt for that code and student ID. Check both and try again.";
 const RECEIPT_UNAVAILABLE = "The receipt is unavailable right now. Try again in a moment.";
 
+const maskedIdentity = /^.?\*{3}$/u;
+
 function isReceiptFor(value: unknown, code: string | null): value is Receipt {
   if (!isPublicConfirmation(value) || value.reference !== code) return false;
   const verified =
     value.paymentStatus === "Verified" &&
     typeof value.verifiedAt === "string" &&
     Number.isFinite(Date.parse(value.verifiedAt));
-  return (
+  if (!(
     value.validity === (verified ? "VALID" : "NOT VALID") &&
     typeof value.checkedAt === "string" &&
     Number.isFinite(Date.parse(value.checkedAt)) &&
     typeof value.method === "string" &&
     typeof value.studentId === "string" &&
+    maskedIdentity.test(value.studentId) &&
     typeof value.name === "string" &&
+    maskedIdentity.test(value.name) &&
     typeof value.councilContact === "string" &&
     Array.isArray(value.lines) &&
     value.lines.length > 0 &&
@@ -46,8 +50,18 @@ function isReceiptFor(value: unknown, code: string | null): value is Receipt {
         Number.isSafeInteger(line.unitCents) &&
         line.unitCents >= 0 &&
         Number.isSafeInteger(line.totalCents) &&
-        line.totalCents >= 0,
+        line.totalCents === line.quantity * line.unitCents,
     )
+  ))
+    return false;
+
+  // Check the full order before either view offers a printable copy.
+  const gross = value.lines.reduce((sum, line) => sum + line.totalCents, 0);
+  const half = value.paymentPlan === "half";
+  return (
+    Number.isSafeInteger(gross) &&
+    value.totalCents === (half ? Math.ceil(gross / 2) : gross) &&
+    (!half || value.fullTotalCents == null || value.fullTotalCents === gross)
   );
 }
 
@@ -378,41 +392,100 @@ export function ReceiptView({ reference }: { reference: string }) {
   );
 }
 
-export function OfficerReceipt({ submissionId }: { submissionId: string }) {
-  const [receipt, setReceipt] = useState<Receipt | null>(null),
-    [error, setError] = useState("");
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
-        { cache: "no-store" },
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setReceipt(data.receipt);
-    } catch {
-      setError("We couldn't load this receipt. Reload the page to try again.");
-    }
-  }, [submissionId]);
+export async function readOfficerReceipt(
+  submissionId: string,
+  expectedReference: string,
+  request: AbortController,
+): Promise<Receipt> {
+  const code = parsePaymentReference(expectedReference);
+  const { signal } = request;
+  if (!code || signal.aborted) throw new Error(RECEIPT_UNAVAILABLE);
+
+  let removeAbortListener: (() => void) | undefined;
+  const cancelled = new Promise<never>((_, reject) => {
+    const stop = () => reject(new Error(RECEIPT_UNAVAILABLE));
+    signal.addEventListener("abort", stop, { once: true });
+    removeAbortListener = () => signal.removeEventListener("abort", stop);
+  });
+  const timeout = setTimeout(() => request.abort(), 10000);
+  try {
+    return await Promise.race([
+      cancelled,
+      (async () => {
+        const response = await fetch(
+          `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
+          { cache: "no-store", signal },
+        );
+        if (!response.ok) throw new Error(RECEIPT_UNAVAILABLE);
+        const body: { receipt?: unknown } | null = await response.json();
+        const receipt = body?.receipt;
+        if (!isReceiptFor(receipt, code)) throw new Error(RECEIPT_UNAVAILABLE);
+        return receipt;
+      })(),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    removeAbortListener?.();
+  }
+}
+
+type OfficerReceiptProps = { submissionId: string; expectedReference: string };
+
+export function OfficerReceipt(props: OfficerReceiptProps) {
+  return (
+    <OfficerReceiptRead
+      key={JSON.stringify([props.submissionId, props.expectedReference])}
+      {...props}
+    />
+  );
+}
+
+function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptProps) {
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
-    void load();
-  }, [load]);
+    const request = new AbortController();
+    let current = true;
+    void readOfficerReceipt(submissionId, expectedReference, request).then(
+      (receipt) => {
+        if (current) setReceipt(receipt);
+      },
+      () => {
+        if (current) setUnavailable(true);
+      },
+    );
+    return () => {
+      current = false;
+      request.abort();
+    };
+  }, [submissionId, expectedReference, attempt]);
+
+  function retry() {
+    setReceipt(null);
+    setUnavailable(false);
+    setAttempt((value) => value + 1);
+  }
   return (
     <>
       <p className="pay-receipt-officer">
         Officer view. The printed copy shows the same masked details the payer sees.
       </p>
-      {error && (
-        <p role="alert" className="pay-error">
-          {error}
-        </p>
+      {unavailable && (
+        <div>
+          <p role="alert" className="pay-error">
+            We couldn&apos;t confirm this receipt. No copy is available to print.
+          </p>
+          <button type="button" className="adm-btn adm-btn--primary" onClick={retry}>
+            Retry loading receipt
+          </button>
+        </div>
       )}
       {receipt ? (
         <ReceiptSheet receipt={receipt} officer />
       ) : (
-        !error && <p role="status">Loading…</p>
+        !unavailable && <p role="status">Loading receipt…</p>
       )}
     </>
   );

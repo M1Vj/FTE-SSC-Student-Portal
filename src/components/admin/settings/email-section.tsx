@@ -123,6 +123,8 @@ export function EmailSettingsSection() {
   const replaceButton = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const testInFlight = useRef(false);
+  // Track intent, not password text: the same password may be deliberately retyped.
+  const passwordRevision = useRef(0);
   const [readGate] = useState(createEmailSettingsReadGate);
   const load = useCallback(async () => {
     const read = readGate.begin();
@@ -134,6 +136,7 @@ export function EmailSettingsSection() {
       const v: unknown = await r.json();
       if (!r.ok || !isSettings(v) || typeof v.encryptionAvailable !== "boolean") throw new Error();
       if (!read.canReplaceDraft()) return;
+      passwordRevision.current += 1;
       setSettings(v);
       setDraft(draftFrom(v));
       setLoadState("ready");
@@ -168,6 +171,7 @@ export function EmailSettingsSection() {
   const passwordRequired = !storedPassword || destinationChanged;
   function resetDraft(saved: Settings) {
     readGate.draftChanged();
+    passwordRevision.current += 1;
     setSettings(saved);
     setDraft(draftFrom(saved));
     setPreset("");
@@ -192,6 +196,7 @@ export function EmailSettingsSection() {
   const set = (key: keyof Draft, value: string) => {
     readGate.draftChanged();
     const destination = ["host", "port", "security", "username"].includes(key);
+    if (destination || key === "password") passwordRevision.current += 1;
     setDraft((d) => (d ? { ...d, [key]: value, ...(destination ? { password: "" } : {}) } : d));
     setErrors((e) => ({ ...e, [key]: undefined, ...(destination ? { password: undefined } : {}) }));
     if (destination && draft?.password) announce("Mail server changed. Enter the password again.");
@@ -204,6 +209,7 @@ export function EmailSettingsSection() {
     const host = p.name === "Amazon SES" ? SES_HOST : p.host;
     const changed =
       host !== draft.host || p.port !== Number(draft.port) || p.security !== draft.security;
+    if (changed) passwordRevision.current += 1;
     setDraft({
       ...draft,
       host,
@@ -241,6 +247,7 @@ export function EmailSettingsSection() {
     setSaveError("");
     setTestResult(null);
     const sent = draft;
+    const sentPasswordRevision = passwordRevision.current;
     try {
       const r = await fetch("/api/admin/settings/smtp", {
         method: "POST",
@@ -272,11 +279,12 @@ export function EmailSettingsSection() {
         !v.passwordSaved
       )
         throw new Error("Reload this page to review the saved settings.");
+      const passwordEdited = passwordRevision.current !== sentPasswordRevision;
       setSettings(v);
       setDraft((current) => ({
         ...draftFrom(v),
         ...(current && current !== sent
-          ? { ...current, password: current.password === sent.password ? "" : current.password }
+          ? { ...current, password: passwordEdited ? current.password : "" }
           : {}),
       }));
       setReplacing(false);

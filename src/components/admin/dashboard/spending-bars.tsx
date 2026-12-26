@@ -65,7 +65,7 @@ export function SpendingBars({
         <ScrollRegion label="Spending by category">
           <ul className="dash-spend-list">
             {rows.map((row) => (
-              <li key={row.name} className="dash-spend-row">
+              <li key={row.rollup ? "rollup" : `category:${row.name}`} className="dash-spend-row">
                 <span className="dash-spend-name">{row.name}</span>
                 <span className="dash-spend-track" aria-hidden="true">
                   <span className="dash-spend-fill" style={{ width: `${row.share}%` }} />

@@ -52,6 +52,7 @@ import {
   sortExpenses,
   summarizeSelectedValues,
   todayIso,
+  writeCategorySelection,
 } from "./finances-lib";
 
 type FormState = { kind: "log" } | { kind: "edit"; receipt: string } | null;
@@ -157,6 +158,12 @@ export function FinancesClient({
     (patch: Record<string, string | string[] | null>) => {
       const next = new URLSearchParams(currentQuery.current);
       for (const [key, value] of Object.entries(patch)) {
+        if (key === "category") {
+          const values =
+            value === null || value === "__all__" ? [] : Array.isArray(value) ? value : [value];
+          writeCategorySelection(next, values);
+          continue;
+        }
         next.delete(key);
         if (value === null || value === "__all__") continue;
         if (Array.isArray(value) && value.some((entry) => entry.includes(","))) {
@@ -521,6 +528,8 @@ export function FinancesClient({
         <PublicFundsPanel
           funds={termId && publicFunds?.termId !== termId ? null : publicFunds}
           termLabel={termLabel}
+          termId={termId}
+          retryFunds={() => router.refresh()}
         />
         {termId && (
           <DocumentList

@@ -15,14 +15,21 @@ function AttendanceHomeLink({ terms }: { terms: readonly AcademicTerm[] }) {
     values.length === 1
       ? terms.find((term) => term.publicationStatus === "published" && term.slug === values[0])
       : undefined;
-  return <Link href={publicCanonical("/", selected)}>Home</Link>;
+  return (
+    <>
+      <Link href={publicCanonical("/", selected)}>Home</Link>
+      <span aria-hidden="true">/</span>
+    </>
+  );
 }
 
 export function PublicServiceFrame({
   service,
+  homeHref,
   children,
 }: {
   service: "payment" | "attendance";
+  homeHref?: string;
   children?: ReactNode;
 }) {
   const pathname = usePathname();
@@ -47,14 +54,16 @@ export function PublicServiceFrame({
   return (
     <div className={`event-index public-service-page${payment ? " pay-site" : ""}`}>
       <nav className="event-crumb" aria-label="Breadcrumb">
-        {pathname === "/attendance" && terms.length > 0 ? (
-          <Suspense fallback={<Link href="/">Home</Link>}>
+        {homeHref === undefined && pathname === "/attendance" && terms.length > 0 ? (
+          <Suspense fallback={null}>
             <AttendanceHomeLink terms={terms} />
           </Suspense>
         ) : (
-          <Link href="/">Home</Link>
+          <>
+            <Link href={homeHref ?? "/"}>Home</Link>
+            <span aria-hidden="true">/</span>
+          </>
         )}
-        <span aria-hidden="true">/</span>
         {detail ? (
           <>
             <Link href={href}>{label}</Link>

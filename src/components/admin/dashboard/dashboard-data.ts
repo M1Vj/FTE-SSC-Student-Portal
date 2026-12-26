@@ -395,6 +395,7 @@ export type CategoryRow = {
   totalCents: bigint;
   percent: number;
   share: number;
+  rollup?: true;
 };
 
 const MAX_SPENDING_ROWS = 5;
@@ -466,17 +467,18 @@ export function spendingByCategory(
   if (grandTotal <= 0n) return [];
   const head = ranked.slice(0, MAX_SPENDING_ROWS);
   const rest = ranked.slice(MAX_SPENDING_ROWS);
-  const rows = [...head];
+  const rows: Pick<CategoryRow, "name" | "totalCents" | "rollup">[] = [...head];
   if (rest.length > 0) {
-    // A ledger can hold a category literally named "Other". Naming the
-    // roll-up the same thing would render two identical labels and two equal
-    // React keys, so the bucket takes a qualifier only when it is needed.
-    const bucket = head.some((row) => row.name === OTHER_CATEGORY)
-      ? "Other categories"
-      : OTHER_CATEGORY;
+    // The roll-up is not a ledger category. Reserve a label that is absent
+    // from the actual category names, including any categories in the tail.
+    let bucket = totals.has(OTHER_CATEGORY) ? "Other categories" : OTHER_CATEGORY;
+    for (let suffix = 2; totals.has(bucket); suffix += 1) {
+      bucket = `Other categories (${suffix})`;
+    }
     rows.push({
       name: bucket,
       totalCents: rest.reduce((sum, row) => sum + row.totalCents, 0n),
+      rollup: true,
     });
   }
   // Largest remainder: floor every share, then hand the leftover points to the
@@ -502,6 +504,7 @@ export function spendingByCategory(
   return rows.map((row, index) => ({
     name: row.name,
     totalCents: row.totalCents,
+    ...(row.rollup ? { rollup: row.rollup } : {}),
     percent: scaled[index].base + (rounded.has(index) ? 1 : 0),
     // One meaning, not two: share equals percent. It used to be normalised to
     // the largest row, which drew Student support's bar the full width of the

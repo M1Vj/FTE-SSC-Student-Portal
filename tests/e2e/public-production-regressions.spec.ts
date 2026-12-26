@@ -42,6 +42,18 @@ for (const width of [320, 390, 834, 1440]) {
 
 test.describe("Help without scripts", () => {
   test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 610 } });
+  test("Attendance can return to the selected semester without JavaScript", async ({ page }) => {
+    for (const suffix of ["", `?term=${previousTerm}`]) {
+      await page.goto(`/attendance${suffix}`, { waitUntil: "load" });
+      const home = page
+        .getByRole("navigation", { name: "Breadcrumb", exact: true })
+        .getByRole("link", { name: "Home", exact: true });
+      await expect(home).toBeVisible();
+      await expect(home).toHaveAttribute("href", `/${suffix}`);
+      await home.click();
+      await expect(page).toHaveURL(`/${suffix}`);
+    }
+  });
   test("Feedback offers a direct route to the same semester's council", async ({ page }) => {
     for (const suffix of ["", `?term=${previousTerm}`]) {
       await page.goto(`/feedback${suffix}`, { waitUntil: "load" });

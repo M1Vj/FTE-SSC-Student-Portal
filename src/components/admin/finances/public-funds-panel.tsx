@@ -33,21 +33,60 @@ function draftFrom(funds: PublicFundsEditor) {
 export function PublicFundsPanel({
   funds,
   termLabel,
+  termId = funds?.termId,
+  retryFunds,
 }: {
   funds: PublicFundsEditor | null;
   termLabel: string;
+  termId?: string;
+  retryFunds?: () => void;
 }) {
-  if (!funds)
+  return (
+    <TermFundsPanel
+      key={termId ?? ""}
+      funds={funds?.termId === termId ? funds : null}
+      termLabel={termLabel}
+      retryFunds={retryFunds}
+    />
+  );
+}
+
+// A partial read failure must not remount the editor for the same term.
+// The outer key clears this snapshot and its draft when the term changes.
+function TermFundsPanel({
+  funds,
+  termLabel,
+  retryFunds,
+}: {
+  funds: PublicFundsEditor | null;
+  termLabel: string;
+  retryFunds?: () => void;
+}) {
+  const [retained, setRetained] = useState(funds);
+  if (funds && funds !== retained) setRetained(funds);
+  const snapshot = funds ?? retained;
+  if (!snapshot)
     return (
       <Surface header={{ title: "Public funds" }}>
         <p className="fin-public-funds__term">{termLabel}</p>
         <p role="status">Public funds could not load. Reload Finances to try again.</p>
-        <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={retryFunds ?? (() => window.location.reload())}
+        >
           Reload Finances
         </Button>
       </Surface>
     );
-  return <FundsEditor key={funds.termId} funds={funds} termLabel={termLabel} />;
+  return (
+    <FundsEditor
+      funds={snapshot}
+      termLabel={termLabel}
+      unavailable={funds === null}
+      retryFunds={retryFunds}
+    />
+  );
 }
 
 // Postgres can issue distinct edit stamps within one JavaScript millisecond.
@@ -59,7 +98,17 @@ function newerSnapshot(current: PublicFundsEditor, incoming: PublicFundsEditor) 
   return fraction(incoming.updatedAt) < fraction(current.updatedAt) ? current : incoming;
 }
 
-function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel: string }) {
+function FundsEditor({
+  funds,
+  termLabel,
+  unavailable,
+  retryFunds,
+}: {
+  funds: PublicFundsEditor;
+  termLabel: string;
+  unavailable: boolean;
+  retryFunds?: () => void;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [latest, setLatest] = useState(funds);
@@ -90,7 +139,8 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
     setSuccess(false);
     setError(null);
   }
-  const reload = staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
+  const reload =
+    unavailable || staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
 
   const fieldErrors = error?.fieldErrors;
   const manual = draft.spentMode === "manual";
@@ -183,7 +233,22 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
           {staleDraft ? " The saved amounts have changed." : ""}
         </p>
       ) : null}
-      {open ? null : reload && !staleDraft ? (
+      {unavailable ? (
+        <>
+          <p role="alert">
+            Public funds could not load. Any unsaved edits are kept. Retry loading to verify the
+            saved amounts.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            onClick={retryFunds ?? requestReload}
+          >
+            Retry loading public funds
+          </Button>
+        </>
+      ) : open ? null : reload && !staleDraft ? (
         <p role="alert">
           Saved amounts could not be confirmed. Open the editor to reload Finances.
         </p>
@@ -202,7 +267,7 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
           <form action={submit} noValidate>
             <input type="hidden" name="termId" value={base.termId} />
             <input type="hidden" name="updatedAt" value={base.updatedAt} />
-            <fieldset className="fin-public-funds__fields" disabled={pending}>
+            <fieldset className="fin-public-funds__fields" disabled={pending || unavailable}>
               {AMOUNTS.map(([name, label]) => (
                 <TextField
                   key={name}
@@ -256,7 +321,10 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
                 </>
               ) : (
                 <p className="fin-public-funds__total">
-                  Published expenses <strong>{formatMoney(latest.publishedSpentCents)}</strong>
+                  Published expenses{" "}
+                  <strong>
+                    {unavailable ? "Unavailable" : formatMoney(latest.publishedSpentCents)}
+                  </strong>
                 </p>
               )}
             </fieldset>
@@ -267,7 +335,7 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
               </output>
             </p>
             {negative ? <p role="alert">{NEGATIVE_PUBLIC_BALANCE}</p> : null}
-            {pending ? null : staleDraft ? (
+            {pending || unavailable ? null : staleDraft ? (
               <p role="alert">
                 Public funds changed while you were editing. Your edits are kept. Reload Finances to
                 review the latest amounts.
@@ -275,12 +343,12 @@ function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel
             ) : error ? (
               <p role="alert">{error.message}</p>
             ) : null}
-            {success ? <p role="status">Public funds saved.</p> : null}
+            {success && !unavailable ? <p role="status">Public funds saved.</p> : null}
             <div className="fin-public-funds__actions">
               <Button type="submit" variant="primary" disabled={pending || negative || reload}>
                 {pending ? "Saving…" : "Save public funds"}
               </Button>
-              {reload && !pending ? (
+              {reload && !unavailable && !pending ? (
                 <Button type="button" variant="secondary" onClick={requestReload}>
                   Reload Finances
                 </Button>

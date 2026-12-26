@@ -568,8 +568,9 @@ export function ClearanceWorkspace({
         </p>
       )}
       <p className="clearance-desk__hint">
-        Find a student, check their requirements, then save your sign-off and move to the next
-        student.
+        {selected && mustRefresh
+          ? "This student needs a status check before a new decision. Select another student to continue."
+          : "Find a student, check their requirements, then save your sign-off and move to the next student."}
       </p>
       {uncertainIds.size > 0 && (
         <div className="clearance-desk__recovery" role="group" aria-label="Unconfirmed saves">

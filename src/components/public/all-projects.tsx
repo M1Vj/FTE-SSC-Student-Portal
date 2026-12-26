@@ -191,7 +191,7 @@ export function AllProjects({
                       ))}
                   </div>
                   <h2>{title}</h2>
-                  <p>{project.summary}</p>
+                  <p className="all-projects-summary">{project.summary}</p>
                   {viewable ? (
                     <Link
                       className="all-projects-link"

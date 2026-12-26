@@ -143,7 +143,7 @@ test("Given a drag, the track follows 1:1, cancels safely, and suppresses the re
   page,
 }) => {
   await ready(page, 390);
-  const result = await page.locator("#projectRail").evaluate((rail) => {
+  const result = await page.locator("#projectRail").evaluate(async (rail) => {
     const track = rail.firstElementChild!;
     const x = () => new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
     const start = x();
@@ -160,13 +160,15 @@ test("Given a drag, the track follows 1:1, cancels safely, and suppresses the re
       );
     pointer("pointerdown", 280, 100);
     pointer("pointermove", 230, 100);
+    await new Promise(requestAnimationFrame);
     const first = x();
     pointer("pointermove", 180, 100);
+    await new Promise(requestAnimationFrame);
     const second = x();
     pointer("pointercancel", 180, 100);
     const releaseClickAllowed = rail
       .querySelector("article[data-active='true'] a")!
-      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     return { start, first, second, releaseClickAllowed };
   });
   expect(result.first - result.start).toBeCloseTo(-50, 1);

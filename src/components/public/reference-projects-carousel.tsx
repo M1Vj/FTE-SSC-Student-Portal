@@ -22,7 +22,7 @@ import type { PublicProjectCard } from "@/domain/amount-masking";
 import { PublicMoney } from "./public-money";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
-import { createProjectCarouselMotion } from "./project-carousel-motion";
+import { createProjectCarouselMotion, projectDragClickSuppressed } from "./project-carousel-motion";
 import "../../../styles/reference-projects-carousel.css";
 
 export type TermProjectPublication = PublicProjectCard & { coverSrc?: string };
@@ -604,6 +604,8 @@ export function ReferenceProjectsCarousel({
           aria-keyshortcuts={visible.length > 1 ? "ArrowLeft ArrowRight" : undefined}
           data-step={step}
           onPointerDown={(event) => {
+            // A new pointer sequence cannot be the release click from the last drag.
+            suppressClickRef.current = 0;
             if (event.button === 0 && visible.length > 1)
               drag.current = {
                 id: event.pointerId,
@@ -617,7 +619,10 @@ export function ReferenceProjectsCarousel({
           }}
           onDragStart={(event) => event.preventDefault()}
           onClickCapture={(event) => {
-            if (performance.now() < suppressClickRef.current) {
+            if (
+              projectDragClickSuppressed(event.detail, performance.now(), suppressClickRef.current)
+            ) {
+              suppressClickRef.current = 0;
               event.preventDefault();
               event.stopPropagation();
               return;

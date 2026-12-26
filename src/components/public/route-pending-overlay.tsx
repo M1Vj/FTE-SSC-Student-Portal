@@ -18,7 +18,7 @@ const FALLBACK_EVENT = "fte-route-fallback-change";
 let fallbackCount = 0;
 
 export type SemesterNavigation = (href: string, label: string) => void;
-type SemesterRequest = { href: string; label: string; target: string };
+type RouteRequest = { href: string; label?: string; target: string };
 
 export function scheduleRoutePendingReveal(reveal: () => void) {
   return window.setTimeout(reveal, DELAY_MS);
@@ -37,6 +37,15 @@ export function shouldStartRoutePending(href: string, from: URL) {
     target.pathname !== from.pathname ||
     target.searchParams.toString() !== from.searchParams.toString()
   );
+}
+
+export function ordinaryRouteRequest(href: string, from: URL): RouteRequest | null {
+  if (!shouldStartRoutePending(href, from)) return null;
+  const destination = new URL(href, from);
+  return {
+    href: destination.href,
+    target: routeKey(destination.pathname, destination.searchParams.toString()),
+  };
 }
 
 function LoaderArtwork({ label }: { label?: string }) {
@@ -76,7 +85,7 @@ export function RouteLoadingFallback() {
   );
 }
 
-type LoadingContext = { request: SemesterRequest | null; label?: string };
+type LoadingContext = { request: RouteRequest | null; label?: string };
 
 function SlowNavigation({ request, label }: LoadingContext) {
   const router = useRouter();
@@ -184,7 +193,7 @@ export function createRoutePendingController({
   reducedMotion: () => boolean;
   setPhase: (next: RoutePendingPhase | ((value: RoutePendingPhase) => RoutePendingPhase)) => void;
   getFallbackCount: () => number;
-  setRequest?: (request: SemesterRequest | null) => void;
+  setRequest?: (request: RouteRequest | null) => void;
 }) {
   let origin: string | null = null;
   let target: string | null = null;
@@ -215,7 +224,7 @@ export function createRoutePendingController({
     setRequest?.(null);
     if (getFallbackCount() === 0) hide();
   };
-  const start = (from: string, request?: SemesterRequest) => {
+  const start = (from: string, request?: RouteRequest) => {
     origin = from;
     target = request?.target ?? null;
     setRequest?.(request ?? null);
@@ -252,7 +261,7 @@ export function RoutePendingIndicator({
   const searchParams = useSearchParams();
   const current = routeKey(pathname, searchParams.toString());
   const [phase, setPhase] = useState<RoutePendingPhase>("hidden");
-  const [request, setRequest] = useState<SemesterRequest | null>(null);
+  const [request, setRequest] = useState<RouteRequest | null>(null);
   const [fallback, setFallback] = useState(false);
   const controllerRef = useRef<ReturnType<typeof createRoutePendingController> | null>(null);
 
@@ -303,8 +312,9 @@ export function RoutePendingIndicator({
       const target = anchor.getAttribute("target");
       if (target && target !== "_self") return;
       const from = new URL(window.location.href);
-      if (!shouldStartRoutePending(anchor.getAttribute("href") ?? "", from)) return;
-      controller.start(routeKey(from.pathname, from.searchParams.toString()));
+      const next = ordinaryRouteRequest(anchor.getAttribute("href") ?? "", from);
+      if (!next) return;
+      controller.start(routeKey(from.pathname, from.searchParams.toString()), next);
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener(FALLBACK_EVENT, onFallback);

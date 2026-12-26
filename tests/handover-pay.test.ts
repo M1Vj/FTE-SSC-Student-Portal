@@ -271,25 +271,30 @@ describe.skipIf(!jsdomModule)("student recovery in a synthetic DOM", () => {
     },
   );
 
-  it.each([{ paymentStatus: "Cancelled" }, { verifiedAt: null }, { lines: [] }])(
-    "an unusable receipt cannot unlock printing, but a valid retry can (%j)",
-    async (patch) => {
-      await mount(createElement(ReceiptView, { reference: submission.reference }));
-      field("studentId").value = "SYNTHETIC";
-      vi.stubGlobal(
-        "fetch",
-        vi
-          .fn()
-          .mockResolvedValueOnce(Response.json({ receipt: { ...receipt, ...patch } }))
-          .mockResolvedValueOnce(Response.json({ receipt })),
-      );
-      await act(async () => submit());
-      expect(host.textContent).toContain("unavailable");
-      expect(host.textContent).not.toContain("Print or save as PDF");
-      await act(async () => submit());
-      expect(host.textContent).toContain("Print or save as PDF");
-    },
-  );
+  it.each([
+    { paymentStatus: "Cancelled" },
+    { verifiedAt: null },
+    { lines: [] },
+    { lines: [{ ...receipt.lines[0]!, quantity: 2 }] },
+    { totalCents: receipt.totalCents + 1 },
+    { name: "Unmasked student" },
+    { studentId: "UNMASKED" },
+  ])("an unusable receipt cannot unlock printing, but a valid retry can (%j)", async (patch) => {
+    await mount(createElement(ReceiptView, { reference: submission.reference }));
+    field("studentId").value = "SYNTHETIC";
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ receipt: { ...receipt, ...patch } }))
+        .mockResolvedValueOnce(Response.json({ receipt })),
+    );
+    await act(async () => submit());
+    expect(host.textContent).toContain("unavailable");
+    expect(host.textContent).not.toContain("Print or save as PDF");
+    await act(async () => submit());
+    expect(host.textContent).toContain("Print or save as PDF");
+  });
 
   it("clears the displayed payment and receipt link when the student edits the lookup", async () => {
     await mount(createElement(StatusLookup));

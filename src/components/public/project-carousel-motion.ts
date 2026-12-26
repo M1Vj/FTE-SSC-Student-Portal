@@ -58,6 +58,11 @@ export function projectSwipeStep(delta: number, velocity: number, stride: number
   return Math.round(-(delta + velocity * 120) / Math.max(1, stride));
 }
 
+// Native keyboard and assistive activation may produce clicks with detail 0.
+export function projectDragClickSuppressed(detail: number, now: number, until: number) {
+  return detail > 0 && now < until;
+}
+
 type Card = {
   index: number;
   node: HTMLElement;
@@ -217,7 +222,11 @@ export function createProjectCarouselMotion(
       if (link && link.tabIndex !== tabIndex) link.tabIndex = tabIndex;
     });
     syncDisclosure();
-    if (focused && focused.dataset.active !== "true") {
+    if (
+      focused &&
+      focused.dataset.active !== "true" &&
+      (document.activeElement === focusedElement || document.activeElement === document.body)
+    ) {
       const selectedCard = cards.find(({ node }) => node.dataset.active === "true");
       const target =
         focusedElement?.matches(".project-card-title-link") && selectedCard?.link
@@ -251,9 +260,10 @@ export function createProjectCarouselMotion(
       pinned.delete(layer);
     });
   const cancel = () => {
-    segment?.animation.cancel();
-    segment?.cards.forEach((a) => a.cancel());
+    const current = segment;
     segment = null;
+    current?.animation.cancel();
+    current?.cards.forEach((a) => a.cancel());
     unpin();
   };
   const finish = () => {
@@ -311,7 +321,12 @@ export function createProjectCarouselMotion(
     };
   };
   const retarget = () => {
-    if (reduced.matches) {
+    if (
+      reduced.matches ||
+      typeof track.animate !== "function" ||
+      cards.some(({ node }) => typeof node.animate !== "function") ||
+      typeof DOMMatrixReadOnly !== "function"
+    ) {
       dragX = null;
       dragSnapshot = null;
       rail.scrollLeft = 0;
@@ -369,7 +384,7 @@ export function createProjectCarouselMotion(
       : PROJECT_STEP_DURATION_MS;
     const easing = PROJECT_STEP_EASE;
     busy(true);
-    const timelineTime = document.timeline.currentTime;
+    const timelineTime = document.timeline?.currentTime;
     const timelineStart = (typeof timelineTime === "number" ? timelineTime : performance.now()) - 1;
     const animation = track.animate(
       [{ transform: translateTrack(fromX) }, { transform: translateTrack(toX) }],
@@ -433,7 +448,10 @@ export function createProjectCarouselMotion(
       .then(() => {
         if (segment === current) finish();
       })
-      .catch(() => undefined);
+      .catch(() => {
+        // A cancelled current segment still needs a resting layout; obsolete segments do not.
+        if (segment === current) finish();
+      });
     notify();
   };
   const measure = (force = false) => {

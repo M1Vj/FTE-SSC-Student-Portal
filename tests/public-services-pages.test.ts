@@ -103,7 +103,7 @@ describe("public attendance discovery", () => {
         const slug = requested === "historical" ? "historical" : "current";
         return {
           state: "ready",
-          term: { slug },
+          term: { slug, isCurrent: slug === "current", publicationStatus: "published" },
           requestedTermFound:
             requested === undefined || requested === "historical" || requested === "current",
           publication: { events: [{ ...published, id: slug, title: `${slug} assembly` }] },
@@ -119,6 +119,9 @@ describe("public attendance discovery", () => {
         await AttendancePage({ searchParams: Promise.resolve(query) }),
       );
       expect(result).toContain(`${selected} assembly`);
+      expect(result).toContain(
+        selected === "historical" ? 'href="/?term=historical">Home</a>' : 'href="/">Home</a>',
+      );
       expect(result).toContain(`/attend/${selected === "historical" ? historicalCode : code}`);
       expect(result).not.toContain(`/attend/${selected === "historical" ? code : historicalCode}`);
       if (notice) expect(result).toContain(notice);

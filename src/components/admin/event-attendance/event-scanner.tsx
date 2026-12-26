@@ -212,6 +212,9 @@ async function scannerRequest<T>(url: string, body?: unknown, admissionId?: stri
     }
     throw new RequestError(authErrorMessage(response.status, data), response.status);
   }
+  if (!response.redirected && response.status === 429 && !isJson) {
+    throw new RequestError("Too many scans. Wait a moment.", 429);
+  }
   if (!response.redirected && response.status >= 500 && !isJson) {
     throw new RequestError("Attendance request failed.", response.status);
   }
@@ -404,7 +407,7 @@ export function EventScanner({
     discardPrompt ||
     clearingBusy ||
     undoBusy ||
-    (mode === "desk" && (query || lookupStatus)),
+    mode === "desk",
   );
   // A running decoder keeps its original callback. Dispatch only to the latest
   // committed session so both the submission and its feedback use that session.
@@ -1592,6 +1595,7 @@ export function EventScanner({
     }
   }
   async function startCamera() {
+    if (mode !== "door") return;
     if (!selection.current || starting.current || scanner.current || !canUseRoster()) return;
     const epoch = cameraEpoch.current;
     const isCurrent = () => canUseRoster() && cameraEpoch.current === epoch;
@@ -2319,6 +2323,11 @@ export function EventScanner({
           ]}
           onChange={(e) => {
             const next = e.target.value as "door" | "desk";
+            if (next === "desk") {
+              scanFrame.current = null;
+              stopCamera();
+              setCameraError("");
+            }
             setMode(next);
             setWalkin(false);
             setWalkinError("");
@@ -2352,13 +2361,15 @@ export function EventScanner({
               </div>
             )}
             <div className="ea-admin-actions">
-              <Button
-                variant={cameraError || (!online && !offlineReady) ? "secondary" : "primary"}
-                onClick={startCamera}
-                disabled={!sessionId || busy || accessDenied}
-              >
-                {cameraError ? "Retry camera" : "Start camera"}
-              </Button>
+              {mode === "door" && (
+                <Button
+                  variant={cameraError || (!online && !offlineReady) ? "secondary" : "primary"}
+                  onClick={startCamera}
+                  disabled={!sessionId || busy || accessDenied}
+                >
+                  {cameraError ? "Retry camera" : "Start camera"}
+                </Button>
+              )}
               <Button
                 variant={cameraError ? "primary" : "secondary"}
                 onClick={findStudent}
@@ -2408,9 +2419,19 @@ export function EventScanner({
         )}
       </div>
       {!camera && queueStatus}
+      {camera && resumeRequired && (
+        <p id="ea-resume-frame-check" className="ea-hint">
+          Remove the previous pass from the camera view. Choose Resume scanning to confirm the frame
+          is clear, then present the next pass.
+        </p>
+      )}
       <div className="ea-admin-actions ea-scanner-quick">
         {camera && resumeRequired && (
-          <Button variant="primary" onClick={() => setResumeRequired(false)}>
+          <Button
+            variant="primary"
+            aria-describedby="ea-resume-frame-check"
+            onClick={() => setResumeRequired(false)}
+          >
             Resume scanning
           </Button>
         )}
@@ -2589,8 +2610,10 @@ export function EventScanner({
             <Button type="submit" disabled={searching || walkinBusy || accessDenied}>
               Search registrations
             </Button>
-            {camera && mode === "desk" && query && (
-              <p className="ea-hint">Clear the search field to resume camera scanning.</p>
+            {mode === "desk" && (
+              <p className="ea-hint">
+                To scan a QR pass, switch to Door scanning and start the camera.
+              </p>
             )}
           </form>
           <p role="status">
