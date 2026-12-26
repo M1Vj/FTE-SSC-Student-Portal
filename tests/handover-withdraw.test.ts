@@ -44,6 +44,7 @@ describe("public document withdrawal", () => {
         case "/rest/v1/rpc/public_uploaded_documents":
           return eligibility();
         case "/rest/v1/rpc/admin_document_download_ready":
+          expect(JSON.parse(init.body as string)).toEqual({ p_path: id + ".pdf" });
           return Response.json(ready());
         case `/storage/v1${path}`:
           return sign();
@@ -84,12 +85,44 @@ describe("public document withdrawal", () => {
       expect(withdrawn.status).toBe(404);
       expect(withdrawn.headers.get("location")).toBeNull();
       expect(withdrawn.headers.get("cache-control")).toContain("no-store");
-      expect(ready).toHaveBeenCalledTimes(1);
+      expect(ready).toHaveBeenCalledTimes(2);
       expect(sign).toHaveBeenCalledTimes(1);
       expect((await download(section)).status).toBe(307);
-      expect(eligibility).toHaveBeenCalledTimes(4);
+      expect(eligibility).toHaveBeenCalledTimes(6);
     },
   );
+
+  it.each(["projects", "meetings", "finances"])(
+    "withholds the %s redirect if publication is withdrawn while signing",
+    async (section) => {
+      sign.mockImplementationOnce(() => {
+        eligibility.mockReturnValueOnce(Response.json([]));
+        return Response.json({ signedURL: path + "?token=withdrawn" });
+      });
+      const response = await download(section);
+      expect(sign).toHaveBeenCalledOnce();
+      expect(response.status).toBe(404);
+      expect(response.headers.get("location")).toBeNull();
+      expect(await response.text()).not.toContain("withdrawn");
+    },
+  );
+
+  it.each(["outage", "hold", "replacement"])("fails closed after signing on %s", async (fault) => {
+    sign.mockImplementationOnce(() => {
+      if (fault === "hold") ready.mockReturnValueOnce(false);
+      else
+        eligibility.mockReturnValueOnce(
+          fault === "outage"
+            ? new Response(null, { status: 503 })
+            : Response.json([{ ...row, mime: "image/png" }]),
+        );
+      return Response.json({ signedURL: path + "?token=hidden" });
+    });
+    const response = await download("projects");
+    expect(response.status).toBe(fault === "outage" ? 503 : 404);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.text()).not.toContain("token=hidden");
+  });
 
   it("waits for a slow publication check before requesting a signature", async () => {
     const started = Promise.withResolvers<void>();

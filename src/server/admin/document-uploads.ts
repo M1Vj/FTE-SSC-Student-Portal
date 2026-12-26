@@ -123,11 +123,16 @@ function query(scope: Scope, id?: string) {
   return { table, filter };
 }
 
+// Only a definite rejection allows us to discard bytes without reconciling
+// the write. A timeout can leave a transaction running on the server.
+class RejectedUpload extends DocumentError {}
+
 export async function documentRest<T = Row[]>(
   path: string,
   method: string,
   body?: Row,
   ctx?: MutationCtx,
+  reviewedTermId?: string,
 ) {
   const backend = documentBackend();
   const response = await fetch(`${backend.base}/rest/v1/${path}`, {
@@ -137,6 +142,7 @@ export async function documentRest<T = Row[]>(
       ...(body && { "Content-Type": "application/json" }),
       ...(ctx && {
         Prefer: "return=representation",
+        ...(reviewedTermId !== undefined && { "x-admin-current-term": reviewedTermId }),
         "x-admin-actor": encodeHeader(ctx.actor),
         "x-request-id": encodeHeader(ctx.requestId),
         ...(path === "rpc/admin_trash_uploaded_document" ||
@@ -151,6 +157,14 @@ export async function documentRest<T = Row[]>(
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   });
+  if (reviewedTermId !== undefined && response.status === 409) {
+    const failure = await response.json().catch(() => null);
+    if (failure?.code === "PT409" && failure.message === "creation_term_changed")
+      throw new RejectedUpload("The document term has changed. Reload and try again.", "conflict");
+    // A uniqueness or parent constraint failure also proves rollback.
+    if (failure?.code === "23505" || failure?.code === "23503")
+      throw new RejectedUpload("The document change could not be saved.", "upstream_error");
+  }
   if (!response.ok)
     throw new DocumentError("The document change could not be saved.", "upstream_error");
   return (await response.json()) as T;
@@ -205,9 +219,19 @@ export async function listDocuments(scope: Scope, id?: string): Promise<Uploaded
       .map(sandboxDocument);
   const { table, filter } = query(scope, id);
   filter.set("order", "created_at.asc,id.asc");
-  return (await documentRest(`${table}?${filter}`, "GET")).map((row) =>
-    parseRow(row, scope.section),
-  );
+  const rows = await documentRest(`${table}?${filter}`, "GET");
+  if (id && rows.length) {
+    const [row] = rows;
+    if (
+      rows.length !== 1 ||
+      row.id !== id ||
+      row.term_id !== scope.termId ||
+      (scope.section === "projects" && row.project_id !== scope.id) ||
+      (scope.section === "meetings" && row.meeting_id !== scope.id)
+    )
+      throw new DocumentError("The document could not be verified.", "upstream_error");
+  }
+  return rows.map((row) => parseRow(row, scope.section));
 }
 
 export async function findDocument(scope: Scope, id: unknown) {
@@ -314,10 +338,13 @@ export async function saveDocument(
   if (sandbox) {
     // No asynchronous work between the last retry check and inserting metadata.
     const saved = [...sandboxRows.values()].find((row) => row.requestKey === requestKey);
-    if (saved || !sandboxHasDocumentParent(scope)) {
+    if (saved || !sandboxHasDocumentParent(scope, true)) {
       await removeDocumentBytes(documentObjectPath(document));
       if (saved) return verifyRetry(sandboxDocument(saved));
-      throw new DocumentError("The document parent has changed.", "conflict");
+      throw new DocumentError(
+        "The document parent or term has changed. Reload and try again.",
+        "conflict",
+      );
     }
     sandboxRows.set(id, { ...document, scope, requestKey });
     await sandboxAudit(scope, "insert", null, document, ctx);
@@ -342,24 +369,40 @@ export async function saveDocument(
           bytes: document.bytes,
         };
   try {
-    await documentRest(table, "POST", body, ctx);
+    await documentRest(table, "POST", body, ctx, scope.termId);
   } catch (error) {
+    const warn = () =>
+      logger.warn("admin_document_upload_reconciliation_failed", { requestId: ctx.requestId, id });
+    const discard = () => removeDocumentBytes(documentObjectPath(document)).catch(warn);
+    const rejected = error instanceof RejectedUpload;
+    if (rejected) {
+      // This path was freshly reserved. Cleanup must survive a failed retry lookup.
+      await discard();
+      if (error.code === "conflict") throw error;
+    }
     let saved: UploadedDocument | undefined;
     try {
-      const [own] = await listDocuments(scope, id);
-      if (own) return own;
+      if (!rejected) {
+        const [own] = await listDocuments(scope, id);
+        if (own) return own;
+      }
       saved = await findRetry();
-      await removeDocumentBytes(documentObjectPath(document));
     } catch {
-      logger.warn("admin_document_upload_reconciliation_failed", { requestId: ctx.requestId, id });
+      warn();
+      throw error;
     }
-    if (saved) return verifyRetry(saved);
+    if (saved) {
+      // Our own insert may have committed between the two reads.
+      if (!rejected && saved.id !== id) await discard();
+      return verifyRetry(saved);
+    }
+    if (!rejected) warn();
     throw error;
   }
   return document;
 }
 
-export async function signUploadedDocument(document: PublishedDocument) {
+async function requireDownloadReady(document: PublishedDocument) {
   if (
     getDataMode() !== "sandbox" &&
     (await documentRest<boolean>("rpc/admin_document_download_ready", "POST", {
@@ -367,7 +410,27 @@ export async function signUploadedDocument(document: PublishedDocument) {
     })) !== true
   )
     throw new DocumentError("The download is unavailable.", "not_found");
-  return signDocument(document);
+}
+
+export async function signUploadedDocument(
+  document: PublishedDocument,
+  readEligible: () => Promise<PublishedDocument | undefined>,
+) {
+  await requireDownloadReady(document);
+  const url = await signDocument(document);
+  // Signing is a separate storage request. A hold, removal or withdrawal
+  // can arrive while it is in flight. Keep the signature local until checked.
+  await requireDownloadReady(document);
+  const current = await readEligible();
+  if (
+    !current ||
+    current.id !== document.id ||
+    current.type !== document.type ||
+    current.bytes !== document.bytes ||
+    current.name !== document.name
+  )
+    throw new DocumentError("The download is unavailable.", "not_found");
+  return url;
 }
 
 export async function setDocumentVisibility(

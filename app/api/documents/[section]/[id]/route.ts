@@ -15,11 +15,12 @@ export async function GET(
   )
     return documentDownloadFailure(404);
   try {
-    const [document] = await publicUploadedDocuments(section, { id });
+    const readEligible = async () => (await publicUploadedDocuments(section, { id }))[0];
+    const document = await readEligible();
     if (!document) return documentDownloadFailure(404);
     return new Response(null, {
       status: 307,
-      headers: { ...headers, Location: await signUploadedDocument(document) },
+      headers: { ...headers, Location: await signUploadedDocument(document, readEligible) },
     });
   } catch (error) {
     if (error instanceof DocumentError && error.code === "not_found")

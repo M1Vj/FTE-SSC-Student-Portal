@@ -717,7 +717,7 @@ export class SupabaseAdminStore implements AdminStore {
   }
 
   private async request(
-    request: RestRequest & { creationTermId?: string },
+    request: RestRequest & { reviewedTermId?: string },
     signal?: AbortSignal,
   ): Promise<RestResult> {
     const body = request.method === "GET" ? undefined : request.body;
@@ -738,8 +738,8 @@ export class SupabaseAdminStore implements AdminStore {
         ? {
             "x-admin-actor": sanitizeActor(request.ctx.actor),
             "x-request-id": request.ctx.requestId,
-            ...(request.method === "POST" && request.creationTermId !== undefined
-              ? { "x-admin-current-term": request.creationTermId }
+            ...(request.reviewedTermId !== undefined
+              ? { "x-admin-current-term": request.reviewedTermId }
               : {}),
             ...(request.path.startsWith("rpc/admin_hard_delete")
               ? { "x-admin-storage-origin": new URL(this.baseUrl).origin }
@@ -1599,7 +1599,7 @@ export class SupabaseAdminStore implements AdminStore {
     const result = await this.request({
       path: "expenses?select=*",
       method: "POST",
-      creationTermId: termId,
+      reviewedTermId: termId,
       body: {
         receipt: checked.value.receipt,
         council_id: "fte-ssc",
@@ -1715,20 +1715,30 @@ export class SupabaseAdminStore implements AdminStore {
       });
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== termId)
-      return fail("conflict", "The academic term changed. The expense was not published.");
+    const termConflict = () =>
+      fail("conflict", "The academic term changed. Reload and review before publishing.");
+    if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== termId) return termConflict();
     // Lane DAL2 item E1: publishing carries the rendered version so a stale
     // publish conflicts instead of overwriting.
     if (!versionProvided(ctx)) return missingVersion();
     const result = await this.request({
       path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(checkedReceipt.value)}&status=eq.Approved&select=*`,
       method: "PATCH",
+      reviewedTermId: termId,
       body: { status: "Published", posted_on: manilaTodayISO() },
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
+    if (!result.ok) {
+      if (
+        result.status === 409 &&
+        isRecord(result.data) &&
+        result.data.code === "PT409" &&
+        result.data.message === "creation_term_changed"
+      )
+        return termConflict();
       return fail("upstream_error", "Expense could not be published. Contact the administrator.");
+    }
     const row = oneRow(result.data);
     if (!row) {
       if (isVersionConflict(result.data, ctx)) {
@@ -1905,7 +1915,7 @@ export class SupabaseAdminStore implements AdminStore {
     const result = await this.request({
       path: "official_records?select=*",
       method: "POST",
-      creationTermId: termId,
+      reviewedTermId: termId,
       body,
       prefer: "return=representation",
       ctx,

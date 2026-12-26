@@ -496,8 +496,10 @@ export function sandboxDocumentParent(
   return meeting && meetingStatus(meeting.date) === "Held" ? meeting.title : null;
 }
 
-export function sandboxHasDocumentParent(scope: DocumentScope): boolean {
+export function sandboxHasDocumentParent(scope: DocumentScope, requireCurrent = false): boolean {
   const state = getState();
+  if (requireCurrent && pickCurrentTerm(state.terms, manilaTodayISO())?.id !== scope.termId)
+    return false;
   if (scope.section === "finances") return state.terms.some(({ id }) => id === scope.termId);
   const entities = sandboxTermEntities(state, scope.termId);
   return (
