@@ -221,6 +221,7 @@ export function ClearanceWorkspace({
   }, [manualRequirement, busy, mustRefresh, error]);
   const visible = useMemo(() => filterClearanceQueue(items, query, filter), [items, query, filter]);
   const selected = visible.find((item) => item.id === selectedId);
+  const fenceMessage = selected && !activity && !notice && fenceMessages[selectedId];
   const select = (id: string, reveal = false) => {
     if (lock.current) return false;
     if (
@@ -559,12 +560,15 @@ export function ClearanceWorkspace({
           <span>sign-offs on this page</span>
         </div>
       </header>
-      {/* The current action already announces its progress or outcome. */}
-      {selected && !activity && !notice && !error && fenceMessages[selectedId] && (
-        <p role="status" className="clearance-desk__banner">
-          {fenceMessages[selectedId]}
-        </p>
-      )}
+      {/* A failed read announces its error. Keep the case guidance available without a second alert. */}
+      {fenceMessage &&
+        (error ? (
+          <p className="clearance-desk__banner">{fenceMessage}</p>
+        ) : (
+          <p role="status" className="clearance-desk__banner">
+            {fenceMessage}
+          </p>
+        ))}
       {preview && (
         <p className="clearance-desk__banner">
           Interactive preview · Fictional students only. No official clearance or saved student

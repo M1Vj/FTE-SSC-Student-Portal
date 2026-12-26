@@ -187,6 +187,48 @@ describe.skipIf(!jsdomModule)("clearance desk focus and draft recovery", () => {
     expect(desk.onAdmit).toHaveBeenCalledOnce();
   });
 
+  it("keeps the pending explanation visible through a failed read and rechecks only that student", async () => {
+    const desk = await readyDesk();
+    await click(review());
+    await click(button("Sign off"));
+    await act(async () => root.render(null));
+    await desk.render();
+    desk.onInspectFence.mockClear();
+    desk.onRefresh.mockClear();
+    const pending = () =>
+      [...document.querySelectorAll(".clearance-desk__banner")].filter((p) =>
+        p.textContent?.includes("still awaiting confirmation"),
+      );
+    await click(button("Refresh status"));
+    expect(desk.onInspectFence).toHaveBeenCalledExactlyOnceWith("one");
+    expect(desk.onRefresh).not.toHaveBeenCalled();
+    expect(announcements()).toEqual([expect.stringContaining("Status could not be refreshed")]);
+    expect(pending()).toHaveLength(1);
+    expect(pending()[0].textContent).toContain("Please do not submit it again");
+    expect(pending()[0].closest('[role="status"], [role="alert"], [aria-live]')).toBeNull();
+    expect(review().disabled).toBe(true);
+    await selectStudent("Synthetic two");
+    expect(pending()).toHaveLength(0);
+    expect(announcements()).toEqual([]);
+    await click(review());
+    expect(button("Sign off").disabled).toBe(false);
+    await selectStudent("Synthetic one");
+    expect(pending()).toHaveLength(1);
+    expect(announcements()).toEqual([expect.stringContaining("still awaiting confirmation")]);
+    expect(review().disabled).toBe(true);
+    expect(button("Sign off").disabled).toBe(true);
+
+    // The original admitted request finishes on the server, without another desk submission.
+    await app.onSign(desk.onSign.mock.calls[0][0]);
+    await click(button("Refresh status"));
+    expect(desk.onInspectFence.mock.calls).toEqual([["one"], ["one"]]);
+    expect(desk.onRefresh).toHaveBeenCalledExactlyOnceWith("one");
+    expect(pending()).toHaveLength(0);
+    expect(announcements()).toEqual([expect.stringContaining("Current save status checked")]);
+    expect(desk.onSign).toHaveBeenCalledOnce();
+    expect(desk.onAdmit).toHaveBeenCalledOnce();
+  });
+
   it("rejects another student's refresh and keeps the failed case locked until its own read", async () => {
     const desk = await readyDesk();
     const other = await app.onRefresh("two");

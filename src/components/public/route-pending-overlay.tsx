@@ -86,8 +86,10 @@ export function RouteLoadingFallback() {
   );
 }
 
+type PendingRoute = RouteRequest & { source: string; sourceId?: string };
+
 type LoadingContext = {
-  request: RouteRequest | null;
+  request: PendingRoute | null;
   label?: string;
   terms?: readonly AcademicTerm[];
 };
@@ -95,6 +97,7 @@ type LoadingContext = {
 function SlowNavigation({ request, label, terms }: LoadingContext) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
+  const [waits, setWaits] = useState(0);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -103,7 +106,16 @@ function SlowNavigation({ request, label, terms }: LoadingContext) {
       window.clearTimeout(timer);
       if (dialog.open) dialog.close();
     };
-  }, [request]);
+  }, [request, waits]);
+
+  const current = new URL(window.location.href);
+  const term = publishedRouteTerm(
+    current.searchParams.getAll("term"),
+    terms ?? [],
+    current.pathname,
+  );
+  const home = publicCanonical("/", term);
+  const atHome = !request && current.pathname + current.search === home;
 
   const committed = (url: URL) =>
     !request || request.target === routeKey(url.pathname, url.searchParams.toString());
@@ -113,11 +125,19 @@ function SlowNavigation({ request, label, terms }: LoadingContext) {
       // Supersede the push without leaving the current form or popping an unrelated entry.
       router.replace(url.href, { scroll: false });
       cancelRoutePendingNavigation();
-    } else if (window.history.length > 1) {
-      window.history.back();
+    } else if (request) {
+      // Only traverse to the exact entry we left. A replace or an intervening push
+      // can put a completely different page immediately behind this one.
+      const entry = window.navigation?.currentEntry;
+      const previous = entry && window.navigation.entries()[entry.index - 1];
+      if (request.sourceId && previous?.id === request.sourceId && previous.url === request.source)
+        window.history.back();
+      else window.location.replace(request.source);
+    } else if (atHome) {
+      // There is no earlier route to recover, and loading this URL again is Retry.
+      setWaits((count) => count + 1);
     } else {
-      const term = publishedRouteTerm(url.searchParams.getAll("term"), terms ?? [], url.pathname);
-      window.location.replace(publicCanonical("/", term));
+      window.location.replace(home);
     }
   }
 
@@ -143,7 +163,7 @@ function SlowNavigation({ request, label, terms }: LoadingContext) {
         Retry
       </button>
       <button type="button" onClick={back}>
-        Back
+        {atHome ? "Keep waiting" : "Back"}
       </button>
     </dialog>
   );
@@ -270,7 +290,7 @@ export function RoutePendingIndicator({
   const searchParams = useSearchParams();
   const current = routeKey(pathname, searchParams.toString());
   const [phase, setPhase] = useState<RoutePendingPhase>("hidden");
-  const [request, setRequest] = useState<RouteRequest | null>(null);
+  const [request, setRequest] = useState<PendingRoute | null>(null);
   const [fallback, setFallback] = useState(false);
   const controllerRef = useRef<ReturnType<typeof createRoutePendingController> | null>(null);
 
@@ -294,7 +314,15 @@ export function RoutePendingIndicator({
     const controller = createRoutePendingController({
       reducedMotion: () => reduced.matches,
       setPhase,
-      setRequest,
+      // Capture the actual document URL at the start, never a referrer or a return query.
+      setRequest: (next) =>
+        setRequest(
+          next && {
+            ...next,
+            source: window.location.href,
+            sourceId: window.navigation?.currentEntry?.id,
+          },
+        ),
       getFallbackCount: () => fallbackCount,
     });
     controllerRef.current = controller;

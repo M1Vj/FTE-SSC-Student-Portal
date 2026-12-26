@@ -175,6 +175,86 @@ describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () 
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  // JSDOM has no Navigation API. Model the entries independently of history.length.
+  function entries(...urls: string[]) {
+    const list = urls.map((url, index) => ({ url, index, id: String(index) }));
+    Object.defineProperty(win, "navigation", {
+      configurable: true,
+      value: { currentEntry: list.at(-1), entries: () => list },
+    });
+  }
+
+  function committedBack() {
+    const back = vi.spyOn(win.history, "back").mockImplementation(() => {});
+    const replace = vi.fn();
+    const action = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Back")!;
+    vi.stubGlobal("window", {
+      history: win.history,
+      navigation: win.navigation,
+      location: { href: win.location.href, replace },
+    });
+    try {
+      act(() => action.click());
+    } finally {
+      vi.stubGlobal("window", win);
+    }
+    expect(back).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    return replace;
+  }
+
+  it.each(["https://other.invalid/", "https://synthetic.invalid/admin", null])(
+    "uses the published board after direct load or refresh with previous entry %s",
+    (previous) => {
+      win.history.pushState(null, "", `/events?term=${past}&next=//other.invalid`);
+      expect(win.history.length).toBeGreaterThan(1);
+      if (previous) entries(previous, win.location.href);
+      render(true);
+      tick(150);
+      tick(8_000);
+      expect(committedBack()).toHaveBeenCalledExactlyOnceWith(`/?term=${past}`);
+    },
+  );
+
+  it.each(["replace", "intervening entry", "no Navigation API"])(
+    "returns to the captured filtered list after a committed link with %s",
+    (mode) => {
+      const prior = win.location.href;
+      win.history.pushState(null, "", `/projects?term=${past}&filter=ongoing#results`);
+      const source = win.location.href;
+      if (mode !== "no Navigation API") entries(prior, source);
+      render();
+      const link = document.body.appendChild(document.createElement("a"));
+      link.href = `/projects/project-basa?term=${past}`;
+      link.addEventListener("click", (event) => event.preventDefault());
+      act(() => link.click());
+      if (mode === "intervening entry") win.history.pushState(null, "", "/events");
+      if (mode === "replace") win.history.replaceState(null, "", link.href);
+      else win.history.pushState(null, "", link.href);
+      if (mode === "replace") entries(prior, win.location.href);
+      if (mode === "intervening entry")
+        entries(prior, source, new URL("/events", source).href, win.location.href);
+      render(true);
+      tick(150);
+      tick(8_000);
+      expect(retry().reload).toHaveBeenCalledOnce();
+      expect(committedBack()).toHaveBeenCalledExactlyOnceWith(source);
+    },
+  );
+
+  it("can wait on the canonical board without replacing it with itself or losing Retry", () => {
+    win.history.replaceState(null, "", `/?term=${past}#projects`);
+    render(true);
+    tick(150);
+    tick(8_000);
+    const wait = dialog()!.querySelectorAll("button")[1]!;
+    expect(wait.textContent).toBe("Keep waiting");
+    act(() => wait.click());
+    expect(dialog()).toBeNull();
+    tick(8_000);
+    expect(retry().reload).toHaveBeenCalledOnce();
+  });
+
   it("lets Escape supersede an uncommitted semester change without leaving the form", () => {
     win.history.replaceState(null, "", `/attendance?term=${past}`);
     render();
@@ -208,11 +288,14 @@ describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () 
   });
 
   it("keeps recovery across commit until the last streamed fallback resolves", () => {
+    const source = win.location.href;
+    entries(source);
     render();
     act(() => navigation.current!(href, label));
     tick(150);
     tick(6_000);
     win.history.pushState(null, "", href);
+    entries(source, win.location.href);
     render(true);
     tick(2_000);
     expect(dialog()?.textContent).toContain(label);
