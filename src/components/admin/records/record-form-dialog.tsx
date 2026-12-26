@@ -117,7 +117,11 @@ function RecordForm({
         return {
           ok: false,
           checkRequired: Boolean(submitted.current),
-          error: { code: "conflict", message: "The term changed. Check the original save again." },
+          error: {
+            code: "conflict",
+            message:
+              "Your save reply arrived after this form changed. Your draft is kept. Check the original save before trying again.",
+          },
         };
       }
       if (formData === "clear") {
