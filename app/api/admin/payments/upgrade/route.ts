@@ -11,6 +11,7 @@ import { revalidateAfterPaymentChange } from "@/server/admin/revalidate";
 import { getSubmission, getPayable, paymentBackend } from "@/server/payments/store";
 import {
   collectionReport,
+  remittanceScope,
   changeCollection,
   readDelivery,
   upgradeSandbox,
@@ -36,7 +37,7 @@ function reportFilter(params: URLSearchParams): ReportFilter {
 }
 export async function GET(request: Request) {
   try {
-    await paymentAdmin(request);
+    const actor = await paymentAdmin(request);
     const url = new URL(request.url);
     if (url.searchParams.has("submissionId")) {
       const s = await getSubmission(id(url.searchParams.get("submissionId")));
@@ -75,7 +76,11 @@ export async function GET(request: Request) {
         },
       );
     return Response.json(
-      { ...data, separationNote: PAYMENTS_SEPARATION_NOTE },
+      {
+        ...data,
+        remittanceScope: remittanceScope(actor, data.payable.id),
+        separationNote: PAYMENTS_SEPARATION_NOTE,
+      },
       { headers: PAYMENT_HEADERS },
     );
   } catch (error) {

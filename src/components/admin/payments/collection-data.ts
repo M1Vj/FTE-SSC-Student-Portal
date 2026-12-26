@@ -16,6 +16,7 @@ export type CollectionData = {
   version: number;
   roster: RosterStudent[];
   remittances: Remittance[];
+  remittanceScope?: string;
   remittanceCorrections: RemittanceCorrection[];
   audit: CollectionAuditEvent[];
   verifiedCents: number;
@@ -102,7 +103,12 @@ export async function collectionAction(
   const value = await postPayment("/api/admin/payments/upgrade", {
     ...body,
     // Older servers must reject this request instead of silently ignoring the review.
-    action: action === "close" ? "close_checked" : action,
+    action:
+      action === "close"
+        ? "close_checked"
+        : action === "remittance" && "remittanceKey" in body
+          ? "remittance_checked"
+          : action,
     payableId,
     version,
   });
@@ -131,6 +137,7 @@ export async function collectionAction(
     const saved = Array.isArray(records.remittances) && records.remittances.at(-1);
     if (
       !saved?.id ||
+      ("remittanceKey" in body && saved.id !== body.remittanceKey) ||
       saved.amountCents !== requested.amountCents ||
       saved.from !== requested.from ||
       saved.to !== requested.to ||

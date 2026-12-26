@@ -186,6 +186,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   let host: HTMLElement;
   let dom: Window;
   const snapshot = {
+    remittanceScope: "a".repeat(64),
     ...records,
     payable: changed.payable,
     roster: [],
@@ -340,6 +341,150 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body).correction.amountCents).toBe(0);
   });
 
+  async function fillHandover() {
+    await click("Add remittance");
+    await fill('[data-remit-field="from"] input', "Synthetic giver");
+    await fill('[data-remit-field="to"] input', "Synthetic recipient");
+    await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
+    await fill('[data-remit-field="amountCents"] input', "12");
+    await fill('[data-remit-field="notes"] textarea', "Synthetic private note");
+  }
+  async function leave() {
+    await act(async () => root.render(null));
+  }
+
+  it.each(["committed", "pending", "unrelated", "no commit"])(
+    "durable remittance recovery after remount (%s)",
+    async (result) => {
+      let finish!: (value: Response) => void;
+      let body!: { remittanceKey: string; version: number; remittance: Record<string, unknown> };
+      let stored = "";
+      let current: unknown = snapshot;
+      const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+        if (init.method !== "POST") return Response.json(current);
+        body = JSON.parse(String(init.body));
+        stored = JSON.stringify(dom.localStorage);
+        if (result === "pending")
+          return new Promise<Response>((resolve) => {
+            finish = resolve;
+          });
+        throw new TypeError("lost");
+      });
+      vi.stubGlobal("fetch", fetch);
+      await mountCloseout();
+      await fillHandover();
+      await click("Save record");
+      await leave();
+      const advanced = {
+        ...snapshot,
+        version: 4,
+        audit: [{ action: "remittance" }],
+        remittances: [
+          { ...body.remittance, id: result === "unrelated" ? "distinct" : body.remittanceKey },
+        ],
+        remittedCents: 1200,
+        varianceCents: -200,
+      };
+      if (result === "committed" || result === "unrelated") current = advanced;
+      await mountCloseout();
+      expect(button("Add remittance")?.disabled ?? true).toBe(true);
+      expect(button("Check original remittance")).toBeDefined();
+      expect(stored).toContain(body.remittanceKey);
+      expect(stored).not.toMatch(/Synthetic|2025-|@|credentials/i);
+      expect(dom.localStorage.key(0)).toMatch(/^fte:remit:v1:[a-f0-9]{64}$/);
+      expect(Object.keys(dom.localStorage)).toHaveLength(1);
+      expect(JSON.parse(dom.localStorage.getItem(dom.localStorage.key(0)!)!)).toEqual({
+        key: body.remittanceKey,
+        version: 3,
+      });
+      if (result === "pending") {
+        current = advanced;
+        await act(async () =>
+          finish(Response.json({ payable: changed.payable, records: advanced })),
+        );
+        expect(dom.localStorage.length).toBe(1);
+      }
+      await click("Check original remittance");
+      expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
+        "GET",
+        "POST",
+        "GET",
+        "GET",
+      ]);
+      if (result === "committed" || result === "pending") {
+        expect(host.textContent).toMatch(/matching remittance/i);
+        expect(dom.localStorage.length).toBe(0);
+        expect(button("Add remittance").disabled).toBe(false);
+      } else if (result === "unrelated") {
+        expect(host.textContent).not.toMatch(/matching remittance was found/i);
+        expect(button("Add remittance")?.disabled ?? true).toBe(true);
+        await click("I reviewed the other records");
+        expect(button("Add remittance").disabled).toBe(false);
+      } else {
+        expect(button("Add remittance").disabled).toBe(false);
+        await fillHandover();
+        const original = body.remittanceKey;
+        await click("Save record");
+        expect(body.remittanceKey).toBe(original);
+        expect(body.version).toBe(3);
+        expect(fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(2);
+      }
+    },
+  );
+
+  it("durable remittance recovery isolates accounts and cannot retire a newer marker", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...snapshot, remittanceScope: "b".repeat(64) }))
+      .mockResolvedValueOnce(Response.json(snapshot));
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await fillHandover();
+    await click("Save record");
+    await leave();
+    await mountCloseout();
+    expect(button("Add remittance").disabled).toBe(false);
+    expect(button("Check original remittance")).toBeUndefined();
+    await leave();
+    await mountCloseout();
+    expect(button("Check original remittance")).toBeDefined();
+    const slot = dom.localStorage.key(0)!;
+    const newer = JSON.stringify({ key: crypto.randomUUID(), version: 4 });
+    dom.localStorage.setItem(slot, newer);
+    await act(async () => finish(Response.json({ error: "rejected" }, { status: 400 })));
+    expect(dom.localStorage.getItem(slot)).toBe(newer);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("durable remittance recovery blocks a write when storage refuses the marker", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(snapshot))
+      .mockRejectedValueOnce(new Error("unexpected write"));
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await fillHandover();
+    const blocked = vi
+      .spyOn(Object.getPrototypeOf(dom.localStorage), "setItem")
+      .mockImplementation(() => {
+        throw new Error("blocked");
+      });
+    try {
+      await click("Save record");
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(host.textContent).toMatch(/storage/i);
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
   it.each(["matched", "absent", "unavailable", "different", "preexisting", "ambiguous"])(
     "checks the original remittance before permitting a repeat after a lost save (%s)",
     async (result) => {
@@ -388,6 +533,8 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
         if (result !== "matched") save.click();
       });
       expect(fetch).toHaveBeenCalledTimes(2);
+      if (result === "matched")
+        next.remittances[0].id = JSON.parse(fetch.mock.calls[1][1].body).remittanceKey;
       expect(host.textContent).toMatch(/could not be confirmed/i);
       expect(button("Save record")?.disabled ?? true).toBe(true);
       const check = button("Check original remittance");
@@ -513,13 +660,16 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       const fetch = vi
         .fn()
         .mockResolvedValueOnce(Response.json(snapshot))
-        .mockResolvedValueOnce(Response.json({ payable: changed.payable, records: next }))
+        .mockImplementationOnce(async (_url, init) => {
+          row.id = JSON.parse(init.body).remittanceKey;
+          return Response.json({ payable: changed.payable, records: next });
+        })
         .mockResolvedValueOnce(
           kind === "stale"
             ? Response.json(snapshot)
             : { ok: true, status: 200, json: () => new Promise(() => {}) },
         )
-        .mockResolvedValueOnce(Response.json(next));
+        .mockImplementationOnce(async () => Response.json(next));
       vi.stubGlobal("fetch", fetch);
       await mountCloseout();
       await click("Add remittance");

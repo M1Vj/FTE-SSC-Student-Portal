@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { demand, PaymentError, type Payable } from "@/domain/payments";
 import {
   parseRoster,
@@ -147,6 +147,13 @@ function closeReview(input: Record<string, unknown>) {
   );
   return { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents };
 }
+export function remittanceScope(actor: string, payableId: string) {
+  demand(!!actor?.trim(), "Sign in to review this collection.");
+  return createHash("sha256")
+    .update(JSON.stringify(["fte-remittance-v1", actor, payableId]))
+    .digest("hex");
+}
+
 export async function changeCollection(
   id: string,
   requestedAction: string,
@@ -154,7 +161,12 @@ export async function changeCollection(
   actor: string,
   settingsRoster?: RosterStudent[],
 ) {
-  const action = requestedAction === "close_checked" ? "close" : requestedAction;
+  const checked = requestedAction === "remittance_checked";
+  const action = checked
+    ? "remittance"
+    : requestedAction === "close_checked"
+      ? "close"
+      : requestedAction;
   const expectedVersion = input.version;
   demand(
     Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 1,
@@ -162,14 +174,24 @@ export async function changeCollection(
   );
   let value: unknown;
   if (action === "roster") value = settingsRoster ?? rosterOrThrow(parseRoster(input.roster));
-  else if (action === "remittance")
-    value = {
-      ...parseRemittance(input.remittance),
-      id: randomUUID(),
-      actor,
-      recordedAt: new Date().toISOString(),
-    };
-  else if (action === "correct_remittance") {
+  else if (action === "remittance") {
+    const parsed = parseRemittance(input.remittance);
+    const key = checked ? input.remittanceKey : randomUUID();
+    demand(
+      typeof key === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key) &&
+        (!checked || input.remittanceScope === remittanceScope(actor, id)),
+      "Reload this collection before recording a remittance.",
+    );
+    if (checked) {
+      // Bind the absence check to the same version the RPC compares under lock.
+      // Concurrent requests cannot both append, even if both reads saw no key.
+      const records = await collectionRecords(id);
+      if (records.version !== expectedVersion || records.remittances.some((row) => row.id === key))
+        throw new PaymentError("Check the original remittance before recording another.", 409);
+    }
+    value = { ...parsed, id: key, actor, recordedAt: new Date().toISOString() };
+  } else if (action === "correct_remittance") {
     const parsed = parseRemittanceCorrection(input.correction);
     value = {
       ...parsed,

@@ -6,8 +6,9 @@ import { submitPayment, updateSubmission } from "@/server/payments/store";
 import { collectionReport } from "@/server/payments/upgrade-store";
 import { collectionAction } from "@/components/admin/payments/collection-data";
 import { Closeout } from "@/components/admin/payments/closeout";
-import { POST } from "../app/api/admin/payments/upgrade/route";
+import { GET, POST } from "../app/api/admin/payments/upgrade/route";
 
+const actor = vi.hoisted(() => ({ name: "officer" }));
 vi.mock("server-only", () => ({}));
 const remote = vi.hoisted(() => ({ enabled: false }));
 vi.mock("@/lib/supabase/env", () => ({
@@ -19,7 +20,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
 }));
 vi.mock("@/server/payments/http", async (original) => ({
   ...(await original<typeof import("@/server/payments/http")>()),
-  paymentAdmin: async () => "officer",
+  paymentAdmin: async () => actor.name,
 }));
 vi.mock("@/server/admin/revalidate", () => ({ revalidateAfterPaymentChange: vi.fn() }));
 vi.mock("@/server/payments/email", () => ({}));
@@ -351,3 +352,52 @@ it.skipIf(!pglite)(
   },
   15000,
 );
+
+it("durable remittance recovery binds new writes to the authenticated actor and rejects duplicate IDs even at a later version", async () => {
+  const read = async () =>
+    (
+      await GET(new Request("https://example.invalid/api/admin/payments/upgrade?payableId=" + p.id))
+    ).json();
+  const before = await read();
+  const remittanceScope = before.remittanceScope;
+  expect(remittanceScope).toMatch(/^[a-f0-9]{64}$/);
+  actor.name = "second";
+  expect((await read()).remittanceScope).not.toBe(remittanceScope);
+  actor.name = "officer";
+  const attempt = {
+    action: "remittance_checked",
+    remittanceScope,
+    remittanceKey: crypto.randomUUID(),
+    version: before.version,
+    payableId: p.id,
+    remittance: {
+      from: "A",
+      to: "B",
+      amountCents: 1200,
+      notes: "",
+      at: "2025-01-01T01:00:00+08:00",
+    },
+  };
+  for (const bad of [
+    { remittanceScope: "b".repeat(64) },
+    { remittanceKey: "bad" },
+    { remittanceKey: null },
+  ])
+    expect((await post({ ...attempt, ...bad })).ok).toBe(false);
+  const replies = await Promise.all([post(attempt), post(attempt)]);
+  expect(replies.filter((r) => r.ok)).toHaveLength(1);
+  const after = await read();
+  expect(after.remittances).toHaveLength(1);
+  expect(after.remittances[0].id).toBe(attempt.remittanceKey);
+  expect((await post({ ...attempt, version: after.version })).ok).toBe(false);
+  expect(
+    (
+      await post({
+        ...attempt,
+        version: after.version,
+        remittance: { ...attempt.remittance, notes: "changed" },
+      })
+    ).ok,
+  ).toBe(false);
+  expect((await read()).remittances).toEqual(after.remittances);
+});
