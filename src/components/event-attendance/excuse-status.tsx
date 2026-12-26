@@ -1,4 +1,5 @@
 "use client";
+import { attendanceJson } from "./my-attendance";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PublicAttendanceEvent } from "@/domain/event-attendance";
 import type { ExcuseStatus, PublicExcuseDecision } from "@/domain/event-excuses";
@@ -15,12 +16,14 @@ type Receipt = {
   decisions?: PublicExcuseDecision[];
 };
 
+const approval =
+  "If you missed a required session listed below, it counts as Excused. Sessions marked Present or Not required keep that status.";
 const RESULT: Record<ExcuseStatus, { heading: string; body: string }> = {
   Submitted: {
     heading: "Waiting for a decision",
     body: "An officer will review your excuse. Check back later.",
   },
-  Approved: { heading: "Excuse approved", body: "The sessions below are marked Excused." },
+  Approved: { heading: "Excuse approved", body: approval },
   Rejected: { heading: "Excuse rejected", body: "You can appeal once." },
   Appealed: {
     heading: "Appeal sent",
@@ -28,7 +31,7 @@ const RESULT: Record<ExcuseStatus, { heading: string; body: string }> = {
   },
   "Appeal approved": {
     heading: "Appeal approved",
-    body: "The sessions below are marked Excused. This decision is final.",
+    body: `${approval} This decision is final.`,
   },
   "Appeal rejected": { heading: "Appeal rejected", body: "This decision is final." },
 };
@@ -132,9 +135,9 @@ const APPEAL_UNCONFIRMED =
   "We couldn't confirm your appeal. Check your excuse status before trying again.";
 
 async function post(code: string, body: Record<string, unknown>) {
-  let response: Response;
+  let exchange: Awaited<ReturnType<typeof attendanceJson>>;
   try {
-    response = await fetch(`/api/event-attendance/${code}/excuses`, {
+    exchange = await attendanceJson(`/api/event-attendance/${code}/excuses`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ website: "", ...body }),
@@ -146,10 +149,15 @@ async function post(code: string, body: Record<string, unknown>) {
         : "We couldn't reach the server. Check your connection and try again.",
     );
   }
-  const result = await response.json().catch(() => null);
+  const { response, body: result } = exchange;
   if (!response.ok) {
     const message = String(result?.error ?? "");
-    if (body.action === "appeal" && !(typeof result?.error === "string" && message.trim())) {
+    if (
+      body.action === "appeal" &&
+      (response.status >= 500 ||
+        response.status === 408 ||
+        !(typeof result?.error === "string" && message.trim()))
+    ) {
       throw new Error(APPEAL_UNCONFIRMED);
     }
     if (/too many/i.test(message))
@@ -193,6 +201,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [appealOpen, setAppealOpen] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
   const [appealError, setAppealError] = useState("");
   const [draft, setDraft] = useState("");
   const codeRef = useRef<HTMLInputElement>(null);
@@ -212,6 +221,19 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
   const appealButtonRef = useRef<HTMLButtonElement>(null);
   const statementRef = useRef<HTMLTextAreaElement>(null);
   const appealAlertRef = useRef<HTMLParagraphElement>(null);
+  const appealFocus = useRef<"button" | "statement" | "alert" | null>(null);
+
+  useEffect(() => {
+    if (busy || !appealFocus.current) return;
+    const target =
+      appealFocus.current === "button"
+        ? appealButtonRef
+        : appealFocus.current === "statement"
+          ? statementRef
+          : appealAlertRef;
+    appealFocus.current = null;
+    target.current?.focus();
+  }, [appealOpen, appealError, busy]);
 
   useEffect(() => {
     if (!receipt) return;
@@ -231,6 +253,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
     ids.map((id) => event.sessions.find((s) => s.id === id)?.title ?? "Removed session").join(", ");
 
   function discardDraft() {
+    setNeedsCheck(false);
     held.current = null;
     eligible.current = null;
     reentry.current = false;
@@ -301,6 +324,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
           setError("Your lookup details changed. Check status again to see the matching decision.");
         return;
       }
+      setNeedsCheck(false);
       const unchanged =
         studentIdEdits.current === submittedEdit &&
         referenceEdits.current === submittedReferenceEdit;
@@ -337,6 +361,27 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
     setBusy(true);
     setAppealError("");
     try {
+      if (needsCheck) {
+        const current = await post(event.code, {
+          action: "status",
+          reference: receipt.reference,
+          studentId,
+        }).catch(() => null);
+        if (
+          !current ||
+          current.student.studentId !== receipt.student.studentId ||
+          current.sessionIds.length !== receipt.sessionIds.length ||
+          !receipt.sessionIds.every((id) => current.sessionIds.includes(id))
+        )
+          throw new Error(APPEAL_UNCONFIRMED);
+        if (current.status !== "Rejected" || !current.canAppeal) {
+          discardDraft();
+          setReceipt(current);
+          return;
+        }
+        if (!statementRef.current) return;
+        setNeedsCheck(false);
+      }
       const result = await post(event.code, {
         action: "appeal",
         reference: receipt.reference,
@@ -347,6 +392,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
       setReceipt(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
+      if (message === APPEAL_UNCONFIRMED) setNeedsCheck(true);
       if (/only one appeal/i.test(message)) {
         discardDraft();
         setReceipt({ ...receipt, canAppeal: false });
@@ -355,7 +401,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
         setAppealError(
           /appeal.*passed/i.test(message) ? "The time to appeal has passed." : message,
         );
-        requestAnimationFrame(() => appealAlertRef.current?.focus());
+        appealFocus.current = "alert";
       }
     } finally {
       sending.current = false;
@@ -481,7 +527,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                     held.current && sameDraftKey(held.current.key, key) ? held.current.text : "",
                   );
                   setAppealOpen(true);
-                  requestAnimationFrame(() => statementRef.current?.focus());
+                  appealFocus.current = "statement";
                 }}
                 hidden={appealOpen}
               >
@@ -525,9 +571,19 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                     appeal once.
                   </span>
                 </label>
+                {needsCheck && (
+                  <p className="ea-hint" id="ea-appeal-check">
+                    If you select Send appeal again, we’ll check your status first. We’ll only send
+                    if you can still appeal.
+                  </p>
+                )}
                 <div className="ea-excuse-actions">
-                  <button type="submit" disabled={busy}>
-                    {busy ? "Sending…" : "Send appeal"}
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    aria-describedby={needsCheck ? "ea-appeal-check" : undefined}
+                  >
+                    {busy ? (needsCheck ? "Checking status…" : "Sending…") : "Send appeal"}
                   </button>
                   <button
                     type="button"
@@ -536,7 +592,7 @@ function EventExcuseStatusLookup({ event }: { event: PublicAttendanceEvent }) {
                     onClick={() => {
                       setAppealOpen(false);
                       setDraft("");
-                      requestAnimationFrame(() => appealButtonRef.current?.focus());
+                      appealFocus.current = "button";
                     }}
                   >
                     Cancel

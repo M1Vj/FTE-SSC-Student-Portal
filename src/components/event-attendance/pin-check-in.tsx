@@ -1,4 +1,5 @@
 "use client";
+import { attendanceJson } from "./my-attendance";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { sessionOpen, type PublicAttendanceEvent } from "@/domain/event-attendance";
 import {
@@ -21,7 +22,7 @@ type Confirmation = {
   sessionTitle: string;
 };
 const unconfirmed =
-  "We couldn't confirm check-in. Ask an officer to check your attendance record before trying again.";
+  "We couldn't confirm check-in. Your attendance may already be recorded. Ask an officer to check your record.";
 export function PinCheckIn({
   event,
   now,
@@ -72,7 +73,7 @@ export function PinCheckIn({
     sending.current = true;
     setBusy(true);
     try {
-      const response = await fetch(`/api/event-attendance/${event.code}`, {
+      const { response, body } = await attendanceJson(`/api/event-attendance/${event.code}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -86,7 +87,6 @@ export function PinCheckIn({
           website: data.get("website"),
         }),
       });
-      const body = await response.json().catch(() => null);
       if (
         !response.ok ||
         typeof body?.duplicate !== "boolean" ||
@@ -96,7 +96,15 @@ export function PinCheckIn({
         !/^••••.{0,2}$/u.test(body.studentId) ||
         (body.name !== undefined && (typeof body.name !== "string" || !/^.•••$/u.test(body.name)))
       ) {
-        setError(typeof body?.error === "string" && body.error ? body.error : unconfirmed);
+        setError(
+          !response.ok &&
+            response.status < 500 &&
+            response.status !== 408 &&
+            typeof body?.error === "string" &&
+            body.error
+            ? body.error
+            : unconfirmed,
+        );
         return;
       }
       setIdentity(student);
@@ -240,7 +248,11 @@ export function PinCheckIn({
             errorId={/consent checkbox/i.test(error) ? "ea-pin-error" : undefined}
           />
           {!pinError && !formatError && <AttendanceAlert id="ea-pin-error" message={error} />}
-          <button disabled={busy || !sessionId} type="submit">
+          <button
+            disabled={busy || !sessionId}
+            type="submit"
+            aria-describedby={error === unconfirmed ? "ea-pin-error" : undefined}
+          >
             {busy ? "Checking in…" : "Check in"}
           </button>
           <p className="ea-hint">

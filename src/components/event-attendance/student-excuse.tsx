@@ -370,11 +370,24 @@ function EventExcuseForm({
     try {
       if (chosen) {
         setCompressing(true);
-        const { file: processed } = await compressUploadFile(chosen, {
+        const { file: processed, kind } = await compressUploadFile(chosen, {
           maxImageBytes: MAX_COMPRESSED_IMAGE_BYTES,
           maxOutputBytes: MAX_EXCUSE_FILE_BYTES,
         });
-        chosen = processed;
+        // An unchanged PDF keeps the original browser MIME, which can be empty.
+        // Verify the same markers as the upload endpoint before assigning a type.
+        if (kind === "pdf" && processed.type !== "application/pdf") {
+          if (
+            (await processed.slice(0, 5).text()) !== "%PDF-" ||
+            !(await processed.slice(-1024).text()).includes("%%EOF")
+          ) {
+            setFileError("Choose a valid PDF file.");
+            return;
+          }
+          chosen = new File([processed], processed.name, { type: "application/pdf" });
+        } else {
+          chosen = processed;
+        }
         setCompressing(false);
         const outputError = excuseFileError(chosen);
         if (outputError) {

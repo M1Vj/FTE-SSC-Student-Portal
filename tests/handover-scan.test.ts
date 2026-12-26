@@ -37,7 +37,8 @@ const store = vi.hoisted(() => ({
   enqueueAttempt: vi.fn(),
   acknowledgeRetiredDevices: vi.fn(),
   clearOffline: vi.fn(),
-  reserveOfflineScope: vi.fn(),
+  reserveOfflinePreparation: vi.fn(),
+  confirmAttendance: vi.fn(),
   createScannerSession: () => ({
     initialize: async () => true,
     isCurrent: () => true,
@@ -144,7 +145,8 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     store.readOfflineScope.mockResolvedValue(scope);
     store.queuedAttempts.mockResolvedValue(attempts);
-    store.reserveOfflineScope.mockResolvedValue("device");
+    store.reserveOfflinePreparation.mockResolvedValue({ deviceId: "device", attendanceVersion: 0 });
+    store.confirmAttendance.mockResolvedValue(undefined);
     detail.mockImplementation(() =>
       Response.json({
         event: attendance,
@@ -545,6 +547,27 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     expect(document.querySelector("select")!.value).toBe("replacement");
   });
 
+  it("keeps online confirmation after a local marker failure and pauses offline intake", async () => {
+    await scanner();
+    await press("Start camera");
+    store.confirmAttendance.mockRejectedValueOnce(new Error("storage full"));
+    post.mockResolvedValueOnce(
+      Response.json({
+        duplicate: false,
+        record: { id: "one", eventId: "one", sessionId: "s1", student: { studentId: "sample" } },
+      }),
+    );
+    await act(async () => camera.decode!({ data: `FTE1:${"A".repeat(32)}` }));
+    expect(document.querySelector(".ea-scan-recorded")).not.toBeNull();
+    expect(document.body.textContent).toContain("prepare again before scanning offline");
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    vi.setSystemTime(Date.now() + 3000);
+    await act(async () => camera.decode!({ data: `FTE1:${"B".repeat(32)}` }));
+    expect(document.querySelector(".ea-scan-error")?.textContent).toContain("prepare again");
+    expect(store.enqueueAttempt).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("prevents repeat undo and retains the action after an unconfirmed reply", async () => {
     await scanner();
     await press("Start camera");
@@ -553,6 +576,7 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
         duplicate: false,
         record: {
           id: "first",
+          eventId: "one",
           sessionId: "s1",
           student: { studentId: "example" },
         },
@@ -567,9 +591,23 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     });
     expect(post).toHaveBeenCalledTimes(2);
     expect(document.body.textContent).toContain("Undo was not confirmed");
+    expect(store.confirmAttendance).toHaveBeenCalledExactlyOnceWith(
+      "officer",
+      "EV1",
+      expect.objectContaining({ eventId: "one", sessionId: "s1", studentId: "example" }),
+      "recorded",
+      expect.anything(),
+    );
     post.mockResolvedValueOnce(Response.json({ ok: true }));
     await press("Undo last scan");
     expect(document.body.textContent).toContain("Undone: example");
+    expect(store.confirmAttendance).toHaveBeenLastCalledWith(
+      "officer",
+      "EV1",
+      expect.objectContaining({ eventId: "one", sessionId: "s1", studentId: "example" }),
+      "undone",
+      expect.anything(),
+    );
     expect(document.querySelector(".ea-scanner-undo")).toBeNull();
   });
 

@@ -1,4 +1,5 @@
 "use client";
+import { attendanceJson } from "./my-attendance";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { FIELD_LABELS, type PublicAttendanceEvent } from "@/domain/event-attendance";
@@ -37,7 +38,7 @@ export function StudentCheckIn(props: Props) {
 }
 const recoveryProofPattern = /^[A-Za-z0-9_-]{43,86}$/;
 const unconfirmedPass =
-  "We couldn't confirm your registration. Try again in this same browser with the same details, or ask an officer at the attendance desk.";
+  "We couldn't confirm your registration. Use this same browser and your original details to recover your pass, or ask an officer at the attendance desk.";
 
 function isPass(value: unknown): value is PassReceipt {
   if (!value || typeof value !== "object") return false;
@@ -84,6 +85,7 @@ function StudentCheckInForm({
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recoveryKey, setRecoveryKey] = useState<string>();
   const [rejection, setRejection] = useState("");
   const [now, setNow] = useState(initialTime);
   const [canRecover, setCanRecover] = useState(false);
@@ -94,6 +96,7 @@ function StudentCheckInForm({
   const key = `fte-event-pass:${event.code}`;
   const deadline = excuseDeadline({ ...event, roster: [] });
   const { registration, pin, excuse, records } = attendanceActions(event, now);
+  const recovering = !registration || !!recoveryKey;
   const passAvailable = registration || !!receipt || canRecover;
   const available = { registration: passAvailable, pin, excuse };
   const fallback =
@@ -187,7 +190,10 @@ function StudentCheckInForm({
     let credential: string;
     try {
       credential = localStorage.getItem(`${key}:device`) ?? "";
-      if (!registration && !recoveryProofPattern.test(credential)) {
+      if (
+        recovering &&
+        (!recoveryProofPattern.test(credential) || (recoveryKey && recoveryKey !== credential))
+      ) {
         setCanRecover(false);
         setError("The recovery key is unavailable. Ask an officer at the attendance desk.");
         return;
@@ -210,7 +216,7 @@ function StudentCheckInForm({
     sending.current = true;
     setBusy(true);
     try {
-      const response = await fetch(`/api/event-attendance/${event.code}`, {
+      const { response, body } = await attendanceJson(`/api/event-attendance/${event.code}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -222,9 +228,20 @@ function StudentCheckInForm({
           website: data.get("website"),
         }),
       });
-      const body = await response.json().catch(() => null);
+      if (!formArea.current) return;
       if (!response.ok || !isPass(body)) {
-        setRejection(typeof body?.error === "string" && body.error ? body.error : unconfirmedPass);
+        if (
+          !response.ok &&
+          response.status < 500 &&
+          response.status !== 408 &&
+          typeof body?.error === "string" &&
+          body.error.trim()
+        ) {
+          setRejection(body.error);
+        } else {
+          setRecoveryKey(credential);
+          setRejection(unconfirmedPass);
+        }
         return;
       }
       const {
@@ -233,6 +250,7 @@ function StudentCheckInForm({
         student: { studentId, name, program, year },
       } = body;
       const pass = { token, registrationId, student: { studentId, name, program, year } };
+      setRecoveryKey(undefined);
       setReceipt(pass);
       try {
         localStorage.setItem(key, JSON.stringify(pass));
@@ -242,6 +260,7 @@ function StudentCheckInForm({
         );
       }
     } catch {
+      setRecoveryKey(credential);
       setRejection(`We couldn't reach the server. ${unconfirmedPass}`);
     } finally {
       sending.current = false;
@@ -371,7 +390,7 @@ function StudentCheckInForm({
                   }}
                 >
                   <h2 tabIndex={-1} data-ea-heading>
-                    {registration ? "Registration" : "Recover saved registration"}
+                    {!recovering ? "Registration" : "Recover saved registration"}
                   </h2>
                   <IdentityFields
                     fields={fields}
@@ -400,15 +419,15 @@ function StudentCheckInForm({
                   />
                   <button disabled={busy} type="submit">
                     {busy
-                      ? registration
+                      ? !recovering
                         ? "Registering…"
                         : "Recovering pass…"
-                      : !registration
+                      : recovering
                         ? "Recover saved registration"
                         : "Register and get my pass"}
                   </button>
                   <p className="ea-hint">
-                    {registration
+                    {!recovering
                       ? "Registration does not record attendance. "
                       : "Use this browser’s saved key and your original registration details. "}
                     Already registered on another device? Ask an officer at the desk. Student ID

@@ -24,7 +24,8 @@ import {
   queuedAttempts,
   readOfflineScope,
   readSnapshot,
-  reserveOfflineScope,
+  confirmAttendance,
+  reserveOfflinePreparation,
   resolveAttempt,
   saveSnapshot,
   type OfflineScopeState,
@@ -416,6 +417,7 @@ export function EventScanner({
     scanFrame.current = cameraPaused ? null : scan;
   });
   const [lastUndo, setLastUndo] = useState<{
+    attendance: Parameters<typeof confirmAttendance>[2];
     recordId: string;
     until: number;
     name: string;
@@ -478,6 +480,20 @@ export function EventScanner({
   });
   const expiryWriteGuard = expiryGuard.guard;
   const [settlementWriteGuard] = useState(() => session.writeGuard());
+  const offlineFailure = useRef(0);
+  const offlineWarning = "Saved online. Stay online and prepare again before scanning offline.";
+  async function mirrorAttendance(
+    attendance: Parameters<typeof confirmAttendance>[2],
+    state: "recorded" | "undone",
+  ) {
+    try {
+      await confirmAttendance(actor, event.code, attendance, state, settlementWriteGuard);
+    } catch {
+      // The server has already confirmed this action. A local write failure
+      // must never enqueue it again or let a stale roster take over.
+      if (session.isCurrent()) offlineFailure.current++;
+    }
+  }
   const denied = useRef(false);
   const canUseRoster = () => live.current && rosterWriteGuard.canWrite();
   const verifySession = () => session.verify().then((current) => current && canUseRoster());
@@ -1196,6 +1212,7 @@ export function EventScanner({
     registrationId?: string,
   ) {
     if (!canUseRoster() || !(await verifySession())) return;
+    if (offlineFailure.current) throw new Error(offlineWarning);
     const s = snap.current;
     const expiresAtMs = s ? Date.parse(s.expiresAt) : Number.NaN;
     if (
@@ -1519,6 +1536,7 @@ export function EventScanner({
           await runOffline();
           return;
         }
+        const deviceId = snap.current?.deviceId;
         const data = await request<ScanResult>(endpoint, {
           action: "scan",
           code: event.code,
@@ -1526,7 +1544,16 @@ export function EventScanner({
           attemptId,
           ...(token ? { token } : { registrationId }),
         });
+        const until = Date.now() + 10000;
+        const attendance = {
+          eventId: data.record.eventId,
+          sessionId: data.record.sessionId,
+          studentId: data.record.student.studentId,
+          deviceId,
+        };
+        await mirrorAttendance(attendance, "recorded");
         if (!canUseRoster() || !(await verifySession())) return;
+        if (offlineFailure.current) setNotice(offlineWarning);
         acknowledge(data.record.student);
         outcome = data.duplicate ? "duplicate" : "recorded";
         setResult({
@@ -1541,7 +1568,8 @@ export function EventScanner({
         if (!data.duplicate)
           setLastUndo({
             recordId: data.record.id,
-            until: Date.now() + 10000,
+            attendance,
+            until,
             name: data.record.student.name ?? data.record.student.studentId,
           });
         if (!data.duplicate)
@@ -1842,6 +1870,7 @@ export function EventScanner({
   }
   async function prepareOffline() {
     if (prepareInFlight.current || !canUseRoster()) return;
+    const failureAtStart = offlineFailure.current;
     setMoreOpen(false);
     prepareInFlight.current = true;
     setPreparing(true);
@@ -1939,9 +1968,9 @@ export function EventScanner({
         }
         if (!canUseRoster()) return;
       }
-      let scopeToken: string;
+      let preparation: Awaited<ReturnType<typeof reserveOfflinePreparation>>;
       try {
-        scopeToken = await reserveOfflineScope(actor, event.code, rosterWriteGuard);
+        preparation = await reserveOfflinePreparation(actor, event.code, rosterWriteGuard);
       } catch (reserveError) {
         if (reserveError instanceof OfflineReleaseQueueFullError && navigator.onLine) {
           const drained = await drainPendingReleases({ waitIfBusy: true });
@@ -1952,7 +1981,7 @@ export function EventScanner({
           }
           if (!canUseRoster()) return;
           if (drained && drained.confirmed > 0) {
-            scopeToken = await reserveOfflineScope(actor, event.code, rosterWriteGuard);
+            preparation = await reserveOfflinePreparation(actor, event.code, rosterWriteGuard);
           } else {
             throw reserveError;
           }
@@ -1961,6 +1990,7 @@ export function EventScanner({
         }
       }
       if (!canUseRoster() || !(await verifySession())) return;
+      const scopeToken = preparation.deviceId;
       let s: OfflineSnapshot;
       try {
         s = await request<OfflineSnapshot>(endpoint, {
@@ -1989,7 +2019,7 @@ export function EventScanner({
         return;
       }
       try {
-        await saveSnapshot(s, rosterWriteGuard, scopeToken);
+        await saveSnapshot(s, rosterWriteGuard, preparation);
       } catch (saveError) {
         if (saveError instanceof StaleOfflineScopeError) {
           if (await drainStalePrepare()) return;
@@ -2063,6 +2093,11 @@ export function EventScanner({
         if (isExpiredAt(restored.expiresAt)) handleSnapshotExpiry();
         return;
       }
+      if (failureAtStart !== offlineFailure.current) {
+        setNotice(offlineWarning);
+        return;
+      }
+      offlineFailure.current = 0;
       setNotice(
         "Offline list saved until " +
           new Date(restored.expiresAt).toLocaleString("en-PH") +
@@ -2462,12 +2497,13 @@ export function EventScanner({
                 });
                 if (reply?.ok !== true)
                   throw new Error("Undo was not confirmed. Check attendance before retrying.");
+                await mirrorAttendance(target.attendance, "undone");
                 if (!canUseRoster() || !(await verifySession())) return;
                 setCounts((c) => ({ ...c, [sessionId]: Math.max(0, (c[sessionId] ?? 1) - 1) }));
                 if (selection.current !== sessionId) return;
                 scanAck.current = undefined;
                 failedScan.current = undefined;
-                setNotice("");
+                setNotice(offlineFailure.current ? offlineWarning : "");
                 setLastUndo((latest) => (latest === target ? null : latest));
                 setResult({
                   kind: "pending",

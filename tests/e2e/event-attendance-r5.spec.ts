@@ -432,28 +432,44 @@ test("R5 live rows, provisional caption and removal failure inside modal", async
     await page.getByRole("button", { name: "Remove R5-1", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /Remove attendance for R5-1/ });
     await dialog.getByLabel("Removal reason").fill("Synthetic correction");
+    let removals = 0;
     await page.route(`**${endpoint}`, async (route) => {
       if (
         route.request().method() === "POST" &&
         route.request().postDataJSON()?.action === "remove"
-      )
+      ) {
+        removals++;
+        if (removals === 2) {
+          // The change lands, but the browser never receives the reply.
+          const result = await route.fetch();
+          expect(result.ok()).toBe(true);
+          return route.abort("connectionreset");
+        }
         return route.fulfill({
           status: 503,
           contentType: "application/json",
           body: JSON.stringify({ error: "Synthetic removal outage" }),
         });
+      }
       return route.continue();
     });
     await dialog.getByRole("button", { name: "Confirm removal", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText(
-      "Could not confirm the correction. Refresh the attendee table before retrying.",
+      "The record is still in the attendee table. Review the reason before confirming removal again.",
     );
+    await expect(dialog.getByRole("alert")).toBeFocused();
+    expect(removals).toBe(1);
     await expect(page.getByText("Synthetic removal outage", { exact: true })).toHaveCount(0);
     await expect(dialog.getByLabel("Removal reason")).toHaveValue("Synthetic correction");
     await shot(page, `admin-removal-error-${test.info().project.name}`);
-    await page.unroute(`**${endpoint}`);
     await dialog.getByRole("button", { name: "Confirm removal", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await expect(
+      page.getByText("The selected record is no longer in the attendee table."),
+    ).toBeFocused();
+    await expect(page.getByRole("button", { name: "Remove R5-1", exact: true })).toHaveCount(0);
+    expect(removals).toBe(2);
+    await page.unroute(`**${endpoint}`);
     await page.getByRole("button", { name: "Remove R5-2", exact: true }).click();
     await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
     await page.getByRole("button", { name: "Cancel removal", exact: true }).click();

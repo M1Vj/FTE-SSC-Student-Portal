@@ -3,6 +3,29 @@ import { useEffect, useRef, useState } from "react";
 import { focusAttendance } from "./attendance-ui";
 import { formatManila as time } from "./format";
 
+// Bound the whole exchange, including a stalled response body. A late result must
+// never settle a newer attempt, even if the transport ignores cancellation.
+export async function attendanceJson(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Attendance request timed out."));
+      controller.abort();
+    }, 15_000);
+  });
+  try {
+    const response = await Promise.race([
+      fetch(url, { ...init, signal: controller.signal }),
+      timeout,
+    ]);
+    const body = await Promise.race([response.json().catch(() => null), timeout]);
+    return { response, body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type Session = {
   id: string;
   title: string;
@@ -46,7 +69,7 @@ function PassAttendance({ code, token }: { code: string; token: string }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [staleReason, setStaleReason] = useState<"offline" | "error" | "limit" | null>(null);
-  const stale = staleReason !== null;
+  const stale = staleReason !== null || (busy && sessions !== null);
   const status = useRef<HTMLParagraphElement>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -90,7 +113,13 @@ function PassAttendance({ code, token }: { code: string; token: string }) {
         setMessage("Too many checks. Wait a minute and try again.");
         return;
       }
-      if (response.status === 400) {
+      const body = await response.json();
+      if (controller.signal.aborted) return;
+      if (
+        response.status === 400 &&
+        typeof body?.error === "string" &&
+        body.error.startsWith("We couldn't find this pass.")
+      ) {
         setSessions(null);
         setCheckedAt("");
         setStaleReason(null);
@@ -99,8 +128,6 @@ function PassAttendance({ code, token }: { code: string; token: string }) {
         );
         return;
       }
-      const body: unknown = await response.json();
-      if (controller.signal.aborted) return;
       if (!response.ok || !isSnapshot(body)) throw new Error();
       setSessions(body.sessions);
       setCheckedAt(body.checkedAt);
