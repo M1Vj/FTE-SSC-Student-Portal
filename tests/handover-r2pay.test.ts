@@ -160,6 +160,203 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     );
     return finish;
   }
+  const showQr = async () => {
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(".pay-qr-disclosure > button")!.click(),
+    );
+  };
+  const reveal = async () => {
+    const button = host.querySelector<HTMLButtonElement>(".pay-reveal")!;
+    await act(async () => button.click());
+  };
+  it.each([393, 1440])(
+    "keeps the receiver and QR absent until explicit checks at %ipx",
+    async (width) => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: () => ({
+          matches: width >= 768,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      });
+      const method = {
+        ...shirt.methods[0],
+        qrUrl: "/only-after-check.png",
+        instructions: "Synthetic method text",
+      };
+      const p = { ...shirt, methods: [method], instructions: "Synthetic collection text" };
+      await render(p);
+      expect({
+        name: host.textContent!.includes(method.accountName),
+        number: host.textContent!.includes(method.accountNumber),
+        qr: !!host.querySelector(".pay-qr img"),
+        autoOpen: !!host.querySelector(".pay-qr-disclosure[open]"),
+      }).toEqual({ name: false, number: false, qr: false, autoOpen: false });
+      expect(request).not.toHaveBeenCalled();
+      const first = delayRead();
+      await reveal();
+      expect(transfer()).toBeNull();
+      expect(host.textContent).not.toContain(p.instructions);
+      expect(host.textContent).not.toContain(method.instructions);
+      await act(async () => first(receiverReply(p)));
+      expect(host.textContent).toContain(method.accountName);
+      expect(host.textContent).toContain(method.accountNumber);
+      expect(host.textContent).toContain(method.instructions);
+      expect(host.textContent).toContain(p.instructions);
+      expect(host.textContent).toMatch(/15 seconds/i);
+      expect(host.textContent).toMatch(/confirm.*recipient/i);
+      expect(host.querySelector(".pay-qr img")).toBeNull();
+      const qr = host.querySelector<HTMLButtonElement>(".pay-qr-disclosure > button")!;
+      expect(qr.getAttribute("aria-expanded")).toBe("false");
+      const pending = delayRead();
+      await act(async () => qr.click());
+      expect(host.querySelector(".pay-qr img")).toBeNull();
+      await act(async () => pending(receiverReply(p)));
+      expect(qr.getAttribute("aria-expanded")).toBe("true");
+      expect(host.querySelector(".pay-qr img")?.getAttribute("src")).toBe(method.qrUrl);
+      expect(host.textContent).toMatch(/saved QR.*screenshot/i);
+      await act(async () => qr.click());
+      expect(host.querySelector(".pay-qr img")).toBeNull();
+      expect(request).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("hides a rotated account within 15 seconds even while focused, without another read", async () => {
+    const method = { ...shirt.methods[0], qrUrl: "/old.png" };
+    const p = { ...shirt, methods: [method] };
+    await render(p);
+    await reveal();
+    const copy = host.querySelector<HTMLButtonElement>(".pay-copy")!;
+    copy.focus();
+    expect(host.textContent).toContain(method.accountName);
+    request.mockImplementation(async () =>
+      receiverReply({ ...p, methods: [{ ...method, accountNumber: "ROTATED" }] }),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(host.textContent).not.toContain(method.accountName);
+    expect(host.textContent).not.toContain(method.accountNumber);
+    expect(transfer()).toBeNull();
+    expect(host.textContent).toMatch(/expired/i);
+    expect(request).toHaveBeenCalledOnce();
+    await reveal();
+    expect(transfer()).toBeNull();
+    expect(host.textContent).not.toContain("ROTATED");
+    expect(host.textContent).toMatch(/don.t send money/i);
+  });
+  it.each(["blur", "pagehide", "offline", "visibilitychange"])(
+    "withdraws an open QR on %s and requires another check on return without resetting evidence",
+    async (event) => {
+      const method = { ...shirt.methods[0], qrUrl: "/synthetic-qr.png" };
+      await render({ ...shirt, methods: [method] });
+      await fill();
+      const proof = field("proof");
+      const file = new File(["synthetic"], "proof.png", { type: "image/png" });
+      Object.defineProperty(proof, "files", { value: [file] });
+      await reveal();
+      await showQr();
+      expect(host.querySelector(".pay-qr img")).toBeTruthy();
+      await act(async () => {
+        (event === "visibilitychange" ? document : window).dispatchEvent(new Event(event));
+        expect(transfer()).toBeNull();
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event("online"));
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("pageshow"));
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(transfer()).toBeNull();
+      expect(host.textContent).not.toContain(method.accountName);
+      expect(host.textContent).not.toContain(method.accountNumber);
+      expect(field("proof").files?.[0]).toBe(file);
+      expect(field("transactionReference").value).toBe("OR-123");
+      expect(field("consent").checked).toBe(true);
+      await reveal();
+      expect(transfer()).toBeTruthy();
+      expect(host.querySelector(".pay-qr img")).toBeNull();
+    },
+  );
+
+  it("aborts a pending QR save at the original deadline, even after several successful checks", async () => {
+    const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic.png" }] };
+    await render(p);
+    await reveal();
+    await act(async () => {
+      vi.advanceTimersByTime(14_000);
+    });
+    await showQr();
+    const save = host.querySelector<HTMLButtonElement>(".pay-qr button")!;
+    const open = vi.spyOn(window.HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      const late = delayRead();
+      await act(async () => save.click());
+      expect(request).toHaveBeenCalledTimes(3);
+      await act(async () => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(request.mock.calls[2][1].signal.aborted).toBe(true);
+      expect(transfer()).toBeNull();
+      await act(async () => late(receiverReply(p)));
+      expect(open).not.toHaveBeenCalled();
+      expect(transfer()).toBeNull();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("cancels a pending reveal with Escape and hides on demand without moving focus outside", async () => {
+    const late = delayRead();
+    await render();
+    const check = host.querySelector<HTMLButtonElement>(".pay-reveal")!;
+    check.focus();
+    await act(async () => {
+      check.click();
+      check.click();
+    });
+    expect(request).toHaveBeenCalledOnce();
+    await act(async () => {
+      check.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+    await act(async () => late(receiverReply(shirt)));
+    expect(transfer()).toBeNull();
+    await reveal();
+    expect(transfer()!.contains(document.activeElement)).toBe(true);
+    const hide = Array.from(host.querySelectorAll("button")).find(
+      (el) => el.textContent === "Hide account details",
+    )!;
+    hide.focus();
+    await act(async () => hide.click());
+    expect(transfer()).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(".pay-reveal"));
+  });
+
+  it("rejects a stalled response body and ignores its completion after a successful retry", async () => {
+    await render();
+    let release!: (body: unknown) => void;
+    request.mockResolvedValueOnce({
+      status: 200,
+      json: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    });
+    await reveal();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(transfer()).toBeNull();
+    expect(host.textContent).toMatch(/couldn.t confirm/i);
+    await reveal();
+    expect(transfer()).toBeTruthy();
+    await act(async () => release({ version: 999 }));
+    expect(transfer()).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it("checks before showing account, QR and instructions, and withdraws on return without clearing proof", async () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -168,19 +365,24 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] };
     const first = delayRead();
     await render(p);
+    await reveal();
     expect(transfer()).toBeNull();
     await act(async () => first(receiverReply(p)));
+    expect(host.querySelector(".pay-qr img")).toBeNull();
+    await showQr();
     expect(host.querySelector(".pay-qr img")).toBeTruthy();
     await fill();
     const proof = field("proof");
     const file = new File(["synthetic"], "proof.png", { type: "image/png" });
     Object.defineProperty(proof, "files", { value: [file] });
-    expect(request).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(2);
     const stale = delayRead();
     await act(async () => {
       window.dispatchEvent(new Event("pageshow"));
     });
     expect(transfer()).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+    await reveal();
     await act(async () =>
       stale(receiverReply({ ...p, methods: [{ ...p.methods[0], accountNumber: "changed" }] })),
     );
@@ -190,7 +392,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     expect(field("proof").files?.[0]).toBe(file);
     expect(field("transactionReference").value).toBe("OR-123");
     expect(request.mock.calls.map(([url, init]) => [url, init.cache, init.body])).toEqual(
-      Array(2).fill(["/api/pay/receiver?slug=org-shirt&method=gcash", "no-store", undefined]),
+      Array(3).fill(["/api/pay/receiver?slug=org-shirt&method=gcash", "no-store", undefined]),
     );
     expect(post).not.toHaveBeenCalled();
   });
@@ -199,12 +401,13 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const writeText = vi.fn();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await render();
+    await reveal();
     expect(request).toHaveBeenCalledOnce();
     const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
     await act(async () => copy.click());
     expect(request).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledWith(shirt.methods[0].accountNumber);
-    vi.setSystemTime(Date.now() + 60_001);
+    vi.setSystemTime(Date.now() + 15_001);
     await act(async () => copy.click());
     expect(request).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledOnce();
@@ -215,7 +418,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => retry.click());
     expect(transfer()).toBeTruthy();
     await act(async () => {
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(15_000);
     });
     expect(transfer()).toBeNull();
     expect(request).toHaveBeenCalledTimes(3); // Initial display, guarded copy, manual retry.
@@ -228,6 +431,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const key = readDraft(shirt.slug)!.clientKey!;
     const old = delayRead();
     await render(shirt, false, "again");
+    await reveal();
     expect(transfer()).toBeNull();
     await act(async () => {
       window.dispatchEvent(new Event("offline"));
@@ -238,6 +442,8 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => {
       window.dispatchEvent(new Event("online"));
     });
+    expect(request).toHaveBeenCalledOnce();
+    await reveal();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
@@ -253,8 +459,10 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const other = { ...shirt.methods[0], id: "other", accountNumber: "OTHER" };
     const first = delayRead();
     await render({ ...shirt, methods: [shirt.methods[0], other] });
+    await reveal();
     request.mockResolvedValueOnce(Response.json({ ok: true }));
     await act(async () => host.querySelector<HTMLInputElement>("[value=other]")!.click());
+    await reveal();
     await act(async () => first(receiverReply(shirt)));
     expect(transfer()).toBeNull();
     request.mockResolvedValueOnce(
@@ -263,12 +471,14 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    await reveal();
     expect(transfer()).toBeNull();
     expect(request).toHaveBeenCalledTimes(3);
   });
 
-  it("withdraws on blur, coalesces return events and rejects partial or contradictory successes", async () => {
+  it("withdraws on blur, stays hidden on return and rejects partial or contradictory successes", async () => {
     await render();
+    await reveal();
     expect(transfer()).toBeTruthy();
     await act(async () => {
       window.dispatchEvent(new Event("blur"));
@@ -279,6 +489,8 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       window.dispatchEvent(new Event("focus"));
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    expect(request).toHaveBeenCalledOnce();
+    await reveal();
     expect(request).toHaveBeenCalledTimes(2);
     expect(transfer()).toBeNull();
     const body = await receiverReply(shirt).json();
@@ -288,7 +500,9 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => {
       window.dispatchEvent(new Event("pageshow"));
     });
+    await reveal();
     expect(transfer()).toBeNull();
+    expect(host.textContent).toMatch(/couldn.t confirm/i);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -303,6 +517,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     async (kind) => {
       const writeText = clipboard();
       await render();
+      await reveal();
       await fill();
       const copy = host.querySelector<HTMLButtonElement>(`[aria-label^="Copy ${kind}"]`)!;
       copy.focus();
@@ -333,6 +548,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     async (event) => {
       const writeText = clipboard();
       await render();
+      await reveal();
       const finish = delayRead();
       const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy amount"]')!;
       await act(async () => copy.click());
@@ -357,16 +573,17 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
         value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
       });
       await render({ ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] });
+      await reveal();
       const outside = field("identity-name");
       const target =
         origin === "outside"
           ? outside
           : host.querySelector<HTMLElement>(
-              origin === "copy" ? ".pay-copy" : ".pay-qr-disclosure summary",
+              origin === "copy" ? ".pay-copy" : ".pay-qr-disclosure > button",
             )!;
       target.focus();
       await act(async () => {
-        vi.advanceTimersByTime(60_000);
+        vi.advanceTimersByTime(15_000);
       });
       const retry = Array.from(host.querySelectorAll("button")).find(
         (el) => el.textContent === "Check receiving account",
@@ -400,8 +617,10 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       });
       const method = { ...shirt.methods[0], qrUrl: "/test-old.png" };
       await render({ ...shirt, methods: [method] });
+      await reveal();
+      if (operation === "save") await showQr();
       const trigger = host.querySelector<HTMLElement>(
-        operation === "show" ? ".pay-qr-disclosure summary" : ".pay-qr button, .pay-qr a",
+        operation === "show" ? ".pay-qr-disclosure > button" : ".pay-qr button, .pay-qr a",
       )!;
       const open = vi
         .spyOn(window.HTMLAnchorElement.prototype, "click")
@@ -427,9 +646,10 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
   it("refuses a delayed copy when the disclosure expires during the live read", async () => {
     const writeText = clipboard();
     await render();
+    await reveal();
     const trigger = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
     await act(async () => {
-      vi.advanceTimersByTime(59_000);
+      vi.advanceTimersByTime(14_000);
     });
     const finish = delayRead();
     await act(async () => trigger.click());
@@ -453,6 +673,8 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     "withdraws the old receiver on a coded %s independent of translated copy",
     async (status) => {
       await render();
+      await reveal();
+      expect(transfer()).toBeTruthy();
       await fill();
       post.mockResolvedValueOnce({
         status,
@@ -463,7 +685,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       });
       await submit();
       expect(
-        host.querySelector(".pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
+        host.querySelector(".pay-reveal, .pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
       ).toBeNull();
       expect(recovery()).toBeDefined();
       await submit();
@@ -478,6 +700,8 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     });
     const payable = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] };
     await render(payable);
+    await reveal();
+    await showQr();
     expect(host.querySelector(".pay-copy")).toBeTruthy();
     expect(host.querySelector(".pay-qr img")).toBeTruthy();
     await fill();
@@ -487,7 +711,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     post.mockResolvedValueOnce(changedPayable);
     await submit();
     expect(
-      host.querySelector(".pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
+      host.querySelector(".pay-reveal, .pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
     ).toBeNull();
     expect(host.textContent).not.toContain(shirt.methods[0].accountNumber);
     expect(host.textContent).toMatch(/don.t (pay|send money) again/i);
@@ -497,7 +721,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await submit();
     expect(post).toHaveBeenCalledTimes(1);
     await render(payable, false, "reload");
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
   });
 
   it.each(["before", "after"])(
@@ -510,9 +734,14 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       const key = readDraft(shirt.slug)!.clientKey;
       expect(key).toBeTruthy();
       await act(async () => root.render(null));
-      if (when === "after") await render();
+      if (when === "after") {
+        await render();
+        await reveal();
+        expect(transfer()).toBeTruthy();
+      }
       await act(async () => finish(changedPayable));
       if (when === "before") await render();
+      expect(host.querySelector(".pay-reveal")).toBeNull();
       expect(readDraft(shirt.slug)?.clientKey).toBe(key);
       expect(recovery()).toBeTruthy();
       expect(host.querySelector(".pay-transfer, .pay-copy, [type=submit]:enabled")).toBeNull();
@@ -569,11 +798,11 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     expect(key).toBeTruthy();
     fillRemainingQuota();
     await act(async () => finish(changedPayable));
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
     await render(shirt, false, "return");
     expect(readDraft(shirt.slug)?.clientKey).toBe(key);
     expect(recovery()).toBeTruthy();
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
   });
 
   it("keeps only lookup fields when even the first text snapshot cannot fit", async () => {
@@ -690,6 +919,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       if (change === "reference") other.fields.transactionReference = "OR-OTHER";
       sessionStorage.setItem(draftKey(payable.slug), JSON.stringify(other));
       await render(payable, false, "different");
+      await reveal();
       expect(host.querySelector(".pay-transfer")).toBeTruthy();
       await act(async () => finish(changedPayable));
       expect(host.querySelector(".pay-transfer")).toBeTruthy();
@@ -705,11 +935,12 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const key = readDraft(shirt.slug)!.clientKey!;
     fillRemainingQuota();
     await render(shirt, false, "reopen");
+    await reveal();
     expect(host.querySelector(".pay-transfer")).toBeTruthy();
     await act(async () => finish(changedPayable));
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
     await render(shirt, false, "return");
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
     expect(host.textContent).not.toContain("Start over");
     await checkOriginal(key);
   });
@@ -752,7 +983,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     expect(resume).toBeTypeOf("function");
     await act(async () => finish(changedPayable));
     await act(async () => resume());
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
     expect(post).toHaveBeenCalledOnce();
     expect(recovery()).toBeTruthy();
   });
@@ -770,13 +1001,13 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     try {
       await act(async () => finish(changedPayable));
       await render();
-      expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
       expect(recovery()).toBeTruthy();
     } finally {
       denied.mockRestore();
     }
     await render(shirt, false, "return");
-    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer, [type=submit]:enabled")).toBeNull();
     expect(JSON.parse(sessionStorage.getItem(draftKey(shirt.slug))!).receiverStale).toBe(true);
     await checkOriginal(key);
   });
@@ -885,7 +1116,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
         vi.advanceTimersByTime(500);
       });
       expect(readDraft(shirt.slug)).toEqual(original);
-      expect(host.querySelector(".pay-transfer")).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
       expect(host.querySelector('[type="submit"]:enabled')).toBeNull();
       expect(recovery()).toBeTruthy();
       await act(async () => recovery()!.click());
@@ -925,13 +1156,14 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       });
       await quantity("2");
       await act(async () => host.querySelector<HTMLInputElement>('[value="half"]')!.click());
-      expect(host.querySelector(".pay-transfer")).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
       expect(host.querySelector('[type="submit"]:enabled')).toBeNull();
       expect(host.textContent).toMatch(/limit|up to 1 /i);
     },
   );
   it("warns before showing the receiver when half payment is enabled, even with full selected", async () => {
     await render({ ...shirt, allowHalfPayment: true });
+    await reveal();
     const note = host.querySelector("#pay-balance-note")!;
     expect(note.textContent).toMatch(/remaining balance.*another order/i);
     expect(note.textContent).toMatch(/bring your receipt.*council.*confirm.*before sending/i);
@@ -955,7 +1187,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       version: shirt.version + 1,
       methods: [{ ...shirt.methods[0], accountNumber: "NEW" }],
     });
-    expect(host.querySelector(".pay-transfer")).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
     await act(async () => field("paymentMethod").click());
     expect(field("transactionReference").value).toBe("");
     expect(field("consent").checked).toBe(false);
@@ -1002,6 +1234,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => add().click());
     expect(add().disabled).toBe(true);
     expect(host.querySelector(".pay-cart-count")?.textContent).toContain("2 of 2");
+    await reveal();
     expect(host.querySelector(".pay-transfer")).toBeTruthy();
   });
   const confirmation = {

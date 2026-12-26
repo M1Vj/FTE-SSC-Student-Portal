@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { isOpen, money, type Payable, type PaymentMethod } from "@/domain/payments";
 import { readPaymentJson } from "./read-payment-json";
 import { copyText, receiverKey } from "./form-helpers";
@@ -19,7 +20,6 @@ export function paymentReferenceLabel(kind: PaymentMethod["kind"] | undefined) {
   return kind && kind !== "cash" ? methodDetails[kind].reference : "Transaction reference no.";
 }
 
-type ReceiverAction = { control: HTMLElement; run: () => void };
 type Verify = (control: HTMLElement, run: () => void) => void;
 type TransferCheck = { checking: boolean; verify: Verify };
 
@@ -75,56 +75,53 @@ function PaymentQr({
   checking,
   verify,
 }: { method: PaymentMethod; app: string } & TransferCheck) {
-  const details = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    // The initial disclosure follows the verified render. Later expansions
-    // go through the same live check as keyboard activation.
-    if (details.current) details.current.open = media.matches;
-    const collapse = () => {
-      if (details.current && !media.matches) details.current.open = false;
-    };
-    media.addEventListener("change", collapse);
-    return () => media.removeEventListener("change", collapse);
-  }, []);
+  const [open, setOpen] = useState(false);
   return (
-    <details ref={details} className="pay-qr-disclosure">
-      <summary
+    <div className="pay-qr-disclosure">
+      <button
+        type="button"
+        className="pay-button pay-button--secondary"
+        aria-expanded={open}
+        aria-disabled={checking}
         onClick={(event) => {
-          if (details.current?.open) return;
-          event.preventDefault();
-          verify(event.currentTarget, () => {
-            if (details.current) details.current.open = true;
-          });
+          if (checking) return;
+          if (open) setOpen(false);
+          else verify(event.currentTarget, () => setOpen(true));
         }}
       >
-        Show QR code
-      </summary>
-      <div className="pay-qr">
-        {!checking && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={method.qrUrl} alt={`Payment QR code for ${method.accountName}`} />
-        )}
-        <small>Scan with {app}</small>
-        <button
-          type="button"
-          className="pay-button pay-button--secondary"
-          aria-disabled={checking}
-          onClick={(event) =>
-            verify(event.currentTarget, () => {
-              const link = document.createElement("a");
-              link.href = method.qrUrl;
-              link.download = "";
-              link.target = "_blank";
-              link.rel = "noreferrer";
-              link.click();
-            })
-          }
-        >
-          Save QR image
-        </button>
-      </div>
-    </details>
+        {open ? "Hide QR code" : "Show QR code"}
+      </button>
+      {open && (
+        <div className="pay-qr">
+          {!checking && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={method.qrUrl} alt={`Payment QR code for ${method.accountName}`} />
+          )}
+          <small>Scan with {app}</small>
+          <small>
+            A saved QR code or screenshot can go out of date. Check the account again here before
+            using one.
+          </small>
+          <button
+            type="button"
+            className="pay-button pay-button--secondary"
+            aria-disabled={checking}
+            onClick={(event) =>
+              verify(event.currentTarget, () => {
+                const link = document.createElement("a");
+                link.href = method.qrUrl;
+                link.download = "";
+                link.target = "_blank";
+                link.rel = "noreferrer";
+                link.click();
+              })
+            }
+          >
+            Save QR image
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -139,16 +136,23 @@ function groupedNumber(accountNumber: string, kind: PaymentMethod["kind"]) {
 function PayTo({
   method,
   dueCents,
+  review,
   ...check
 }: {
   method: PaymentMethod;
   dueCents: number;
+  review: boolean;
 } & TransferCheck) {
   if (method.kind === "cash") return null;
   const { name, number } = methodDetails[method.kind];
   const bank = method.kind === "bank";
   return (
     <div className="pay-instructions pay-transfer">
+      <strong tabIndex={-1}>{review ? "Review transfer details" : "Send your payment"}</strong>
+      <p>
+        Before you send money, confirm the recipient’s name, number and amount in your payment app.
+        If anything differs, stop and contact the council.
+      </p>
       <dl className="pay-to">
         <div>
           <dt>Amount to send</dt>
@@ -179,7 +183,7 @@ function PayTo({
             />
           </dd>
         </div>
-        {bank && !/^bank(?: transfer)?$/i.test(method.label) && (
+        {!check.checking && bank && !/^bank(?: transfer)?$/i.test(method.label) && (
           <div>
             <dt>Bank</dt>
             <dd>{method.label}</dd>
@@ -192,191 +196,190 @@ function PayTo({
   );
 }
 
-// Keyed by the complete receiver and payable revision. Changing the amount
-// alone doesn't require another read or remount any student inputs.
-export function CheckedTransfer({
-  payable,
-  method,
-  dueCents,
-  review,
-}: {
+const DISPLAY_SECONDS = 15;
+type DisclosureState = "hidden" | "checking" | "ready" | "confirming" | "unavailable" | "expired";
+type TransferProps = {
   payable: Payable;
   method: PaymentMethod;
   dueCents: number;
   review: boolean;
-}) {
-  const [state, setState] = useState<
-    "checking" | "ready" | "confirming" | "unavailable" | "retrying"
-  >("checking");
+};
+
+export function CheckedTransfer(props: TransferProps) {
+  // PaymentForm keys this by revision and receiver. A new amount or a switch
+  // to reviewing an earlier attempt also needs a fresh, explicit disclosure.
+  return <ReceiverPanel key={`${props.dueCents}:${props.review}`} {...props} />;
+}
+
+function ReceiverPanel({ payable, method, dueCents, review }: TransferProps) {
+  const [state, setState] = useState<DisclosureState>("hidden");
   const [selectionNotice, setSelectionNotice] = useState(false);
   const region = useRef<HTMLDivElement>(null);
   const moveFocus = useRef(false);
-  const checkNow = useRef<((action?: ReceiverAction) => void) | null>(null);
-  const { id, slug, version, instructions } = payable;
-  const methodId = method.id;
-  const expected = receiverKey(method);
+  const active = useRef<AbortController | null>(null);
+  const deadline = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shown = state === "ready" || state === "confirming";
+  const checking = state === "checking" || state === "confirming";
+
+  const transition = useCallback((next: DisclosureState) => {
+    moveFocus.current = !!region.current?.contains(document.activeElement);
+    setState(next);
+  }, []);
+
   useLayoutEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
     if (document.activeElement === document.body)
-      region.current?.querySelector<HTMLElement>("summary,button")?.focus();
+      region.current?.querySelector<HTMLElement>(".pay-reveal, .pay-transfer strong")?.focus();
   }, [state]);
 
-  useEffect(() => {
-    let active: AbortController | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let expires = 0;
-    function transition(next: typeof state) {
-      moveFocus.current = !!region.current?.contains(document.activeElement);
-      setState(next);
-    }
-    function withdraw() {
-      active?.abort();
-      active = null;
-      clearTimeout(timer);
-      expires = 0;
-      transition("unavailable");
-    }
-    async function check(action?: ReceiverAction) {
-      if (document.hidden || !navigator.onLine || !isOpen(payable)) return withdraw();
-      if (active) return;
-      if (action && Date.now() >= expires) return withdraw();
-      clearTimeout(timer);
-      setSelectionNotice(false);
-      const until = action ? expires : Date.now() + 60_000;
-      if (action) setState("confirming");
-      else
-        setState((previous) =>
-          previous === "unavailable" || previous === "retrying" ? "retrying" : "checking",
-        );
-      const request = new AbortController();
-      active = request;
-      try {
-        const value = await readPaymentJson(
-          `/api/pay/receiver?slug=${encodeURIComponent(slug)}&method=${encodeURIComponent(methodId)}`,
-          request,
-        );
-        if (active !== request) return;
-        if (
-          value.id !== id ||
-          value.slug !== slug ||
-          value.version !== version ||
-          value.instructions !== instructions ||
-          receiverKey(value.method) !== expected ||
-          document.hidden ||
-          !navigator.onLine ||
-          !isOpen(payable) ||
-          Date.now() >= until
-        )
-          return withdraw();
-        expires = until;
-        timer = setTimeout(withdraw, until - Date.now());
-        transition("ready");
-        // Never carry a delayed action across an amount/order change or submission.
-        if (
-          action?.control.isConnected &&
-          !action.control.closest("fieldset:disabled") &&
-          !action.control.matches(":disabled")
-        )
-          action.run();
-      } catch {
-        if (active === request) withdraw();
-      } finally {
-        if (active === request) active = null;
-      }
-    }
-    checkNow.current = check;
-    const refresh = () => void check();
-    refresh();
-    const events = ["pageshow", "focus", "online"];
-    const departures = ["pagehide", "blur", "offline"];
-    events.forEach((event) => window.addEventListener(event, refresh));
-    departures.forEach((event) => window.addEventListener(event, withdraw));
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      checkNow.current = null;
-      active?.abort();
-      active = null;
-      clearTimeout(timer);
-      events.forEach((event) => window.removeEventListener(event, refresh));
-      departures.forEach((event) => window.removeEventListener(event, withdraw));
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [id, slug, version, instructions, methodId, expected, payable]);
+  const cancel = useCallback(() => {
+    active.current?.abort();
+    active.current = null;
+    clearTimeout(timer.current);
+    deadline.current = 0;
+  }, []);
 
-  const checking = state === "confirming";
-  const transfer = (
-    <PayTo
-      method={method}
-      dueCents={dueCents}
-      checking={checking}
-      verify={(control, run) => checkNow.current?.({ control, run })}
-    />
+  const withdraw = useCallback(
+    (next: DisclosureState) => {
+      cancel();
+      transition(next);
+    },
+    [cancel, transition],
   );
+
+  useLayoutEffect(() => {
+    // Remove the account before the browser can suspend or snapshot this page.
+    // Returning to the tab never starts a new check.
+    const hide = () => flushSync(() => withdraw("hidden"));
+    const offline = () => flushSync(() => withdraw("unavailable"));
+    const events = ["pagehide", "pageshow", "blur", "focus"];
+    for (const event of events) window.addEventListener(event, hide);
+    window.addEventListener("offline", offline);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      cancel();
+      for (const event of events) window.removeEventListener(event, hide);
+      window.removeEventListener("offline", offline);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [cancel, withdraw]);
+
+  async function check(control: HTMLElement, run?: () => void) {
+    if (active.current || !control.isConnected) return;
+    if (document.hidden || !navigator.onLine || !isOpen(payable)) return withdraw("unavailable");
+    const now = Date.now();
+    if (run && now >= deadline.current) return withdraw("expired");
+    // Rechecks never extend the original display window. Its timer must
+    // still abort a pending copy, QR reveal or download at the deadline.
+    if (!run) {
+      deadline.current = now + DISPLAY_SECONDS * 1000;
+      timer.current = setTimeout(
+        () => flushSync(() => withdraw("expired")),
+        DISPLAY_SECONDS * 1000,
+      );
+    }
+    setSelectionNotice(false);
+    setState(run ? "confirming" : "checking");
+    const request = new AbortController();
+    active.current = request;
+    try {
+      const value = await readPaymentJson(
+        `/api/pay/receiver?slug=${encodeURIComponent(payable.slug)}&method=${encodeURIComponent(method.id)}`,
+        request,
+      );
+      if (active.current !== request) return;
+      if (Date.now() >= deadline.current) return withdraw("expired");
+      if (
+        value.id !== payable.id ||
+        value.slug !== payable.slug ||
+        value.version !== payable.version ||
+        value.instructions !== payable.instructions ||
+        receiverKey(value.method) !== receiverKey(method) ||
+        document.hidden ||
+        !navigator.onLine ||
+        !isOpen(payable) ||
+        !control.isConnected ||
+        control.closest("fieldset:disabled") ||
+        control.matches(":disabled")
+      )
+        return withdraw("unavailable");
+      transition("ready");
+      run?.();
+    } catch {
+      if (active.current === request) withdraw("unavailable");
+    } finally {
+      if (active.current === request) active.current = null;
+    }
+  }
+
   return (
     <div
       ref={region}
+      className="pay-receiver"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && (shown || checking)) withdraw("hidden");
+      }}
       onCopy={(event) => {
-        // A browser selection must not bypass the live receiver check.
-        if (state === "ready" || checking) {
+        if (shown) {
           event.preventDefault();
           setSelectionNotice(true);
         }
       }}
     >
+      {review && <strong>Review only. Already paid? Don’t send money again.</strong>}
+      <p>
+        Account details stay visible for up to {DISPLAY_SECONDS} seconds and hide when you leave.
+        Check again to show them.
+      </p>
+      {state === "expired" && (
+        <p role="status">The account check expired. Check again before paying.</p>
+      )}
+      {state === "unavailable" && (
+        <>
+          <p role="alert">
+            We couldn’t confirm the receiving account. Don’t send money. Check your connection and
+            try again. If the details changed, reload to review them before paying. If you already
+            paid, keep your proof and contact the council. Don’t pay again.
+          </p>
+          {payable.privacyContact && <p>{payable.privacyContact}</p>}
+        </>
+      )}
       {selectionNotice && state === "ready" && (
         <p role="status">Use the Copy button so we can check the receiving account first.</p>
       )}
-      {state !== "ready" && state !== "unavailable" && (
-        <p role="status">Checking the receiving account. Wait before sending money.</p>
-      )}
-      {(state === "unavailable" || state === "retrying") && (
+      {checking && <p role="status">Checking the receiving account. Wait before sending money.</p>}
+      {shown ? (
         <>
-          {state === "unavailable" && (
-            <p role="alert">
-              We couldn’t confirm the receiving account. Don’t send money. Check your connection and
-              try again. If the details changed, reload to review them before paying. If you already
-              paid, keep your proof and contact the council. Don’t pay again.
-            </p>
+          <PayTo
+            method={method}
+            dueCents={dueCents}
+            review={review}
+            checking={checking}
+            verify={check}
+          />
+          {!review && !checking && payable.instructions && (
+            <p className="pay-collection-instructions">{payable.instructions}</p>
           )}
-          {payable.privacyContact && <p>{payable.privacyContact}</p>}
           <button
-            className="pay-button pay-button--secondary"
             type="button"
-            aria-disabled={state === "retrying"}
-            onClick={() => checkNow.current?.()}
+            className="pay-button pay-button--secondary"
+            onClick={() => withdraw("hidden")}
           >
-            Check receiving account
+            Hide account details
           </button>
         </>
+      ) : (
+        <button
+          className="pay-button pay-button--secondary pay-reveal"
+          type="button"
+          aria-disabled={checking}
+          onClick={(event) => check(event.currentTarget)}
+        >
+          Check receiving account
+        </button>
       )}
-      {(state === "ready" || checking) &&
-        (review ? (
-          <details>
-            <summary
-              onClick={(event) => {
-                const details = event.currentTarget.parentElement;
-                if (details?.hasAttribute("open")) return;
-                event.preventDefault();
-                checkNow.current?.({
-                  control: event.currentTarget,
-                  run: () => details?.setAttribute("open", ""),
-                });
-              }}
-            >
-              Review transfer details. Already paid? Don’t send money again.
-            </summary>
-            {transfer}
-          </details>
-        ) : (
-          <>
-            {!checking && <strong>Send your payment</strong>}
-            {transfer}
-            {!checking && instructions && (
-              <p className="pay-collection-instructions">{instructions}</p>
-            )}
-          </>
-        ))}
     </div>
   );
 }

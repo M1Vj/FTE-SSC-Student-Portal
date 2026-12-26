@@ -229,7 +229,9 @@ describe.skipIf(!jsdomModule)("student recovery in a synthetic DOM", () => {
         else requests[0].fail();
       });
       expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/don.t pay again/i);
-      expect(host.querySelector("details:has(.pay-transfer)")?.hasAttribute("open")).toBe(false);
+      expect(host.querySelector(".pay-transfer, .pay-copy, .pay-qr")).toBeNull();
+      expect(host.querySelector(".pay-reveal")).toBeTruthy();
+      expect(host.textContent).toMatch(/review only/i);
       expect(readDraft(payable.slug)?.clientKey).toBe(key);
       await act(async () => root!.render(createElement(PaymentForm, { payable, key: "reload" })));
       await act(async () => {

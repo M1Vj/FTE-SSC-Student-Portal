@@ -185,6 +185,8 @@ async function expectOrderAmount(page: Page, amount: string) {
   await expect(summary).toHaveCount(1);
   await expect(page.locator(".pay-form--student .pay-total")).toHaveCount(1);
   await expect(summary.locator(".pay-total strong")).toHaveText(amount);
+  await expect(page.locator(".pay-transfer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
   await expect(page.locator(".pay-transfer .pay-to-amount")).toHaveText(amount);
 }
 
@@ -228,7 +230,7 @@ test("Given the shirt form, tab order follows the fields and invalid quantity cl
   await quantity.fill("0");
   await expect(slip.locator("dl")).toHaveCount(0);
   await expect(slip.locator(".pay-total strong")).toHaveText("Unavailable");
-  await expect(form.locator(".pay-transfer")).toHaveCount(0);
+  await expect(form.locator(".pay-reveal, .pay-transfer")).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Submit payment" })).toBeDisabled();
   await quantity.fill("1");
   await expectOrderAmount(page, "₱300.00");

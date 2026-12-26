@@ -163,15 +163,20 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
   }
   const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
   const transfer = () => host.querySelector(".pay-transfer");
+  async function reveal() {
+    expect(transfer()).toBeNull();
+    await act(async () => button(".pay-reveal").click());
+    expect(transfer()).toBeTruthy();
+  }
 
   it("keeps a deliberately empty cart empty through an app switch and reload", async () => {
     await mount();
-    expect(transfer()).toBeTruthy();
+    await reveal();
     await act(async () => button(".pay-cart-add").click());
     await act(async () => button(".pay-cart-remove").click());
     await tick(20);
     expect(document.activeElement).toBe(button(".pay-cart-add"));
-    expect(transfer()).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
     expect(button('[type="submit"]').disabled).toBe(true);
     expect(readDraft(shirt.slug)?.cart).toEqual([]);
     await act(async () => {
@@ -179,10 +184,10 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
     });
     expect(readDraft(shirt.slug)?.cart).toEqual([]);
     await render(shirt, "reload");
-    expect(transfer()).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
     expect(host.textContent).toMatch(/order is empty/i);
     await act(async () => button(".pay-cart-add").click());
-    expect(transfer()).toBeTruthy();
+    await reveal();
     expect(button('[type="submit"]').disabled).toBe(false);
   });
 
@@ -197,22 +202,23 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
       if (state === "missing") writeDraft(shirt.slug, { ...saved, methodId: "removed" });
       const updated = state === "missing" ? shirt : { ...shirt, version: shirt.version + 1 };
       await render(updated, "reload");
-      expect(transfer()).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
       expect(host.textContent).toMatch(/receiving account/i);
       expect(button('[type="submit"]').disabled).toBe(true);
       await tick(410);
       await render(updated, "second");
-      expect(transfer()).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
       await act(async () => button('[name="paymentMethod"]').click());
-      expect(transfer()).toBeTruthy();
+      await reveal();
       expect(button('[type="submit"]').disabled).toBe(false);
     },
   );
 
   it("hides a receiver changed under the same ID while the form is mounted", async () => {
     await mount();
+    await reveal();
     await render({ ...shirt, version: shirt.version + 1 }, "first");
-    expect(transfer()).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
     expect(button('[type="submit"]').disabled).toBe(true);
   });
 
@@ -221,7 +227,7 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
     async (event) => {
       const deadline = Date.now() + 10000;
       await mount({ ...shirt, closesAt: new Date(deadline).toISOString() });
-      expect(transfer()).toBeTruthy();
+      await reveal();
       if (event === "timer") await tick(10000);
       else {
         vi.setSystemTime(deadline);
@@ -235,7 +241,7 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
           target.dispatchEvent(new Event(event, { bubbles: true, cancelable: true }));
         });
       }
-      expect(transfer()).toBeNull();
+      expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
       expect(host.textContent).toMatch(/closed/i);
       expect(host.querySelector('a[href="/pay/status"]')).toBeTruthy();
       expect(host.querySelector('[type="submit"]')).toBeNull();
@@ -265,7 +271,7 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
     await act(async () => button('[type="submit"]').click());
     expect(compressUploadFile).toHaveBeenCalledOnce();
     expect(transport).not.toHaveBeenCalled();
-    expect(transfer()).toBeNull();
+    expect(host.querySelector(".pay-reveal, .pay-transfer")).toBeNull();
     expect(host.textContent).toMatch(/closed/i);
   });
 
