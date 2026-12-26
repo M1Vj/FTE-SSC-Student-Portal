@@ -326,6 +326,41 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
     },
   );
 
+  it("focuses the active recovery notice after a no-match check and after clearing", async () => {
+    actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+    const absent = { ok: true, mode: "live" as const, data: null };
+    actions.checkRecord.mockResolvedValueOnce(absent).mockResolvedValueOnce(absent);
+    mount();
+    const saved = await recordDraft();
+    await fill("#record-title", "Original minutes");
+    await doubleClick("Save record");
+    await recordDraft(2);
+    await fill("#record-title", "Original minutes");
+    await doubleClick("Check save");
+
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    const reviewStatus = document.querySelector<HTMLParagraphElement>('p[role="status"]');
+    expect(dialog).not.toBeNull();
+    expect(reviewStatus?.textContent).toContain("No matching save was found");
+    expect(dialog?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(reviewStatus);
+    const reviewed = document.querySelector<HTMLInputElement>("#record-reviewed")!;
+    expect(reviewed.checked).toBe(false);
+    expect(button("Recheck and clear reminder").disabled).toBe(true);
+
+    await act(async () => reviewed.click());
+    await doubleClick("Recheck and clear reminder");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Reminder cleared"));
+    const clearedStatus = document.querySelector<HTMLParagraphElement>('p[role="status"]');
+    expect(clearedStatus?.textContent).toContain("Reminder cleared");
+    expect(dialog?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(clearedStatus);
+    expect(actions.createRecord).toHaveBeenCalledOnce();
+    expect(actions.checkRecord).toHaveBeenCalledTimes(2);
+    expect(saved).not.toHaveBeenCalled();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
   it.each(["absent", "late", "offline"])(
     "rechecks only the reviewed original record attempt after reload (%s)",
     async (outcome) => {

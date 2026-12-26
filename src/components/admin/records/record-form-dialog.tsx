@@ -204,6 +204,7 @@ function RecordForm({
   const locked =
     !attempt.ready || pending || saved || result?.cleared || retryReady || checkFrozenDraft;
   const handledResultRef = useRef<SaveResult | null>(null);
+  const reviewStatusRef = useRef<HTMLParagraphElement | null>(null);
   const notify = useToast();
   const initial = useMemo(
     () => ({
@@ -299,7 +300,21 @@ function RecordForm({
     handledResultRef.current = result;
     submitBusyRef.current = false;
     if (result.ok) {
-      if (!result.data) return;
+      if (!result.data) {
+        if (lifecycle.current.active && open && (canReview || result.cleared)) {
+          const status = reviewStatusRef.current;
+          const dialog = status?.closest<HTMLDialogElement>("dialog[open]");
+          if (
+            status?.isConnected &&
+            dialog &&
+            !status.closest("[hidden], [inert]") &&
+            !dialog.closest("[hidden], [inert]")
+          ) {
+            status.focus({ preventScroll: true });
+          }
+        }
+        return;
+      }
       notify(
         termChanged && !record
           ? `Save confirmed for ${reviewedTerm?.label}`
@@ -319,7 +334,7 @@ function RecordForm({
       fieldPrefix: "record",
     })[0]?.fieldId;
     if (firstId) requestAnimationFrame(() => document.getElementById(firstId)?.focus());
-  }, [notify, onSaved, result, reviewedTerm?.label, termChanged, record]);
+  }, [canReview, notify, onSaved, open, record, result, reviewedTerm?.label, termChanged]);
 
   function clearErrorsForEdit(field: string) {
     setClientErrors((current) => {
@@ -378,7 +393,7 @@ function RecordForm({
   }
 
   const formBody = result?.cleared ? (
-    <p role="status">
+    <p role="status" tabIndex={-1} ref={reviewStatusRef}>
       Reminder cleared. The original save may still finish. Check Records before entering it again.
     </p>
   ) : (
@@ -412,7 +427,7 @@ function RecordForm({
         <p role="status">No matching record was found. Retry save to send this same draft again.</p>
       ) : canReview ? (
         <>
-          <p role="status">
+          <p role="status" tabIndex={-1} ref={reviewStatusRef}>
             No matching save was found. It may still finish. Clearing removes only this reminder if
             a fresh check also finds no match.
           </p>
