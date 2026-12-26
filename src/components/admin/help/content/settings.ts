@@ -1,6 +1,36 @@
 import type { HelpEntry } from "../help-entry";
+import type { SettingsTab } from "../../settings/settings-tab-state";
+
+export function settingsHelpId(tab: SettingsTab) {
+  return tab === "history" ? "settings.recent-changes" : `settings.${tab}`;
+}
 
 export const content: Record<string, HelpEntry> = {
+  "settings.homepage": {
+    title: "Homepage",
+    what: "Save changes applies edits across public site tabs together. Check the tabs marked with a dot before saving. Discard clears all those edits.",
+    publicSees: "Saved homepage text, section order and amount privacy settings.",
+  },
+  "settings.accounts": {
+    title: "Officer accounts",
+    what: "Grant only the sections an officer needs. If a change is uncertain, refresh and review the account before trying again. Resending an invitation replaces the previous setup link.",
+    publicSees: "Login access is separate from the public officer directory.",
+  },
+  "settings.email": {
+    title: "Email delivery",
+    what: "Check the sender and recipients before saving. A test sends a real message when delivery is enabled. Keep sending credentials private.",
+    publicSees: "Recipients can see the sender on delivered email.",
+  },
+  "settings.lists": {
+    title: "Lists",
+    what: "Review the choices and student form hints before saving. A placeholder is an example, not a saved student answer.",
+    publicSees: "Saved hints appear in the corresponding student forms.",
+  },
+  "settings.attendance-privacy": {
+    title: "Attendance privacy",
+    what: "Explain what attendance information you collect, why you need it and whom students can contact. Review all edits before saving.",
+    publicSees: "The saved attendance privacy notice.",
+  },
   "settings.amount-privacy": {
     title: "Amount privacy",
     what: "Choose how peso amounts appear on the public site. Percentages stay exact and officers see full amounts in the admin.",
@@ -96,13 +126,13 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.recent-changes": {
     title: "Recent changes",
-    what: "A list of the latest saves to these settings, newest first, with the time each one happened.",
+    what: "Up to 10 settings changes you can view from the latest 200 audit entries. An empty list does not rule out earlier saves or changes outside your access.",
     changes: ["Nothing. This list is a record of saves that already happened."],
     publicSees: "Nothing. Reading the history stays inside this admin.",
   },
   "settings.reset-everything": {
-    title: "Reset everything",
-    what: "Fills the public text and homepage visibility fields with defaults, without saving yet. Academic terms stay as they are.",
+    title: "Reset public homepage & lists",
+    what: "Restores homepage, footer, amount privacy and student hint defaults. Saved list options, terms and the attendance privacy notice stay unchanged.",
     changes: [
       "Fills the form with the starting values. Nothing is published until you choose Save changes.",
     ],

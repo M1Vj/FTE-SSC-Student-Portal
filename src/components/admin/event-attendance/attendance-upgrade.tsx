@@ -70,6 +70,7 @@ export function AttendanceUpgrade({
   const [retiring, setRetiring] = useState(false);
   const [purging, setPurging] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
+  const [purgeError, setPurgeError] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -124,11 +125,13 @@ export function AttendanceUpgrade({
   ).length;
   const purge = async () => {
     setPurging(true);
+    setPurgeError(false);
     try {
       const result = await api<{ removed: number }>(`${endpoint}/excuses`, {
-        action: "purge-expired-attachments",
+        action: expiredFiles ? "purge-expired-attachments" : "resume-attachment-cleanup",
         code,
       });
+      if (!Number.isSafeInteger(result?.removed) || result.removed < 0) throw new Error("Unconfirmed cleanup");
       announce(
         result.removed
           ? `${result.removed} expired ${result.removed === 1 ? "file" : "files"} removed.`
@@ -136,6 +139,8 @@ export function AttendanceUpgrade({
       );
       setConfirmPurge(false);
       await load();
+    } catch {
+      setPurgeError(true);
     } finally {
       setPurging(false);
     }
@@ -193,9 +198,10 @@ export function AttendanceUpgrade({
       <div className="ea-admin-actions">
         <Button
           loading={purging}
-          onClick={() =>
-            expiredFiles ? setConfirmPurge(true) : announce("No expired files to remove.")
-          }
+          onClick={() => {
+            setPurgeError(false);
+            setConfirmPurge(true);
+          }}
         >
           Remove expired files
         </Button>
@@ -203,13 +209,17 @@ export function AttendanceUpgrade({
       <ConfirmDialog
         open={confirmPurge}
         onOpenChange={setConfirmPurge}
-        title={`Remove ${expiredFiles} expired ${expiredFiles === 1 ? "file" : "files"}?`}
-        description="This can't be undone. Decisions and history are kept."
-        confirmLabel="Remove files"
+        title={expiredFiles ? `Remove ${expiredFiles} expired ${expiredFiles === 1 ? "file" : "files"}?` : "Check for unfinished file removal?"}
+        description={expiredFiles
+          ? "This can't be undone. Cleanup also finishes interrupted removals. Decisions and history are kept."
+          : "This only finishes interrupted removals that were already approved. It won’t start a new removal. This can’t be undone."}
+        confirmLabel={expiredFiles ? "Remove files" : "Check and finish cleanup"}
         danger
         busy={purging}
         onConfirm={purge}
-      />
+      >
+        {purgeError && <p role="alert">Cleanup couldn’t be confirmed. Some files may already be removed. Try again to check what remains.</p>}
+      </ConfirmDialog>
     </Card>
   );
 

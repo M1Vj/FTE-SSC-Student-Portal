@@ -275,20 +275,22 @@
 .reference-shell .home-hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 32px;
+  gap: 8px;
+  margin-top: 18px;
+  max-width: 100%;
 }
 
 .reference-shell .home-hero-cta {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 52px;
-  padding: 0 22px;
+  min-height: 44px;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
   border: 1px solid rgb(9 75 201 / 22%);
   border-radius: 14px;
-  background: rgb(255 255 255 / 78%);
-  color: var(--brand-ink);
+  background: #fff;
+  color: #0b1f5c;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -330,8 +332,9 @@
 }
 
 .reference-shell .home-hero-cta:focus-visible {
-  outline: 3px solid rgb(9 75 201 / 45%);
+  outline: 3px solid white;
   outline-offset: 3px;
+  box-shadow: 0 0 0 7px #08245c;
 }
 
 .reference-shell .home-hero-stats {
@@ -370,7 +373,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reference-shell :is(.home-hero-eyebrow, .home-hero-lede, .home-hero-actions) {
+.reference-shell :is(.home-hero-eyebrow, .home-hero-lede) {
   animation: hero-fade-up 0.9s var(--ease-out-expo) backwards;
 }
 
@@ -382,8 +385,10 @@
   animation-delay: 380ms;
 }
 
-.reference-shell .home-hero-actions {
-  animation-delay: 470ms;
+@media (prefers-reduced-motion: reduce) {
+  .reference-shell .home-hero-cta:hover {
+    transform: none;
+  }
 }
 
 @keyframes hero-fade-up {
@@ -507,14 +512,13 @@
   }
 
   .reference-shell .home-hero-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 100%;
+    margin-top: 12px;
   }
 
   .reference-shell .home-hero-cta {
     justify-content: center;
-    padding: 0 14px;
+    padding-inline: 10px;
+    font-size: 14px;
   }
 
   .reference-shell .home-hero-stat dd {

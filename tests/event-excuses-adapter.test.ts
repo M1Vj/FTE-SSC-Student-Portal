@@ -16,6 +16,7 @@ vi.mock("@/lib/supabase/env", () => ({
 vi.mock("@/lib/supabase/service-role", () => ({ readServiceRoleKey: () => "synthetic-local-key" }));
 import {
   listEventExcuses,
+  lookupExcuse,
   submitExcuse,
   purgeExpiredExcuseAttachments,
 } from "@/server/event-attendance/excuses";
@@ -80,6 +81,87 @@ function expiredAttachment() {
   return { event, excuse };
 }
 describe("excuse Supabase transport boundaries with fake transport only", () => {
+  it("recovers only an exact masked receipt by status RPC and strips private fields", async () => {
+    const { event, input } = fixture();
+    const attempt = "y".repeat(43);
+    mock.db.mockImplementationOnce(async (_path, _method, body) => body.p_payload);
+    const receipt = await submitExcuse(event.code, { ...input, attempt, attachment: undefined });
+    expect(JSON.stringify(mock.db.mock.calls)).not.toContain(attempt);
+    const lookup = () =>
+      lookupExcuse(event.code, "FTEATTEMPT1:" + attempt, input.student.studentId);
+    mock.db.mockResolvedValueOnce({
+      ...receipt,
+      reason: "private",
+      decisions: [{ reason: "private" }],
+    });
+    expect(await lookup()).toEqual(receipt);
+    expect(mock.db).toHaveBeenLastCalledWith("rpc/mutate_event_excuse", "POST", {
+      p_action: "status",
+      p_actor: null,
+      p_code: event.code,
+      p_payload: { reference: receipt.reference, studentId: input.student.studentId },
+    });
+    mock.db.mockResolvedValueOnce({ ...receipt, reference: "FTEEX1:" + "x".repeat(43) });
+    await expect(lookup()).rejects.toThrow(/not found/);
+  });
+
+  it("keeps evidence when the lost submission might still be committing", async () => {
+    const { event, input } = fixture();
+    const fetch = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    mock.db.mockRejectedValueOnce(new Error("Lost")).mockResolvedValueOnce([]);
+    await expect(submitExcuse(event.code, input)).rejects.toThrow(/officer review/);
+    expect(fetch.mock.calls.map((c) => c[1].method)).toEqual(["POST"]);
+  });
+
+  it("keeps recovery available when a file-free attempt may still be committing", async () => {
+    const { event, input } = fixture();
+    mock.db.mockRejectedValueOnce(new Error("Lost")).mockResolvedValueOnce([]);
+    await expect(
+      submitExcuse(event.code, { ...input, attachment: undefined, attempt: "z".repeat(43) }),
+    ).rejects.toThrow(/Attendance storage is unavailable. Submission requires officer review/);
+  });
+  it("does not start a new removal when an attachment expires after the officer chose resume", async () => {
+    const { event, excuse } = expiredAttachment();
+    mock.db.mockResolvedValueOnce([{ data: excuse }]);
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer", true)).resolves.toEqual({ removed: 0 });
+    expect(mock.db).toHaveBeenCalledTimes(1);
+  });
+  it("resumes only audited, detached files without replaying a purge or recounting absence", async () => {
+    const { event, excuse } = expiredAttachment();
+    const detached = { ...excuse, attachment: undefined };
+    const other = randomUUID();
+    mock.db.mockImplementation(async (path: string) => {
+      if (path.startsWith("event_attendance_excuses?"))
+        return [{ data: detached }, { data: { ...detached, id: other } }];
+      expect(path).toContain(
+        `event_attendance_audit?event_id=eq.${event.id}&action=eq.excuse-attachment-purge`,
+      );
+      return [
+        { excuseId: excuse.id, eventId: event.id },
+        { excuseId: other, eventId: randomUUID() },
+      ];
+    });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}"))
+      .mockResolvedValueOnce(new Response("{}"))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer")).resolves.toEqual({
+      removed: 1,
+    });
+    await expect(purgeExpiredExcuseAttachments(event.code, "officer")).resolves.toEqual({
+      removed: 0,
+    });
+    expect(
+      fetch.mock.calls.map(([url, init]) => [init.method, url.endsWith(excuse.attachment.key)]),
+    ).toEqual([
+      ["GET", true],
+      ["DELETE", true],
+      ["GET", true],
+    ]);
+  });
   it.each([false, true])(
     "purges metadata before private file deletion (RPC refuses: %s)",
     async (refuses) => {

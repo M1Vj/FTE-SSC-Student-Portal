@@ -8,7 +8,7 @@ export function AccessSetupForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState({ password: "", confirm: "" });
-  const [showServerMessage, setShowServerMessage] = useState(false);
+  const [showServerMessage, setShowServerMessage] = useState(true);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [confirmFocused, setConfirmFocused] = useState(false);
   const [message, formAction, pending] = useActionState(completeSetupAction, "");

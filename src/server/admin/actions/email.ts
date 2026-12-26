@@ -10,6 +10,7 @@ import type { EmailSettingsValue, EmailTestStatus } from "@/server/admin/store";
 import { getMessageContact } from "@/server/admin/message-contacts";
 import {
   getEmailSettings,
+  readReplyAttempt,
   removeEmailKey,
   saveEmailSettings,
   sendEmail,
@@ -134,6 +135,35 @@ export async function removeEmailKeyAction(
 
 type ReplyOutcome = { testMode: boolean; historyRecorded: boolean };
 
+const attemptPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export async function checkMessageReplyAction(
+  messageId: string,
+  attempt: string,
+): Promise<AdminResult<{ confirmed: boolean; testMode: boolean }>> {
+  const access = await getAdminAccess();
+  if (!access.isSuperAdmin || !access.sections.includes("messages")) {
+    return fail("forbidden", "You cannot check email replies.");
+  }
+  const id = parseId(messageId);
+  if (!id.ok || typeof attempt !== "string" || !attemptPattern.test(attempt)) {
+    return fail("invalid_input", "Reply attempt is invalid.");
+  }
+  const data = await readReplyAttempt(id.value, attempt);
+  if (!data) return fail("upstream_error", "Reply History is unavailable.");
+  return { ok: true, mode: data.testMode ? "sandbox" : "live", data };
+}
+
+function replyUnavailable() {
+  return {
+    ...fail(
+      "upstream_error",
+      "Reply settings or contact details are unavailable. Try again later.",
+    ),
+    notAttempted: true as const,
+  };
+}
+
 /**
  * Replies to a feedback message by email (lane DAL3b). Super admin only,
  * requires allow_email_replies and a sender email on the message.
@@ -141,11 +171,18 @@ type ReplyOutcome = { testMode: boolean; historyRecorded: boolean };
 export async function replyToMessageAction(
   _previous: AdminResult<ReplyOutcome> | null,
   formData: FormData,
-): Promise<AdminResult<ReplyOutcome>> {
+): Promise<AdminResult<ReplyOutcome> & { notAttempted?: true }> {
   const denied = await requireSuperAdminEmail();
   if (denied) return denied;
-  const fields = parseFormData(formData, ["id", "subject", "body"]);
+  const fields = parseFormData(formData, ["id", "subject", "body", "attempt", "retry"]);
   if (!fields.ok) return fail("invalid_input", "Reply input is invalid.", fields.fieldErrors);
+  const attempt = fields.value.attempt;
+  if (fields.value.retry !== undefined && (!attempt || fields.value.retry !== "true")) {
+    return fail("invalid_input", "Reply retry is invalid.");
+  }
+  if (attempt !== undefined && !attemptPattern.test(attempt)) {
+    return fail("invalid_input", "Reply attempt is invalid.");
+  }
   const id = parseId(fields.value.id ?? "");
   if (!id.ok) return fail("invalid_input", "Message ID is invalid.", id.fieldErrors);
   const reply = parseReplyToMessageInput({
@@ -153,20 +190,37 @@ export async function replyToMessageAction(
     body: fields.value.body,
   });
   if (!reply.ok) return fail("invalid_input", "Reply input is invalid.", reply.fieldErrors);
-  const settings = await getEmailSettings();
+  const settings = await getEmailSettings({ requireReplyFlag: true }).catch(() => null);
+  if (!settings) return replyUnavailable();
   if (!settings.allowEmailReplies) {
     return fail("forbidden", "Email replies are turned off in Settings.");
   }
-  const senderEmail = await lookupSenderEmail(id.value);
+  const senderEmail = await getMessageContact(id.value, { reportUnavailable: true }).catch(
+    () => undefined,
+  );
+  if (senderEmail === undefined) return replyUnavailable();
   if (!senderEmail) {
     return fail("invalid_input", "This message has no sender email to reply to.");
   }
   const guarded = await guardMutation("admin-messages");
-  if (!guarded.ok) return guarded;
+  if (!guarded.ok) return { ...guarded, notAttempted: true };
+  // An audit row can land between the read-only check and a warned retry.
+  if (attempt && fields.value.retry) {
+    const previous = await checkMessageReplyAction(id.value, attempt);
+    if (!previous.ok) return previous;
+    if (previous.data.confirmed) {
+      return {
+        ok: true,
+        mode: previous.mode,
+        data: { testMode: previous.data.testMode, historyRecorded: true },
+      };
+    }
+  }
   const sent = await sendEmail({
     to: senderEmail,
     subject: reply.value.subject,
     text: reply.value.body,
+    ...(attempt ? { replyKey: `reply/${id.value}/${attempt}` } : {}),
   });
   if (!sent.ok) return sent;
   // Delivery (or a sandbox preview) has already succeeded. A History failure
@@ -183,7 +237,11 @@ export async function replyToMessageAction(
       "message",
       id.value,
       null,
-      { to: senderEmailDomain(senderEmail), subject: reply.value.subject },
+      {
+        to: senderEmailDomain(senderEmail),
+        subject: reply.value.subject,
+        ...(attempt ? { replyAttempt: attempt } : {}),
+      },
       guarded.data,
     );
   } catch {
@@ -201,15 +259,4 @@ function senderEmailDomain(email: string): string {
   const at = email.lastIndexOf("@");
   if (at < 0) return "";
   return email.slice(at + 1).toLowerCase();
-}
-
-/**
- * Sender-email lookup for replies (lane DAL4). Delegates to the single
- * council-scoped reader in message-contacts so the reply path and the page
- * composer share one boundary: super-admin tier, messages section, exactly
- * one validated cell per call. The reply action already requires the
- * super-admin tier before reaching here.
- */
-async function lookupSenderEmail(id: string): Promise<string | null> {
-  return getMessageContact(id);
 }

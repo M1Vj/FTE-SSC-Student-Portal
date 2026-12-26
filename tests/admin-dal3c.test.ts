@@ -480,7 +480,7 @@ describe("#16 access lifecycle", () => {
     expect(typeof invited.data.account.inviteExpiresAt).toBe("string");
     expect(invited.data.account.state).toBe("invited");
     const id = invited.data.account.id;
-    const reviewed = { ...ctx, expectedUpdatedAt: invited.data.account.updatedAt };
+    const reviewed = { ...ctx, expectedVersion: invited.data.account.version };
     const self = await mod.updateAdminAccess(
       id,
       { active: false },

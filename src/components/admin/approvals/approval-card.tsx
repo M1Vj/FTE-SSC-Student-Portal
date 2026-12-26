@@ -3,6 +3,7 @@ import {
   type DeletionApproval,
   type DeletionApprovalTarget,
 } from "@/domain/deletion-approvals";
+import { DOCUMENT_ID } from "@/domain/document-uploads";
 import { formatAdminDate } from "../shared/format-date";
 import { Button, StatusChip, type StatusChipTone } from "../ui";
 import styles from "./approvals.module.css";
@@ -48,61 +49,46 @@ const STATUS: Record<DeletionApproval["status"], { label: string; tone: StatusCh
   reconciled: { label: "Closed · outcome unresolved", tone: "warning" },
 };
 
-function targetKind(target: DeletionApprovalTarget) {
+export function targetKind(target: DeletionApprovalTarget) {
   if (target.kind === "legacy-document") return `${SECTIONS[target.section]} document`;
   if (target.kind === "uploaded-document") return `${SECTIONS[target.parent.section]} upload`;
   return TARGET_NAMES[target.kind];
 }
 
-function capturedTermId({ target, termId }: DeletionApproval) {
+export function capturedTermId({ target, termId }: DeletionApproval) {
   return termId ?? (target.kind === "legacy-document" ? target.termId : undefined);
 }
 
-function sourceHref(target: DeletionApprovalTarget, termId?: string) {
-  // These routes resolve IDs in the current term. An older request may
-  // refer to a different record with the very same ID.
-  if (termId) {
-    switch (target.kind) {
-      case "officer":
-        return "/admin/officers?former=1";
-      case "meeting":
-        return "/admin/meetings?when=all";
-      case "project":
-        return "/admin/projects";
-      case "expense":
-        return "/admin/finances";
-      case "record":
-        return "/admin/records";
-      case "uploaded-document":
-        return `/admin/${target.parent.section}`;
-    }
-  }
-  const id = encodeURIComponent(target.id);
+// Current-term routes cannot resolve a captured term, even when an ID matches.
+// Never infer global scope from a missing term on an older request.
+function termList(target: DeletionApprovalTarget) {
   switch (target.kind) {
+    case "officer":
+      return "/admin/officers?former=1";
+    case "meeting":
+      return "/admin/meetings?when=all";
+    case "project":
+      return "/admin/projects";
+    case "expense":
+      return "/admin/finances";
+    case "record":
+      return "/admin/records";
     case "legacy-document":
       return `/admin/${target.section}`;
-    case "uploaded-document": {
-      const parent = encodeURIComponent(target.parent.id);
-      if (target.parent.section === "projects") return `/admin/projects/${parent}/edit`;
-      if (target.parent.section === "meetings") return `/admin/meetings?when=all&meeting=${parent}`;
-      return "/admin/finances";
-    }
+    case "uploaded-document":
+      return `/admin/${target.parent.section}`;
+  }
+}
+
+function sourceHref(target: DeletionApprovalTarget) {
+  const id = encodeURIComponent(target.id);
+  switch (target.kind) {
     case "event":
-      return `/admin/events/${id}/edit`;
-    case "project":
-      return `/admin/projects?q=${encodeURIComponent(target.label)}`;
-    case "expense":
-      return `/admin/finances?receipt=${id}`;
-    case "record":
-      return `/admin/records?id=${id}`;
-    case "meeting":
-      return `/admin/meetings?when=all&meeting=${id}`;
-    case "officer":
-      return `/admin/officers?former=1&id=${id}`;
+      return id === "." || id === ".." ? "/admin/events" : `/admin/events/${id}/edit`;
     case "message":
       return `/admin/messages?id=${id}`;
     case "payable":
-      return `/admin/payments/${id}`;
+      return DOCUMENT_ID.test(id) ? `/admin/payments/${id}` : "/admin/payments";
     case "payment_submission":
       return "/admin/payments";
     case "attendance_event":
@@ -110,7 +96,25 @@ function sourceHref(target: DeletionApprovalTarget, termId?: string) {
       return "/admin/event-attendance";
     case "term":
       return "/admin/settings?tab=terms";
+    default:
+      return termList(target);
   }
+}
+
+export function ApprovalTermNotice({ request }: { request: DeletionApproval }) {
+  if (!termList(request.target)) return null;
+  const term = capturedTermId(request);
+  const mismatch = request.target.kind === "legacy-document" && request.target.termId !== term;
+  return (
+    <p className={styles.processing}>
+      {!term || mismatch
+        ? `${mismatch ? "Term IDs disagree" : "Term ID unavailable"}. Verify the original term before deciding.`
+        : "The source list shows the current term. Match both the term and item ID before deciding. Other terms can reuse the same ID."}
+      {request.status === "processing" && request.canReconcile
+        ? " If you can’t verify both, choose Outcome unresolved."
+        : null}
+    </p>
+  );
 }
 
 export function ApprovalTargetIdentity({ request }: { request: DeletionApproval }) {
@@ -134,6 +138,16 @@ export function ApprovalTargetIdentity({ request }: { request: DeletionApproval 
           <dd>{target.parent.id}</dd>
         </div>
       ) : null}
+      {"version" in target && target.version !== undefined ? (
+        <div>
+          <dt>Captured version</dt>
+          <dd>{target.version}</dd>
+        </div>
+      ) : null}
+      <div>
+        <dt>Request ID</dt>
+        <dd>{request.id}</dd>
+      </div>
     </dl>
   );
 }
@@ -162,6 +176,14 @@ export function ApprovalCard({
   } = request;
   const headingId = approvalHeadingId(id);
   const capturedTerm = capturedTermId(request);
+  const context = `${target.label}, ${targetKind(target)} ${target.id}${capturedTerm ? `, term ${capturedTerm}` : ""}`;
+  const sourceLabel = termList(target)
+    ? "Open current-term list in a new tab"
+    : target.kind === "payment_submission" ||
+        target.kind === "attendance_event" ||
+        target.kind === "attendance_excuse"
+      ? "Open source list in a new tab"
+      : "Open source in a new tab";
   const statusChip =
     reconciliation?.disposition === "observed_deleted"
       ? { label: "Closed · deletion observed", tone: "info" as const }
@@ -240,14 +262,32 @@ export function ApprovalCard({
           </>
         ) : null}
       </dl>
-      <details className={styles.itemDetails}>
-        <summary>Item details</summary>
-        <ApprovalTargetIdentity request={request} />
-      </details>
+      {status === "pending" || status === "processing" ? (
+        <div className={styles.preview}>
+          <strong>Request snapshot</strong>
+          <ApprovalTargetIdentity request={request} />
+          <ApprovalTermNotice request={request} />
+          <a
+            className={styles.sourceLink}
+            href={sourceHref(target)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${sourceLabel} for ${context}`}
+          >
+            {sourceLabel}
+          </a>
+        </div>
+      ) : (
+        <details className={styles.itemDetails}>
+          <summary aria-label={`Item details for ${context}, request ${id}`}>Item details</summary>
+          <ApprovalTargetIdentity request={request} />
+        </details>
+      )}
       {status === "pending" ? (
         <div className={styles.actions}>
           <Button
             variant="secondary"
+            aria-label={`Decline ${context}`}
             disabled={busy}
             onClick={() => onDecision(request, "decline")}
           >
@@ -255,6 +295,7 @@ export function ApprovalCard({
           </Button>
           <Button
             variant="danger-ghost"
+            aria-label={`Approve ${context}`}
             disabled={busy}
             onClick={() => onDecision(request, "approve")}
           >
@@ -265,24 +306,15 @@ export function ApprovalCard({
       {status === "processing" ? (
         <p className={styles.processing}>
           {canReconcile
-            ? capturedTerm
-              ? `The source list shows the current term. Verify term ${capturedTerm} and item ID ${target.id} in History. A missing item or a matching ID in another term does not prove deletion.`
-              : "Match the item ID at the source. Check its History before closing this request."
+            ? "Check the item’s History before closing this request. A missing item does not prove deletion."
             : `Refresh requests to check for updates. You can reconcile after ${DELETION_RECONCILIATION_WAIT_MINUTES} minutes in Processing.`}
         </p>
       ) : null}
-      {canReconcile ? (
+      {status === "processing" && canReconcile ? (
         <div className={styles.actions}>
-          <a
-            className={styles.sourceLink}
-            href={sourceHref(target, capturedTerm)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {capturedTerm ? "Open current-term list in a new tab" : "Open source in a new tab"}
-          </a>
           <Button
             variant="secondary"
+            aria-label={`Reconcile request for ${context}`}
             disabled={busy}
             onClick={() => onDecision(request, "reconcile")}
           >

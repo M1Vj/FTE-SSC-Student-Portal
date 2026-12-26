@@ -42,6 +42,7 @@ import {
 } from "./records-helpers";
 import { RecordDetailDialog } from "./record-detail-dialog";
 import { RecordFormDialog } from "./record-form-dialog";
+import { CorrectionSettingsNotice } from "./records-load-error";
 
 const STATUS_OPTIONS = ["All", "Draft", "Waiting for review", "Public", "Archived"].map(
   (status) => ({
@@ -148,7 +149,7 @@ export function RecordsExplorer({
   records: readonly AdminRecord[];
   term?: { id: string; label: string };
   today: string;
-  allowCorrections?: boolean;
+  allowCorrections?: boolean | null;
   reports?: ReactNode;
 }) {
   usePageTitle({ title: "Records" });
@@ -473,6 +474,9 @@ export function RecordsExplorer({
 
   return (
     <div className="rec-page adm-list-page" ref={listRef}>
+      {allowCorrections === null && !selectedRecord ? (
+        <CorrectionSettingsNotice onRetry={refreshRecords} />
+      ) : null}
       <PageToolbar
         label="Records filters"
         tourTarget="records-toolbar"

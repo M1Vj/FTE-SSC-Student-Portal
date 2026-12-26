@@ -1,18 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { storyTermLabel } from "@/domain/project-story-label";
+import type { AcademicTerm } from "@/domain/public-board";
 import { BrandMark } from "./brand-mark";
-import { ROUTE_PENDING_CANCEL_EVENT } from "./route-pending-events";
+import { cancelRoutePendingNavigation, ROUTE_PENDING_CANCEL_EVENT } from "./route-pending-events";
 import "../../../styles/loading-overlay.css";
 
 const DELAY_MS = 150;
 const EXIT_MS = 250;
+const SLOW_MS = 8_000;
 // A captured click can be intercepted before a navigation ever commits.
 const CLICK_TIMEOUT_MS = 15_000;
 const FALLBACK_EVENT = "fte-route-fallback-change";
 let fallbackCount = 0;
+
+export type SemesterNavigation = (href: string, label: string) => void;
+type SemesterRequest = { href: string; label: string; target: string };
 
 export function scheduleRoutePendingReveal(reveal: () => void) {
   return window.setTimeout(reveal, DELAY_MS);
@@ -33,13 +39,13 @@ export function shouldStartRoutePending(href: string, from: URL) {
   );
 }
 
-function LoaderArtwork() {
+function LoaderArtwork({ label }: { label?: string }) {
   return (
     <div className="public-loader-mark">
       <span className="public-loader-glow" aria-hidden="true" />
       <BrandMark size="100%" tone="brand" animated />
       <span className="public-loader-progress" aria-hidden="true" />
-      <span className="public-loader-caption">Loading</span>
+      <span className="public-loader-caption">{label ? `Loading ${label}` : "Loading"}</span>
     </div>
   );
 }
@@ -70,7 +76,73 @@ export function RouteLoadingFallback() {
   );
 }
 
-function PortalOverlay({ exiting }: { exiting: boolean }) {
+type LoadingContext = { request: SemesterRequest | null; label?: string };
+
+function SlowNavigation({ request, label }: LoadingContext) {
+  const router = useRouter();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const timer = window.setTimeout(() => dialog.showModal(), SLOW_MS);
+    return () => {
+      window.clearTimeout(timer);
+      if (dialog.open) dialog.close();
+    };
+  }, [request]);
+
+  const committed = () => {
+    const url = new URL(window.location.href);
+    return !request || request.target === routeKey(url.pathname, url.searchParams.toString());
+  };
+  function back() {
+    if (!committed()) {
+      // Supersede the push without leaving the current form or popping an unrelated entry.
+      router.replace(window.location.href, { scroll: false });
+      cancelRoutePendingNavigation();
+    } else if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.replace("/");
+    }
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      className="public-loader-recovery"
+      aria-labelledby="public-loader-message"
+      onCancel={(event) => {
+        event.preventDefault();
+        back();
+      }}
+    >
+      <p id="public-loader-message">Loading {label ?? "this page"} is taking longer than usual.</p>
+      <button
+        type="button"
+        onClick={() => {
+          if (request && !committed()) window.location.assign(request.href);
+          else window.location.reload();
+        }}
+      >
+        Retry
+      </button>
+      <button type="button" onClick={back}>
+        Back
+      </button>
+    </dialog>
+  );
+}
+
+function PortalOverlay({
+  exiting,
+  request,
+  label,
+  fallback,
+}: LoadingContext & {
+  exiting: boolean;
+  fallback: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -91,11 +163,11 @@ function PortalOverlay({ exiting }: { exiting: boolean }) {
       popover="manual"
       className="public-loader public-loader--portal"
       data-exiting={exiting ? "true" : undefined}
-      role="status"
-      aria-label="Loading page"
-      aria-busy={!exiting}
     >
-      <LoaderArtwork />
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <LoaderArtwork label={label} />
+      </div>
+      {!exiting && (request || fallback) && <SlowNavigation request={request} label={label} />}
     </div>,
     document.body,
   );
@@ -107,12 +179,15 @@ export function createRoutePendingController({
   reducedMotion,
   setPhase,
   getFallbackCount,
+  setRequest,
 }: {
   reducedMotion: () => boolean;
   setPhase: (next: RoutePendingPhase | ((value: RoutePendingPhase) => RoutePendingPhase)) => void;
   getFallbackCount: () => number;
+  setRequest?: (request: SemesterRequest | null) => void;
 }) {
   let origin: string | null = null;
+  let target: string | null = null;
   let armTimer: number | undefined;
   let exitTimer: number | undefined;
   let clickTimer: number | undefined;
@@ -136,20 +211,27 @@ export function createRoutePendingController({
   const cancel = () => {
     window.clearTimeout(clickTimer);
     origin = null;
+    target = null;
+    setRequest?.(null);
     if (getFallbackCount() === 0) hide();
   };
-  const start = (from: string) => {
+  const start = (from: string, request?: SemesterRequest) => {
     origin = from;
+    target = request?.target ?? null;
+    setRequest?.(request ?? null);
     window.clearTimeout(clickTimer);
-    clickTimer = window.setTimeout(cancel, CLICK_TIMEOUT_MS);
+    if (!request) clickTimer = window.setTimeout(cancel, CLICK_TIMEOUT_MS);
     show();
   };
   const arrive = (current: string) => {
-    if (origin !== null && origin !== current) cancel();
+    if (current === origin) return;
+    if (current === target && getFallbackCount() > 0) {
+      origin = null;
+    } else if (origin !== null || target !== null) cancel();
   };
   const fallbackChange = () => {
     if (getFallbackCount() > 0) show();
-    else if (origin === null) hide();
+    else if (origin === null) cancel();
   };
 
   const dispose = () => {
@@ -159,22 +241,49 @@ export function createRoutePendingController({
   return { start, cancel, arrive, fallbackChange, dispose };
 }
 
-export function RoutePendingIndicator() {
+export function RoutePendingIndicator({
+  semesterNavigation,
+  terms,
+}: {
+  semesterNavigation?: Ref<SemesterNavigation>;
+  terms?: readonly AcademicTerm[];
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const current = routeKey(pathname, searchParams.toString());
   const [phase, setPhase] = useState<RoutePendingPhase>("hidden");
+  const [request, setRequest] = useState<SemesterRequest | null>(null);
+  const [fallback, setFallback] = useState(false);
   const controllerRef = useRef<ReturnType<typeof createRoutePendingController> | null>(null);
+
+  useImperativeHandle(
+    semesterNavigation,
+    (): SemesterNavigation => (href, label) => {
+      const from = new URL(window.location.href);
+      if (!shouldStartRoutePending(href, from)) return;
+      const to = new URL(href, from);
+      controllerRef.current?.start(routeKey(from.pathname, from.searchParams.toString()), {
+        href,
+        label,
+        target: routeKey(to.pathname, to.searchParams.toString()),
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const controller = createRoutePendingController({
       reducedMotion: () => reduced.matches,
       setPhase,
+      setRequest,
       getFallbackCount: () => fallbackCount,
     });
     controllerRef.current = controller;
-    const onFallback = () => controller.fallbackChange();
+    const onFallback = () => {
+      setFallback(fallbackCount > 0);
+      controller.fallbackChange();
+    };
     const onCancel = () => controller.cancel();
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) controller.cancel();
@@ -202,7 +311,7 @@ export function RoutePendingIndicator() {
     window.addEventListener(ROUTE_PENDING_CANCEL_EVENT, onCancel);
     window.addEventListener("popstate", onCancel);
     window.addEventListener("pageshow", onPageShow);
-    if (fallbackCount > 0) controller.fallbackChange();
+    if (fallbackCount > 0) onFallback();
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener(FALLBACK_EVENT, onFallback);
@@ -219,5 +328,15 @@ export function RoutePendingIndicator() {
   }, [current]);
 
   if (phase === "hidden") return null;
-  return <PortalOverlay exiting={phase === "exiting"} />;
+  // Crossing layouts can remount this indicator inside an already committed fallback.
+  const slugs = searchParams.getAll("term");
+  const term = slugs.length === 1 ? terms?.find((item) => item.slug === slugs[0]) : undefined;
+  return (
+    <PortalOverlay
+      exiting={phase === "exiting"}
+      request={request}
+      label={request?.label ?? (fallback && term ? storyTermLabel(term) : undefined)}
+      fallback={fallback && !!terms}
+    />
+  );
 }

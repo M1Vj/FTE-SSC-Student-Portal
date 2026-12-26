@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { DeletionApproval, DeletionApprovalTarget } from "@/domain/deletion-approvals";
 import { Button, Dialog, TextField } from "../ui";
-import { ApprovalTargetIdentity, type ApprovalDecision } from "./approval-card";
+import { ApprovalTargetIdentity, ApprovalTermNotice, type ApprovalDecision } from "./approval-card";
 import styles from "./approvals.module.css";
 
 function deletionDescription(kind: DeletionApprovalTarget["kind"]) {
@@ -101,6 +101,7 @@ export function ApprovalDecisionDialog({
           </div>
         </dl>
         <ApprovalTargetIdentity request={request} />
+        <ApprovalTermNotice request={request} />
         {approving ? (
           <TextField
             label="Type the exact title to confirm"

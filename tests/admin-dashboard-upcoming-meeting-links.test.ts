@@ -43,7 +43,7 @@ describe.skipIf(!jsdomModule)("dashboard upcoming meeting links", () => {
       "Budget review, 10 Dec 2026, 9 AM, Council room",
       "Budget review, 10 Dec 2026, 9 AM, Library",
       "Budget review, 10 Dec 2026, 2 PM, Library",
-      "Budget review, 11 Dec 2026",
+      "Budget review, 11 Dec 2026, No time listed",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/admin/meetings?meeting=a%26b",
@@ -58,7 +58,7 @@ describe.skipIf(!jsdomModule)("dashboard upcoming meeting links", () => {
 
   it("keeps the list link but shows no meeting-specific link when empty", async () => {
     const card = await render([]);
-    expect(card.querySelector('[role="status"]')?.textContent).toBe("No meetings scheduled.");
+    expect(card.querySelector('[role="status"]')?.textContent).toBe("No meetings scheduled from today onward.");
     const links = card.querySelectorAll("a");
     expect(links).toHaveLength(1);
     expect(links[0].textContent).toBe("All meetings");

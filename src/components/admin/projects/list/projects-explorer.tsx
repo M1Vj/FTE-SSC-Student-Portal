@@ -46,6 +46,10 @@ import { NewProjectLauncher } from "./new-project-dialog";
 import { formatAdminDate } from "@/components/admin/shared/format-date";
 
 type ProjectListItem = Project & { updatedAt?: string };
+type ProjectsProps = {
+  projects: readonly ProjectListItem[];
+  term?: { id: string; label: string };
+};
 
 function ProjectUpdated({ updatedAt }: { updatedAt?: string }) {
   const iso = updatedAt?.split("#")[0];
@@ -133,7 +137,7 @@ function ProjectName({ project }: { project: Project }) {
   );
 }
 
-function ProjectsExplorerInner({ projects }: { projects: readonly ProjectListItem[] }) {
+function ProjectsExplorerInner({ projects, term }: ProjectsProps) {
   usePageTitle({ title: "Projects" });
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -314,7 +318,7 @@ function ProjectsExplorerInner({ projects }: { projects: readonly ProjectListIte
             onChange={(value) => replaceView({ sort: parseProjectSort(value), page: 1 })}
           />
         }
-        primary={<NewProjectLauncher />}
+        primary={term && <NewProjectLauncher term={term} />}
         activeFilters={activeFilters}
         onClearAll={filtersActive ? clearAll : undefined}
       />
@@ -422,10 +426,10 @@ function ProjectsExplorerInner({ projects }: { projects: readonly ProjectListIte
   );
 }
 
-export function ProjectsExplorer({ projects }: { projects: readonly ProjectListItem[] }) {
+export function ProjectsExplorer({ projects, term }: ProjectsProps) {
   return (
     <Suspense fallback={<Skeleton label="Loading projects" />}>
-      <ProjectsExplorerInner projects={projects} />
+      <ProjectsExplorerInner projects={projects} term={term} />
     </Suspense>
   );
 }

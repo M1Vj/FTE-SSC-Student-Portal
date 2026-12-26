@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Tabs } from "@/components/admin/ui";
+import { content, settingsHelpId } from "../help/content/settings";
 import {
   availableSettingsTabs,
   isSiteSettingsTab,
@@ -34,6 +35,8 @@ export function SettingsTabs({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const items = availableSettingsTabs(capabilities);
+  const helpId = settingsHelpId(activeTab);
+  const help = content[helpId];
   // The shared kit accepts text labels; augment its buttons without changing
   // the kit API or replacing its keyboard and mounted-panel behavior.
   useLayoutEffect(() => {
@@ -80,7 +83,17 @@ export function SettingsTabs({
           ...item,
           label: item.short,
           ariaLabel: item.label,
-          content: <div className="admin-settings-content">{panels[item.id]}</div>,
+          content: (
+            <div className="admin-settings-content">
+              {item.id === activeTab && help ? (
+                <details data-tour="settings-help" data-help-id={helpId}>
+                  <summary className="admin-settings-section-link">About {help.title}</summary>
+                  <p className="admin-settings-hint">{help.what} {help.publicSees}</p>
+                </details>
+              ) : null}
+              {panels[item.id]}
+            </div>
+          ),
         }))}
       />
     </div>

@@ -13,7 +13,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "dashboard.meetings": {
     title: "Next meetings",
-    what: "Your next three upcoming meetings, each with its date, time and venue. The badge shows the month over the day.",
+    what: "Up to three meetings from today onward by Manila date. Today’s meetings stay listed after they end. Check each meeting for its time and venue.",
     changes: [
       "“All meetings” opens the Meetings page with the full schedule.",
       "Rescheduling a meeting on the Meetings page updates this block.",
@@ -42,7 +42,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "dashboard.activity": {
     title: "Recent activity",
-    what: "We check the last 200 actions and show only those you can view. Repeated actions appear together. Select View all to see up to 50.",
+    what: "Up to 50 actions you can view across terms, drawn from the latest 200. Repeated actions are grouped.",
     changes: [
       "To confirm a save, check the item itself. A change may not appear in this list.",
       "You only see activity for sections you have access to.",

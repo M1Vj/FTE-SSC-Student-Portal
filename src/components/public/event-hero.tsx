@@ -117,6 +117,7 @@ export function EventHero({
 
   function select(direction: number) {
     if (events.length < 2) return;
+    setRotationStopped(true);
     const nextDirection = direction < 0 ? "backward" : "forward";
     if (reducedMotion) {
       setTransition(null);
@@ -204,6 +205,7 @@ export function EventHero({
         stage.style.setProperty("--card-drag-x", "0px");
         return;
       }
+      if (reducedMotion) return;
       const limited = Math.max(-92, Math.min(92, dx));
       stage.style.setProperty("--drag-x", `${(limited * 0.34).toFixed(1)}px`);
       stage.style.setProperty("--card-drag-x", `${(limited * 0.12).toFixed(1)}px`);
@@ -480,9 +482,12 @@ export function EventHero({
             </div>
           </div>
         ) : (
-          <a className="event-hero-empty-link" href="#projects">
-            Explore projects <span aria-hidden="true">↓</span>
-          </a>
+          <Link
+            className="event-hero-empty-link"
+            href={`/events?term=${encodeURIComponent(termSlug)}`}
+          >
+            All events
+          </Link>
         )}
       </div>
       {footer}

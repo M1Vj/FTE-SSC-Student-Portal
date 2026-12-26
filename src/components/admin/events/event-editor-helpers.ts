@@ -408,7 +408,7 @@ export function eventPublishToastCopy(
   if (!published) return `Event unpublished${suffix}`;
   const visibility = termVisibility(term);
   if (visibility === "published") {
-    return `Event published${suffix}. Students can see it now.`;
+    return `Event published${suffix}. Students can see it now only if the term is still published.`;
   }
   if (visibility === "archived") {
     return `Event published${suffix}. It stays hidden because its term is archived.`;

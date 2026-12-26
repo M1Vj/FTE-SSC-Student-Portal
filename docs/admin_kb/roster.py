@@ -5,6 +5,7 @@ from model import Dialog, Element, Kind, Page, Region, Saves
 CLIENT = "src/components/admin/settings/student-roster-section.tsx"
 ROOT = "src/components/admin/settings/roster/"
 DIRECTORY = ROOT + "directory.tsx"
+COMPARE = ROOT + "compare-draft.tsx"
 GRID = ROOT + "grid.tsx"
 PHONE = ROOT + "phone.tsx"
 IMPORT = ROOT + "import-file.tsx"
@@ -40,9 +41,18 @@ PAGE = Page(
                 control(102, Kind.FEATURE, "StudentRosterSection", "Shows the roster only when connected and authorized. A stale revision requires a fresh comparison before saving.", CLIENT),
                 control(103, Kind.LINK, "Officer accounts", "Opens Officer accounts for council admins when the roster is not connected.", CLIENT, Saves.NAVIGATES, ["/admin/settings?tab=accounts"]),
                 control(104, Kind.LINK, "Open clearance setup", "Opens policy review and initialization for authorized operators.", CLIENT, Saves.NAVIGATES),
-                control(105, Kind.BUTTON, "Refresh list", "In More actions. Refreshes the saved term directory and looks up unresolved operations without discarding local edits.", CLIENT),
+                control(105, Kind.BUTTON, "Refresh list", "In More actions. Refreshes the saved term directory and looks up unresolved operations without discarding local edits.", DIRECTORY),
                 control(117, Kind.NOTICE, "Student roster management is not connected yet for this term.", "Explains how to request access to a disconnected roster.", CLIENT, Saves.NONE),
                 control(121, Kind.BUTTON, "Compare with latest list", "Reapplies only changed fields to the latest saved students. If a student left, discard that edit first.", CLIENT),
+                Dialog(
+                    id="RST-D4", title="Compare changes", kind="dialog", opened_by="RST-121", source=COMPARE,
+                    does="When two editors changed the same name, program or year differently, shows both values one field at a time. The last choice updates the draft in one undoable step.",
+                    children=[
+                        control(157, Kind.BUTTON, "Cancel", "Discards all choices and leaves the draft unchanged.", COMPARE),
+                        control(158, Kind.BUTTON, "Use latest", "Takes the saved value for this field and preserves unrelated edits.", COMPARE),
+                        control(159, Kind.BUTTON, "Keep mine", "Keeps the local value for this field in the draft.", COMPARE),
+                    ],
+                ),
             ],
         ),
         Region(
@@ -61,7 +71,8 @@ PAGE = Page(
                 control(129, Kind.BUTTON, "Redo", "Reapplies the last undone change.", CLIENT),
                 control(130, Kind.BUTTON, "Next problem", "Shows pending changes and focuses the next flagged field.", DIRECTORY),
                 control(131, Kind.BUTTON, "Copy", "In the menu for selected students. Copies selected cells as tab-separated text for a spreadsheet.", DIRECTORY),
-                control(132, Kind.BUTTON, "Download CSV", "In More actions. Downloads the currently visible list, including pending values, with formula prefixes escaped.", DIRECTORY, Saves.DOWNLOAD),
+                control(132, Kind.BUTTON, "Download saved CSV", "Exports filtered saved records without pending edits. Unavailable in the Unsaved changes view.", DIRECTORY, Saves.DOWNLOAD),
+                control(160, Kind.BUTTON, "Download draft CSV", "When there are pending changes, exports the visible list including those edits. Both CSV downloads escape formula prefixes.", DIRECTORY, Saves.DOWNLOAD),
                 control(156, Kind.FEATURE, "MoreMenu", "Holds less common actions, and supplies the icons and row states shared by the table and the phone list.", ROOT + "parts.tsx"),
                 control(133, Kind.FEATURE, "rg-grid", "Styles the windowed grid, focus indicator, problem states and touch controls.", "styles/admin-page-roster.css", Saves.NONE),
             ],
@@ -97,7 +108,7 @@ PAGE = Page(
                 control(137, Kind.FEATURE, "Adjust sheet or columns", "Selects a worksheet, header row, and the ID, name, program and year columns. Common headings are recognized. Without them, columns are suggested only when the cells leave one clear choice.", IMPORT),
                 control(138, Kind.SELECT, "Batch", "Chooses a range from a file larger than one batch.", IMPORT, options=["Batch 1", "Batch 2", "Batch 3"]),
                 control(139, Kind.CHECKBOX, "Replace my unsaved details with this list", "Appears when the list differs from details typed but not saved. Those details are kept unless this is ticked.", IMPORT),
-                control(140, Kind.BUTTON, "Download template", "Under Need a template? Downloads example rows with Student ID, Name, Program and Year. Older databases get the student_id, name and source_note version. Files with a source note still work.", IMPORT, Saves.DOWNLOAD),
+                control(140, Kind.BUTTON, "Download template", "Under Need a template? Downloads example rows with Student ID, Name, Program and Year. Older databases get the student_id, name and source_note version. Files with a source note still work.", "src/components/admin/shared/csv-import-guide.tsx", Saves.DOWNLOAD),
                 control(141, Kind.BUTTON, "Import list", "Opens one dialog for a file or a list pasted from a spreadsheet.", DIRECTORY),
                 Dialog(
                     id="RST-D2", title="Import list", kind="dialog", opened_by="RST-141", source=IMPORT,

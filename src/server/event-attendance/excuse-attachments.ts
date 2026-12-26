@@ -116,6 +116,24 @@ export async function deleteExcuseFile(attachment: ExcuseAttachment) {
   else removeSandboxExcuseFile(attachment.key);
 }
 
+async function excuseFileExists(key: string) {
+  const info = await storageRequest(key, "info").catch(() => null);
+  if (info?.ok) return true;
+  if (info?.status === 404) return false;
+  if (info?.status === 400) {
+    const error = await info.json().catch(() => null);
+    if (error?.code === "NoSuchKey" || error?.error === "not_found") return false;
+  }
+  throw new Error("Attachment metadata was removed. File deletion needs officer review.");
+}
+
+/** Requires a matching committed purge audit and a currently detached excuse. */
+export async function resumeExcuseFilePurge(key: string) {
+  if (!(await excuseFileExists(key))) return false;
+  await purgeExcuseFile(key);
+  return true;
+}
+
 /** Called only after the retention RPC has authorized removal of this exact object. */
 export async function purgeExcuseFile(key: string) {
   try {
@@ -123,12 +141,8 @@ export async function purgeExcuseFile(key: string) {
     if (result?.ok || result?.status === 404) return;
     if (!result || result.status >= 500 || result.status === 408) {
       // A lost response can mean the object is gone. Check metadata before one retry.
-      const info = await storageRequest(key, "info");
-      if (info.status === 404) return;
-      if (info.ok) {
-        await storage(key, "DELETE");
-        return;
-      }
+      if (await excuseFileExists(key)) await storage(key, "DELETE");
+      return;
     }
   } catch {
     // Never surface storage errors or private object paths to the caller.

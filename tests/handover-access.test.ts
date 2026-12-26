@@ -72,17 +72,17 @@ it("Given a frozen clock, when two saves use one version, then only the first ca
   const account = await invite();
   const form = new FormData();
   form.set("id", account.id);
-  form.set("expectedUpdatedAt", account.updatedAt);
+  form.set("expectedVersion", String(account.version));
   form.set("sections", "dashboard,records");
   const saved = await updateAdminAccessAction(null, form);
   expect(saved.ok).toBe(true);
   if (!saved.ok) return;
-  expect(saved.data.updatedAt).not.toBe(account.updatedAt);
+  expect(saved.data.version).not.toBe(account.version);
   form.set("sections", "dashboard");
   expect(await updateAdminAccessAction(null, form)).toMatchObject(conflict);
   form.delete("sections");
   expect(await resendInviteAction(null, form)).toMatchObject(conflict);
-  form.set("expectedUpdatedAt", saved.data.updatedAt);
+  form.set("expectedVersion", String(saved.data.version));
   expect((await resendInviteAction(null, form)).ok).toBe(true);
   expect(await resendInviteAction(null, form)).toMatchObject(conflict);
   expect(fixture.audit).toHaveBeenCalledTimes(3);
@@ -110,7 +110,7 @@ it("Given no reviewed version, then both the actions and the store refuse writes
 
 it("Given overlapping sandbox writes, then revocation still clears the replacement link", async () => {
   const account = await invite();
-  const ctx = { ...fixture.ctx, expectedUpdatedAt: account.updatedAt, reason: "End of term." };
+  const ctx = { ...fixture.ctx, expectedVersion: account.version, reason: "End of term." };
   const [resent, revoked] = await Promise.all([
     accounts.resendInvite(account.id, ctx),
     accounts.updateAdminAccess(account.id, { active: false }, ctx),
@@ -131,7 +131,7 @@ it("Given a rejected write, then only a reviewed revocation retries and it prese
     version: 5,
     updated_at: "2026-09-01T00:00:01Z",
   };
-  const ctx = { ...fixture.ctx, expectedUpdatedAt: stamp, reason: "End of term." };
+  const ctx = { ...fixture.ctx, expectedVersion: row.version, reason: "End of term." };
   for (const active of [true, false]) {
     fetchMock
       .mockReset()
@@ -169,7 +169,7 @@ it("Given a rejected write, then only a reviewed revocation retries and it prese
 it("Given a stale revocation or absent database generation, then no RPC is attempted", async () => {
   fixture.live = true;
   for (const current of [
-    { ...row, updated_at: "2026-09-01T00:00:00.123457+00:00" },
+    { ...row, version: row.version + 1 },
     { ...row, version: undefined },
   ]) {
     fetchMock.mockReset().mockResolvedValueOnce(Response.json([current]));
@@ -178,7 +178,7 @@ it("Given a stale revocation or absent database generation, then no RPC is attem
       { active: false },
       {
         ...fixture.ctx,
-        expectedUpdatedAt: stamp,
+        expectedVersion: row.version,
         reason: "End of term.",
       },
     );
@@ -190,7 +190,7 @@ it("Given a stale revocation or absent database generation, then no RPC is attem
 it("Given an unavailable lookup, then no invite is issued and no false absence is reported", async () => {
   fixture.live = true;
   fetchMock.mockImplementation(async () => Response.json([], { status: 503 }));
-  const ctx = { ...fixture.ctx, expectedUpdatedAt: stamp };
+  const ctx = { ...fixture.ctx, expectedVersion: row.version };
   const unavailable = { ok: false, error: { code: "upstream_error" } };
   expect(await accounts.inviteAdmin(input, ctx)).toMatchObject(unavailable);
   expect(await accounts.resendInvite(row.id, ctx)).toMatchObject(unavailable);
@@ -240,7 +240,7 @@ it.each(["https://portal.example.invalid", "https://other.invalid"])(
       );
     const result = await accounts.resendInvite(row.id, {
       ...fixture.ctx,
-      expectedUpdatedAt: stamp,
+      expectedVersion: row.version,
     });
     if (!result.ok) throw Error("Synthetic resend failed");
     if (origin === "https://portal.example.invalid") {

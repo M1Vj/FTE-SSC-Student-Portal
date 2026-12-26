@@ -35,6 +35,7 @@ export function MessageStatusSection({
   pending,
   allowCorrections,
   canCorrect,
+  correctionsUnavailable = false,
   missingVersion = false,
   onChange,
 }: {
@@ -43,11 +44,13 @@ export function MessageStatusSection({
   pending: boolean;
   allowCorrections: boolean;
   canCorrect: boolean;
+  correctionsUnavailable?: boolean;
   missingVersion?: boolean;
   onChange: (next: MessageStatus) => void;
 }) {
   const locked =
     missingVersion ||
+    (message.status === "Resolved" && correctionsUnavailable) ||
     isMessageLocked(message.status, allowCorrections) ||
     (message.status === "Resolved" && !canCorrect);
   return (
@@ -56,9 +59,11 @@ export function MessageStatusSection({
         <p className="msg-locked">
           {missingVersion
             ? "Reload this message before changing its status."
-            : allowCorrections
-              ? "Reload this message to check whether it can be reopened."
-              : "Enable corrections in Settings to reopen this message."}
+            : correctionsUnavailable
+              ? "Couldn’t check whether this message can be reopened."
+              : allowCorrections
+                ? "Reload this message to check whether it can be reopened."
+                : "Enable corrections in Settings to reopen this message."}
         </p>
       ) : null}
       <div className="msg-status-seg">
@@ -205,10 +210,105 @@ function isUnconfirmedWrite(error: { code?: string; mutationApplied?: boolean })
 }
 
 const REPLY_UNCONFIRMED =
-  "Delivery is unconfirmed. Your draft is still here. Check History before sending again. A missing entry doesn’t rule out delivery.";
+  "Delivery is unconfirmed. Your draft is still here. Check delivery before sending again. A missing History entry doesn’t rule out delivery.";
 
-function replyError(error: { code?: string; message: string; mutationApplied?: boolean }) {
-  return isUnconfirmedWrite(error) ? REPLY_UNCONFIRMED : error.message;
+type ReplyDraft = { id: string; to: string; subject: string; body: string };
+type ReplyAttempt = ReplyDraft & { attempt: string };
+type ReplyState = {
+  pending: boolean;
+  error: string | null;
+  sent: MessageReplySent | null;
+  uncertain?: ReplyAttempt;
+  check?: "checking" | "unavailable" | "missing";
+};
+
+const idleReply: ReplyState = { pending: false, error: null, sent: null };
+
+// The dialog owns this state across Back and reopening the composer. The
+// standalone composer uses the same transitions and synchronous busy guard.
+function useReplyDelivery() {
+  const toast = useToast();
+  const busy = useRef(false);
+  const [state, setState] = useState<ReplyState>(idleReply);
+
+  function confirm(
+    draft: ReplyDraft,
+    testMode: boolean,
+    historyRecorded: boolean,
+    onSent: () => void,
+  ) {
+    setState({
+      ...idleReply,
+      sent: {
+        testMode,
+        historyRecorded,
+        to: draft.to,
+        subject: draft.subject.trim(),
+        body: draft.body.trim(),
+      },
+    });
+    toast(testMode ? "Reply staged in test mode" : "Reply sent", { tone: "success" });
+    onSent();
+    focusAfterRefresh(REPLY_SENT_CONTROL);
+  }
+
+  async function check(onSent: () => void) {
+    const draft = state.uncertain;
+    if (busy.current || !draft) return;
+    busy.current = true;
+    setState({ ...state, check: "checking" });
+    try {
+      const { checkMessageReplyAction } = await import("@/server/admin/actions/email");
+      const result = await checkMessageReplyAction(draft.id, draft.attempt);
+      if (!result.ok) {
+        setState({ ...state, check: "unavailable" });
+      } else if (!result.data.confirmed) {
+        setState({ ...state, check: "missing" });
+      } else {
+        confirm(draft, result.data.testMode, true, onSent);
+      }
+    } catch {
+      setState({ ...state, check: "unavailable" });
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  async function send(input: ReplyDraft, onSent: () => void, retry = false) {
+    if (busy.current || state.sent) return;
+    if (state.uncertain && (!retry || state.check !== "missing" || state.uncertain.to !== input.to))
+      return;
+    if (retry && !state.uncertain) return;
+    const draft = state.uncertain ?? { ...input, attempt: crypto.randomUUID() };
+    const form = new FormData();
+    form.set("id", draft.id);
+    form.set("subject", draft.subject);
+    form.set("body", draft.body);
+    form.set("attempt", draft.attempt);
+    if (retry) form.set("retry", "true");
+    busy.current = true;
+    setState({ ...idleReply, pending: true });
+    let result;
+    try {
+      const { replyToMessageAction } = await import("@/server/admin/actions/email");
+      result = await replyToMessageAction(null, form);
+    } catch {
+      result = null;
+    } finally {
+      busy.current = false;
+    }
+    if (result?.ok) {
+      confirm(draft, result.data.testMode, result.data.historyRecorded, onSent);
+    } else if (!result || retry || (!result.notAttempted && isUnconfirmedWrite(result.error))) {
+      // Refusing a later retry says nothing about the original attempt.
+      setState({ ...idleReply, uncertain: draft, error: REPLY_UNCONFIRMED });
+    } else {
+      setState({ ...idleReply, error: result.error.message });
+      toast(result.error.message, { tone: "danger" });
+    }
+  }
+
+  return { state, busy, send, check };
 }
 
 export function MessageReplySection({
@@ -219,10 +319,7 @@ export function MessageReplySection({
   onSubjectChange,
   onBodyChange,
   onSent,
-  pending: controlledPending,
-  error: controlledError,
-  sent: controlledSent,
-  onSend,
+  delivery,
 }: {
   message: AdminMessage;
   senderEmail: string;
@@ -231,70 +328,13 @@ export function MessageReplySection({
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   onSent: () => void;
-  pending?: boolean;
-  error?: string | null;
-  sent?: MessageReplySent | null;
-  onSend?: () => Promise<void> | void;
+  delivery?: ReturnType<typeof useReplyDelivery>;
 }) {
-  const toast = useToast();
-  const [localPending, setLocalPending] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [localSent, setLocalSent] = useState<MessageReplySent | null>(null);
-  const busyRef = useRef(false);
-
-  const controlled = onSend !== undefined;
-  const pending = controlled ? (controlledPending ?? false) : localPending;
-  const error = controlled ? (controlledError ?? null) : localError;
-  const sent = controlled ? (controlledSent ?? null) : localSent;
-
-  async function send() {
-    if (onSend) {
-      await onSend();
-      return;
-    }
-    if (busyRef.current) return;
-    const rawSubject = subject;
-    const rawBody = body;
-    const sentSubject = rawSubject.trim();
-    const sentBody = rawBody.trim();
-    busyRef.current = true;
-    setLocalPending(true);
-    setLocalError(null);
-    const form = new FormData();
-    form.set("id", message.id);
-    form.set("subject", rawSubject);
-    form.set("body", rawBody);
-    let result;
-    try {
-      const { replyToMessageAction } = await import("@/server/admin/actions/email");
-      result = await replyToMessageAction(null, form);
-    } catch {
-      busyRef.current = false;
-      setLocalPending(false);
-      setLocalError(REPLY_UNCONFIRMED);
-      return;
-    }
-    busyRef.current = false;
-    setLocalPending(false);
-    if (result.ok) {
-      setLocalSent({
-        testMode: result.data.testMode,
-        historyRecorded: result.data.historyRecorded,
-        to: senderEmail,
-        subject: sentSubject,
-        body: sentBody,
-      });
-      toast(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
-        tone: "success",
-      });
-      onSent();
-      focusAfterRefresh(REPLY_SENT_CONTROL);
-    } else {
-      const description = replyError(result.error);
-      setLocalError(description);
-      toast(description, { tone: "danger" });
-    }
-  }
+  const local = useReplyDelivery();
+  const controller = delivery ?? local;
+  const { pending, error, sent, uncertain, check } = controller.state;
+  const locked = pending || Boolean(uncertain);
+  const draft = { id: message.id, to: senderEmail, subject, body };
 
   if (sent) {
     return (
@@ -353,9 +393,9 @@ export function MessageReplySection({
         value={subject}
         {...subjectLimit}
         required
-        readOnly={pending}
+        readOnly={locked}
         onChange={(event) => {
-          if (!pending) onSubjectChange(event.currentTarget.value);
+          if (!locked) onSubjectChange(event.currentTarget.value);
         }}
       />
       <TextareaField
@@ -364,27 +404,55 @@ export function MessageReplySection({
         value={body}
         hint={bodyLimit.hint}
         required
-        readOnly={pending}
+        readOnly={locked}
         onChange={(event) => {
-          if (!pending) onBodyChange(event.currentTarget.value);
+          if (!locked) onBodyChange(event.currentTarget.value);
         }}
         error={bodyLimit.error ?? error ?? undefined}
       />
-      <p className="msg-reason-actions">
-        <Button
-          type="button"
-          variant="primary"
-          disabled={
-            pending ||
-            !subject.trim() ||
-            !body.trim() ||
-            Boolean(subjectLimit.error || bodyLimit.error)
-          }
-          onClick={() => void send()}
-        >
-          Send reply
-        </Button>
-      </p>
+      {uncertain ? (
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={check === "checking"}
+            onClick={() => void controller.check(onSent)}
+          >
+            Check delivery
+          </Button>
+          <p role="status">
+            {check === "checking" && "Checking reply History…"}
+            {check === "unavailable" && "Couldn’t check delivery. Try checking again later."}
+            {check === "missing" &&
+              "No matching entry yet. Sending again could deliver a duplicate."}
+          </p>
+          {check === "missing" && uncertain.to === senderEmail ? (
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => void controller.send(draft, onSent, true)}
+            >
+              Send again anyway
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="msg-reason-actions">
+          <Button
+            type="button"
+            variant="primary"
+            disabled={
+              pending ||
+              !subject.trim() ||
+              !body.trim() ||
+              Boolean(subjectLimit.error || bodyLimit.error)
+            }
+            onClick={() => void controller.send(draft, onSent)}
+          >
+            Send reply
+          </Button>
+        </p>
+      )}
       {pending ? (
         <p className="msg-saving" role="status">
           Sending…
@@ -402,6 +470,8 @@ export function MessageDetailDialog({
   onChanged,
   allowCorrections,
   allowEmailReplies,
+  repliesUnavailable = false,
+  correctionsUnavailable = false,
   isSuperAdmin,
   senderEmail,
   canCorrectStatus,
@@ -413,6 +483,8 @@ export function MessageDetailDialog({
   onChanged: () => void;
   allowCorrections: boolean;
   allowEmailReplies: boolean;
+  repliesUnavailable?: boolean;
+  correctionsUnavailable?: boolean;
   isSuperAdmin: boolean;
   senderEmail: string | null;
   canCorrectStatus: boolean;
@@ -455,21 +527,18 @@ export function MessageDetailDialog({
   const [reason, setReason] = useState("");
   const [replySubject, setReplySubject] = useState(() => (message ? `Re: ${message.topic}` : ""));
   const [replyBody, setReplyBody] = useState("");
-  const [replyState, setReplyState] = useState<{
-    key: string | null;
-    pending: boolean;
-    error: string | null;
-    sent: MessageReplySent | null;
-  }>({ key: message?.id ?? null, pending: false, error: null, sent: null });
-  const replyBusyRef = useRef<Set<string>>(new Set());
-  if (replyState.key !== (message?.id ?? null)) {
-    setReplyState({ key: message?.id ?? null, pending: false, error: null, sent: null });
-  }
+  const replyDelivery = useReplyDelivery();
+  const replyState = replyDelivery.state;
   const [unconfirmedNotes, setUnconfirmedNotes] = useState<string[]>([]);
   const [unconfirmedNotice, setUnconfirmedNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const conflict = conflictVersion === edit.source;
-  const statusBlocked = edit.status !== edit.savedStatus && (conflict || !edit.stamp.trim());
+  const statusBlocked =
+    edit.status !== edit.savedStatus &&
+    (conflict ||
+      !edit.stamp.trim() ||
+      (edit.savedStatus === "Resolved" &&
+        (!allowCorrections || !canCorrectStatus || correctionsUnavailable)));
   const busy = useRef(false);
   const messageDirty =
     edit.status !== edit.savedStatus || stagedNotes.length > 0 || notes.draft.trim() !== "";
@@ -514,7 +583,8 @@ export function MessageDetailDialog({
   if (!message) return null;
   const active = message;
   const activeId = stack.current?.id ?? "detail";
-  const canReply = canReplyToMessage({ allowEmailReplies, senderEmail, isSuperAdmin });
+  const canReply =
+    !repliesUnavailable && canReplyToMessage({ allowEmailReplies, senderEmail, isSuperAdmin });
   const safeSenderEmail = canReply ? senderEmail : null;
   const needsReason = needsCorrectionReason(
     edit.savedStatus,
@@ -573,10 +643,8 @@ export function MessageDetailDialog({
         const form = new FormData();
         form.set("id", active.id);
         form.set("note", note);
-        let result;
-        try {
-          result = await addMessageNoteAction(null, form);
-        } catch {
+        const result = await addMessageNoteAction(null, form).catch(() => null);
+        if (!result || (!result.ok && isUnconfirmedWrite(result.error))) {
           if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
           else notes.setDraft("");
           setUnconfirmedNotes((current) => [...current, note]);
@@ -589,18 +657,6 @@ export function MessageDetailDialog({
           return;
         }
         if (!result.ok) {
-          if (isUnconfirmedWrite(result.error)) {
-            if (index < stagedNotes.length) setStagedNotes((current) => current.slice(1));
-            else notes.setDraft("");
-            setUnconfirmedNotes((current) => [...current, note]);
-            setUnconfirmedNotice(
-              statusSaved
-                ? "Status saved. Couldn't confirm whether your note was saved. Check the saved notes before sending it again."
-                : "Couldn't confirm whether your note was saved. Check the saved notes before sending it again.",
-            );
-            if (wrote) onChanged();
-            return;
-          }
           throw new Error(
             statusSaved
               ? `Status saved. Your note wasn't saved. ${result.error.message}`
@@ -625,81 +681,6 @@ export function MessageDetailDialog({
       setPending(false);
     }
   }
-  async function sendReply() {
-    if (!safeSenderEmail) return;
-    const targetId = active.id;
-    const targetEmail = safeSenderEmail;
-    const targetTopic = active.topic;
-    if (replyBusyRef.current.has(targetId)) return;
-    const rawSubject = replySubject;
-    const rawBody = replyBody;
-    const sentSubject = rawSubject.trim();
-    const sentBody = rawBody.trim();
-    replyBusyRef.current.add(targetId);
-    setReplyState({ key: targetId, pending: true, error: null, sent: null });
-    const form = new FormData();
-    form.set("id", targetId);
-    form.set("subject", rawSubject);
-    form.set("body", rawBody);
-    let result;
-    try {
-      const { replyToMessageAction } = await import("@/server/admin/actions/email");
-      result = await replyToMessageAction(null, form);
-    } catch {
-      replyBusyRef.current.delete(targetId);
-      setReplyState((current) =>
-        current.key === targetId
-          ? {
-              key: targetId,
-              pending: false,
-              error: REPLY_UNCONFIRMED,
-              sent: null,
-            }
-          : current,
-      );
-      return;
-    }
-    replyBusyRef.current.delete(targetId);
-    if (result.ok) {
-      setReplyState((current) =>
-        current.key === targetId
-          ? {
-              key: targetId,
-              pending: false,
-              error: null,
-              sent: {
-                testMode: result.data.testMode,
-                historyRecorded: result.data.historyRecorded,
-                to: targetEmail,
-                subject: sentSubject,
-                body: sentBody,
-              },
-            }
-          : current,
-      );
-      setReplySubject(`Re: ${targetTopic}`);
-      setReplyBody("");
-      historySession.current = { cursor: null, inFlight: null };
-      notify(result.data.testMode ? "Reply staged in test mode" : "Reply sent", {
-        tone: "success",
-      });
-      onChanged();
-      focusAfterRefresh(REPLY_SENT_CONTROL);
-    } else {
-      const description = replyError(result.error);
-      setReplyState((current) =>
-        current.key === targetId
-          ? {
-              key: targetId,
-              pending: false,
-              error: description,
-              sent: null,
-            }
-          : current,
-      );
-      notify(description, { tone: "danger" });
-    }
-  }
   function requestClose(next: boolean) {
     if (next) {
       onOpenChange(true);
@@ -710,7 +691,7 @@ export function MessageDetailDialog({
       stack.pop();
       return;
     }
-    if (replyBusyRef.current.has(active.id)) return;
+    if (replyDelivery.busy.current) return;
     if (dirty) {
       stack.push({ id: "discard", title: "Discard changes?", body: null });
       return;
@@ -777,6 +758,17 @@ export function MessageDetailDialog({
           {!isSuperAdmin && (
             <p className="admin-ui-hint">Only a council admin can reply by email.</p>
           )}
+          {isSuperAdmin && !repliesUnavailable && !allowEmailReplies && (
+            <p className="admin-ui-hint">Email replies are turned off in Settings.</p>
+          )}
+          {(repliesUnavailable || (correctionsUnavailable && edit.savedStatus === "Resolved")) && (
+            <div role="status">
+              {repliesUnavailable && <p>Couldn’t check email reply availability.</p>}
+              <Button type="button" variant="secondary" disabled={pending} onClick={onChanged}>
+                Retry availability check
+              </Button>
+            </div>
+          )}
           {replyState.pending && <p role="status">Sending reply…</p>}
           {replyState.error && (
             <p role="alert">
@@ -821,10 +813,31 @@ export function MessageDetailDialog({
               <ul className="msg-notes" tabIndex={0} aria-label="Unconfirmed note drafts">
                 {unconfirmedNotes.map((text, index) => (
                   <li key={`unconfirmed-${index}`} className="msg-note">
-                    {text}
+                    <p>{text}</p>
+                    {notes.notes.includes(text) && (
+                      <p>
+                        Matching text is already in saved notes. Check before restoring to avoid a
+                        duplicate.
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={pending || notes.draft.length > 0}
+                      onClick={() => {
+                        if (busy.current || notes.draft.length > 0) return;
+                        notes.setDraft(text);
+                        setUnconfirmedNotes((current) => current.filter((_, i) => i !== index));
+                        focusAfterRefresh("#message-note");
+                      }}
+                    >
+                      Restore to draft
+                    </Button>
                   </li>
                 ))}
               </ul>
+              {notes.draft && <p>Add or clear your current note before restoring another draft.</p>}
               <p className="msg-note-actions">
                 <Button
                   type="button"
@@ -855,6 +868,7 @@ export function MessageDetailDialog({
             value={edit.status}
             pending={pending}
             allowCorrections={allowCorrections}
+            correctionsUnavailable={correctionsUnavailable}
             canCorrect={canCorrectStatus}
             missingVersion={!edit.stamp.trim()}
             onChange={(status) => {
@@ -960,16 +974,13 @@ export function MessageDetailDialog({
           senderEmail={safeSenderEmail}
           subject={replySubject}
           body={replyBody}
-          pending={replyState.pending}
-          error={replyState.error}
-          sent={replyState.sent}
+          delivery={replyDelivery}
           onSubjectChange={(value) => {
             if (!replyState.pending) setReplySubject(value);
           }}
           onBodyChange={(value) => {
             if (!replyState.pending) setReplyBody(value);
           }}
-          onSend={sendReply}
           onSent={() => {
             setReplySubject(`Re: ${message.topic}`);
             setReplyBody("");

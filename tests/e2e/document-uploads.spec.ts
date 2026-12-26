@@ -95,7 +95,7 @@ async function measureNarrowActionLayout(
   publicName: string,
 ) {
   const publicToggle = visibility(item).locator("..");
-  const download = item.getByRole("button", { name: "Download", exact: true });
+  const download = item.getByRole("button", { name: `Download ${publicName}`, exact: true });
   const deleteAction = item.getByRole("button", { name: `Delete ${publicName}` });
   await expect(download).toBeVisible();
   await expect(deleteAction).toBeVisible();
@@ -310,7 +310,7 @@ test("Given a published project, two uploads start private, one publishes, and r
     await capture(visitor, published, "public-project");
 
     const download = page.waitForRequest(/\/api\/sandbox\/council-documents\/.*signature=/);
-    await nonpublic.getByRole("button", { name: "Download", exact: true }).click();
+    await nonpublic.getByRole("button", { name: `Download ${privateName}`, exact: true }).click();
     const privateUrl = new URL((await download).url());
     const expires = Number(privateUrl.searchParams.get("expires"));
     expect(expires - Math.floor(Date.now() / 1000)).toBeGreaterThan(0);
@@ -409,14 +409,16 @@ test("Given a draft project, a public-marked file stays hidden and invalid PDFs 
   await expect(row(docs, invalid).getByRole("alert")).toContainText("valid PDF");
   await expect(row(docs, oversize).getByRole("alert")).toContainText("10 MB");
   for (const name of [invalid, oversize]) {
-    await expect(row(docs, name).getByRole("button", { name: "Retry", exact: true })).toHaveCount(
-      0,
-    );
+    await expect(
+      row(docs, name).getByRole("button", { name: `Retry upload of ${name}`, exact: true }),
+    ).toHaveCount(0);
     await expect(row(docs, name).getByRole("button", { name: `Dismiss ${name}` })).toBeVisible();
   }
   await expect(row(docs, transient).getByRole("alert")).toContainText("Storage unavailable");
   await capture(page, docs, "upload-error");
-  await row(docs, transient).getByRole("button", { name: "Retry", exact: true }).click();
+  await row(docs, transient)
+    .getByRole("button", { name: `Retry upload of ${transient}`, exact: true })
+    .click();
   await expect(visibility(row(docs, transient))).not.toBeChecked();
   await row(docs, oversize)
     .getByRole("button", { name: `Dismiss ${oversize}` })
@@ -442,7 +444,9 @@ test("Given a draft project, a public-marked file stays hidden and invalid PDFs 
   await expect(row(docs, invalid)).toHaveCount(0);
   await expect(row(docs, oversize)).toHaveCount(0);
   const download = page.waitForRequest(/\/api\/sandbox\/council-documents\/.*signature=/);
-  await row(docs, document).getByRole("button", { name: "Download", exact: true }).click();
+  await row(docs, document)
+    .getByRole("button", { name: `Download ${document}`, exact: true })
+    .click();
   const url = (await download).url();
   expect((await page.request.get(url)).status()).toBe(200);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -457,10 +461,11 @@ test("Given a draft project, a public-marked file stays hidden and invalid PDFs 
   await confirmation.getByRole("button", { name: "Move to Trash", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/projects$/);
   expect((await page.request.get(url)).status()).toBe(404);
-  const editorSlug = publicPath.split("/").at(-1)!;
-  expect(
-    (await page.request.get(`/api/admin/documents?section=projects&parent=${editorSlug}`)).status(),
-  ).toBe(404);
+  const listUrl = new URL((await upload).url());
+  for (const field of ["name", "upload", "size", "index"]) listUrl.searchParams.delete(field);
+  expect(listUrl.searchParams.get("projectId")).toBeTruthy();
+  expect(listUrl.searchParams.get("termId")).toBeTruthy();
+  expect((await page.request.get(listUrl.href)).status()).toBe(404);
 });
 
 test("Given term finances and a held meeting, published files disappear from public lists and downloads after deletion", async ({

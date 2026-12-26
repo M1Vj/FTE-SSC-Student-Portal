@@ -298,7 +298,7 @@ describe("public site activity (sandbox derivation + officer sign-in)", () => {
       form.set("username", email);
       form.set("password", "wrong-password-12");
       const result = await login("prev", form);
-      expect(result).toBe("Check your email and password.");
+      expect(result).toBe("Sign-in could not be confirmed. Check your details or try again later.");
       const listedAfter = await mod.listAdminAccounts();
       expect(listedAfter[0]?.lastSignInAt).toBe(before);
     });

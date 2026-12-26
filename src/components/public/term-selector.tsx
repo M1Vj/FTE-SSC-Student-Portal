@@ -74,8 +74,7 @@ export function TermSelectorPlaceholder({
   const sortedTerms = publishedTerms(terms);
   const selected =
     sortedTerms.find((term) => term.slug === value) ??
-    sortedTerms.find((term) => term.id === currentTerm?.id) ??
-    sortedTerms[0];
+    sortedTerms.find((term) => term.id === currentTerm?.id);
   return (
     <div className="term-selector" aria-hidden="true" inert>
       <span className="term-selector-label">Semester</span>
@@ -143,8 +142,7 @@ export function TermSelector({ terms, currentTerm, value, onChange }: TermSelect
   const termGroups = useMemo(() => groupTermsByAcademicYear(sortedTerms), [sortedTerms]);
   const selectedDetails =
     sortedTerms.find((term) => term.slug === value) ??
-    sortedTerms.find((term) => term.id === currentTerm?.id) ??
-    sortedTerms[0];
+    sortedTerms.find((term) => term.id === currentTerm?.id);
   const selectedIndex = Math.max(
     0,
     sortedTerms.findIndex((term) => term.slug === selectedDetails?.slug),

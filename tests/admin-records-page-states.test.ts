@@ -13,8 +13,9 @@ const reader = vi.hoisted(() => ({
 }));
 vi.mock("@/server/admin/permissions", () => ({ requireAdminSection: vi.fn() }));
 vi.mock("@/server/admin/reader", () => ({
-  adminReader: { for: () => reader, getAdminSettings: reader.getAdminSettings },
+  adminReader: { for: () => reader },
 }));
+vi.mock("@/server/admin/get-store", () => ({ getAdminStore: () => reader }));
 vi.mock("@/components/admin/records/records-helpers", () => ({ manilaToday: () => "2026-10-03" }));
 vi.mock("@/components/admin/records/records-explorer", () => ({
   RecordsExplorer: ({ reports }: { reports: ReactNode }) =>
@@ -113,6 +114,21 @@ it.each([
   },
 );
 
+it.each([true, false, null])(
+  "keeps correction setting %s distinct on a usable register",
+  async (setting) => {
+    if (setting === null) reader.getAdminSettings.mockRejectedValueOnce(new Error("unavailable"));
+    else reader.getAdminSettings.mockResolvedValueOnce({ allowCorrections: setting });
+    const { default: page } = await import("../app/(admin)/admin/records/page");
+    const wrapper = page() as React.ReactElement<{ children: React.ReactElement }>;
+    const loader = wrapper.props.children.type as () => Promise<React.ReactElement>;
+    expect((await loader()).props).toMatchObject({ records: [], allowCorrections: setting });
+    expect(reader.getAdminSettings).toHaveBeenCalledExactlyOnceWith({
+      requireCorrectionsFlag: true,
+    });
+  },
+);
+
 it("mounts one records page wrapper on successful loading", async () => {
   const { default: page } = await import(
     process.env.REC_PAGE_PREIMAGE ?? "../app/(admin)/admin/records/page"
@@ -126,4 +142,5 @@ it("mounts one records page wrapper when loading fails", async () => {
     process.env.REC_PAGE_PREIMAGE ?? "../app/(admin)/admin/records/page"
   );
   expect(await pageWrappers(page())).toBe(1);
+  expect(reader.getAdminSettings).not.toHaveBeenCalled();
 });

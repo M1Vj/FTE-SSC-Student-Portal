@@ -697,7 +697,10 @@ export class SupabaseAdminStore implements AdminStore {
     return termId;
   }
 
-  private async request(request: RestRequest): Promise<RestResult> {
+  private async request(
+    request: RestRequest & { creationTermId?: string },
+    signal?: AbortSignal,
+  ): Promise<RestResult> {
     const body = request.method === "GET" ? undefined : request.body;
     // M3: conditional writes carry the updated_at predicate so concurrent
     // writers conflict instead of overwriting each other.
@@ -716,6 +719,9 @@ export class SupabaseAdminStore implements AdminStore {
         ? {
             "x-admin-actor": sanitizeActor(request.ctx.actor),
             "x-request-id": request.ctx.requestId,
+            ...(request.method === "POST" && request.creationTermId !== undefined
+              ? { "x-admin-current-term": request.creationTermId }
+              : {}),
             ...(request.path.startsWith("rpc/admin_hard_delete")
               ? { "x-admin-storage-origin": new URL(this.baseUrl).origin }
               : {}),
@@ -728,6 +734,7 @@ export class SupabaseAdminStore implements AdminStore {
     try {
       const response = await fetch(`${this.baseUrl}/rest/v1/${path}`, {
         method: request.method,
+        ...(signal ? { signal } : {}),
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         cache: "no-store",
@@ -1096,6 +1103,57 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Project input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (creationTermConflict(ctx, termId))
+      return fail(
+        "conflict",
+        "The academic term changed. Check Projects before starting another draft.",
+      );
+    const prefix = /^project:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    const reconcile = async () => {
+      if (!prefix) return null;
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.projects&action=eq.projects.insert&request_id=like.${encodeURIComponent(prefix)}*&select=request_id,entity_id,after&limit=2`,
+        method: "GET",
+      });
+      const unknown = fail(
+        "upstream_error",
+        "We couldn’t verify this request. Retry here with the same details.",
+      );
+      if (!audit.ok || !Array.isArray(audit.data)) return unknown;
+      if (audit.data.length === 0) return null;
+      const entry = oneRow(audit.data);
+      const original = entry?.after;
+      const conflict = fail(
+        "conflict",
+        "This request already created a project. Check Projects before starting another draft.",
+      );
+      if (
+        !entry ||
+        entry.request_id !== ctx.requestId ||
+        !isRecord(original) ||
+        original.term_id !== termId ||
+        original.id !== entry.entity_id ||
+        typeof original.created_at !== "string" ||
+        typeof original.id !== "string" ||
+        !parseId(original.id, 128).ok
+      )
+        return conflict;
+      const saved = await this.request({
+        path: `projects?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(original.id)}&select=*&limit=1`,
+        method: "GET",
+      });
+      if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+      const row = oneRow(saved.data);
+      if (
+        !row ||
+        row.id !== original.id ||
+        row.term_id !== termId ||
+        row.created_at !== original.created_at
+      )
+        return conflict;
+      const project = parseAdminProject(row);
+      return project ? ok(this.mode, project) : unknown;
+    };
     const year = manilaTodayISO().slice(0, 4);
     const [projectIds, termProjects] = await Promise.all([
       this.request({
@@ -1121,6 +1179,10 @@ export class SupabaseAdminStore implements AdminStore {
     ) {
       return fail("upstream_error", "Project slugs could not be checked before saving.");
     }
+    // Read the receipt after allocation reads. Overlapping retries that saw the
+    // same free ID or slug are also fenced by the existing unique constraints.
+    const replay = await reconcile();
+    if (replay) return replay;
     const ids = projectIds.data.filter(isRecord);
     const slugs = termProjects.data.filter(isRecord);
     const baseSlug =
@@ -1163,15 +1225,17 @@ export class SupabaseAdminStore implements AdminStore {
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "That project ID or slug is already in use.")
-        : fail("upstream_error", "Project could not be saved. Contact the administrator.");
-    const row = oneRow(result.data);
-    const project = row ? parseAdminProject(row) : null;
-    return project
-      ? ok(this.mode, project)
-      : fail("upstream_error", "The saved project could not be verified.");
+    const row = result.ok ? oneRow(result.data) : null;
+    const project =
+      row && (!prefix || (row.id === id && row.term_id === termId && row.slug === slug))
+        ? parseAdminProject(row)
+        : null;
+    if (project) return ok(this.mode, project);
+    const recovered = await reconcile();
+    if (recovered) return recovered;
+    return result.status === 409
+      ? fail("conflict", "That project ID or slug is already in use.")
+      : fail("upstream_error", "We couldn’t confirm the save. Retry here with the same details.");
   }
 
   async updateProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
@@ -1349,6 +1413,18 @@ export class SupabaseAdminStore implements AdminStore {
     return ok(this.mode, updated);
   }
 
+  async getExpenseByReceipt(termId: string, receipt: string) {
+    const result = await this.request({
+      path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(receipt)}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (result.ok && Array.isArray(result.data) && result.data.length === 0) return null;
+    const row = result.ok ? oneRow(result.data) : null;
+    const expense = row?.term_id === termId ? parseExpenseRow(row) : null;
+    if (!expense || expense.receipt !== receipt) throw new Error("Receipt could not be checked.");
+    return expense;
+  }
+
   async listExpenses(includeVoided = true, termId?: string): Promise<readonly AdminExpense[]> {
     termId ??= await this.requiredCurrentTermId();
     return this.listExpensesForTerm(termId, includeVoided);
@@ -1479,6 +1555,18 @@ export class SupabaseAdminStore implements AdminStore {
         );
   }
 
+  private creationFailure(result: RestResult, duplicate: string, unavailable: string) {
+    if (result.status === 409 && isRecord(result.data)) {
+      if (result.data.code === "PT409" && result.data.message === "creation_term_changed")
+        return fail(
+          "conflict",
+          "The academic term changed. Nothing was saved. Copy your draft, then reload and review the new term.",
+        );
+      if (result.data.code === "23505") return fail("conflict", duplicate);
+    }
+    return fail("upstream_error", unavailable);
+  }
+
   async createExpense(input: CreateExpenseInput, ctx: MutationCtx) {
     const checked = parseCreateExpense(
       input,
@@ -1492,6 +1580,7 @@ export class SupabaseAdminStore implements AdminStore {
     const result = await this.request({
       path: "expenses?select=*",
       method: "POST",
+      creationTermId: termId,
       body: {
         receipt: checked.value.receipt,
         council_id: "fte-ssc",
@@ -1508,12 +1597,14 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "That receipt number is already in use.")
-        : fail("upstream_error", "Expense could not be saved. Contact the administrator.");
+      return this.creationFailure(
+        result,
+        "That receipt number is already in use.",
+        "Expense could not be saved. Contact the administrator.",
+      );
     const row = oneRow(result.data);
-    const expense = row ? parseExpenseRow(row) : null;
-    return expense
+    const expense = row?.term_id === termId ? parseExpenseRow(row) : null;
+    return expense && expense.receipt === checked.value.receipt
       ? ok(this.mode, expense)
       : fail("upstream_error", "The saved expense could not be verified.");
   }
@@ -1605,6 +1696,8 @@ export class SupabaseAdminStore implements AdminStore {
       });
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== termId)
+      return fail("conflict", "The academic term changed. The expense was not published.");
     // Lane DAL2 item E1: publishing carries the rendered version so a stale
     // publish conflicts instead of overwriting.
     if (!versionProvided(ctx)) return missingVersion();
@@ -1721,6 +1814,7 @@ export class SupabaseAdminStore implements AdminStore {
     const result = await this.request({
       path: "official_records?select=*",
       method: "POST",
+      creationTermId: termId,
       body: {
         id,
         council_id: "fte-ssc",
@@ -1735,11 +1829,13 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "The record could not be created because its ID is already in use.")
-        : fail("upstream_error", "Record could not be saved. Contact the administrator.");
+      return this.creationFailure(
+        result,
+        "The record could not be created because its ID is already in use.",
+        "Record could not be saved. Contact the administrator.",
+      );
     const row = oneRow(result.data);
-    const record = row ? parseRecordRow(row) : null;
+    const record = row?.term_id === termId && row.id === id ? parseRecordRow(row) : null;
     return record
       ? ok(this.mode, record)
       : fail("upstream_error", "The saved record could not be verified.");
@@ -2398,7 +2494,7 @@ export class SupabaseAdminStore implements AdminStore {
         );
   }
 
-  async createOfficer(input: CreateOfficerInput, ctx: MutationCtx) {
+  async createOfficer(input: CreateOfficerInput, ctx: MutationCtx & { officerCreateKey?: string }) {
     const checked = parseCreateOfficer(input);
     if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
@@ -2412,7 +2508,11 @@ export class SupabaseAdminStore implements AdminStore {
     const highest = oneRow(ranking.data)?.sort_order;
     if (ranking.data.length > 0 && (typeof highest !== "number" || !Number.isInteger(highest)))
       return fail("upstream_error", "Officer order could not be read.");
-    const id = `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    // The primary key covers (term_id, id). Replaying a lost response must
+    // address the same row, even if the rank or calendar year has changed.
+    const id = ctx.officerCreateKey
+      ? `OFF-${ctx.officerCreateKey}`
+      : `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const result = await this.request({
       path: "officers?select=*",
       method: "POST",
@@ -2431,15 +2531,24 @@ export class SupabaseAdminStore implements AdminStore {
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "The officer could not be created because its ID is already in use.")
-        : fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    if (!result.ok) {
+      if (result.status === 409)
+        return fail(
+          "conflict",
+          "This officer may already exist. Check the directory before adding again.",
+        );
+      if (result.status === 0 || result.status >= 500)
+        return failAfterMutation(
+          "upstream_error",
+          "The new officer could not be confirmed. Check the directory before adding again.",
+        );
+      return fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    }
     const row = oneRow(result.data);
     const officer = row ? parseOfficerRow(row) : null;
-    return officer
+    return officer && (!ctx.officerCreateKey || officer.id === id)
       ? ok(this.mode, officer)
-      : fail("upstream_error", "The saved officer could not be verified.");
+      : failAfterMutation("upstream_error", "The saved officer could not be verified.");
   }
 
   async updateOfficer(id: string, patch: OfficerPatch, ctx: MutationCtx) {
@@ -2448,6 +2557,12 @@ export class SupabaseAdminStore implements AdminStore {
       return fail("invalid_input", "Officer ID is invalid.", checkedId.fieldErrors);
     const checked = parseOfficerPatch(patch);
     if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
+    // Internal single-field commands still support unversioned updates.
+    if (
+      (Object.keys(checked.value).length > 1 || ctx.expectedUpdatedAt !== undefined) &&
+      (!isProjectVisibilityVersion(ctx.expectedUpdatedAt) || ctx.expectedUpdatedAt.includes("#"))
+    )
+      return missingVersion();
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
     const body = {
@@ -2467,11 +2582,30 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok)
-      return fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+      return result.status === 0 || result.status >= 500
+        ? failAfterMutation(
+            "upstream_error",
+            "The save could not be confirmed. Check the officer directory.",
+          )
+        : fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    if (isVersionConflict(result.data, ctx))
+      return fail(
+        "conflict",
+        "This officer changed. Copy your draft and review the latest details.",
+      );
     const row = oneRow(result.data);
+    if (
+      versionProvided(ctx) &&
+      (!row || row.id !== checkedId.value || !isEntityVersionStamp(row.updated_at))
+    )
+      return failAfterMutation(
+        "upstream_error",
+        "The save could not be confirmed. Check the officer directory.",
+      );
     if (!row) return fail("not_found", "Officer was not found.");
     const officer = parseOfficerRow(row);
-    if (!officer) return fail("upstream_error", "The saved officer could not be verified.");
+    if (!officer)
+      return failAfterMutation("upstream_error", "The saved officer could not be verified.");
     if (checked.value.email !== undefined) {
       const linked = await this.request({
         path: `admin_accounts?officer_id=eq.${encodeURIComponent(checkedId.value)}&select=email&limit=1`,
@@ -2534,12 +2668,15 @@ export class SupabaseAdminStore implements AdminStore {
     const checkedNote = parseMessageNote(note);
     if (!checkedNote.ok)
       return fail("invalid_input", "Message note is invalid.", checkedNote.fieldErrors);
-    const result = await this.request({
-      path: "rpc/admin_add_message_note",
-      method: "POST",
-      body: { p_message_id: checkedId.value, p_note: checkedNote.value },
-      ctx,
-    });
+    const result = await this.request(
+      {
+        path: "rpc/admin_add_message_note",
+        method: "POST",
+        body: { p_message_id: checkedId.value, p_note: checkedNote.value },
+        ctx,
+      },
+      AbortSignal.timeout(10000),
+    );
     if (!result.ok) {
       if (
         isRecord(result.data) &&
@@ -2579,7 +2716,11 @@ export class SupabaseAdminStore implements AdminStore {
           );
     }
     const message = parseAdminMessage(row);
-    if (!message)
+    if (
+      !message ||
+      message.id !== checkedId.value ||
+      message.internalNotes.at(-1) !== checkedNote.value
+    )
       return failAfterMutation("upstream_error", "The saved message could not be verified.");
     return ok(this.mode, message);
   }
@@ -3060,12 +3201,23 @@ export class SupabaseAdminStore implements AdminStore {
     return this.manageTerm("restore", id, {}, ctx);
   }
 
-  async getAdminSettings(): Promise<AdminSettingsValue> {
-    const result = await this.request({
-      path: "admin_settings?council_id=eq.fte-ssc&select=*&limit=1",
-      method: "GET",
-    });
+  async getAdminSettings(options?: {
+    requireCorrectionsFlag?: boolean;
+  }): Promise<AdminSettingsValue> {
+    const result = await this.request(
+      {
+        path: "admin_settings?council_id=eq.fte-ssc&select=*&limit=1",
+        method: "GET",
+      },
+      options?.requireCorrectionsFlag ? AbortSignal.timeout(5000) : undefined,
+    );
     const row = oneRow(result.data);
+    if (
+      options?.requireCorrectionsFlag &&
+      (!result.ok || typeof row?.allow_corrections !== "boolean")
+    ) {
+      throw new Error("Correction settings are unavailable.");
+    }
     if (!result.ok || !row) return { allowCorrections: false };
     return { allowCorrections: row.allow_corrections === true };
   }

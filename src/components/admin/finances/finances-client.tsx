@@ -450,28 +450,40 @@ export function FinancesClient({
   }
 
   function downloadCsv() {
-    const csv = buildExpenseCsv(
-      sorted.map((expense) => ({
-        receipt: expense.receipt,
-        description: expense.description,
-        category: optionLabel(optionSettings, "financeCategories", expense.category),
-        amountCents: expense.amountCents,
-        date: expense.transactedOn,
-        status: expense.status,
-      })),
-    );
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "finances-expenses.csv";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify(`Downloaded ${sorted.length} ${sorted.length === 1 ? "expense" : "expenses"}`, {
-      tone: "success",
-    });
+    if (!sorted.length) return;
+    try {
+      const csv = buildExpenseCsv(
+        sorted.map((expense) => ({
+          receipt: expense.receipt,
+          description: expense.description,
+          category: optionLabel(optionSettings, "financeCategories", expense.category),
+          amountCents: expense.amountCents,
+          date: expense.transactedOn,
+          status: expense.status,
+        })),
+      );
+      const term =
+        termLabel
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "term";
+      const anchor = document.createElement("a");
+      anchor.download = `fte-ssc-admin-expenses-${term}-${hasActiveFilters ? "filtered" : "all"}.csv`;
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      try {
+        anchor.href = url;
+        document.body.appendChild(anchor);
+        anchor.click();
+      } finally {
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      notify(`CSV download started for ${resultText}.`);
+    } catch {
+      notify("Could not start the CSV download. Check your browser settings and try again.", {
+        tone: "danger",
+      });
+    }
   }
 
   const resultText = `${sorted.length} ${sorted.length === 1 ? "expense" : "expenses"}`;
@@ -506,7 +518,10 @@ export function FinancesClient({
   return (
     <div className="adm-list-page fin-page">
       <div className="fin-top-grid">
-        <PublicFundsPanel key={publicFunds?.termId} funds={publicFunds} termLabel={termLabel} />
+        <PublicFundsPanel
+          funds={termId && publicFunds?.termId !== termId ? null : publicFunds}
+          termLabel={termLabel}
+        />
         {termId && (
           <DocumentList
             key={`documents-${termId}`}
@@ -542,7 +557,15 @@ export function FinancesClient({
           />
         }
         secondary={
-          <Button type="button" className="fin-download" onClick={downloadCsv}>
+          <Button
+            type="button"
+            className="fin-download"
+            onClick={downloadCsv}
+            disabled={sorted.length === 0}
+            title={
+              sorted.length ? `Export all ${resultText} across pages` : "No expenses to export"
+            }
+          >
             Download CSV
           </Button>
         }

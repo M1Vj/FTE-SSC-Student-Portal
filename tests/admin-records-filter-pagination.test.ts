@@ -643,6 +643,44 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     vi.unstubAllGlobals();
   });
 
+  it("keeps desktop and mobile links scoped to the selected types during a settings outage", async () => {
+    const records = ["A,B", "C", "A%2CB,C"].map((type, index) => ({
+      ...RECORDS[index],
+      type,
+      title: type,
+    }));
+    const refresh = vi.spyOn(nav.router, "refresh");
+    try {
+      await act(async () => {
+        root.render(
+          createElement(
+            UnsavedChangesProvider,
+            null,
+            createElement(RecordsExplorer, {
+              records,
+              today: "2026-03-01",
+              allowCorrections: null,
+            }),
+          ),
+        );
+      });
+      await toggleFilter("A,B");
+      await toggleFilter("C");
+      expect(visibleRowTitles().sort()).toEqual(["A,B", "C"]);
+      expect(filterInput("A%2CB,C")?.checked).toBe(false);
+      for (const links of [rowLinks(), mobileRowLinks()]) {
+        expect(links).toHaveLength(2);
+        for (const link of links)
+          expect(new URL(link.href).searchParams.get("type")).toBe("A%2CB,C");
+      }
+      await act(async () => button("Retry correction settings")!.click());
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(visibleRowTitles().sort()).toEqual(["A,B", "C"]);
+    } finally {
+      refresh.mockRestore();
+    }
+  });
+
   it("keeps type A when checking type B before a deferred first replace commits", async () => {
     nav.defer = true;
 

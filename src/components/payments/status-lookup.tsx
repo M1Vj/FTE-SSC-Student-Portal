@@ -9,6 +9,7 @@ import {
   type PublicPaymentResult,
 } from "./payment-form";
 import { formatManila } from "./format";
+import { installmentGuidance, installmentLabel } from "./installment";
 import { isPublicConfirmation, lastReference, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
 import { PaymentErrorNotice } from "./payment-error";
@@ -110,6 +111,7 @@ export function StatusLookup() {
     </PaymentErrorNotice>
   );
   const onlyReferenceMissing = referenceInvalid && !studentInvalid;
+  const installment = result && installmentGuidance(result);
   const receiptCode =
     result?.paymentStatus === "Verified" ? parsePaymentReference(result.reference) : null;
   return (
@@ -184,11 +186,7 @@ export function StatusLookup() {
           </h2>
           <p>
             {result.payableTitle} · {money(result.totalCents)}
-            {result.paymentPlan === "half"
-              ? result.fullTotalCents
-                ? ` · Half payment (50% of ${money(result.fullTotalCents)})`
-                : " · Half payment (50%)"
-              : ""}
+            {result.paymentPlan === "half" ? ` · ${installmentLabel(result)}` : ""}
           </p>
           {result.createdAt && <p>Submitted on {formatManila(result.createdAt)}</p>}
           <PaymentSteps
@@ -205,10 +203,13 @@ export function StatusLookup() {
               ? `An officer still needs to check your payment. You don't need to pay again while you wait.${verifyPromise(result.verifyWithinDays) ? ` ${verifyPromise(result.verifyWithinDays)}` : ""}`
               : paymentOutcomeGuidance[result.paymentStatus]}
           </p>
-          {result.paymentStatus === "Verified" && (
+          {installment && <p>{installment}</p>}
+          {(result.paymentStatus === "Verified" || installment) && (
             <p>
               <Link className="pay-task-link" href="/contact" prefetch={false}>
-                Contact the council about clearance
+                {installment
+                  ? "Contact the council about your balance"
+                  : "Contact the council about clearance"}
               </Link>
             </p>
           )}

@@ -67,7 +67,10 @@ import {
 } from "@/components/admin/ui";
 import type { AdminResult } from "@/server/admin/result";
 import type { AuditEntry } from "@/server/admin/store";
-import { saveSiteSettingsAction } from "../../../../app/(admin)/admin/settings/actions";
+import {
+  readSiteSettingsForReviewAction,
+  saveSiteSettingsAction,
+} from "../../../../app/(admin)/admin/settings/actions";
 import {
   announcementVisibility,
   describeSettingsChange,
@@ -122,6 +125,55 @@ function copySettings(settings: SiteSettings): SiteSettings {
       ...settings.studentDetailPlaceholders,
     },
   };
+}
+
+function resetPublicSettings(baseline: SiteSettings): SiteSettings {
+  const next = copySettings(baseline);
+  for (const field of PUBLIC_SETTING_FIELD_MAP.keys()) next[field] = DEFAULT_SITE_SETTINGS[field];
+  return {
+    ...next,
+    footerQuote: DEFAULT_SITE_SETTINGS.footerQuote,
+    showAnnouncements: DEFAULT_SITE_SETTINGS.showAnnouncements,
+    showEvents: DEFAULT_SITE_SETTINGS.showEvents,
+    showPayments: DEFAULT_SITE_SETTINGS.showPayments,
+    showAttendance: DEFAULT_SITE_SETTINGS.showAttendance,
+    sections: [...DEFAULT_SITE_SETTINGS.sections],
+    amountMasking: DEFAULT_SITE_SETTINGS.amountMasking,
+    studentDetailPlaceholders: { ...DEFAULT_STUDENT_DETAIL_PLACEHOLDERS },
+  };
+}
+
+// Carry only local changes onto a verified snapshot. A concurrent change to
+// the same field (including a list or notice) must never be overwritten silently.
+function compareDraft(
+  baseline: SiteSettings,
+  draft: SiteSettings,
+  saved: SiteSettings,
+  reset: boolean,
+) {
+  // Reset writes every in-scope field, including ones already at their default.
+  const intended = reset ? resetPublicSettings(saved) : draft;
+  const next = copySettings(saved);
+  const conflicts: string[] = [];
+  for (const key of Object.keys(FIELD_LABELS) as (keyof typeof FIELD_LABELS)[]) {
+    const local = JSON.stringify(intended[key]);
+    const remote = JSON.stringify(saved[key]);
+    const original = JSON.stringify(baseline[key]);
+    if ((!reset && local === original) || local === remote) continue;
+    if (remote !== original) conflicts.push(FIELD_LABELS[key] ?? key);
+    else Object.assign(next, { [key]: intended[key] });
+  }
+  const changed = hasUnsavedSettingsEdits(next, saved);
+  const message = conflicts.length
+    ? `Also changed on the server: ${conflicts.join(", ")}. ${
+        reset
+          ? "Use the saved settings and review the changes before starting another reset."
+          : "Copy your edits before using the saved settings."
+      }`
+    : changed
+      ? "Keep your edits for review or use the saved settings to discard them."
+      : "No edits remain to save. Use the saved settings to continue.";
+  return { next, message, canKeep: changed && conflicts.length === 0 };
 }
 
 export function SettingsClient(props: SettingsClientProps) {
@@ -300,11 +352,17 @@ function SettingsForm({
   );
   const [showClientErrors, setShowClientErrors] = useState(false);
   const [resetAll, setResetAll] = useState(false);
+  const [review, setReview] = useState<"required" | "loading" | "failed" | SiteSettings | null>(
+    null,
+  );
+  const unconfirmed = useRef<AdminResult<SiteSettings> | null>(null);
   const [actionState, formAction, pending] = useActionState(
     async (
       previous: AdminResult<SiteSettings> | null,
       formData: FormData,
     ): Promise<AdminResult<SiteSettings>> => {
+      // A second submission can already be queued before React paints pending.
+      if (unconfirmed.current) return unconfirmed.current;
       let result: AdminResult<SiteSettings>;
       try {
         result = await saveSiteSettingsAction(previous, formData);
@@ -314,8 +372,7 @@ function SettingsForm({
           ok: false,
           error: {
             code: "upstream_error",
-            message:
-              "The save could not be confirmed. Copy your edits, then reload to check the saved settings before trying again.",
+            message: "The save could not be confirmed.",
           },
         };
       }
@@ -323,6 +380,10 @@ function SettingsForm({
         setSavedBaseline(ensureAnnouncementsSection(copySettings(result.data)));
         setDraft(ensureAnnouncementsSection(copySettings(result.data)));
         setResetAll(false);
+      } else if (result.error.code === "upstream_error" || result.error.mutationApplied) {
+        unconfirmed.current = result;
+        setReview("required");
+        revealField("settings-save-errors");
       } else {
         const first = firstSettingsError(result.error.fieldErrors ?? {});
         revealField(
@@ -344,7 +405,9 @@ function SettingsForm({
   const notifiedActionState = useRef<typeof actionState>(null);
   const notify = useToast();
   const baseline = savedBaseline;
-  const dirty = hasUnsavedSettingsEdits(draft, baseline) || resetAll;
+  const dirty = hasUnsavedSettingsEdits(draft, baseline) || resetAll || review !== null;
+  const saved = review && typeof review === "object" ? review : null;
+  const comparison = saved ? compareDraft(baseline, draft, saved, resetAll) : null;
   const announcementState = announcementVisibility(draft);
   const savedAnnouncementState = announcementVisibility(baseline);
   const announcementStatus =
@@ -410,7 +473,7 @@ function SettingsForm({
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending) {
+    if (pending || review || unconfirmed.current || !dirty) {
       event.preventDefault();
       return;
     }
@@ -434,6 +497,39 @@ function SettingsForm({
     setDraft(copySettings(baseline));
     setResetAll(false);
     setShowClientErrors(false);
+  }
+
+  // The shell's capture listener stops both the attempted Back and the Stay
+  // restoration. Only an accepted traversal reaches this bubble listener.
+  const onAcceptedBack = useEffectEvent(() => {
+    if (dirty && window.location.pathname === "/admin/settings") discardChanges();
+  });
+  useEffect(() => {
+    const onPopState = () => onAcceptedBack();
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  async function reloadForReview() {
+    setReview("loading");
+    try {
+      const fresh = await readSiteSettingsForReviewAction();
+      setReview(fresh ? ensureAnnouncementsSection(copySettings(fresh)) : "failed");
+    } catch (error) {
+      unstable_rethrow(error);
+      setReview("failed");
+    }
+    revealField("settings-save-errors");
+  }
+
+  function finishReview(fresh: SiteSettings, edits?: SiteSettings) {
+    setSavedBaseline(fresh);
+    setDraft(edits ?? copySettings(fresh));
+    setResetAll(resetAll && !!edits);
+    setShowClientErrors(false);
+    setIgnoredActionState(actionState);
+    unconfirmed.current = null;
+    setReview(null);
   }
 
   function toggleSection(section: AllowedSection, visible: boolean) {
@@ -568,7 +664,45 @@ function SettingsForm({
         />
         <input type="hidden" name="sections" value={JSON.stringify(draft.sections)} />
         <input type="hidden" name="resetAll" value={resetAll ? "true" : "false"} />
-        {siteTabActive && summaryErrors.length > 0 ? (
+        {siteTabActive && review ? (
+          <div id="settings-save-errors" tabIndex={-1} className="admin-settings-error-summary">
+            <p role="alert">The save could not be confirmed. Your edits are still here.</p>
+            {saved && comparison ? (
+              <>
+                <p role="status">{comparison.message}</p>
+                {comparison.canKeep && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => finishReview(saved, comparison.next)}
+                  >
+                    Keep my edits
+                  </Button>
+                )}
+                <Button type="button" variant="secondary" onClick={() => finishReview(saved)}>
+                  Use saved settings
+                </Button>
+              </>
+            ) : (
+              <>
+                <p role="status">
+                  {review === "failed"
+                    ? "Could not read the saved settings. Try reloading again."
+                    : "Reload the saved settings to compare them with your edits before saving again."}
+                </p>
+                <Button
+                  id="settings-reload"
+                  type="button"
+                  variant="secondary"
+                  loading={review === "loading"}
+                  onClick={reloadForReview}
+                >
+                  Reload
+                </Button>
+              </>
+            )}
+          </div>
+        ) : siteTabActive && summaryErrors.length > 0 ? (
           <div
             id="settings-save-errors"
             tabIndex={-1}
@@ -610,13 +744,34 @@ function SettingsForm({
 
         {dirty && siteTabActive ? (
           <div className="admin-settings-savebar">
-            {resetAll ? (
+            {review ? (
+              <p className="admin-kit-form-actions__status" role="status">
+                <button
+                  type="button"
+                  className="admin-settings-section-link"
+                  onClick={() => revealField("settings-save-errors", true)}
+                >
+                  Review the unconfirmed save
+                </button>
+              </p>
+            ) : resetAll ? (
               <p className="admin-kit-form-actions__status" role="status">
                 Save or discard the reset before editing settings.
               </p>
             ) : null}
-            <FormActions dirty saving={pending} onCancel={discardChanges} cancelLabel="Discard">
-              <Button type="submit" variant="primary" loading={pending} aria-label="Save changes">
+            <FormActions
+              dirty
+              saving={pending}
+              onCancel={review ? undefined : discardChanges}
+              cancelLabel="Discard"
+            >
+              <Button
+                type="submit"
+                variant="primary"
+                loading={pending}
+                disabled={!!review}
+                aria-label="Save changes"
+              >
                 Save changes
               </Button>
             </FormActions>
@@ -1032,7 +1187,7 @@ function SettingsForm({
                     onRetry={() => window.location.reload()}
                   />
                 ) : recentChanges.length === 0 ? (
-                  <EmptyState title="No settings changes yet" />
+                  <EmptyState title="No recent settings changes visible to you" />
                 ) : (
                   <>
                     <ol id="settings-recent-changes-list" className="admin-settings-audit-list">
@@ -1058,8 +1213,13 @@ function SettingsForm({
                         {showAllChanges ? "Show less" : "Show all"}
                       </button>
                     ) : null}
-                    <p className="admin-settings-audit-scope">Older changes stay in history.</p>
                   </>
+                )}
+                {!auditUnavailable && (
+                  <p className="admin-settings-audit-scope">
+                    Shows up to 10 settings changes visible to your account from the latest 200
+                    audit entries. Older changes may be outside this list.
+                  </p>
                 )}
               </Card>
 
@@ -1076,6 +1236,7 @@ function SettingsForm({
                   type="button"
                   variant="danger"
                   className="admin-settings-reset-action"
+                  disabled={!!review}
                   onClick={() => setResetOpen(true)}
                 >
                   Reset public homepage &amp; lists
@@ -1124,13 +1285,7 @@ function SettingsForm({
               type="button"
               variant="danger-ghost"
               onClick={() => {
-                setDraft(
-                  copySettings({
-                    ...DEFAULT_SITE_SETTINGS,
-                    optionLists: baseline.optionLists,
-                    attendancePrivacyNotice: baseline.attendancePrivacyNotice,
-                  }),
-                );
+                setDraft(resetPublicSettings(baseline));
                 setResetAll(true);
                 setShowClientErrors(false);
                 setIgnoredActionState(actionState);

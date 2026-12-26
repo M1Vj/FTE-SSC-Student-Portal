@@ -1,8 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import type { PublicAttendanceEvent } from "@/domain/event-attendance";
-import { excusePrivacyNotice, MAX_EXCUSE_FILE_BYTES } from "@/domain/event-excuses";
+import { studentId, type PublicAttendanceEvent } from "@/domain/event-attendance";
+import {
+  EXCUSE_STATUSES,
+  excusePrivacyNotice,
+  MAX_EXCUSE_FILE_BYTES,
+} from "@/domain/event-excuses";
 import { MAX_COMPRESSED_IMAGE_BYTES, isCompressibleImageFile } from "@/lib/images/compress-image";
 import { MAX_RAW_UPLOAD_BYTES, compressUploadFile } from "@/lib/files/compress-upload";
 import {
@@ -25,9 +29,37 @@ const REASON_MIN = 20;
 const REASON_MAX = 1000;
 const EXCUSE_FIELDS: IdentityInput[] = ["studentId", "name"];
 
-type Receipt = { reference: string; sessionIds: string[] };
+type Receipt = { reference: string; sessionIds: string[]; recovered?: boolean };
 const unconfirmed =
-  "We couldn't confirm your submission. Ask an officer at the council office to check before sending it again.";
+  "We couldn't confirm your submission. Check the original attempt below or ask an officer before sending it again.";
+
+// Persist only random proof for a short same-tab recovery window. The student
+// must supply their ID again. Never store the receipt, form or attachment.
+type Attempt = { proof: string; expires: number };
+function rememberAttempt(key: string, attempt?: Attempt) {
+  try {
+    if (attempt) sessionStorage.setItem(key, JSON.stringify(attempt));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // In-memory recovery still works with tab storage disabled.
+  }
+}
+
+function savedAttempt(key: string): Attempt | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      typeof saved?.proof === "string" &&
+      /^[A-Za-z0-9_-]{43}$/.test(saved.proof) &&
+      Number.isFinite(saved.expires) &&
+      saved.expires > Date.now()
+    )
+      return saved;
+  } catch {
+    // Ignore unreadable storage.
+  }
+  rememberAttempt(key);
+}
 
 export function excuseFileError(file: File | null | undefined, allowCompression = false) {
   if (!file || !file.size) return "";
@@ -55,6 +87,7 @@ export function excuseFileError(file: File | null | undefined, allowCompression 
 }
 
 export function excuseSubmitBody(fields: {
+  attempt?: string;
   noticeVersion: unknown;
   noticeToken?: string;
   attachmentRetentionDays: number;
@@ -106,18 +139,32 @@ function readBase64(file: File) {
   });
 }
 
-export function StudentExcuse({
-  event,
-  deadline,
-  closed,
-  studentPlaceholders,
-}: {
+type Props = {
   event: PublicAttendanceEvent;
   deadline: string;
   closed: boolean;
   studentPlaceholders?: Partial<StudentDetailPlaceholders>;
-}) {
+};
+
+export function StudentExcuse(props: Props) {
+  return <EventExcuseForm key={props.event.code} {...props} />;
+}
+
+function EventExcuseForm({ event, deadline, closed, studentPlaceholders }: Props) {
   const [receipt, setReceipt] = useState<Receipt>();
+  const attemptKey = `fte-excuse-attempt:${event.code}`;
+  const [pending, setPending] = useState<Attempt>();
+  const request = useRef<AbortController | null>(null);
+  const sending = useRef(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!sending.current) setPending(savedAttempt(attemptKey));
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      request.current?.abort();
+    };
+  }, [attemptKey]);
   const [error, setError] = useState("");
   const [fileError, setFileError] = useState("");
   const [hasFile, setHasFile] = useState(false);
@@ -127,19 +174,102 @@ export function StudentExcuse({
   const [busy, setBusy] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [copied, setCopied] = useState("");
-  const sending = useRef(false);
   const doneRef = useRef<HTMLHeadingElement>(null);
   const retention = event.attachmentRetentionDays ?? 30;
   const status = `/attend/${event.code}/excuse/status`;
-  const formatError = !!formatErrorField(error, EXCUSE_FIELDS);
+  const submissionError = pending ? "" : error;
+  const formatError = !!formatErrorField(submissionError, EXCUSE_FIELDS);
 
   useEffect(() => {
     if (receipt) focusAttendance(doneRef.current);
   }, [receipt]);
 
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(
+      () => {
+        request.current?.abort();
+        rememberAttempt(attemptKey);
+        setPending(undefined);
+        setError(
+          "The recovery window ended. Ask an officer to check before sending another excuse.",
+        );
+      },
+      Math.max(0, pending.expires - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [attemptKey, pending]);
+
+  function forgetAttempt() {
+    rememberAttempt(attemptKey);
+    setPending(undefined);
+    setError("");
+  }
+
+  async function recover(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!pending || pending.expires <= Date.now() || sending.current) return;
+    const id = new FormData(e.currentTarget).get("recoveryId");
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    const controller = new AbortController();
+    request.current = controller;
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const student = studentId(id);
+      const response = await fetch(`/api/event-attendance/${event.code}/excuses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: "status",
+          reference: `FTEATTEMPT1:${pending.proof}`,
+          studentId: student,
+          website: "",
+        }),
+      });
+      if (controller.signal.aborted) throw new Error();
+      if (response.status === 429) {
+        setError("Too many checks. Wait a minute and try again.");
+        return;
+      }
+      const result = await response.json();
+      if (
+        !response.ok ||
+        controller.signal.aborted ||
+        typeof result?.reference !== "string" ||
+        !referencePattern.test(result.reference) ||
+        !EXCUSE_STATUSES.includes(result.status) ||
+        result.student?.studentId !== `••••${student.slice(-2)}` ||
+        !Array.isArray(result.sessionIds) ||
+        !result.sessionIds.length ||
+        new Set(result.sessionIds).size !== result.sessionIds.length ||
+        !result.sessionIds.every((id: unknown) => event.sessions.some((s) => s.id === id))
+      )
+        throw new Error();
+      forgetAttempt();
+      setReceipt({ reference: result.reference, sessionIds: result.sessionIds, recovered: true });
+    } catch {
+      if (pending.expires <= Date.now()) return;
+      if (controller.signal.aborted) {
+        setError("The check timed out. Try checking again before sending another excuse.");
+        return;
+      }
+      setError(
+        "We couldn't verify that attempt. Check your student ID and try again, or ask an officer before resubmitting.",
+      );
+    } finally {
+      clearTimeout(timer);
+      request.current = null;
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (sending.current) return;
+    if (sending.current || pending || closed) return;
     const form = new FormData(e.currentTarget);
     const sessionIds = form.getAll("sessionIds").map(String);
     const file = form.get("attachment");
@@ -175,6 +305,10 @@ export function StudentExcuse({
     setError("");
     sending.current = true;
     setBusy(true);
+    const controller = new AbortController();
+    request.current = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt: Attempt | undefined;
     try {
       if (chosen) {
         setCompressing(true);
@@ -190,7 +324,12 @@ export function StudentExcuse({
           return;
         }
       }
+      const proof = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replaceAll("=", "");
       const body = excuseSubmitBody({
+        attempt: proof,
         noticeVersion: event.privacyNotice?.version,
         noticeToken: event.noticeToken,
         attachmentRetentionDays: retention,
@@ -204,25 +343,38 @@ export function StudentExcuse({
           ? { attachment: { base64: await readBase64(chosen), contentType: chosen.type } }
           : {}),
       });
+      if (controller.signal.aborted) return;
+      attempt = { proof, expires: Date.now() + 300_000 };
+      rememberAttempt(attemptKey, attempt);
+      timer = setTimeout(() => controller.abort(), 90_000);
       let response: Response;
       try {
         response = await fetch(`/api/event-attendance/${event.code}/excuses`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body,
         });
       } catch {
         throw new Error(unconfirmed);
       }
       const result = await response.json().catch(() => null);
+      if (controller.signal.aborted) throw new Error(unconfirmed);
       if (!response.ok) {
-        if (response.status >= 500 && !result?.error) throw new Error(unconfirmed);
+        if (
+          response.status >= 500 ||
+          response.status === 408 ||
+          (response.status !== 413 && !result?.error)
+        )
+          throw new Error(unconfirmed);
+        attempt = undefined;
+        forgetAttempt();
         throw new Error(excuseSubmitError(response.status, result ?? {}));
       }
       if (
         result?.status !== "Submitted" ||
         typeof result.student?.studentId !== "string" ||
-        !/^••••.{1,2}$/u.test(result.student.studentId) ||
+        result.student.studentId !== `••••${studentId(form.get("studentId")).slice(-2)}` ||
         typeof result.reference !== "string" ||
         !referencePattern.test(result.reference) ||
         !Array.isArray(result.sessionIds) ||
@@ -230,10 +382,14 @@ export function StudentExcuse({
         !sessionIds.every((id) => result.sessionIds.includes(id))
       )
         throw new Error(unconfirmed);
+      forgetAttempt();
       setReceipt({ reference: result.reference, sessionIds });
     } catch (err) {
+      if (attempt) setPending(attempt);
       setError(friendlyError(err instanceof Error ? err.message : "We couldn't send your excuse."));
     } finally {
+      clearTimeout(timer);
+      request.current = null;
       sending.current = false;
       setBusy(false);
       setCompressing(false);
@@ -250,14 +406,36 @@ export function StudentExcuse({
     }
   }
 
-  if (closed && !receipt && !busy)
+  const recovery = pending && (
+    <form className="ea-form" aria-label="Recover excuse code" onSubmit={recover}>
+      <h2>Check your original attempt</h2>
+      <AttendanceAlert id="ea-excuse-recovery-error" message={error} />
+      <p>
+        Enter your student ID within five minutes of submitting. This checks the original attempt
+        without sending another excuse.
+      </p>
+      <label>
+        Student ID used for the original attempt
+        <input name="recoveryId" required maxLength={64} autoComplete="off" readOnly={busy} />
+      </label>
+      <button type="submit" disabled={busy}>
+        {busy ? "Checking…" : "Recover excuse code"}
+      </button>
+      <button type="button" className="ea-link-button" disabled={busy} onClick={forgetAttempt}>
+        Forget the recovery key in this tab
+      </button>
+    </form>
+  );
+
+  if (closed && !receipt && (!busy || pending))
     return (
       <section className="ea-excuse">
+        {recovery}
         <section className="ea-confirm" aria-labelledby="ea-excuse-closed">
           <h2 id="ea-excuse-closed" tabIndex={-1} data-ea-heading>
             Excuse submissions are closed
           </h2>
-          {error && <AttendanceAlert id="ea-excuse-submit-error" message={error} />}
+          {!pending && error && <AttendanceAlert id="ea-excuse-submit-error" message={error} />}
           <p>
             The deadline was {formatManila(deadline)}. For help, ask an officer at the council
             office.
@@ -276,10 +454,10 @@ export function StudentExcuse({
       <section className="ea-excuse">
         <section className="ea-confirm" aria-labelledby="ea-excuse-done">
           <h2 id="ea-excuse-done" ref={doneRef} tabIndex={-1} data-ea-heading>
-            Excuse submitted
+            {receipt.recovered ? "Excuse code recovered" : "Excuse submitted"}
           </h2>
           <p>
-            Awaiting review for{" "}
+            {receipt.recovered ? "Submitted for " : "Awaiting review for "}
             {event.sessions
               .filter((session) => receipt.sessionIds.includes(session.id))
               .map((session) => session.title)
@@ -315,12 +493,13 @@ export function StudentExcuse({
 
   return (
     <section className="ea-excuse">
+      {recovery}
       <form
         className="ea-form"
         aria-label="Submit excuse"
         onSubmit={(e) => void submit(e)}
         onChange={() => {
-          if (error) setError("");
+          if (!pending && error) setError("");
         }}
       >
         <h2 tabIndex={-1} data-ea-heading>
@@ -332,12 +511,12 @@ export function StudentExcuse({
             formatError
               ? []
               : [
-                  ...(/student id/i.test(error) ? ["studentId" as const] : []),
-                  ...(/full name/i.test(error) ? ["name" as const] : []),
+                  ...(/student id/i.test(submissionError) ? ["studentId" as const] : []),
+                  ...(/full name/i.test(submissionError) ? ["name" as const] : []),
                 ]
           }
           errorId="ea-excuse-submit-error"
-          error={error}
+          error={submissionError}
           nameHint="ea-excuse-name-hint"
           placeholders={studentPlaceholders}
         />
@@ -454,17 +633,20 @@ export function StudentExcuse({
           errorId={/consent checkbox/i.test(error) ? "ea-excuse-submit-error" : undefined}
         />
         {compressing && <p role="status">Compressing file…</p>}
-        <AttendanceAlert id="ea-excuse-submit-error" message={formatError ? "" : error} />
+        <AttendanceAlert
+          id="ea-excuse-submit-error"
+          message={pending || formatError ? "" : error}
+        />
         <p className="ea-hint" id="ea-excuse-review-hint">
           An attendance officer reviews your excuse. Save your excuse code after you submit. Use it
           with your student ID to check the decision on the status page.
         </p>
         <button
           type="submit"
-          disabled={busy || compressing}
+          disabled={busy || compressing || !!pending}
           aria-describedby="ea-excuse-review-hint"
         >
-          {busy ? "Submitting…" : "Submit excuse"}
+          {busy && !pending ? "Submitting…" : "Submit excuse"}
         </button>
       </form>
       <p className="ea-hint">Deadline: {formatManila(deadline)}.</p>

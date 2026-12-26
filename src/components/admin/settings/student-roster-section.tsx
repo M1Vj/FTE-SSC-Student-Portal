@@ -302,6 +302,7 @@ function StudentRosterSectionInner({
                 changes: rows,
                 extended,
                 locked,
+                uncertain,
                 refreshRequired: save.refreshRequired,
                 apply,
                 createRow,

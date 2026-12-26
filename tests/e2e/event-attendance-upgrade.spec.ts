@@ -1146,6 +1146,9 @@ test("Officer rules use checkbox groups and cross-field errors; fines, history a
       .getByText(/days after the final decision/),
   ).toBeVisible();
   await admin.getByRole("button", { name: "Remove expired files" }).click();
+  const cleanup = admin.getByRole("dialog", { name: "Check for unfinished file removal?" });
+  await expect(cleanup).toContainText("interrupted");
+  await cleanup.getByRole("button", { name: "Check and finish cleanup" }).click();
   await expect(admin.getByText("No expired files to remove.").first()).toBeAttached();
   await fixShots(admin, "admin-devices-files");
 });

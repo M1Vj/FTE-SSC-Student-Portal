@@ -141,7 +141,13 @@ describe.skipIf(!jsdomModule)("private clearance print lifecycle (React/JSDOM)",
     expect(print).not.toHaveBeenCalled();
     expect(storage).not.toHaveBeenCalled();
     expect(ready()).toBeNull();
-    expect(container.querySelector("a")?.getAttribute("href")).toBe("/admin/clearance");
+    const links = [...container.querySelectorAll("nav a")];
+    const href = (label: string) =>
+      links.find((link) => link.textContent === label)?.getAttribute("href");
+    expect(href("Back to clearance desk")).toBe("/admin/clearance?view=desk");
+    expect(href("Clearance home")).toBe("/admin/clearance");
+    expect(container.textContent).toContain("original tab");
+    expect(container.textContent).toContain("select the student again");
   });
 
   it.each([1, 20])(

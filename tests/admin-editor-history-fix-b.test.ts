@@ -129,7 +129,11 @@ function editor() {
     allowCorrections: false,
   });
 }
-function change(tree: unknown, patch: Partial<EditorDraft>, type = BasicsSection) {
+function change(
+  tree: unknown,
+  patch: Partial<EditorDraft>,
+  type: typeof BasicsSection | typeof VisibilitySection = BasicsSection,
+) {
   (find(tree, type)!.props.onChange as (patch: Partial<EditorDraft>) => void)(patch);
 }
 async function submitEditor(tree: unknown) {
@@ -197,10 +201,21 @@ it("visibility PATCH sends only the changed flag", async () => {
     async () => new Response('{"saved":true}', { status: 200 }),
   );
   vi.stubGlobal("fetch", fetchMock);
-  change(editor(), { detailsPublic: true }, VisibilitySection);
+  const draft = editor();
+  expect(find(draft, VisibilitySection)!.props.published).toBe(false);
+  change(draft, { detailsPublic: true }, VisibilitySection);
   await submitEditor(editor());
+  expect(find(editor(), VisibilitySection)!.props).toMatchObject({
+    published: false,
+    draft: { detailsPublic: true, cardMetaPublic: true },
+  });
+  expect(runtime.guard).toHaveBeenLastCalledWith(false);
   expect(runtime.save).not.toHaveBeenCalled();
   expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/admin/projects",
+    expect.objectContaining({ method: "PATCH" }),
+  );
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
     id: "PROJ-test",
     expectedUpdatedAt: "2026-10-20T01:00:00Z",

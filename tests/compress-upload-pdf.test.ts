@@ -390,7 +390,7 @@ describe("uploadDocument & exportCrop compression integration", () => {
       type: "image/heic",
     });
     const uploaded = await uploadDocument(
-      { section: "projects", id: "p1" },
+      { section: "projects", id: "p1", projectId: "P1", termId: "A" },
       "upload-1",
       largeHeic,
       vi.fn(),

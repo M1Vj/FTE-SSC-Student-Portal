@@ -4,7 +4,7 @@ import type {
   DeletionReconciliationDisposition,
 } from "@/domain/deletion-approvals";
 import { Button, Dialog, SelectField, TextareaField, TextField } from "../ui";
-import { ApprovalTargetIdentity } from "./approval-card";
+import { ApprovalTargetIdentity, ApprovalTermNotice } from "./approval-card";
 import styles from "./approvals.module.css";
 
 export function ApprovalReconciliationDialog({
@@ -71,12 +71,7 @@ export function ApprovalReconciliationDialog({
           {request.target.label}
         </p>
         <ApprovalTargetIdentity request={request} />
-        {request.termId ? (
-          <p className={styles.processing}>
-            Verify the original term and item ID together. If you can’t verify both, choose Outcome
-            unresolved.
-          </p>
-        ) : null}
+        <ApprovalTermNotice request={request} />
         {request.target.kind === "uploaded-document" ? (
           <p className={styles.processing}>
             Check the stored file too. An upload can disappear from the portal while file removal is

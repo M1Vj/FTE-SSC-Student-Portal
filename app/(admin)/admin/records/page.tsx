@@ -5,6 +5,7 @@ import { LegacyDocumentList } from "@/components/admin/shared/legacy-document-li
 import { RecordsLoadError, RecordsLoading } from "@/components/admin/records/records-load-error";
 import { manilaToday } from "@/components/admin/records/records-helpers";
 import type { AdminRecord } from "@/domain/admin-data";
+import { getAdminStore } from "@/server/admin/get-store";
 import { requireAdminSection } from "@/server/admin/permissions";
 import { adminReader } from "@/server/admin/reader";
 import "../../../../styles/admin-page-records.css";
@@ -22,11 +23,15 @@ async function RecordsLoader() {
     return <RecordsLoadError />;
   }
 
-  let allowCorrections = false;
+  let allowCorrections: boolean | null;
   try {
-    allowCorrections = (await adminReader.getAdminSettings()).allowCorrections === true;
+    // Only after the scoped records read succeeds. A missing flag must
+    // remain distinguishable from a deliberate decision to disable corrections.
+    const settings = await getAdminStore().getAdminSettings({ requireCorrectionsFlag: true });
+    allowCorrections =
+      typeof settings.allowCorrections === "boolean" ? settings.allowCorrections : null;
   } catch {
-    allowCorrections = false;
+    allowCorrections = null;
   }
   const [reports, financeDocuments] = await Promise.all([
     reader.listLegacyDocumentCatalog("records", currentTerm.id).catch(() => null),

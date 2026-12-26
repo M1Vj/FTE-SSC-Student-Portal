@@ -49,6 +49,8 @@ async function createDraft() {
   const result = await createProjectAction(
     null,
     form({
+      expectedTermId: CURRENT_TERM_ID,
+      creationKey: crypto.randomUUID(),
       name: "Shared Reading Room",
       summary: "A student-led reading space.",
       status: "Completed",

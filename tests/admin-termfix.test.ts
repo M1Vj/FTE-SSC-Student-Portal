@@ -69,6 +69,7 @@ function fakeRest(termRows = structuredClone(rows)) {
         result = termRows.filter((row) => {
           const p = url.searchParams;
           return (
+            (!p.has("id") || p.get("id") === `eq.${row.id}`) &&
             (!p.has("is_current") || row.is_current) &&
             (!p.has("publication_status") || row.publication_status === "published") &&
             (!p.has("starts_on") || row.starts_on <= "2026-10-04") &&
@@ -158,11 +159,13 @@ describe("TERMFIX: flag-first current term", () => {
   });
 
   it("renders the dashboard Available balance from the flagged term", async () => {
-    fakeRest();
+    const { calls } = fakeRest();
     const store = await liveStore();
     vi.doMock("@/server/admin/get-store", () => ({ getAdminStore: () => store }));
     const { default: Dashboard } = await import("../app/(admin)/admin/page");
     const tree = await Dashboard();
+    expect(calls.some((url) => url.pathname.endsWith("/academic_terms") &&
+      url.searchParams.get("id") === `eq.${flaggedId}`)).toBe(true);
     const serialized = JSON.stringify(tree);
     expect(serialized).toContain(`"balanceCents":${opening - 12_300}`);
     const markup = renderToStaticMarkup(tree);

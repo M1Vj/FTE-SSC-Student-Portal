@@ -4,6 +4,7 @@ import { getRenderedSiteSettings } from "@/components/public/public-site-setting
 import Link from "next/link";
 import { AllProjects } from "@/components/public/all-projects";
 import { publicBoardRepository } from "@/domain/supabase-board-repository";
+import { projectCardsWithCovers } from "@/server/public/project-artwork";
 import { publicRouteQuery, type PublicRouteProps } from "@/server/public/route-params";
 
 export const revalidate = 300;
@@ -39,8 +40,10 @@ export default async function ProjectsPage(props: PublicRouteProps) {
         </p>
       ) : null}
       <AllProjects
-        projects={board.publication.projects.map((project) =>
-          publicProjectCard(project, amountMasking),
+        projects={projectCardsWithCovers(
+          board.term.id,
+          board.publication,
+          board.publication.projects.map((project) => publicProjectCard(project, amountMasking)),
         )}
         term={board.term}
       />

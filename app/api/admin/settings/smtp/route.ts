@@ -9,7 +9,7 @@ import {
   publicSmtpSettings,
   saveSmtpSettings,
   sendPaymentMail,
-  SmtpPasswordRevoked,
+  SmtpSettingsChanged,
   SMTP_PASSWORD_REENTRY,
 } from "@/server/payments/email";
 export async function GET(request: Request) {
@@ -25,6 +25,10 @@ export async function POST(request: Request) {
     const actor = await paymentAdmin(request, true, "super");
     const v = await paymentJson(request, 16384);
     if (v.action === "test") {
+      demand(
+        typeof v.version === "number" && Number.isSafeInteger(v.version) && v.version >= 0,
+        "Reload the SMTP settings before testing.",
+      );
       const account = readAdminAccounts().find(
         (account) => (account.email || account.username) === actor,
       );
@@ -32,13 +36,17 @@ export async function POST(request: Request) {
       if (!(await claimSmtpTest()))
         throw new PaymentError("Wait a minute before sending another test.", 429);
       try {
-        await sendPaymentMail({
-          to: recipient,
-          subject: "FTE-SSC SMTP test",
-          text: "This is a test email from the council's Email (SMTP) settings.",
-        });
+        await sendPaymentMail(
+          {
+            to: recipient,
+            subject: "FTE-SSC SMTP test",
+            text: "This is a test email from the council's Email (SMTP) settings.",
+          },
+          v.version,
+        );
         return Response.json({ status: "sent", recipient }, { headers: PAYMENT_HEADERS });
       } catch (error) {
+        if (error instanceof SmtpSettingsChanged) throw error;
         if (!(error instanceof PaymentError) && classifySmtpFailure(error) === "unconfirmed") {
           return Response.json({ status: "unconfirmed" }, { headers: PAYMENT_HEADERS });
         }
@@ -56,17 +64,13 @@ export async function POST(request: Request) {
       }
     }
     demand(v.action === "save", "Choose save or test.");
-    try {
-      return Response.json(await saveSmtpSettings(v, actor), { headers: PAYMENT_HEADERS });
-    } catch (error) {
-      if (!(error instanceof SmtpPasswordRevoked)) throw error;
-      // The revocation committed: return the refreshed masked settings with a stable code.
-      return Response.json(
-        { error: error.message, code: error.code, settings: await publicSmtpSettings() },
-        { status: 400, headers: PAYMENT_HEADERS },
-      );
-    }
+    return Response.json(await saveSmtpSettings(v, actor), { headers: PAYMENT_HEADERS });
   } catch (error) {
+    if (error instanceof SmtpSettingsChanged)
+      return Response.json(
+        { error: error.message, code: "smtp_changed", settings: error.settings },
+        { status: 409, headers: PAYMENT_HEADERS },
+      );
     return paymentFailure(error);
   }
 }

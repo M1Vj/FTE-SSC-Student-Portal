@@ -1,6 +1,6 @@
 import "server-only";
 import { submittedNoticeEvidence } from "./notice-submission";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
   maskedSubmittedStudent,
   normalizedStudentName,
@@ -27,6 +27,7 @@ import {
   purgeExcuseFile,
   putExcuseFile,
   removeSandboxExcuseFile,
+  resumeExcuseFilePurge,
 } from "./excuse-attachments";
 
 export const EXCUSE_DESK = "Excuse could not be completed. Ask an officer at the desk.";
@@ -53,6 +54,16 @@ function reference(value: unknown) {
   if (typeof value !== "string" || !/^FTEEX1:[A-Za-z0-9_-]{43}$/.test(value))
     throw new Error(EXCUSE_LOOKUP);
   return value;
+}
+// The browser retains only random proof. No receipt can be recovered from a
+// student ID, a duplicate session or another event's proof alone.
+function attemptReference(proof: unknown, eventId: string, student: string) {
+  if (typeof proof !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(proof))
+    throw new Error(EXCUSE_LOOKUP);
+  const digest = createHmac("sha256", proof)
+    .update(`excuse-attempt:v1:${eventId}:${student}`)
+    .digest("base64url");
+  return `FTEEX1:${digest}`;
 }
 function explanation(value: unknown, label: string): string {
   if (
@@ -108,6 +119,16 @@ function publicReceipt(excuse: EventExcuse) {
     decisions: publicExcuseDecisions(excuse),
   };
 }
+function confirmedSubmission(candidate: EventExcuse, stored: EventExcuse) {
+  if (
+    stored.id !== candidate.id ||
+    stored.eventId !== candidate.eventId ||
+    stored.reference !== candidate.reference ||
+    stored.student.studentId !== candidate.student.studentId
+  )
+    throw new Error(EXCUSE_LOOKUP);
+  return publicReceipt(stored);
+}
 export async function submitExcuse(code: string, input: Record<string, unknown>) {
   const loaded = await eventFor(code, true);
   const validated = validateSubmission(loaded, input, Date.now());
@@ -118,7 +139,10 @@ export async function submitExcuse(code: string, input: Record<string, unknown>)
     ...validated,
     id,
     eventId: loaded.id,
-    reference: `FTEEX1:${randomBytes(32).toString("base64url")}`,
+    reference:
+      input.attempt === undefined
+        ? `FTEEX1:${randomBytes(32).toString("base64url")}`
+        : attemptReference(input.attempt, loaded.id, validated.student.studentId),
     status: "Submitted",
     createdAt: new Date().toISOString(),
     revision: 1,
@@ -133,18 +157,18 @@ export async function submitExcuse(code: string, input: Record<string, unknown>)
       : {}),
   };
   if (file) await putExcuseFile(candidate.attachment!, file.bytes);
+  let refused = false;
   try {
     const db = database();
     if (db) {
-      const result = unwrap(
-        await db<EventExcuse & { error?: string }>("rpc/mutate_event_excuse", "POST", {
-          p_code: code,
-          p_action: "submit",
-          p_payload: candidate,
-          p_actor: null,
-        }),
-      );
-      return publicReceipt(result);
+      const result = await db<EventExcuse & { error?: string }>("rpc/mutate_event_excuse", "POST", {
+        p_code: code,
+        p_action: "submit",
+        p_payload: candidate,
+        p_actor: null,
+      });
+      refused = !!result.error;
+      return confirmedSubmission(candidate, unwrap(result));
     }
     // Validate again after storage awaits; the check and insert are synchronous.
     const current = memory.events.get(loaded.id)!;
@@ -155,7 +179,8 @@ export async function submitExcuse(code: string, input: Record<string, unknown>)
         (e) =>
           e.eventId === current.id &&
           e.student.studentId === candidate.student.studentId &&
-          e.sessionIds.some((s) => candidate.sessionIds.includes(s)),
+          (e.reference === candidate.reference ||
+            e.sessionIds.some((s) => candidate.sessionIds.includes(s))),
       )
     )
       throw new Error(
@@ -172,7 +197,11 @@ export async function submitExcuse(code: string, input: Record<string, unknown>)
         const saved = await db<{ data: EventExcuse }[]>(
           `event_attendance_excuses?id=eq.${candidate.id}&select=data`,
         );
-        if (saved[0]) return publicReceipt(saved[0].data);
+        if (saved[0]) return confirmedSubmission(candidate, saved[0].data);
+        // A transport failure can race a still-running transaction. Absence
+        // alone is insufficient to delete an upload that may be committed.
+        if (!refused && (candidate.attachment || input.attempt !== undefined))
+          throw new Error(EXCUSE_LOOKUP);
       } catch {
         throw new Error(
           candidate.attachment
@@ -195,12 +224,33 @@ export async function submitExcuse(code: string, input: Record<string, unknown>)
   }
 }
 export async function lookupExcuse(code: string, ref: unknown, id: unknown) {
-  const key = reference(ref);
   const student = studentId(id);
-  await eventFor(code, true);
+  const event = await eventFor(code, true);
+  const prefix = "FTEATTEMPT1:";
+  const recovering = typeof ref === "string" && ref.startsWith(prefix);
+  const key = recovering
+    ? attemptReference(ref.slice(prefix.length), event.id, student)
+    : reference(ref);
   const db = database();
-  if (db)
-    return unwrap(
+  function project(receipt: ReturnType<typeof publicReceipt>) {
+    if (
+      receipt.reference !== key ||
+      receipt.student?.studentId !== maskedSubmittedStudent({ studentId: student }).studentId
+    )
+      throw new Error(EXCUSE_LOOKUP);
+    if (!recovering) return receipt;
+    // Decision reasons belong on the separate status screen.
+    return {
+      reference: key,
+      student: { studentId: receipt.student.studentId },
+      sessionIds: receipt.sessionIds,
+      status: receipt.status,
+      canAppeal: receipt.canAppeal,
+      decisions: [],
+    };
+  }
+  if (db) {
+    const receipt = unwrap(
       await db<ReturnType<typeof publicReceipt> & { error?: string }>(
         "rpc/mutate_event_excuse",
         "POST",
@@ -212,6 +262,8 @@ export async function lookupExcuse(code: string, ref: unknown, id: unknown) {
         },
       ),
     );
+    return project(receipt);
+  }
   const e = [...excuseMemory.entries.values()].find(
     (e) =>
       e.reference === key &&
@@ -219,7 +271,7 @@ export async function lookupExcuse(code: string, ref: unknown, id: unknown) {
       memory.events.get(e.eventId)?.code === code,
   );
   if (!e) throw new Error(EXCUSE_LOOKUP);
-  return publicReceipt(e);
+  return project(publicReceipt(e));
 }
 export async function appealExcuse(code: string, input: Record<string, unknown>) {
   const ref = reference(input.reference);
@@ -349,12 +401,31 @@ export async function readExcuseAttachment(code: string, id: string) {
     contentType: excuse.attachment.contentType,
   };
 }
-export async function purgeExpiredExcuseAttachments(code: string, actor: string) {
+export async function purgeExpiredExcuseAttachments(code: string, actor: string, resumeOnly = false) {
   if (!actor.trim()) throw new Error("Administrator access is required.");
   const event = await eventFor(code);
   const db = database();
   let removed = 0;
-  for (const excuse of await listEventExcuses(event.id)) {
+  const excuses = await listEventExcuses(event.id);
+  // The RPC detaches metadata and records its authorization atomically. A
+  // later run can finish that exact deletion even if the worker died first.
+  const detached = new Set(
+    excuses.filter((e) => e.eventId === event.id && !e.attachment).map((e) => e.id),
+  );
+  if (db && detached.size) {
+    for (let offset = 0; ; offset += 500) {
+      const rows = await db<{ excuseId: string; eventId: string }[]>(
+        `event_attendance_audit?event_id=eq.${uuid(event.id)}&action=eq.excuse-attachment-purge&select=excuseId:snapshot->>id,eventId:snapshot->>eventId&order=id&limit=500&offset=${offset}`,
+      );
+      for (const row of rows) {
+        if (row.eventId !== event.id || !detached.delete(row.excuseId)) continue;
+        if (await resumeExcuseFilePurge(`${event.id}/${uuid(row.excuseId)}`)) removed++;
+      }
+      if (rows.length < 500 || !detached.size) break;
+    }
+  }
+  if (resumeOnly) return { removed };
+  for (const excuse of excuses) {
     if (!excuse.attachment || !attachmentExpired(event, excuse)) continue;
     const key = `${event.id}/${uuid(excuse.id)}`;
     if (excuse.eventId !== event.id || excuse.attachment.key !== key)

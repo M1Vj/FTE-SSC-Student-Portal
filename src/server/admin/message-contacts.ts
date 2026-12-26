@@ -29,12 +29,13 @@ function cleanContact(value: unknown): string | null {
  * requested id. A null result always means "no usable contact for this
  * message": the id is invalid, the caller lacks the messages section or the
  * super-admin tier, the sender stayed anonymous, the stored value fails email
- * validation, or the live lookup failed or timed out. Callers must render
- * those cases identically (no reply affordance, no error naming another
- * message), so a transient lookup failure can never leak a different
- * sender's address and never reads as an anonymous-sender decision.
+ * validation, or the live lookup failed or timed out. The inbox opts into
+ * reporting transport failures separately, without exposing upstream details.
  */
-export async function getMessageContact(messageId: string): Promise<string | null> {
+export async function getMessageContact(
+  messageId: string,
+  options?: { reportUnavailable?: boolean },
+): Promise<string | null> {
   const checked = parseId(messageId);
   if (!checked.ok) return null;
   const access = await getAdminAccess();
@@ -44,8 +45,8 @@ export async function getMessageContact(messageId: string): Promise<string | nul
   }
   const supabase = getSupabaseEnv();
   const serviceRoleKey = readServiceRoleKey();
-  if (!supabase || !serviceRoleKey) return null;
   try {
+    if (!supabase || !serviceRoleKey) throw new Error();
     const response = await fetch(
       `${supabase.url.replace(/\/+$/, "")}/rest/v1/messages?id=eq.${encodeURIComponent(checked.value)}&council_id=eq.fte-ssc&select=sender_email&limit=1`,
       {
@@ -63,12 +64,14 @@ export async function getMessageContact(messageId: string): Promise<string | nul
         signal: AbortSignal.timeout(5000),
       },
     );
-    if (!response.ok) return null;
-    const data: unknown = await response.json().catch(() => null);
-    if (!Array.isArray(data) || data.length === 0) return null;
+    if (!response.ok) throw new Error();
+    const data: unknown = await response.json();
+    if (!Array.isArray(data) || data.length !== 1) throw new Error();
     const row = data[0] as Record<string, unknown>;
+    if (row.sender_email !== null && typeof row.sender_email !== "string") throw new Error();
     return cleanContact(row.sender_email);
   } catch {
+    if (options?.reportUnavailable) throw new Error("Reply contact is unavailable.");
     return null;
   }
 }

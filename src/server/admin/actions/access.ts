@@ -25,12 +25,17 @@ import {
 import { getAdminAccess } from "@/server/admin/permissions";
 import { fail, type AdminResult } from "@/server/admin/result";
 import {
-  normalizeExpectedUpdatedAt,
   parseFormData,
   parseId,
   parseOfficerSections,
   parseReasonText,
 } from "@/server/admin/validation";
+
+function reviewedVersion(raw: string | undefined) {
+  if (!raw || !/^[1-9]\d{0,15}$/.test(raw)) return null;
+  const version = Number(raw);
+  return Number.isSafeInteger(version) ? version : null;
+}
 
 async function requireSuperAdminAction(): Promise<AdminResult<never> | null> {
   const access = await getAdminAccess();
@@ -82,13 +87,7 @@ export async function updateAdminAccessAction(
 ): Promise<AdminResult<OfficerAccountPublic>> {
   const denied = await requireSuperAdminAction();
   if (denied) return denied;
-  const fields = parseFormData(formData, [
-    "id",
-    "sections",
-    "active",
-    "reason",
-    "expectedUpdatedAt",
-  ]);
+  const fields = parseFormData(formData, ["id", "sections", "active", "reason", "expectedVersion"]);
   if (!fields.ok) return fail("invalid_input", "Access input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id ?? "", 64);
   if (!id.ok) return fail("invalid_input", "Account ID is invalid.", id.fieldErrors);
@@ -117,13 +116,13 @@ export async function updateAdminAccessAction(
     fields.value.reason === undefined ? undefined : parseReasonText(fields.value.reason);
   if (reason && !reason.ok)
     return fail("invalid_input", "Access input is invalid.", reason.fieldErrors);
-  const expectedUpdatedAt = normalizeExpectedUpdatedAt(fields.value.expectedUpdatedAt);
-  if (!expectedUpdatedAt) return fail("conflict", "Reload and review this account before saving.");
+  const expectedVersion = reviewedVersion(fields.value.expectedVersion);
+  if (!expectedVersion) return fail("conflict", "Reload and review this account before saving.");
   const guarded = await guardMutation("admin-access");
   if (!guarded.ok) return guarded;
   return updateAdminAccess(id.value, patch, {
     ...guarded.data,
-    expectedUpdatedAt,
+    expectedVersion,
     ...(reason?.ok ? { reason: reason.value } : {}),
   });
 }
@@ -138,16 +137,15 @@ export async function resendInviteAction(
 ): Promise<AdminResult<{ account: OfficerAccountPublic; setupUrl: string }>> {
   const denied = await requireSuperAdminAction();
   if (denied) return denied;
-  const fields = parseFormData(formData, ["id", "expectedUpdatedAt"]);
+  const fields = parseFormData(formData, ["id", "expectedVersion"]);
   if (!fields.ok) return fail("invalid_input", "Invite input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id ?? "", 64);
   if (!id.ok) return fail("invalid_input", "Account ID is invalid.", id.fieldErrors);
-  const expectedUpdatedAt = normalizeExpectedUpdatedAt(fields.value.expectedUpdatedAt);
-  if (!expectedUpdatedAt)
-    return fail("conflict", "Reload and review this account before resending.");
+  const expectedVersion = reviewedVersion(fields.value.expectedVersion);
+  if (!expectedVersion) return fail("conflict", "Reload and review this account before resending.");
   const guarded = await guardMutation("admin-access");
   if (!guarded.ok) return guarded;
-  return resendInvite(id.value, { ...guarded.data, expectedUpdatedAt });
+  return resendInvite(id.value, { ...guarded.data, expectedVersion });
 }
 
 /**

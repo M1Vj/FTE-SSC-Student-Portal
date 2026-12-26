@@ -89,6 +89,7 @@ for (const width of [320, 393, 768, 1280, 1440]) {
     await expect(explorer.locator("[data-funds-transaction]")).toHaveCount(trainingCount);
     await explorer.getByRole("button", { name: "Close" }).click();
     await expect(explorer).toBeHidden();
+    await page.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
     await page.locator('[data-funds-category="Student support"]').click();
     await expect(page.locator("#funds")).toHaveAttribute("data-funds-category-journey", "active");
     await expect(page.locator("#documents .record-row.linked")).not.toHaveCount(0);

@@ -138,6 +138,8 @@ describe("DAL-2 admin commands", () => {
     const { parseCreateProject } = await import("@/server/admin/validation");
     const form = new FormData();
     form.set("name", "Project with details");
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", crypto.randomUUID());
     form.set("status", "Ongoing");
     form.set("summary", "");
     form.set("published", "false");
@@ -1508,6 +1510,8 @@ describe("DAL-2 admin commands", () => {
     const { createProjectAction } = await import("@/server/admin/actions/projects");
     const form = new FormData();
     form.set("name", "Safe project name");
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", crypto.randomUUID());
     form.set("status", "Ongoing");
     form.set("summary", "");
     form.set("published", "false");

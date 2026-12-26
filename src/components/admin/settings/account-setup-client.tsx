@@ -119,7 +119,7 @@ function AccountEditor({
     if (locked) return;
     const { source, data } = sectionForm(event.currentTarget);
     data.set("id", account.id);
-    data.set("expectedUpdatedAt", account.updatedAt);
+    data.set("expectedVersion", String(account.version));
     data.set("active", String(source.get("active") === "on"));
     const reason = String(source.get("reason") ?? "").trim();
     if (reason) data.set("reason", reason);
@@ -133,8 +133,8 @@ function AccountEditor({
           ? "Access off"
           : account.setupPending
             ? "Invited — password setup pending"
-            : account.inviteExpiresAt
-              ? "Setup link expired — regenerate to finish setup"
+            : account.state === "setup_required"
+              ? "Password setup required — regenerate the setup link so this officer can sign in"
               : "Access enabled — no outstanding setup link"}
       </p>
       {account.inviteExpiresAt && (
@@ -217,7 +217,7 @@ function AccountEditor({
               setRegenerate(false);
               const data = new FormData();
               data.set("id", account.id);
-              data.set("expectedUpdatedAt", account.updatedAt);
+              data.set("expectedVersion", String(account.version));
               await onWrite(() => resendInviteAction(null, data));
             }}
           >
@@ -329,7 +329,12 @@ export function AccountSetupClient({
             : "The setup link was hidden when you left the tab. Check whether the officer received it before regenerating it.";
         if (inviting) setDeliveryMessage(notice);
         setMessage(`Setup link created. ${notice}`);
-      } else setMessage("Account access saved.");
+      } else
+        setMessage(
+          account.state === "setup_required"
+            ? "Access saved. Regenerate the setup link so this officer can set a password."
+            : "Account access saved.",
+        );
       setPhase("ready");
       markUnconfirmed(false);
     } catch {
@@ -356,7 +361,7 @@ export function AccountSetupClient({
       .toLowerCase();
     if (accounts?.some((account) => account.email.toLowerCase() === email)) {
       setMessage(
-        "This account already exists. Review its access below; explicitly regenerate its setup link only if needed.",
+        "This account already exists. Review its access below and regenerate its setup link only if needed.",
       );
       return;
     }
@@ -432,7 +437,7 @@ export function AccountSetupClient({
         <p role="alert">
           Refresh and review the current accounts before making another change.
           {unconfirmed &&
-            " An invitation may already have been saved. Repeating it rotates the setup link."}
+            " If the account appears, creating another invitation won’t replace its link. Use Regenerate setup link only if a replacement is needed."}
         </p>
       )}
       {phase === "review" && (

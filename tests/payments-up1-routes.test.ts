@@ -102,7 +102,11 @@ describe("PAY UP1 route acceptance", () => {
     auth.actor = { actor: "admin@example.invalid" };
     delete (globalThis as Record<string, unknown>).__ftePaymentsUpgrade;
     const result = await smtpPOST(
-      request("/api/admin/settings/smtp", { action: "test", to: "ignored@example.invalid" }),
+      request("/api/admin/settings/smtp", {
+        action: "test",
+        version: 0,
+        to: "ignored@example.invalid",
+      }),
     );
     expect(result.status).toBe(200);
     expect(await result.json()).toMatchObject({
@@ -208,7 +212,11 @@ describe("PAY UP1 route acceptance", () => {
   it("Scenario: test recipient is the signed-in council admin and the shared cooldown survives fresh modules, changed IPs and settings saves", async () => {
     auth.actor = { actor: "admin@example.invalid" };
     const test = () =>
-      request("/api/admin/settings/smtp", { action: "test", to: "victim@example.invalid" });
+      request("/api/admin/settings/smtp", {
+        action: "test",
+        version: upgradeSandbox().smtp?.version ?? 0,
+        to: "victim@example.invalid",
+      });
     expect((await smtpPOST(test())).status).toBe(200);
     expect(upgradeSandbox().messages).toMatchObject([{ to: auth.actor.actor }]);
     vi.resetModules();
@@ -250,13 +258,17 @@ describe("PAY UP1 route acceptance", () => {
     expect(
       (
         await smtpPOST(
-          request("/api/admin/settings/smtp", { action: "test", to: "victim@example.invalid" }),
+          request("/api/admin/settings/smtp", {
+            action: "test",
+            version: 0,
+            to: "victim@example.invalid",
+          }),
         )
       ).status,
     ).toBe(200);
     expect(upgradeSandbox().messages[0].to).toBe("admin@example.invalid");
   });
-  it("Scenario: a council admin changes host without a password, then test returns the re-entry reason", async () => {
+  it("Scenario: an incomplete destination edit leaves the saved server, version and password intact", async () => {
     auth.actor = { actor: "admin@example.invalid" };
     const input = {
       action: "save",
@@ -271,6 +283,7 @@ describe("PAY UP1 route acceptance", () => {
       replyTo: "",
     };
     expect((await smtpPOST(request("/api/admin/settings/smtp", input))).status).toBe(200);
+    const original = await readSmtp();
     const rejected = await smtpPOST(
       request("/api/admin/settings/smtp", {
         ...input,
@@ -281,22 +294,28 @@ describe("PAY UP1 route acceptance", () => {
     );
     const message = "Re-enter the password because the server or username changed.";
     expect(rejected.status).toBe(400);
-    const revoked = await rejected.json();
-    // #103: a confirmed revocation carries a stable code and the refreshed masked state.
-    expect(revoked).toMatchObject({
-      error: message,
-      code: "password_revoked",
-      settings: { version: 2, passwordSaved: false },
-    });
-    expect(JSON.stringify(revoked)).not.toContain(input.password);
-    expect((await readSmtp())!.passwordCiphertext).toBe("");
-    const result = await smtpPOST(
-      request("/api/admin/settings/smtp", { action: "test", to: "test@example.invalid" }),
-    );
-    expect(await result.json()).toEqual({ status: "failed", reason: message });
-    expect(upgradeSandbox().messages).toHaveLength(0);
+    expect(await rejected.json()).toEqual({ error: message });
+    expect(await readSmtp()).toEqual(original);
     const current = await (await smtpGET(request("/api/admin/settings/smtp"))).json();
-    expect(current).toMatchObject({ version: 2, passwordSaved: false });
+    expect(current).toMatchObject({
+      version: 1,
+      passwordSaved: true,
+      config: { host: input.host },
+    });
+    for (const action of ["save", "test"]) {
+      const response = await smtpPOST(
+        request("/api/admin/settings/smtp", {
+          ...input,
+          action,
+          version: 0,
+          host: "stale.example.invalid",
+        }),
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "smtp_changed", settings: current });
+      expect(await readSmtp()).toEqual(original);
+      expect(upgradeSandbox().messages).toHaveLength(0);
+    }
     expect(JSON.stringify(current)).not.toContain(input.password);
     expect(
       (
@@ -310,6 +329,17 @@ describe("PAY UP1 route acceptance", () => {
         )
       ).status,
     ).toBe(200);
+  });
+  it("rejects a missing or malformed test version before claiming a send", async () => {
+    auth.actor = { actor: "admin@example.invalid" };
+    for (const version of [undefined, -1, null, "0", 1.2]) {
+      const result = await smtpPOST(
+        request("/api/admin/settings/smtp", { action: "test", version }),
+      );
+      expect(result.status).toBe(400);
+    }
+    expect(upgradeSandbox().lastTestAt).toBeNull();
+    expect(upgradeSandbox().messages).toHaveLength(0);
   });
   it("rejects malformed, non-object and overlarge JSON as input errors", async () => {
     auth.actor = { actor: "admin@example.invalid" };

@@ -24,6 +24,7 @@ export function OfficerEditorDialog({
   const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
   useUnsavedChangesGuard(open && dirty);
   const title = officer ? "Edit " + officer.name : "Add officer";
 
@@ -80,6 +81,7 @@ export function OfficerEditorDialog({
               positions={positions}
               onDirtyChange={setDirty}
               onPendingChange={setPending}
+              onReviewChange={setNeedsReview}
               onClose={() => {
                 setDirty(false);
                 setPending(false);
@@ -109,6 +111,7 @@ export function OfficerEditorDialog({
                 form="officer-editor-form"
                 variant="primary"
                 loading={pending}
+                disabled={needsReview}
                 aria-label={title}
               >
                 {officer ? "Save changes" : "Add officer"}
@@ -126,6 +129,7 @@ export function OfficerEditorDialog({
         onClick={() => {
           setDirty(false);
           setPending(false);
+          setNeedsReview(false);
           stack.reset({ id: "create", title, body: null });
           setOpen(true);
         }}

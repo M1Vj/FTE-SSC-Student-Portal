@@ -5,9 +5,12 @@ import Link from "./intent-link";
 import { ActionArrow } from "./action-arrow";
 import { ProjectImage } from "@/design-system/project-image";
 import type { AcademicTerm } from "@/domain/public-board";
-import type { PublicProjectCard as TermProjectPublication } from "@/domain/amount-masking";
 import { storyTermLabel } from "@/domain/project-story-label";
-import { carouselProjects, projectDetailsPublic } from "./reference-projects-carousel";
+import {
+  carouselProjects,
+  projectDetailsPublic,
+  type TermProjectPublication,
+} from "./reference-projects-carousel";
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
 
 const filters = ["All", "Completed", "Ongoing", "Proposed"] as const;
@@ -134,7 +137,9 @@ export function AllProjects({
               >
                 <div className="all-projects-image">
                   <ProjectImage
-                    slug={project.slug}
+                    src={
+                      project.published && project.termId === term.id ? project.coverSrc : undefined
+                    }
                     title={title}
                     fill
                     priority={index === 0}

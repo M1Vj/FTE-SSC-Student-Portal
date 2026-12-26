@@ -48,11 +48,19 @@ async function attendanceIndex({ searchParams }: AttendancePageProps): Promise<A
 
 export default async function AttendancePage(props: AttendancePageProps) {
   const { events, notice, unavailable } = await attendanceIndex(props);
+  const recordsOnly = events.length > 0 && events.every(({ href }) => href.endsWith("?mode=registration"));
   return (
     <PublicServiceFrame service="attendance">
       <header className="event-index-heading">
         <h1>Attendance</h1>
-        <p>Get your event pass, check in with a PIN or submit an excuse. No account needed.</p>
+        {recordsOnly ? (
+          <>
+            <h2>No attendance or excuse forms open</h2>
+            <p>Choose a past event to check your attendance or an excuse decision.</p>
+          </>
+        ) : (
+          <p>Get your event pass, check in with a PIN or submit an excuse. No account needed.</p>
+        )}
       </header>
       {notice ? (
         <p className="public-term-status" role="status">

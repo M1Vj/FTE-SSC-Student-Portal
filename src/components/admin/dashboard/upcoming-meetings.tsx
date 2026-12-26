@@ -8,8 +8,10 @@ import { formatDateBlock, formatShortDate, meetingMetaLine, meetingTitle } from 
 export function UpcomingMeetings({
   meetings,
   totalCount,
+  unavailable = false,
 }: {
   meetings: readonly AdminMeeting[];
+  unavailable?: boolean;
   /** How many meetings exist in total, so a truncated list can say so. */
   totalCount?: number;
 }) {
@@ -30,7 +32,7 @@ export function UpcomingMeetings({
     >
       {meetings.length === 0 ? (
         <p className="dash-quiet" role="status">
-          No meetings scheduled.
+          {unavailable ? "Meetings are temporarily unavailable." : "No meetings scheduled from today onward."}
         </p>
       ) : (
         <ScrollRegion label="Next meetings list">
@@ -39,7 +41,8 @@ export function UpcomingMeetings({
               const block = formatDateBlock(meeting.date);
               const title = meetingTitle(meeting);
               const date = formatShortDate(meeting.date);
-              const place = meetingMetaLine(meeting.timeLabel, meeting.location);
+              const time = meeting.timeLabel.trim() || "No time listed";
+              const place = meetingMetaLine(time, meeting.location);
               return (
                 <li key={meeting.id} className="dash-meeting-item">
                   <time className="dash-date-block" dateTime={meeting.date}>
@@ -55,7 +58,7 @@ export function UpcomingMeetings({
                     <Link
                       className="dash-meeting-title"
                       href={meetingsPageHref(new URLSearchParams(), { meeting: meeting.id })}
-                      aria-label={[title, date, meeting.timeLabel.trim(), meeting.location.trim()]
+                      aria-label={[title, date, time, meeting.location.trim()]
                         .filter(Boolean)
                         .join(", ")}
                     >
@@ -69,6 +72,11 @@ export function UpcomingMeetings({
           </ul>
         </ScrollRegion>
       )}
+      {meetings.length > 0 ? (
+        <p className="dash-meetings-more">
+          By date in Manila. Today’s meetings stay here even after they end.
+        </p>
+      ) : null}
       {hidden > 0 ? (
         <p className="dash-meetings-more">
           <Link className="dash-head-link" href="/admin/meetings">

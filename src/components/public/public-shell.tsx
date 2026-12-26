@@ -1,6 +1,6 @@
 "use client";
 
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import {
   Suspense,
   useCallback,
@@ -14,7 +14,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FteSscMark } from "@/components/brand/fte-ssc-mark";
 import { FeedbackDialog } from "@/components/public/feedback-dialog";
-import { RoutePendingIndicator } from "@/components/public/route-pending-overlay";
+import {
+  RoutePendingIndicator,
+  type SemesterNavigation,
+} from "@/components/public/route-pending-overlay";
 import { LoginIntentOpener } from "@/components/public/login-route-bridge";
 import { cancelRoutePendingNavigation } from "@/components/public/route-pending-events";
 import {
@@ -35,6 +38,7 @@ import { ScrollReveal } from "@/components/public/scroll-reveal";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { footerStatementSentence, usesLegacyFooterQuote } from "@/domain/site-settings";
 import type { AcademicTerm } from "@/domain/public-board";
+import { storyTermLabel } from "@/domain/project-story-label";
 import { publicCanonical } from "@/domain/public-metadata";
 import type { PublicFooterActivity } from "@/domain/site-activity";
 import { SamplePreviewProvider } from "@/components/ui/sample-preview";
@@ -93,6 +97,13 @@ export function termChangeHref(url: URL, nextTerm: string, selectedTerm?: string
   const params = new URLSearchParams(url.search);
   params.set("term", nextTerm);
   return `/?${params}${url.hash}`;
+}
+
+export function confirmTermDeparture(pathname: string, label: string) {
+  // A restored draft, cart or attachment need not have fired an input event.
+  if (!/^\/(?:pay|attend)(?:\/|$)/.test(pathname)) return true;
+  if (!document.querySelector("[data-public-main] form")) return true;
+  return window.confirm(`Switch to ${label}? You’ll leave this form and may lose unsaved changes.`);
 }
 
 function canFocusHeaderControl(node: HTMLElement | null | undefined): node is HTMLElement {
@@ -194,8 +205,7 @@ function resolveTermSelection(
     explicitTerm = terms.find((term) => term.slug === values[0]);
   }
   const selectedTerm = explicitTerm ?? currentTerm ?? terms.find((term) => term.isCurrent);
-  // The selector can display a fallback without choosing a publication for Attendance.
-  return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? terms[0]?.slug ?? "" };
+  return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? "" };
 }
 
 function PublicNavigationFallback({
@@ -249,7 +259,11 @@ function PublicNavigationFallback({
             Admin login
           </span>
           <ThemeTogglePlaceholder />
-          <span className="public-menu-placeholder" aria-hidden="true" inert>
+          <span
+            className="public-menu-placeholder"
+            aria-hidden="true"
+            style={{ visibility: "hidden" }}
+          >
             <span className="public-menu-icon" aria-hidden="true" />
           </span>
           <noscript>
@@ -274,7 +288,10 @@ function PublicNavigation({
   terms,
   currentTerm,
   links,
-}: PublicNavigationProps): React.ReactElement {
+  semesterNavigation,
+}: PublicNavigationProps & {
+  semesterNavigation: RefObject<SemesterNavigation | null>;
+}): React.ReactElement {
   const settings = usePublicCopy();
   const hasServices = Boolean(settings.showPayments || settings.showAttendance);
   const router = useRouter();
@@ -915,7 +932,11 @@ function PublicNavigation({
     const url = new URL(window.location.href);
     closeMobileMenu();
     const href = termChangeHref(url, nextTerm, selectedTerm?.slug);
-    if (!href) return;
+    const term = terms.find((candidate) => candidate.slug === nextTerm);
+    if (!href || !term) return;
+    const label = storyTermLabel(term);
+    if (!confirmTermDeparture(url.pathname, label)) return;
+    semesterNavigation.current?.(href, label);
     router.push(href, {
       scroll: publicRouteKind(url.pathname) !== "home",
     });
@@ -1037,6 +1058,7 @@ function PublicNavigation({
             type="button"
             className="public-menu-trigger"
             disabled={!isInteractive}
+            style={isInteractive ? undefined : { visibility: "hidden" }}
             aria-expanded={menuOpen}
             aria-controls="public-mobile-menu"
             aria-label="Menu"
@@ -1414,6 +1436,7 @@ export function PublicShell({
   const publicRoute = publicRouteKind(pathname);
   const navDirection = useNavDirection(pathname);
   const taskPage = /^\/(?:pay|attend)\//.test(pathname);
+  const semesterNavigation = useRef<SemesterNavigation>(null);
   const [enteredPath, setEnteredPath] = useState<string | null>(null);
   const isPageEntering = enteredPath !== pathname;
 
@@ -1458,7 +1481,12 @@ export function PublicShell({
               <PublicNavigationFallback terms={terms} currentTerm={currentTerm} links={links} />
             }
           >
-            <PublicNavigation terms={terms} currentTerm={currentTerm} links={links} />
+            <PublicNavigation
+              terms={terms}
+              currentTerm={currentTerm}
+              links={links}
+              semesterNavigation={semesterNavigation}
+            />
           </Suspense>
 
           <main
@@ -1492,7 +1520,7 @@ export function PublicShell({
             <LoginIntentOpener />
           </Suspense>
           <Suspense fallback={null}>
-            <RoutePendingIndicator />
+            <RoutePendingIndicator semesterNavigation={semesterNavigation} terms={terms} />
           </Suspense>
         </div>
       </SamplePreviewProvider>

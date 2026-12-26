@@ -207,13 +207,14 @@ describe("public wayfinding", () => {
     expect(footer).toMatch(/<a [^>]*aria-current="page"[^>]*>Contact<\/a>/);
   });
 
-  it("uses the same published fallback in links and the picker when the current read fails", () => {
+  it("does not silently choose a historical term when the current read fails", () => {
     const markup = shell("/", "", {
       terms: [terms[1]!, terms[0]!].map((term) => ({ ...term, isCurrent: false })),
       currentTerm: undefined,
     });
-    expect(markup).toContain('class="term-selector-name-token">First Semester</span>');
-    expect(markup).toContain(`href="/?term=${current}#projects"`);
+    expect(markup).toContain("No semester selected");
+    expect(markup).toContain('href="/#projects"');
+    expect(markup).not.toContain("?term=");
     expect(markup).toContain('href="/attendance"');
   });
 

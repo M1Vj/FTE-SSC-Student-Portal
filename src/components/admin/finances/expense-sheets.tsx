@@ -7,6 +7,7 @@ import { optionList } from "@/domain/site-settings";
 import { startTransition, useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  checkExpenseReceiptAction,
   createExpenseAction,
   publishExpenseAction,
   updateExpenseAction,
@@ -210,7 +211,9 @@ export function ExpenseFormDialog({
   // Security S6: the suggestion resyncs only while the officer never
   // touched the field - derived in render (no effect setState), so a
   // mid-typing reseed can never overwrite their input.
-  const receiptShown = !isEdit && !receiptTouched ? (suggestedReceipt ?? receipt) : receipt;
+  const termChanged = reviewedTerm?.id !== term?.id;
+  const receiptShown =
+    !isEdit && !receiptTouched && !termChanged ? (suggestedReceipt ?? receipt) : receipt;
   const [description, setDescription] = useState(() =>
     isEdit && expense ? expense.description : "",
   );
@@ -231,16 +234,30 @@ export function ExpenseFormDialog({
   const publishIntentRef = useRef(false);
   const publishFiredRef = useRef(false);
 
-  type SaveState = Parameters<typeof createExpenseAction>[0];
+  type SaveState =
+    | (NonNullable<Parameters<typeof createExpenseAction>[0]> & {
+        needsReceiptCheck?: boolean;
+      })
+    | null;
+  const [receiptCheck, setReceiptCheck] = useState<Awaited<
+    ReturnType<typeof checkExpenseReceiptAction>
+  > | null>(null);
+  const [checking, setChecking] = useState(false);
+  const checkInflight = useRef(false);
+  const recoveryNote = useRef<HTMLDivElement>(null);
   const [saveState, saveAction, savePending] = useActionState(
     async (previous: SaveState, formData: FormData): Promise<SaveState> => {
       try {
-        return await (isEdit
-          ? updateExpenseAction(previous, formData)
-          : createExpenseAction(previous, formData));
+        if (isEdit) return await updateExpenseAction(previous, formData);
+        const result = await createExpenseAction(previous, formData);
+        // A late conflict after an empty check can be our original insert.
+        if (!result.ok && (previous?.needsReceiptCheck || result.error.code === "upstream_error"))
+          return { ...result, needsReceiptCheck: true };
+        return result;
       } catch {
         return {
           ok: false,
+          needsReceiptCheck: !isEdit,
           error: {
             code: "upstream_error",
             message:
@@ -271,11 +288,32 @@ export function ExpenseFormDialog({
   // even between the two actions or if the publish response is lost.
   const logged = !isEdit && saveState?.ok && publishNow ? saveState.data : null;
   const publishFailed = logged && publishState?.ok === false ? publishState.error : null;
-  const busy = savePending || publishPending || Boolean(logged && !publishState);
+  const busy = checking || savePending || publishPending || Boolean(logged && !publishState);
+  const reconciling = Boolean(saveState?.needsReceiptCheck);
+  const found = receiptCheck?.ok ? receiptCheck.data : null;
+  const retryReady = receiptCheck?.ok && receiptCheck.data === null;
+  const locked = busy || reconciling;
   const [reviewedResult, setReviewedResult] = useState<SaveState>(null);
 
+  async function checkReceipt() {
+    if (!reviewedTerm || busy || checkInflight.current || !reconciling || found) return;
+    checkInflight.current = true;
+    setChecking(true);
+    try {
+      setReceiptCheck(await checkExpenseReceiptAction(receipt, reviewedTerm.id));
+    } catch {
+      setReceiptCheck({
+        ok: false,
+        error: { code: "upstream_error", message: "Connection lost. Check the receipt again." },
+      });
+    } finally {
+      setChecking(false);
+      checkInflight.current = false;
+    }
+  }
+
   const serverErrors: Record<string, string> =
-    !savePending && saveState && saveState !== reviewedResult && !saveState.ok
+    !reconciling && !savePending && saveState && saveState !== reviewedResult && !saveState.ok
       ? (() => {
           const fieldErrors = saveState.error.fieldErrors ?? {};
           return Object.keys(fieldErrors).length > 0
@@ -294,17 +332,21 @@ export function ExpenseFormDialog({
       ? saveState.error.message
       : null;
 
-  // Adversary F3: the receipt suggestion derives from a stale prop, so two
-  // concurrent loggers can collide. The server correctly returns `conflict`;
-  // refresh the list so the suggestion recomputes while the rest of the
-  // draft stays intact for retry. Locked by the duplicate-receipt e2e.
+  // Refresh the ledger after a known collision, never renumber a submitted draft.
   const receiptConflict =
-    !savePending && saveState && !saveState.ok && isReceiptConflictError(saveState.error)
+    !reconciling &&
+    !savePending &&
+    saveState &&
+    !saveState.ok &&
+    isReceiptConflictError(saveState.error)
       ? saveState.error.message
       : null;
+  const refreshedReceipt = useRef<SaveState>(null);
   useEffect(() => {
-    if (receiptConflict) router.refresh();
-  }, [receiptConflict, router]);
+    if (!receiptConflict || refreshedReceipt.current === saveState) return;
+    refreshedReceipt.current = saveState;
+    router.refresh();
+  }, [receiptConflict, saveState, router]);
 
   // Fix round 1: the edit form does NOT auto-resubmit on a version conflict
   // (that could overwrite another officer's just-saved values sight unseen).
@@ -334,8 +376,9 @@ export function ExpenseFormDialog({
     .join("|");
 
   useEffect(() => {
-    if (firstField) document.getElementById(firstField)?.focus();
-  }, [errorKey, firstField]);
+    if (reconciling && !busy) recoveryNote.current?.focus();
+    else if (firstField) document.getElementById(firstField)?.focus();
+  }, [errorKey, firstField, reconciling, busy, receiptCheck]);
 
   useEffect(() => {
     // The in-flight guard resets on every settled outcome (ok or not) so a
@@ -348,12 +391,13 @@ export function ExpenseFormDialog({
       publishFiredRef.current = true;
       const formData = new FormData();
       formData.set("receipt", saveState.data.receipt);
+      if (reviewedTerm) formData.set("expectedTermId", reviewedTerm.id);
       // Lesson 3: the just-saved expense carries its fresh stamp — forward
       // it so the immediate publish does not fail the version check.
       if (saveState.data.updatedAt) formData.set("expectedUpdatedAt", saveState.data.updatedAt);
       startTransition(() => publishAction(formData));
     }
-  }, [saveState, savePending, isEdit, publishAction]);
+  }, [saveState, savePending, isEdit, publishAction, reviewedTerm]);
 
   const publishIntent = !isEdit && publishNow;
   const successfulState =
@@ -413,6 +457,7 @@ export function ExpenseFormDialog({
   }
 
   function discardDraft() {
+    if (reconciling) router.refresh();
     setConfirmLeave(false);
     onOpenChange(false);
   }
@@ -428,7 +473,7 @@ export function ExpenseFormDialog({
     event.preventDefault();
     // Adversary FIN-C1: synchronous in-flight guard for the primary save
     // path (same-tick double submits share one ref check, not state).
-    if (busy || saveInflightRef.current || saveState?.ok) return;
+    if (busy || saveInflightRef.current || saveState?.ok || (reconciling && !retryReady)) return;
     saveInflightRef.current = true;
     const problems = validateExpenseForm({
       receipt: receiptShown,
@@ -458,7 +503,13 @@ export function ExpenseFormDialog({
       amount: amountDraft.trim() === "" ? "" : formatMoneyInput(amountCents),
       stamp: isEdit ? openedSnapshot?.updatedAt : undefined,
     });
-    if (!isEdit && reviewedTerm) formData.set("expectedTermId", reviewedTerm.id);
+    if (!isEdit) {
+      // Pin before dispatch: a refresh can arrive before the response does.
+      setReceipt(receiptShown.trim());
+      setReceiptTouched(true);
+      setReceiptCheck(null);
+      if (reviewedTerm) formData.set("expectedTermId", reviewedTerm.id);
+    }
     startTransition(() => saveAction(formData));
   }
 
@@ -481,21 +532,37 @@ export function ExpenseFormDialog({
               Discard
             </Button>
           </>
-        ) : publishFailed ? (
+        ) : publishFailed || found ? (
           <Button type="button" variant="primary" onClick={() => requestClose(false)}>
             Close
           </Button>
         ) : (
           <FormActions onCancel={() => requestClose(false)} busy={busy}>
-            <Button
-              type="submit"
-              form="fin-expense-form"
-              variant="primary"
-              loading={busy}
-              disabled={busy || completed}
-            >
-              {submitLabel}
-            </Button>
+            {reconciling && !retryReady ? (
+              <Button
+                type="button"
+                variant="primary"
+                loading={checking}
+                disabled={busy || !reviewedTerm}
+                onClick={checkReceipt}
+              >
+                Check receipt
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                form="fin-expense-form"
+                variant="primary"
+                loading={busy}
+                disabled={busy || completed}
+              >
+                {retryReady
+                  ? publishIntent
+                    ? "Retry and publish"
+                    : `Retry ${receipt}`
+                  : submitLabel}
+              </Button>
+            )}
           </FormActions>
         )
       }
@@ -507,7 +574,8 @@ export function ExpenseFormDialog({
       ) : publishFailed && logged ? (
         <div role="alert">
           <p>
-            Expense <strong>{logged.receipt}</strong> was logged. Publishing could not be confirmed.
+            Expense <strong>{logged.receipt}</strong> was logged
+            {reviewedTerm ? ` for ${reviewedTerm.label}` : ""}. Publishing could not be confirmed.
           </p>
           <p>Check this receipt in Finances before publishing again. Do not log it again.</p>
           <p>{publishFailed.message}</p>
@@ -519,7 +587,48 @@ export function ExpenseFormDialog({
           noValidate
           aria-label={isEdit ? "Edit expense" : "Log expense"}
         >
-          {!isEdit && reviewedTerm ? <p className="adm-t-body">{reviewedTerm.label}</p> : null}
+          {!isEdit && reviewedTerm ? (
+            <p className="adm-t-body">
+              This expense is for <strong>{reviewedTerm.label}</strong>.
+              {termChanged
+                ? " The current term has changed. This draft stays with its original term."
+                : null}
+            </p>
+          ) : null}
+          {reconciling && !savePending ? (
+            <div className="fin-detail-note" role="alert" tabIndex={-1} ref={recoveryNote}>
+              {found ? (
+                <>
+                  <p>
+                    Receipt <strong>{receipt}</strong> is already in this term. Do not log it again.
+                  </p>
+                  <p>
+                    {found.description} ·{" "}
+                    <OptionLabel list="financeCategories" value={found.category} /> ·{" "}
+                    {formatExpenseDate(found.transactedOn)} · {formatMoney(found.amountCents)} ·{" "}
+                    {STATUS_LABEL[found.status]}
+                  </p>
+                  <p>
+                    Compare this entry with your draft below. Review any differences in Finances
+                    before making changes.
+                  </p>
+                </>
+              ) : retryReady ? (
+                <p>
+                  No entry was found for <strong>{receipt}</strong> in this term. You can retry the
+                  same draft with this receipt.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    We could not confirm whether <strong>{receipt}</strong> was logged. Your draft
+                    is kept. Check this receipt before trying again.
+                  </p>
+                  {receiptCheck && !receiptCheck.ok ? <p>{receiptCheck.error.message}</p> : null}
+                </>
+              )}
+            </div>
+          ) : null}
           {items.length > 0 ? (
             <>
               {/* Security S3: a focusable anchor for form-level error links
@@ -561,7 +670,7 @@ export function ExpenseFormDialog({
               value={description}
               onChange={(event) => setDescription(event.currentTarget.value)}
               error={errors.description}
-              disabled={busy}
+              disabled={locked}
               maxLength={160}
             />
             <TextField
@@ -579,7 +688,9 @@ export function ExpenseFormDialog({
                 setReceipt(event.currentTarget.value);
               }}
               error={errors.receipt}
-              disabled={busy || (isEdit && (expense?.status !== "Approved" || !!expense.postedOn))}
+              disabled={
+                locked || (isEdit && (expense?.status !== "Approved" || !!expense.postedOn))
+              }
               autoComplete="off"
             />
             <MoneyField
@@ -600,7 +711,7 @@ export function ExpenseFormDialog({
               }}
               onBlur={handleAmountDraft}
               error={errors.amount ?? errors.amountCents}
-              disabled={busy}
+              disabled={locked}
             />
             <DateField
               id={FORM_IDS.date}
@@ -611,7 +722,7 @@ export function ExpenseFormDialog({
               value={date}
               onChange={(event) => setDate(event.currentTarget.value)}
               error={errors.transactedOn}
-              disabled={busy}
+              disabled={locked}
             />
             <SelectField
               id={FORM_IDS.category}
@@ -622,7 +733,7 @@ export function ExpenseFormDialog({
               value={category}
               onChange={(event) => setCategory(event.currentTarget.value)}
               error={errors.category}
-              disabled={busy}
+              disabled={locked}
             >
               <option value="">Choose a category</option>
               {options.map((option) => (
@@ -641,7 +752,7 @@ export function ExpenseFormDialog({
               helpId="finances.publish"
               checked={publishNow}
               onChange={(event) => setPublishNow(event.currentTarget.checked)}
-              disabled={busy}
+              disabled={locked}
             />
           ) : null}
         </form>

@@ -24,6 +24,29 @@
   gap: var(--adm-region-gap);
 }
 
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filters > * {
+  min-width: 0;
+}
+
+.preview {
+  display: grid;
+  gap: 8px;
+  border-block-start: 1px solid var(--adm-border);
+  padding-block-start: 12px;
+  font-size: 0.875rem;
+}
+
+.sourceLink {
+  justify-self: start;
+}
+
 .toolbar {
   align-items: center;
   font-size: 0.875rem;

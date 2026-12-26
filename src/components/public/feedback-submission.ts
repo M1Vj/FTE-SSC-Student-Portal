@@ -16,6 +16,7 @@ export function feedbackIssue(name: string, email: string, message: string) {
 export async function feedbackOutcome(response: Response) {
   if (response.redirected) return "unconfirmed";
   if (response.status === 429) return "rate-limited";
+  if (response.status === 503) return "unavailable";
   if (response.status === 400) return "invalid";
   // Preserve the existing bodyless 200 acknowledgement. With a body,
   // require the API receipt even when the response has a success status.
@@ -25,6 +26,25 @@ export async function feedbackOutcome(response: Response) {
   return receipt && typeof receipt === "object" && "ok" in receipt && receipt.ok === true
     ? "sent"
     : "unconfirmed";
+}
+
+export function feedbackRateNotice(retryAfter: string | null) {
+  const seconds = retryAfter && /^\d{1,4}$/.test(retryAfter) ? Number(retryAfter) : 0;
+  if (!seconds || seconds > 3600) {
+    return "Too many attempts. Please try again later. Your draft is still here.";
+  }
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  const delay = [
+    minutes && (minutes === 1 ? "a minute" : `${minutes} minutes`),
+    remainder && `${remainder} second${remainder === 1 ? "" : "s"}`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  return {
+    text: `Too many attempts. Wait ${delay} before trying again. Your draft is still here.`,
+    seconds,
+  };
 }
 
 /** Tracks one request separately from a dialog opening or an editable draft. */

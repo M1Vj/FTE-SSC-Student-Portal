@@ -12,6 +12,7 @@ import {
 } from "@/domain/public-board-fixture";
 import { SamplePreviewProvider } from "@/components/ui/sample-preview";
 import { EventHero } from "@/components/public/event-hero";
+import { createProjectCarouselMotion } from "@/components/public/project-carousel-motion";
 import { ProjectDetails } from "@/components/public/project-details";
 import { EventGallery } from "@/components/public/event-gallery";
 import { ReferenceProjectsCarousel } from "@/components/public/reference-projects-carousel";
@@ -283,6 +284,48 @@ describe.skipIf(!jsdomModule)("mounted public browsing with synthetic layout", (
     expect(hero.dataset.rotating).toBe("true");
   });
 
+  it("keeps a keyboard selection paused after focus leaves until explicit resume", async () => {
+    reduced = false;
+    await act(async () =>
+      root.render(createElement(EventHero, { events: CURRENT_EVENTS, termSlug: "selected" })),
+    );
+    const hero = el("[data-event-hero]");
+    await act(async () => hero.focus());
+    await act(async () => {
+      expect(key(hero, "ArrowRight")).toBe(false);
+    });
+    await act(async () => el("#away").focus());
+    expect(el("#eventTitle").textContent).toBe(CURRENT_EVENTS[1].title);
+    expect(hero.dataset.rotating).toBe("false");
+    await click('[aria-label^="Resume featured events"]');
+    expect(hero.dataset.rotating).toBe("true");
+  });
+
+  it("holds the reduced-motion deck still through drag and snaps only on release", () => {
+    const rail = document.createElement("div");
+    const track = rail.appendChild(document.createElement("div"));
+    for (let i = 0; i < 6; i++) {
+      track.appendChild(document.createElement("article")).dataset.projectIndex = String(i % 2);
+    }
+    const motion = createProjectCarouselMotion(rail, track, 2, 0, vi.fn());
+    try {
+      const initial = track.style.transform;
+      motion.drag(-200);
+      frame?.(0);
+      expect(track.style.transform).toBe(initial);
+      expect(rail.dataset.moving).toBe("false");
+      motion.release(-200, 0, true);
+      expect(motion.step()).toBe(0);
+      motion.drag(-200);
+      motion.release(-200, 0);
+      expect(motion.step()).toBe(1);
+      expect(track.style.transform).not.toBe(initial);
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      motion.dispose();
+    }
+  });
+
   it("snaps and wraps without animation and keeps the selection when filtering", async () => {
     const publication = publicPublication(CURRENT_PUBLICATION, "off");
     await act(async () =>
@@ -330,7 +373,7 @@ describe.skipIf(!jsdomModule)("mounted public browsing with synthetic layout", (
     expect(document.activeElement).toBe(el("#away"));
   });
 
-  it("retries failed officer initialization on Enter without reloading the page", async () => {
+  it("restores the keyboard rail after retrying failed officer initialization", async () => {
     const engine = await import("@/components/public/officers/officers.engine");
     const initialize = vi.spyOn(engine, "initOfficersSection").mockImplementationOnce(() => {
       throw Error("Synthetic initialization failure");
@@ -340,11 +383,17 @@ describe.skipIf(!jsdomModule)("mounted public browsing with synthetic layout", (
     );
     await vi.dynamicImportSettled();
     expect(initialize).toHaveBeenCalledTimes(1);
-    const rail = el("#officersRail");
-    rail.focus();
-    key(rail, "Enter");
+    await act(async () => vi.dynamicImportSettled());
+    const retry = el("[data-officer-retry]");
+    expect(retry.tagName).toBe("BUTTON");
+    retry.focus();
+    await click("[data-officer-retry]");
     await vi.dynamicImportSettled();
     expect(initialize).toHaveBeenCalledTimes(2);
+    const rail = el("#officersRail");
+    expect(document.activeElement).toBe(rail);
+    key(rail, "Enter");
+    await act(async () => frame?.(16));
     expect(el("#profileDialog").hasAttribute("open")).toBe(true);
   });
 

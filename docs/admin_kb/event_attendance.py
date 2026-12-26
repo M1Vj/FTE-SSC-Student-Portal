@@ -21,6 +21,7 @@ PAGE = Page(
         Element(id="ATT-103", kind=Kind.BUTTON, label="Save event", does="Creates or saves a versioned event configuration.", source=VIEW, saves=Saves.SAVES_TO_SITE, evidence=["app/api/admin/event-attendance/route.ts"]),
         Element(id="ATT-104", kind=Kind.BUTTON, label="Display PIN", does="Shows the current session PIN in a projector-friendly view.", source=VIEW),
         Element(id="ATT-105", kind=Kind.LINK, label="Open officer scanner", does="Opens the dedicated camera scanner and typed exception desk.", source=VIEW),
+        Element(id="ATT-905", kind=Kind.FEATURE, label="readOfflineScope", does="Reads the officer's event snapshot and queued attempts together. A replay check also reads the recorded marker for the session and registration because a missing queue entry alone cannot confirm attendance.", source="src/components/admin/event-attendance/offline-store.ts"),
         Element(id="ATT-106", kind=Kind.BUTTON, label="Student summary", does="Lists each student's attendance across all sessions.", source=VIEW),
         Element(id="ATT-107", kind=Kind.BUTTON, label="Manual correction", does="Adds or removes attendance with an audited reason.", source=VIEW, saves=Saves.SAVES_TO_SITE, evidence=["app/api/admin/event-attendance/route.ts"]),
         Element(id="ATT-108", kind=Kind.LINK, label="Download CSV", does="Exports attendance and roster absentees with spreadsheet-safe cells.", source=VIEW, saves=Saves.DOWNLOAD),

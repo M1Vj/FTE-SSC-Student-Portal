@@ -307,18 +307,13 @@ export function buildRecordsHref({
 export function parseRecordTypes(value: string | null, known: readonly string[]): string[] {
   if (!value) return [];
   const allowed = new Set(known);
-  // Older links used a literal comma even inside one custom type. Preserve
-  // unambiguous single-type links while keeping valid legacy unions intact.
-  if (allowed.has(value) && value.split(",").some((part) => !allowed.has(part.trim()))) {
-    return [value];
-  }
-  const seen = new Set<string>();
-  for (const part of value.split(",")) {
-    // URLSearchParams already decoded the outer query. Only unescape the
-    // two characters reserved by the inner comma-separated list.
-    const type = part.trim().replaceAll("%2C", ",").replaceAll("%25", "%");
-    if (type && allowed.has(type) && !seen.has(type)) seen.add(type);
-  }
+  // URLSearchParams decoded the outer query. Resolve the inner list before
+  // trying an old literal bookmark: "A%2CB,C" can mean ["A,B", "C"].
+  const parts = value
+    .split(",")
+    .map((part) => part.trim().replaceAll("%2C", ",").replaceAll("%25", "%"));
+  if (allowed.has(value) && parts.some((type) => !allowed.has(type))) return [value];
+  const seen = new Set(parts.filter((type) => type && allowed.has(type)));
   // Canonical order follows the known type list, so shared and bookmarked
   // URLs stay stable no matter which order the types were clicked in.
   return [...seen].sort((left, right) => known.indexOf(left) - known.indexOf(right));
@@ -391,7 +386,7 @@ export function canDeleteRecord(status: AdminRecordStatus): boolean {
  * reader supplied a version to send back.
  */
 export function correctionVisibility(options: {
-  allowCorrections: boolean;
+  allowCorrections: boolean | null;
   updatedAt?: string | null;
 }): boolean {
   // Lesson 17: the server treats "" as a missing version, so the gate does too.
@@ -664,12 +659,8 @@ export function buildRecordDeletePayload(
 }
 
 /**
- * Page the authorized history snapshot without repeating events on Retry.
- *
- * The kit's history view calls this loader with no cursor, so paging has to be
- * sequential. It also runs mount effects twice in development (StrictMode) and
- * discards the first result, so a second call while the first is still in
- * flight must repeat the same page instead of skipping ten events.
+ * Legacy snapshot adapter for cursorless callers. The record dialog now
+ * passes the server cursor directly to HistoryView.
  */
 export function createRecordHistoryPager<T>(load: () => Promise<readonly T[]>) {
   let generation = 0;

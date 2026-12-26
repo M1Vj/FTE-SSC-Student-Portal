@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { focusAttendance } from "./attendance-ui";
 import { formatManila as time } from "./format";
 
@@ -37,6 +37,10 @@ function isSnapshot(value: unknown): value is { checkedAt: string; sessions: Ses
 }
 /** Lets the pass holder confirm which sessions officers have recorded for them. */
 export function MyAttendance({ code, token }: { code: string; token: string }) {
+  return <PassAttendance key={`${code}:${token}`} code={code} token={token} />;
+}
+
+function PassAttendance({ code, token }: { code: string; token: string }) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [checkedAt, setCheckedAt] = useState("");
   const [message, setMessage] = useState("");
@@ -44,12 +48,24 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
   const [staleReason, setStaleReason] = useState<"offline" | "error" | "limit" | null>(null);
   const stale = staleReason !== null;
   const status = useRef<HTMLParagraphElement>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  function cancel(timedOut: boolean) {
+    if (!active.current) return;
+    active.current.abort();
+    active.current = null;
+    setBusy(false);
+    setStaleReason(sessions ? "error" : null);
+    setMessage(timedOut ? "Check timed out. Try again." : "Check cancelled.");
+    focusAttendance(status.current, "center");
+  }
   function showOffline() {
     setMessage("You're offline. Connect to check your attendance.");
     setStaleReason(sessions ? "offline" : null);
   }
   async function check() {
-    if (busy) return;
+    if (active.current) return;
     if (!navigator.onLine) {
       showOffline();
       requestAnimationFrame(() => focusAttendance(status.current, "center"));
@@ -57,12 +73,18 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
     }
     setBusy(true);
     setMessage("");
+    const controller = new AbortController();
+    active.current = controller;
+    const timer = setTimeout(() => cancel(true), 15_000);
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     try {
       const response = await fetch(`/api/event-attendance/${code}/my-attendance`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (response.status === 429) {
         setStaleReason(sessions ? "limit" : null);
         setMessage("Too many checks. Wait a minute and try again.");
@@ -78,6 +100,7 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
         return;
       }
       const body: unknown = await response.json();
+      if (controller.signal.aborted) return;
       if (!response.ok || !isSnapshot(body)) throw new Error();
       setSessions(body.sessions);
       setCheckedAt(body.checkedAt);
@@ -87,15 +110,26 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
         `${recorded} of ${body.sessions.length} ${body.sessions.length === 1 ? "session" : "sessions"} recorded.`,
       );
     } catch {
+      if (controller.signal.aborted) return;
       if (!navigator.onLine) {
         showOffline();
       } else {
         setStaleReason(sessions ? "error" : null);
-        setMessage("Attendance can't be checked right now. Try again shortly.");
+        setMessage(
+          sessions
+            ? "Couldn't refresh."
+            : "Attendance can't be checked right now. Try again shortly.",
+        );
       }
     } finally {
-      setBusy(false);
-      requestAnimationFrame(() => focusAttendance(status.current, "center"));
+      clearTimeout(timer);
+      if (!controller.signal.aborted) {
+        active.current = null;
+        setBusy(false);
+        requestAnimationFrame(() => {
+          if (!active.current) focusAttendance(status.current, "center");
+        });
+      }
     }
   }
   let statusMessage = message;
@@ -105,10 +139,8 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
       statusMessage = `Checking again. ${previousResults}`;
     } else if (staleReason === "offline") {
       statusMessage = `You're offline. ${previousResults} Reconnect and check again.`;
-    } else if (staleReason === "limit") {
-      statusMessage = `${message} ${previousResults}`;
     } else {
-      statusMessage = `Couldn't refresh. ${previousResults}`;
+      statusMessage = `${message} ${previousResults}`;
     }
   }
   return (
@@ -117,6 +149,11 @@ export function MyAttendance({ code, token }: { code: string; token: string }) {
       <button type="button" onClick={check} disabled={busy}>
         {busy ? "Checking…" : "Check my attendance"}
       </button>
+      {busy && (
+        <button type="button" onClick={() => cancel(false)}>
+          Cancel check
+        </button>
+      )}
       <p role="status" tabIndex={-1} ref={status}>
         {statusMessage}
       </p>

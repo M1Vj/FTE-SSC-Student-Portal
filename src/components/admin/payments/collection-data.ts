@@ -100,7 +100,8 @@ export async function collectionAction(
 ) {
   const value = await postPayment("/api/admin/payments/upgrade", {
     ...body,
-    action,
+    // Older servers must reject this request instead of silently ignoring the review.
+    action: action === "close" ? "close_checked" : action,
     payableId,
     version,
   });
@@ -137,7 +138,20 @@ export async function collectionAction(
     )
       throw new UnconfirmedPayment();
   } else if (action === "close") {
-    if (!value.payable.closedOutAt || value.payable.status !== "closed")
+    const event = records.audit.at(-1);
+    const { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents } = body;
+    if (
+      !value.payable.closedOutAt ||
+      value.payable.status !== "closed" ||
+      typeof expectedPayableVersion !== "number" ||
+      value.payable.version !== expectedPayableVersion + 1 ||
+      typeof expectedVerifiedCents !== "number" ||
+      typeof expectedRemittedCents !== "number" ||
+      event.verifiedCents !== expectedVerifiedCents ||
+      event.remittedCents !== expectedRemittedCents ||
+      event.varianceCents !== expectedVerifiedCents - expectedRemittedCents ||
+      event.reason !== body.reason
+    )
       throw new UnconfirmedPayment();
   } else if (
     !Array.isArray(records.roster) ||

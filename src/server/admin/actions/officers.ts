@@ -8,8 +8,10 @@ import { revalidateAfterAdminChange } from "@/server/admin/revalidate";
 import type { AdminOfficer } from "@/domain/admin-data";
 import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
+import { readEntityVersion } from "@/server/admin/sandbox-store";
 import { fail, type AdminResult } from "@/server/admin/result";
 import {
+  isProjectVisibilityVersion as isValidTimestamp,
   parseActive,
   parseCreateOfficer,
   parseFormBoolean,
@@ -96,14 +98,28 @@ export async function createOfficerAction(
   _previous: AdminResult<AdminOfficer> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminOfficer>> {
-  const fields = parseFormData(formData, ["name", "position", "committee", "email", "officeHours"]);
+  const fields = parseFormData(formData, [
+    "createKey",
+    "name",
+    "position",
+    "committee",
+    "email",
+    "officeHours",
+  ]);
   if (!fields.ok) return fail("invalid_input", "Officer input is invalid.", fields.fieldErrors);
-  const checked = parseCreateOfficer(fields.value);
+  const { createKey, ...input } = fields.value;
+  const checked = parseCreateOfficer(input);
   if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
+  if (
+    !createKey ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(createKey)
+  )
+    return fail("invalid_input", "Copy your draft and reopen the officer form before saving.");
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().createOfficer(checked.value, guarded.data);
-  if (result.ok) revalidateOfficers();
+  const ctx = { ...guarded.data, officerCreateKey: createKey };
+  const result = await getAdminStore().createOfficer(checked.value, ctx);
+  if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return portraitResult(result);
 }
 
@@ -113,6 +129,7 @@ export async function updateOfficerAction(
 ): Promise<AdminResult<AdminOfficer>> {
   const fields = parseFormData(formData, [
     "id",
+    "expectedUpdatedAt",
     "name",
     "position",
     "committee",
@@ -130,8 +147,19 @@ export async function updateOfficerAction(
   if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().updateOfficer(id.value, checked.value, guarded.data);
-  if (result.ok) revalidateOfficers();
+  const expectedUpdatedAt = fields.value.expectedUpdatedAt;
+  if (!isValidTimestamp(expectedUpdatedAt))
+    return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
+  const store = getAdminStore();
+  // The sandbox mutates synchronously before its first await. Keep this comparison
+  // adjacent to dispatch so two actions cannot both pass with the same stamp.
+  if (store.mode === "sandbox" && readEntityVersion("officer", id.value) !== expectedUpdatedAt)
+    return fail("conflict", "This officer changed. Copy your draft and review the latest details.");
+  const result = await store.updateOfficer(id.value, checked.value, {
+    ...guarded.data,
+    expectedUpdatedAt,
+  });
+  if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return portraitResult(result);
 }
 

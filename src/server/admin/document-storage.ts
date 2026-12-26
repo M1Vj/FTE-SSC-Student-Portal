@@ -193,8 +193,44 @@ function sandboxSignature(path: string, name: string, expires: string) {
     .digest("hex");
 }
 
+// A download is a full-page navigation, including when a copied link has
+// expired. Keep this page independent of the application and its data sources.
+export function documentDownloadFailure(status: 404 | 503) {
+  const temporary = status === 503;
+  const title = temporary ? "Download temporarily unavailable" : "Document unavailable";
+  const message = temporary
+    ? "We couldn’t start the download. Try again in a moment."
+    : "This link may have expired or the file may no longer be public. Go back to the document list and refresh it to see the latest files.";
+  return new Response(
+    `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} | FTE-SSC</title>
+<style>
+body{margin:0;color:#172b36;background:#f7faf9;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:34rem;margin:10vh auto;padding:1.5rem}
+h1{font-size:1.6rem;line-height:1.25}
+a{display:inline-block;color:#005b50;padding:.75rem 0;margin-right:1.25rem;font-weight:600}
+</style></head>
+<body><main><h1>${title}</h1><p>${message}</p>
+${temporary ? '<a href="">Try again</a>' : ""}
+<a href="/">Return to the public board</a></main></body></html>`,
+    {
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy":
+          "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+      },
+    },
+  );
+}
+
 export function sandboxDocumentResponse(path: string, url: URL): Response {
-  const notFound = () => new Response(null, { status: 404 });
+  const notFound = () => documentDownloadFailure(404);
   if (getDataMode() !== "sandbox") return notFound();
   const name = url.searchParams.get("download");
   const expires = url.searchParams.get("expires");

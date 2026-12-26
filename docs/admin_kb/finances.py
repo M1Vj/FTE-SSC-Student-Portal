@@ -197,6 +197,7 @@ PAGE = Page(
                     evidence=["tests/e2e/admin-finances.spec.ts", CLIENT_FILE],
                 ),
                 _element("209", Kind.HEADING, "Expenses", "Names the expense register card.", CLIENT_FILE),
+                _element("filter-values", Kind.FEATURE, "readRawMultiParam", "Preserves a known filter value containing a comma. Also accepts repeated keys and comma-separated values, dropping duplicates and unknown entries.", LIB_FILE),
                 _element(
                     "210",
                     Kind.INPUT_SEARCH,

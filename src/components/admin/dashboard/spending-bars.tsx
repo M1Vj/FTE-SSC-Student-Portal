@@ -12,9 +12,11 @@ export function SpendingBars({
   hasLoggedExpenses,
   termScoped = false,
   hasCurrentTerm = true,
+  unavailable = false,
 }: {
   rows: readonly CategoryRow[];
-  balanceCents: number;
+  balanceCents: number | null;
+  unavailable?: boolean;
   hasLoggedExpenses: boolean;
   /** The rows were filtered to the current term: say so when empty. */
   termScoped?: boolean;
@@ -34,7 +36,9 @@ export function SpendingBars({
               <span className="dash-balance__label">
                 Available balance <HelpTip id="dashboard.balance" />
               </span>
-              <span className="dash-balance__amount">{formatMoney(balanceCents)}</span>
+              <span className="dash-balance__amount">
+                {balanceCents === null ? "Balance unavailable" : formatMoney(balanceCents)}
+              </span>
             </span>
             <Link className="dash-head-link" href="/admin/finances">
               Open finances
@@ -47,7 +51,9 @@ export function SpendingBars({
     >
       {rows.length === 0 ? (
         <p className="dash-quiet" role="status">
-          {!hasCurrentTerm
+          {unavailable
+            ? "Spending is temporarily unavailable."
+            : !hasCurrentTerm
             ? "No current term is set."
             : hasLoggedExpenses
               ? termScoped

@@ -37,68 +37,88 @@ export function PublicFundsPanel({
   funds: PublicFundsEditor | null;
   termLabel: string;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState(funds);
-  const [seenVersion, setSeenVersion] = useState(funds?.updatedAt);
-  const [draft, setDraft] = useState(() => (funds ? draftFrom(funds) : null));
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<AdminError | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [confirmReload, setConfirmReload] = useState(false);
-  const termNote = <p className="fin-public-funds__term">{termLabel}</p>;
-
-  if (!funds || !saved || !draft)
+  if (!funds)
     return (
       <Surface header={{ title: "Public funds" }}>
-        {termNote}
+        <p className="fin-public-funds__term">{termLabel}</p>
         <p role="status">Public funds could not load. Reload Finances to try again.</p>
         <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
           Reload Finances
         </Button>
       </Surface>
     );
+  return <FundsEditor key={funds.termId} funds={funds} termLabel={termLabel} />;
+}
+
+// Postgres can issue distinct edit stamps within one JavaScript millisecond.
+function newerSnapshot(current: PublicFundsEditor, incoming: PublicFundsEditor) {
+  if (current.updatedAt === incoming.updatedAt) return incoming;
+  const delta = Date.parse(incoming.updatedAt) - Date.parse(current.updatedAt);
+  if (delta !== 0) return delta < 0 ? current : incoming;
+  const fraction = (stamp: string) => (stamp.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0");
+  return fraction(incoming.updatedAt) < fraction(current.updatedAt) ? current : incoming;
+}
+
+function FundsEditor({ funds, termLabel }: { funds: PublicFundsEditor; termLabel: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [latest, setLatest] = useState(funds);
+  const [base, setBase] = useState(funds);
+  const [draft, setDraft] = useState(() => draftFrom(funds));
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<AdminError | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const termNote = <p className="fin-public-funds__term">{termLabel}</p>;
+
+  // Published expenses can change without advancing the funds edit stamp.
+  // A delayed route refresh must never roll back a newer save or refresh.
+  const [seen, setSeen] = useState(funds);
+  if (seen !== funds) {
+    setSeen(funds);
+    setLatest(newerSnapshot(latest, funds));
+  }
+  const savedDraft = draftFrom(base);
+  const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
+    (field) => draft[field] !== savedDraft[field],
+  );
+  const versionChanged = latest.updatedAt !== base.updatedAt;
+  const staleDraft = versionChanged && hasLocalEdits;
+  if (versionChanged && !pending && !hasLocalEdits) {
+    setBase(latest);
+    setDraft(draftFrom(latest));
+    setSuccess(false);
+    setError(null);
+  }
+  const reload = staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
 
   const fieldErrors = error?.fieldErrors;
   const manual = draft.spentMode === "manual";
   const opening = parseMoneyCents(draft.openingCents);
   const inflow = parseMoneyCents(draft.inflowCents);
   const budget = parseMoneyCents(draft.committedCents);
-  const spent = manual ? parseMoneyCents(draft.spentOverrideCents) : funds.publishedSpentCents;
+  const spent = manual ? parseMoneyCents(draft.spentOverrideCents) : latest.publishedSpentCents;
   const available =
-    opening === null || inflow === null || budget === null || spent === null
+    reload || opening === null || inflow === null || budget === null || spent === null
       ? null
       : publicAvailableCents(opening, inflow, spent, budget);
   const negative = available !== null && available < 0;
-  const savedDraft = draftFrom(saved);
-  const savedSpent = saved.spentOverrideCents ?? funds.publishedSpentCents;
+  const savedSpent = latest.spentOverrideCents ?? latest.publishedSpentCents;
   const summary = [
     [
       "Available balance",
-      publicAvailableCents(saved.openingCents, saved.inflowCents, savedSpent, saved.committedCents),
+      publicAvailableCents(
+        latest.openingCents,
+        latest.inflowCents,
+        savedSpent,
+        latest.committedCents,
+      ),
     ],
-    ["Opening funds", saved.openingCents],
-    ["Published inflow", saved.inflowCents],
+    ["Opening funds", latest.openingCents],
+    ["Published inflow", latest.inflowCents],
     ["Spent", savedSpent],
-    ["Semestral Budget", saved.committedCents],
+    ["Semestral Budget", latest.committedCents],
   ] as const;
-  const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
-    (field) => draft[field] !== savedDraft[field],
-  );
-  // A route refresh may deliver another officer's edit. Never attach its
-  // version to a local draft, or replace a just-saved result with old props.
-  const freshVersion = funds.updatedAt !== seenVersion;
-  const staleDraft = freshVersion && funds.updatedAt !== saved.updatedAt && hasLocalEdits;
-  if (freshVersion && !pending && !staleDraft) {
-    setSeenVersion(funds.updatedAt);
-    if (funds.updatedAt !== saved.updatedAt) {
-      setSaved(funds);
-      setDraft(draftFrom(funds));
-      setSuccess(false);
-      setError(null);
-    }
-  }
-  const reload = staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
 
   function requestReload() {
     if (hasLocalEdits) {
@@ -109,7 +129,7 @@ export function PublicFundsPanel({
   }
 
   function update(field: keyof ReturnType<typeof draftFrom>, value: string) {
-    setDraft((current) => (current ? { ...current, [field]: value } : current));
+    setDraft((current) => ({ ...current, [field]: value }));
     if (!reload) setError(null);
     setSuccess(false);
   }
@@ -122,7 +142,8 @@ export function PublicFundsPanel({
       try {
         const result = await savePublicFundsAction(form);
         if (result.ok) {
-          setSaved(result.data);
+          setLatest((current) => newerSnapshot(current, result.data));
+          setBase(result.data);
           setDraft(draftFrom(result.data));
           setSuccess(true);
         } else {
@@ -156,7 +177,17 @@ export function PublicFundsPanel({
       }}
     >
       {termNote}
-      {open ? null : (
+      {!open && hasLocalEdits ? (
+        <p role="status">
+          Unsaved edits are kept in the editor.
+          {staleDraft ? " The saved amounts have changed." : ""}
+        </p>
+      ) : null}
+      {open ? null : reload && !staleDraft ? (
+        <p role="alert">
+          Saved amounts could not be confirmed. Open the editor to reload Finances.
+        </p>
+      ) : (
         <dl className="fin-public-funds__summary">
           {summary.map(([label, cents]) => (
             <div key={label}>
@@ -169,8 +200,8 @@ export function PublicFundsPanel({
       <div id={id} hidden={!open}>
         {open ? (
           <form action={submit} noValidate>
-            <input type="hidden" name="termId" value={saved.termId} />
-            <input type="hidden" name="updatedAt" value={saved.updatedAt} />
+            <input type="hidden" name="termId" value={base.termId} />
+            <input type="hidden" name="updatedAt" value={base.updatedAt} />
             <fieldset className="fin-public-funds__fields" disabled={pending}>
               {AMOUNTS.map(([name, label]) => (
                 <TextField
@@ -225,7 +256,7 @@ export function PublicFundsPanel({
                 </>
               ) : (
                 <p className="fin-public-funds__total">
-                  Published expenses <strong>{formatMoney(funds.publishedSpentCents)}</strong>
+                  Published expenses <strong>{formatMoney(latest.publishedSpentCents)}</strong>
                 </p>
               )}
             </fieldset>
@@ -236,7 +267,7 @@ export function PublicFundsPanel({
               </output>
             </p>
             {negative ? <p role="alert">{NEGATIVE_PUBLIC_BALANCE}</p> : null}
-            {staleDraft ? (
+            {pending ? null : staleDraft ? (
               <p role="alert">
                 Public funds changed while you were editing. Your edits are kept. Reload Finances to
                 review the latest amounts.
@@ -249,7 +280,7 @@ export function PublicFundsPanel({
               <Button type="submit" variant="primary" disabled={pending || negative || reload}>
                 {pending ? "Saving…" : "Save public funds"}
               </Button>
-              {reload ? (
+              {reload && !pending ? (
                 <Button type="button" variant="secondary" onClick={requestReload}>
                   Reload Finances
                 </Button>

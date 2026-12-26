@@ -267,7 +267,7 @@ describe.skipIf(!jsdomModule)("student order in a synthetic DOM", () => {
   it("can recover a lost response after closing without posting proof or a new order", async () => {
     const clientKey = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
     const fields = { "identity-studentId": "TEST-01", transactionReference: "SYNTHETIC-1" };
-    writeDraft(shirt.slug, { v: 1, fields, clientKey, methodId: "gcash" });
+    writeDraft(shirt.slug, { v: 1, payableId: shirt.id, fields, clientKey, methodId: "gcash" });
     const confirmation = publicSubmission(submission("half"));
     const requests: FormData[] = [];
     vi.stubGlobal(

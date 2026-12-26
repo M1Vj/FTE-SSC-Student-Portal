@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   addNote: vi.fn(),
   setStatus: vi.fn(),
   reply: vi.fn(),
+  checkReply: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -17,6 +18,7 @@ vi.mock("@/server/admin/actions/messages", () => ({
 }));
 vi.mock("@/server/admin/actions/email", () => ({
   replyToMessageAction: mocks.reply,
+  checkMessageReplyAction: mocks.checkReply,
 }));
 vi.mock("@/components/admin/ui/permanent-delete-button", () => ({
   PermanentDeleteButton: () => null,
@@ -405,6 +407,108 @@ describe.skipIf(!domModule)(
       await act(async () => button("Save")!.click());
       expect(mocks.setStatus).toHaveBeenCalledTimes(2);
       expect(mocks.addNote).toHaveBeenCalledOnce();
+    });
+
+    it("locks a lost reply across Back and confirms only its own attempt without resending", async () => {
+      mocks.reply.mockRejectedValueOnce(new Error("Lost response"));
+      mocks.checkReply.mockResolvedValueOnce({
+        ok: true,
+        data: { confirmed: true, testMode: false },
+      });
+      await renderDialog();
+      await act(async () => button("Reply by email")!.click());
+      const body = () => container.querySelector<HTMLTextAreaElement>("#message-reply-body")!;
+      await act(async () => setInputValue(body(), "Keep this reply"));
+      await act(async () => button("Send reply")!.click());
+      await act(async () => button("Back")!.click());
+      await act(async () => button("Reply by email")!.click());
+      expect(button("Send reply")).toBeUndefined();
+      expect(body().readOnly).toBe(true);
+      expect(body().value).toBe("Keep this reply");
+      const attempt = mocks.reply.mock.calls[0][1].get("attempt");
+      expect(attempt).toMatch(/^[a-f0-9-]{36}$/);
+      await act(async () => button("Check delivery")!.click());
+      expect(mocks.checkReply).toHaveBeenCalledWith(baseMessage.id, attempt);
+      expect(mocks.reply).toHaveBeenCalledOnce();
+      expect(container.textContent).toContain("Reply sent to");
+    });
+
+    it("keeps unknown outcomes locked until a warned retry with the same attempt", async () => {
+      mocks.reply.mockResolvedValue({ ok: false, error: { code: "upstream_error" } });
+      mocks.checkReply
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({ ok: true, data: { confirmed: false } });
+      await renderDialog();
+      await act(async () => button("Reply by email")!.click());
+      await act(async () =>
+        setInputValue(
+          container.querySelector<HTMLTextAreaElement>("#message-reply-body")!,
+          "Question",
+        ),
+      );
+      await act(async () => button("Send reply")!.click());
+      await act(async () => button("Check delivery")!.click());
+      expect(button("Send again anyway")).toBeUndefined();
+      await act(async () => button("Check delivery")!.click());
+      expect(mocks.reply).toHaveBeenCalledOnce();
+      expect(container.textContent).toContain("duplicate");
+      await act(async () => button("Send again anyway")!.click());
+      expect(mocks.reply).toHaveBeenCalledTimes(2);
+      expect(Object.fromEntries(mocks.reply.mock.calls[1][1])).toEqual({
+        ...Object.fromEntries(mocks.reply.mock.calls[0][1]),
+        retry: "true",
+      });
+      expect(button("Send again anyway")).toBeUndefined();
+      expect(button("Send reply")).toBeUndefined();
+    });
+
+    it("restores an uncertain note without overwriting a new draft or writing again", async () => {
+      mocks.addNote.mockRejectedValueOnce(new Error("Offline"));
+      await renderDialog();
+      const note = container.querySelector<HTMLTextAreaElement>("#message-note")!;
+      await act(async () => setInputValue(note, "Recover this"));
+      await act(async () => button("Save")!.click());
+      await act(async () => setInputValue(note, "Other draft"));
+      expect(button("Restore to draft")!.disabled).toBe(true);
+      await act(async () => button("Add note")!.click());
+      await act(async () => button("Restore to draft")!.click());
+      expect(note.value).toBe("Recover this");
+      expect(container.textContent).toContain("Other draft");
+      expect(button("Restore to draft")).toBeUndefined();
+      expect(mocks.addNote).toHaveBeenCalledOnce();
+    });
+
+    it("keeps a pre-send outage editable and distinguishes unavailable controls from denied ones", async () => {
+      mocks.reply.mockResolvedValueOnce({
+        ok: false,
+        notAttempted: true,
+        error: { code: "upstream_error", message: "Settings unavailable." },
+      });
+      const onChanged = vi.fn();
+      await renderDialog({
+        message: { ...baseMessage, status: "Resolved" },
+        allowEmailReplies: false,
+        repliesUnavailable: true,
+        correctionsUnavailable: true,
+        onChanged,
+      });
+      expect(button("Reply by email")).toBeUndefined();
+      expect(container.textContent).toContain("Couldn’t check email");
+      expect(container.textContent).toContain("Couldn’t check whether");
+      expect(container.textContent).not.toContain("Enable corrections");
+      expect(container.textContent).not.toContain("turned off");
+      await act(async () => button("Retry availability check")!.click());
+      expect(onChanged).toHaveBeenCalledOnce();
+      expect(mocks.reply).not.toHaveBeenCalled();
+      await renderDialog({ version: "v2" });
+      await act(async () => button("Reply by email")!.click());
+      const body = container.querySelector<HTMLTextAreaElement>("#message-reply-body")!;
+      await act(async () => setInputValue(body, "Draft"));
+      await act(async () => button("Send reply")!.click());
+      expect(body.readOnly).toBe(false);
+      expect(body.value).toBe("Draft");
+      expect(button("Send reply")!.disabled).toBe(false);
+      expect(button("Check delivery")).toBeUndefined();
     });
 
     it("still labels a definite pre-write refusal as 'Your note wasn't saved' (#465)", async () => {

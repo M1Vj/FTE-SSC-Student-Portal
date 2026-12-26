@@ -23,7 +23,7 @@ function sendTest() {
     new Request("https://example.invalid/api/admin/settings/smtp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "test", to: "other@example.invalid" }),
+      body: JSON.stringify({ action: "test", version: 2, to: "other@example.invalid" }),
     }),
   );
 }
@@ -39,6 +39,7 @@ describe("SMTP test delivery", () => {
     expect(await response.json()).toEqual({ status: "sent", recipient: "admin@example.invalid" });
     expect(sendPaymentMail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "admin@example.invalid" }),
+      2,
     );
   });
 

@@ -6,7 +6,8 @@ import { revalidateAfterAdminChange } from "@/server/admin/revalidate";
 import type { AdminExpense } from "@/domain/admin-data";
 import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
-import { fail, type AdminResult } from "@/server/admin/result";
+import { getAdminAccess } from "@/server/admin/permissions";
+import { fail, ok, type AdminResult } from "@/server/admin/result";
 import {
   parseCreateExpense,
   parseExpensePatch,
@@ -19,6 +20,26 @@ import {
 
 function revalidateExpenses(): void {
   revalidateAfterAdminChange("finances");
+}
+
+export async function checkExpenseReceiptAction(
+  receipt: string,
+  expectedTermId: string,
+): Promise<AdminResult<AdminExpense | null>> {
+  const term = parseId(expectedTermId, 128);
+  if (!term.ok || typeof receipt !== "string" || !/^OR-\d{4}-\d{3}$/.test(receipt))
+    return fail("invalid_input", "Review the receipt number and academic term.");
+  const access = await getAdminAccess();
+  if (!access.sections.includes("finances"))
+    return fail("forbidden", "Your account cannot view expenses.");
+  try {
+    const store = getAdminStore();
+    if ((await store.getCurrentTerm()).id !== term.value)
+      return fail("conflict", "The current term changed. Check the receipt in the original term.");
+    return ok(store.mode, await store.getExpenseByReceipt(term.value, receipt));
+  } catch {
+    return fail("upstream_error", "The receipt could not be checked. Try the check again.");
+  }
 }
 
 export async function createExpenseAction(
@@ -112,16 +133,20 @@ export async function publishExpenseAction(
   _previous: AdminResult<AdminExpense> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminExpense>> {
-  const fields = parseFormData(formData, ["receipt", "expectedUpdatedAt"]);
+  const fields = parseFormData(formData, ["receipt", "expectedUpdatedAt", "expectedTermId"]);
   if (!fields.ok) return fail("invalid_input", "Receipt number is invalid.", fields.fieldErrors);
   const receipt = parseId(fields.value.receipt, 11);
   if (!receipt.ok) return fail("invalid_input", "Receipt number is invalid.", receipt.fieldErrors);
+  const term =
+    fields.value.expectedTermId === undefined ? null : parseId(fields.value.expectedTermId, 128);
+  if (term && !term.ok) return fail("invalid_input", "Review the academic term before publishing.");
   const guarded = await guardMutation("admin-expenses");
   if (!guarded.ok) return guarded;
   // Lane DAL2 item E1: publishing carries the rendered version.
   const version = normalizeExpectedUpdatedAt(fields.value.expectedUpdatedAt);
   const result = await getAdminStore().publishExpense(receipt.value, {
     ...guarded.data,
+    ...(term ? { expectedTermId: term.value } : {}),
     ...(version !== undefined ? { expectedUpdatedAt: version } : {}),
   });
   if (result.ok) revalidateExpenses();

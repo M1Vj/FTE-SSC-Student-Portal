@@ -31,6 +31,7 @@ type HarnessSnapshot = {
 };
 
 type HarnessScopeState = {
+  replayRecorded?: boolean;
   activeDeviceId: string | null;
   pendingReleases: unknown[];
   snapshot: HarnessSnapshot | undefined;
@@ -53,7 +54,7 @@ function harness(
       sessionId: string,
       token?: string,
       registrationId?: string,
-    ) => Promise<{ studentId: string; name?: string } | undefined>;
+    ) => Promise<{ id: string; student: { studentId: string; name?: string } } | undefined>;
   } = {},
 ) {
   const state: {
@@ -154,6 +155,7 @@ function harness(
     const expired = Boolean(active && state.now >= Date.parse(active.expiresAt));
     return {
       activeDeviceId: active ? active.deviceId : null,
+      replayRecorded: true,
       pendingReleases: [],
       snapshot: active && !expired ? active : undefined,
       snapshotExpired: expired,
@@ -239,7 +241,7 @@ function harness(
         return options.offline(attemptId, capturedAt, sessionId, token, registrationId);
       }
       if (token === "FTE1:B") throw new Error("Not registered / revoked / wrong event.");
-      return { studentId: "A", name: "Student A" };
+      return { id: "reg-a", student: { studentId: "A", name: "Student A" } };
     },
     endpoint: "/synthetic",
     event: { code: "synthetic" },
@@ -345,7 +347,7 @@ describe("scanner debounce acknowledgement (FLOW-01)", () => {
     expect(state.calls).toBe(2);
   });
 
-  it("acknowledges only after the offline queue stores the attempt", async () => {
+  it("acknowledges a stored offline attempt with a confirmed recorded marker", async () => {
     const { scan, state } = harness(async () => recordA, false);
     await scan("FTE1:B");
     expect(state.result?.kind).toBe("error");
@@ -529,6 +531,7 @@ describe("scanner debounce acknowledgement (FLOW-01)", () => {
             : active;
         return {
           activeDeviceId: current.deviceId,
+          replayRecorded: true,
           pendingReleases: [],
           snapshot: current,
           snapshotExpired: false,
@@ -547,7 +550,7 @@ describe("scanner debounce acknowledgement (FLOW-01)", () => {
         if (durableState === "reprepared") {
           throw new Error("Not registered / revoked / wrong event.");
         }
-        return { studentId: "A", name: "Student A" };
+        return { id: "reg-a", student: { studentId: "A", name: "Student A" } };
       },
     });
 

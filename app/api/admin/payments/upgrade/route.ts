@@ -166,6 +166,8 @@ export async function POST(request: Request) {
       return Response.json({ messages: upgradeSandbox().messages }, { headers: PAYMENT_HEADERS });
     }
     demand(typeof v.action === "string", "Choose a collection action.");
+    if (v.action === "close")
+      throw new PaymentError("Reload this page to review the current totals before closing out.");
     const result = await changeCollection(id(v.payableId), v.action, v, actor);
     revalidateAfterPaymentChange();
     return Response.json(result, {

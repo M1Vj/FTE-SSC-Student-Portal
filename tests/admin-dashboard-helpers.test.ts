@@ -762,8 +762,8 @@ describe("dashboard blocks", () => {
     expect(markup).toContain("Sep");
     expect(markup).toContain("Title field");
     expect(markup).toContain("4:00 PM · SSC Conference Hall");
-    expect(markup).not.toContain("Time not set");
-    expect(markup.match(/dash-meeting-meta/g)).toHaveLength(1);
+    expect(markup).toContain("No time listed");
+    expect(markup.match(/dash-meeting-meta/g)).toHaveLength(2);
   });
 
   it("renders equal category fills at their full width on the first paint", () => {
@@ -1692,7 +1692,10 @@ describe("Dashboard access in the empty To do card", () => {
       showGuidance: false,
     },
   ])("gives the $label the right next step", async ({ sections, isSuperAdmin, showGuidance }) => {
-    const markup = renderToStaticMarkup(await buildAdminPage({ sections, isSuperAdmin }));
+    const markup = renderToStaticMarkup(await buildAdminPage({
+      sections, isSuperAdmin,
+      currentTerm: { id: "now", academicYear: "2031-2032", semester: "Midyear" },
+    }));
     const guidance =
       "Your account only has access to the Dashboard. Ask a council administrator if you need another section.";
     const quiet = "Nothing needs your attention.";
@@ -1729,9 +1732,10 @@ describe("fix round 2: the page greeting reads the scoped term (#3)", () => {
     expect(serialized).not.toContain("AY 2026–2027");
   });
 
-  it("falls back to the fixture period when the store has no current term", async () => {
+  it("never invents a fixture period when the store has no current term", async () => {
     const serialized = await renderAdminPage({ currentTerm: null });
-    expect(serialized).toContain("AY 2026–2027 · First Semester");
+    expect(serialized).toContain("No current term is set");
+    expect(serialized).not.toContain("AY 2026–2027 · First Semester");
   });
 });
 
@@ -1879,7 +1883,10 @@ describe("Round 3 residual findings", () => {
   });
 
   it("never labels a failed term read with stale fixture data", async () => {
-    await expect(renderAdminPage({ termError: true })).rejects.toThrow("term unavailable");
+    const html = renderToStaticMarkup(await buildAdminPage({ termError: true }));
+    expect(html).toContain("Current term unavailable");
+    expect(html).toContain("Reload dashboard");
+    expect(html).not.toContain("AY 2026–2027");
   });
 
   it("invents no task from a schedule or from an officer row alone", async () => {

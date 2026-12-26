@@ -227,6 +227,7 @@ export interface AdminStore {
   getOptionListUsage(): Promise<OptionListUsage>;
   saveSiteSettings(input: SiteSettings, ctx: MutationCtx): Promise<AdminResult<SiteSettings>>;
   listExpenses(includeVoided?: boolean, termId?: string): Promise<readonly AdminExpense[]>;
+  getExpenseByReceipt(termId: string, receipt: string): Promise<AdminExpense | null>;
   getFundsSummary(termId?: string): Promise<AdminFundsSummary>;
   getPublicFunds(termId: string): Promise<PublicFundsEditor>;
   setPublicFunds(input: PublicFundsEdit, ctx: MutationCtx): Promise<AdminResult<PublicFundsEditor>>;
@@ -300,7 +301,7 @@ export interface AdminStore {
   publishTerm(id: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
   archiveTerm(id: string, reason: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
   restoreTerm(id: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
-  getAdminSettings(): Promise<AdminSettingsValue>;
+  getAdminSettings(options?: { requireCorrectionsFlag?: boolean }): Promise<AdminSettingsValue>;
   saveAdminSettings(
     patch: AdminSettingsPatch,
     ctx: MutationCtx,

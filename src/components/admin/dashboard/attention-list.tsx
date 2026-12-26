@@ -40,9 +40,11 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 export function AttentionList({
   items,
   dashboardOnly = false,
+  missing = [],
 }: {
   items: readonly AttentionItem[];
   dashboardOnly?: boolean;
+  missing?: readonly string[];
 }) {
   return (
     <Surface
@@ -50,7 +52,12 @@ export function AttentionList({
       tourTarget="dashboard-todo"
       label="To do"
     >
-      {items.length === 0 ? (
+      {missing.length > 0 ? (
+        <p className="dash-quiet" role="status">
+          Could not check {missing.join(", ")}. The task list may be incomplete.
+        </p>
+      ) : null}
+      {items.length === 0 ? missing.length === 0 && (
         <p className="dash-quiet" role="status">
           {dashboardOnly
             ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
 import type { paymentReceipt } from "@/domain/payments-up1";
 import { formatManila } from "./format";
+import { installmentGuidance, installmentLabel } from "./installment";
 import { isPublicConfirmation, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
 import { PaymentErrorNotice } from "./payment-error";
@@ -93,6 +94,7 @@ export function ReceiptSheet({
   const validity = validityOf(receipt);
   const band = BAND[validity];
   const valid = validity === "valid";
+  const installment = installmentGuidance(receipt);
   const goods = receipt.fulfilmentStatus !== null;
   return (
     <article className="pay-receipt" data-validity={validity} aria-labelledby="pay-receipt-title">
@@ -123,11 +125,7 @@ export function ReceiptSheet({
         {receipt.paymentPlan === "half" && (
           <>
             <dt>Payment option</dt>
-            <dd>
-              {receipt.fullTotalCents
-                ? `Half payment (50% of ${money(receipt.fullTotalCents)})`
-                : "Half payment (50%)"}
-            </dd>
+            <dd>{installmentLabel(receipt)}</dd>
           </>
         )}
         <dt>Verified on</dt>
@@ -168,8 +166,8 @@ export function ReceiptSheet({
             <th scope="row" colSpan={2}>
               {receipt.paymentPlan === "half"
                 ? valid
-                  ? "Verified half payment (50%)"
-                  : "Half payment (50%, not verified)"
+                  ? "Verified half payment"
+                  : "Half payment (not verified)"
                 : valid
                   ? "Verified order value"
                   : "Order value (not verified)"}
@@ -187,10 +185,10 @@ export function ReceiptSheet({
           </tr>
         </tfoot>
       </table>
+      {installment && <p className="pay-receipt__note">{installment}</p>}
       <p className="pay-receipt__note">
-        This is the value of the items or contribution recorded for this payment. It is not a bank
-        statement. If you paid more, or need a correction, contact the council:{" "}
-        {receipt.councilContact}
+        This record is not a bank statement. If you paid more or need a correction, contact the
+        council: {receipt.councilContact}
       </p>
       <p className="pay-receipt__note">
         To check this receipt, go to {origin}/pay/status and enter the PAY code with the

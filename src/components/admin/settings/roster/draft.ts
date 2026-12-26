@@ -154,14 +154,25 @@ export function parseBlock(start: Field, text: string, extended: boolean) {
     throw Error("Paste up to 2,000 rows in one batch.");
   return { columns: columns as Field[], data };
 }
-export function delimited(rows: Saved[], separator: string, extended: boolean) {
+export function delimited(
+  rows: (Saved & Partial<RosterProfile>)[],
+  separator: string,
+  extended: boolean,
+  includeStatus = false,
+) {
   const keys = extended ? fields : fields.slice(0, 2);
   const escape = (s: string) => {
     const safe = /^\s*[=+@-]/.test(s) ? "'" + s : s;
     return /[",\t\n\r]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
   };
+  const header = keys.map((field) => labels[field]);
+  if (includeStatus) header.push("Status");
   return [
-    keys.map((field) => labels[field]).join(separator),
-    ...rows.map((row) => keys.map((field) => escape((row as Member)[field] ?? "")).join(separator)),
+    header.join(separator),
+    ...rows.map((row) => {
+      const cells = keys.map((field) => escape(row[field] ?? ""));
+      if (includeStatus) cells.push(row.archived ? "Archived" : "Active");
+      return cells.join(separator);
+    }),
   ].join("\r\n");
 }

@@ -6,7 +6,8 @@ import { formatPublicDateRange } from "@/lib/public-format";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ProjectDetails } from "@/components/public/project-details";
-import { CURRENT_PUBLICATION, DURABLE_PROJECT_IDENTITIES } from "@/domain/public-board-fixture";
+import { DURABLE_PROJECT_IDENTITIES } from "@/domain/public-board-fixture";
+import { projectArtwork } from "@/server/public/project-artwork";
 import { publicBoardRepository } from "@/domain/supabase-board-repository";
 import { canUsePublicFixtures, getPublicDataMode } from "@/lib/supabase/env";
 import { PublicDataUnavailable } from "@/components/public/public-data-unavailable";
@@ -184,6 +185,8 @@ export default async function ProjectDetailPage({
   const relatedProjects =
     resolvedBoard.state === "ready" &&
     resolvedBoard.term.id === story.term.id &&
+    resolvedBoard.publication.id === story.publicationId &&
+    resolvedBoard.publication.revision === story.publicationRevision &&
     resolvedBoard.publication.termId === story.term.id
       ? resolvedBoard.publication.projects
           .filter(
@@ -207,15 +210,12 @@ export default async function ProjectDetailPage({
         parentId: story.project.id,
       }).catch(() => null)
     : [];
-  // Only the original fixture has bundled photos indexed by caption order.
-  const fixturePhotos =
-    canUsePublicFixtures() &&
-    story.term.id === CURRENT_PUBLICATION.termId &&
-    story.publicationId === CURRENT_PUBLICATION.id
-      ? CURRENT_PUBLICATION.projects.find(
-          ({ id, slug }) => id === story.project.id && slug === story.project.slug,
-        )?.details?.photos
-      : undefined;
+  const artwork = projectArtwork(story.term.id, {
+    id: story.publicationId,
+    revision: story.publicationRevision,
+    termId: story.project.termId,
+  });
+  const projectImages = artwork(story.project);
 
   return (
     <div
@@ -274,7 +274,7 @@ export default async function ProjectDetailPage({
         </div>
         <div className="public-project-story-cover fte-story-cover">
           <ProjectImage
-            slug={story.project.slug}
+            src={projectImages?.coverSrc}
             title={story.project.title ?? story.project.name}
             fill
             sizes="(max-width: 899px) 100vw, 56vw"
@@ -286,13 +286,24 @@ export default async function ProjectDetailPage({
         <ProjectStoryRail sections={sections} backHref={backHref} />
         <div className="public-project-story-body">
           <ProjectDetails
-            key={JSON.stringify([story.term.id, story.publicationId, story.project.id])}
-            project={publicStoryProject}
-            numberedPhotoIndices={details.photos.flatMap((label, index) =>
-              fixturePhotos?.[index] === label ? [index] : [],
-            )}
+            key={JSON.stringify([
+              story.term.id,
+              story.publicationId,
+              story.publicationRevision,
+              story.project.id,
+            ])}
+            project={{
+              ...publicStoryProject,
+              details: {
+                ...details,
+                photos: projectImages ? details.photos.map(projectImages.photo) : details.photos,
+              },
+            }}
             termSlug={story.term.slug}
-            relatedProjects={relatedProjects.map((project) => publicProject(project, masking))}
+            relatedProjects={relatedProjects.map((project) => ({
+              ...publicProject(project, masking),
+              coverSrc: artwork(project)?.coverSrc,
+            }))}
             publicationId={story.publicationId}
             uploadedDocuments={uploadedDocuments}
           />

@@ -10,6 +10,7 @@ test("Escape cancels the finance showcase and restores interaction", async ({ pa
   await page.goto("/#funds");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
   const trigger = page.locator('.folder-toggle[data-funds-category="Student support"]');
+  await page.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
   await trigger.click();
   await expect(page.locator("#funds")).toHaveAttribute("data-funds-category-journey", "active");
   await page.keyboard.press("Escape");

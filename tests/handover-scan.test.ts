@@ -377,21 +377,43 @@ describe.skipIf(!jsdomModule)("attendance interruption recovery", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("ignores frames during a switch and resumes in the confirmed session", async () => {
+  it("transfers keyboard focus from Start to the active scanner session", async () => {
+    await scanner();
+    const start = [...document.querySelectorAll("button")].find(
+      (node) => node.textContent?.trim() === "Start camera",
+    )!;
+    start.focus();
+    await press("Start camera");
+    expect(document.activeElement).toBe(document.querySelector(".ea-scanner-session"));
+    expect(document.activeElement?.textContent).toContain("Scanning Morning");
+  });
+
+  it("holds a live QR across a session switch until explicit resume", async () => {
     await scanner();
     await press("Start camera");
+    const frame = { data: `FTE1:${"B".repeat(32)}` };
+    post.mockResolvedValueOnce(Response.json({ error: "Not registered" }, { status: 400 }));
+    await act(async () => camera.decode!(frame));
+    expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s1" }));
+    post.mockClear();
     const select = document.querySelector("select")!;
     await act(async () => {
       select.value = "s2";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    const frame = { data: `FTE1:${"B".repeat(32)}` };
     await act(async () => camera.decode!(frame));
     expect(post).not.toHaveBeenCalled();
     await press("Switch to Afternoon");
-    post.mockResolvedValueOnce(Response.json({ error: "Not registered" }, { status: 400 }));
+    post.mockResolvedValueOnce(Response.json({ error: "Session is closed" }, { status: 400 }));
+    await act(async () => camera.decode!(frame));
+    expect(post).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Scanning paused");
+    await press("Resume scanning");
+    expect(document.activeElement).toBe(document.querySelector(".ea-scanner-session"));
+    expect(document.activeElement?.textContent).toContain("Scanning Afternoon");
     await act(async () => camera.decode!(frame));
     expect(post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: "s2" }));
+    expect(document.querySelector(".ea-scan-error")?.textContent).toContain("Afternoon is closed.");
     expect(store.enqueueAttempt).not.toHaveBeenCalled();
   });
 

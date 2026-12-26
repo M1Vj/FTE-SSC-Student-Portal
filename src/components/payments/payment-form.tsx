@@ -3,11 +3,12 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
-  HALF_PAYMENT_GUIDANCE,
   IDENTITY_FIELDS,
   halfPaymentCents,
   isOpen,
   money,
+  normalizeStudentId,
+  parsePaymentReference,
   pesosToCents,
   paymentPrivacyNotice,
   privacySummary,
@@ -25,6 +26,8 @@ import {
   type StudentDetailPlaceholders,
 } from "@/domain/student-detail-placeholders";
 import { PrivacyDisclosure } from "@/components/public/privacy-disclosure";
+import { paymentAction, UnconfirmedPayment } from "@/components/admin/payments/api";
+import { installmentGuidance, installmentLabel, installmentPreview } from "./installment";
 import { PaymentErrorNotice } from "./payment-error";
 import { PayTo, paymentReferenceLabel } from "./pay-to";
 import {
@@ -43,6 +46,8 @@ import {
   formFields,
   formatBytes,
   maxAddableForVariant,
+  orderLimit,
+  receiverKey,
   postWithProgress,
   readDraft,
   rememberReference,
@@ -122,6 +127,7 @@ export function PaymentResult({
   const [copyNotice, setCopyNotice] = useState("");
   useEffect(() => heading.current?.focus(), []);
   const promise = verifyPromise(submission.verifyWithinDays);
+  const installment = installmentGuidance(submission);
   const pending = submission.paymentStatus === "Pending verification";
   return (
     <section className="pay-panel pay-result" aria-label="Payment submission">
@@ -135,11 +141,7 @@ export function PaymentResult({
       </output>
       <p>
         {submission.payableTitle} · {money(submission.totalCents)}
-        {submission.paymentPlan === "half"
-          ? submission.fullTotalCents
-            ? ` · Half payment (50% of ${money(submission.fullTotalCents)})`
-            : " · Half payment (50%)"
-          : ""}
+        {submission.paymentPlan === "half" ? ` · ${installmentLabel(submission)}` : ""}
       </p>
       {pending ? (
         <p>
@@ -150,8 +152,7 @@ export function PaymentResult({
       ) : (
         <p>{paymentOutcomeGuidance[submission.paymentStatus]}</p>
       )}
-      {submission.paymentPlan === "half" &&
-        (pending || submission.paymentStatus === "Verified") && <p>{HALF_PAYMENT_GUIDANCE}</p>}
+      {installment && <p>{installment}</p>}
       {pending && submission.receiptEmail && (
         <p>
           We&apos;ll email your receipt to {submission.receiptEmail} after an officer verifies your
@@ -217,32 +218,53 @@ function proofPrecheckError(file: File | null | undefined) {
   return "";
 }
 
-export function PaymentForm({
-  payable: p,
-  cash = false,
-  onSaved,
-  stock,
-  studentPlaceholders,
-}: {
+type PaymentFormProps = {
   payable: Payable;
   cash?: boolean;
   onSaved?: (submission: PublicPaymentResult) => void;
   stock?: Record<string, number>;
   studentPlaceholders?: Partial<StudentDetailPlaceholders>;
-}) {
+};
+
+export function PaymentForm(props: PaymentFormProps) {
+  return (
+    <PaymentEntry
+      key={JSON.stringify([props.payable.id, props.payable.slug, !!props.cash])}
+      {...props}
+    />
+  );
+}
+
+function PaymentEntry({
+  payable: p,
+  cash = false,
+  onSaved,
+  stock,
+  studentPlaceholders,
+}: PaymentFormProps) {
   const methods = p.methods.filter((m) => (cash ? m.kind === "cash" : m.kind !== "cash"));
   const [receiver, setReceiver] = useState({
     version: p.version,
     id: methods[0]?.id ?? "",
+    key: receiverKey(methods[0]),
   });
-  const methodId = cash || receiver.version === p.version ? receiver.id : "";
+  const methodId =
+    cash ||
+    (receiver.version === p.version &&
+      receiver.key === receiverKey(methods.find((m) => m.id === receiver.id)))
+      ? receiver.id
+      : "";
   function setMethodId(id: string) {
-    setReceiver({ version: p.version, id });
+    setReceiver({ version: p.version, id, key: receiverKey(methods.find((m) => m.id === id)) });
+    setConsent(false);
+    setProofError("");
+    setShrinkNotice("");
   }
   const [draftChecked, setDraftChecked] = useState(cash);
   const [closed, setClosed] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [options, setOptions] = useState(p.optionGroups.map((g) => g.values[0]));
+  const limit = orderLimit(p);
   const showQuantity = p.maxQuantity > 1;
   const [quantityText, setQuantity] = useState("1");
   const quantity = showQuantity ? Number(quantityText) : 1;
@@ -257,6 +279,7 @@ export function PaymentForm({
     [error, setError] = useState("");
   // `busy` only updates on re-render, so a second submit in the same tick needs a ref.
   const sending = useRef(false);
+  const [cashLocked, setCashLocked] = useState(false);
   const [result, setResult] = useState<PublicPaymentResult | null>(null);
   const [recovered, setRecovered] = useState(false);
   const [amountErrors, setAmountErrors] = useState({ contribution: "", paid: "" });
@@ -269,6 +292,7 @@ export function PaymentForm({
   const [compressing, setCompressing] = useState(false);
   const [shrinkNotice, setShrinkNotice] = useState("");
   const [draft, setDraft] = useState<PaymentDraft | null>(null);
+  const attempt = draft?.clientKey ? draft : null;
   const [formKey, setFormKey] = useState(0);
   const [restored, setRestored] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -297,10 +321,7 @@ export function PaymentForm({
   const remaining =
     p.pricing === "variants" && selected ? (stock?.[selected.id] ?? selected.stock) : null;
   const selectionUnavailable = p.pricing === "variants" && (!selected || remaining === 0);
-  const maxQuantity = Math.min(
-    p.maxQuantity,
-    !cash && remaining !== null ? remaining : p.maxQuantity,
-  );
+  const maxQuantity = Math.min(limit, remaining ?? limit);
   const pickerMaxAddable =
     cartEnabled && selected ? maxAddableForVariant(p, cart, selected.id, stock) : 0;
   const pickerQuantityValid = Number.isInteger(quantity) && quantity >= 1;
@@ -313,8 +334,8 @@ export function PaymentForm({
     (cart.some((item) => item.variantId === selected.id) || cart.length < MAX_CART_LINES);
   const addToOrderHint = !cartEnabled
     ? ""
-    : cartTotalQty >= p.maxQuantity
-      ? `Max ${p.maxQuantity} items per order reached.`
+    : cartTotalQty >= limit
+      ? `Max ${limit} items per order reached.`
       : selectionUnavailable
         ? cartActive
           ? "This option is sold out."
@@ -333,36 +354,22 @@ export function PaymentForm({
                 ? remaining !== null &&
                   remaining -
                     (cart.find((item) => item.variantId === selected?.id)?.quantity ?? 0) <
-                    p.maxQuantity - cartTotalQty
+                    limit - cartTotalQty
                   ? `Only ${pickerMaxAddable} more left for this option.`
-                  : `You can add up to ${pickerMaxAddable} more (max ${p.maxQuantity} items per order).`
+                  : `You can add up to ${pickerMaxAddable} more (max ${limit} items per order).`
                 : "";
-  const quantityError =
-    cash || cartActive
-      ? ""
-      : stockRejection ||
-        (selectionUnavailable
-          ? "This combination is unavailable or sold out. Choose an available combination before paying."
-          : quantity > maxQuantity
-            ? remaining !== null && remaining < p.maxQuantity
-              ? `Only ${remaining} left. Choose a smaller quantity before paying.`
-              : `You can order up to ${maxQuantity} at a time.`
-            : !pickerQuantityValid
-              ? "Enter a whole quantity of at least 1."
-              : "");
-  const recoveringStock =
-    restored &&
-    !emptyOrder &&
-    !quantityEdited &&
-    !stockRejection &&
-    !!draft?.clientKey &&
-    (cartActive
-      ? !!cartValidationError
-      : !!selected &&
-        quantity >= 1 &&
-        quantity <= p.maxQuantity &&
-        Number.isInteger(quantity) &&
-        !!quantityError);
+  const quantityError = cartActive
+    ? ""
+    : stockRejection ||
+      (selectionUnavailable
+        ? "This combination is unavailable or sold out. Choose an available combination before paying."
+        : quantity > maxQuantity
+          ? remaining !== null && remaining < limit
+            ? `Only ${remaining} left. Choose a smaller quantity before paying.`
+            : `You can order up to ${maxQuantity} at a time.`
+          : !pickerQuantityValid
+            ? "Enter a whole quantity of at least 1."
+            : "");
   let unitCents = p.priceCents;
   let contributionValid = p.pricing !== "contribution";
   if (p.pricing === "variants") unitCents = selected?.priceCents ?? 0;
@@ -383,27 +390,33 @@ export function PaymentForm({
   const fullDueCents = cartActive ? cartSubtotalCents(cart) : unitCents * quantity;
   const halfDueCents = halfPaymentCents(fullDueCents);
   const dueCents = effectivePlan === "half" ? halfDueCents : fullDueCents;
+  // The server caps the full order even when only half is due today.
+  const overLimit = fullDueCents > 100_000_000;
+  const lines = cartActive
+    ? cart.map(({ variantId, quantity: lineQty, unitCents: lineUnitCents }) => ({
+        variantId,
+        quantity: lineQty,
+        unitCents: lineUnitCents,
+      }))
+    : [{ variantId: selected?.id ?? "base", quantity, unitCents }];
+  const orderKey = JSON.stringify([lines, effectivePlan, dueCents]);
+  const changedAttempt =
+    !!attempt &&
+    (!method ||
+      restoredMethodId(p, attempt) !== methodId ||
+      attempt.orderKey !== orderKey ||
+      !attempt.fields["identity-studentId"]?.trim() ||
+      !attempt.fields.transactionReference?.trim());
   const invalidContribution = !contributionValid;
   const paymentCorrection = invalidContribution
     ? `Minimum contribution is ${money(p.minimumCents)} per item. Enter a valid contribution before paying.`
-    : cartActive
-      ? cartValidationError
-      : cash && selectionUnavailable
-        ? "This combination is unavailable or sold out. Choose an available combination before paying."
+    : overLimit
+      ? "The full order exceeds the ₱1,000,000 limit. Reduce the quantity or amount before paying."
+      : cartActive
+        ? cartValidationError
         : quantityError;
+  const hasSelectionBlocked = !invalidContribution && !!paymentCorrection;
   const amountDue = (dueCents / 100).toFixed(2);
-  const cartSignature = cartActive
-    ? cart.map((item) => `${item.variantId}:${item.quantity}:${item.unitCents}`).join(",")
-    : "";
-  const legacyPaidKey = cartActive
-    ? `cart:${cartSignature}-${effectivePlan}-${!!cartValidationError}`
-    : `${unitCents}-${quantity}-${effectivePlan}-${invalidContribution || (!selected && p.pricing === "variants")}`;
-  const paidKey = `reported:${legacyPaidKey}`;
-  const draftPaid =
-    draft?.paidKey === paidKey ||
-    (draft?.paidKey === legacyPaidKey && (draft.clientKey || draft.paid !== amountDue))
-      ? draft.paid
-      : undefined;
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -433,15 +446,14 @@ export function PaymentForm({
     queueMicrotask(() => {
       if (cancelled) return;
       setDraftChecked(true);
-      if (!saved || (saved.payableId && saved.payableId !== p.id)) return;
+      if (!saved || saved.payableId !== p.id) return;
       if (saved.options?.length === p.optionGroups.length)
         setOptions(
           saved.options.map((value, i) =>
             p.optionGroups[i]?.values.includes(value) ? value : p.optionGroups[i]!.values[0]!,
           ),
         );
-      if (saved.quantity && saved.quantity >= 1 && saved.quantity <= p.maxQuantity)
-        setQuantity(String(saved.quantity));
+      if (saved.quantity != null && showQuantity) setQuantity(String(saved.quantity));
       const restoredCart = cartEnabled ? restoreCartFromDraft(p, saved.cart) : [];
       if (cartEnabled && Array.isArray(saved.cart)) {
         setCart(restoredCart);
@@ -478,12 +490,13 @@ export function PaymentForm({
     pendingSave.current = null;
   }
 
-  function persistDraft(form: HTMLFormElement, clientKey = draft?.clientKey) {
+  function persistDraft(form: HTMLFormElement) {
     const next: PaymentDraft = {
       v: 1,
       payableId: p.id,
       payableVersion: p.version,
-      clientKey,
+      receiverKey: receiverKey(method),
+      orderKey,
       options,
       quantity,
       ...(cartActive ? { cart } : {}),
@@ -491,15 +504,16 @@ export function PaymentForm({
       paymentPlan: effectivePlan,
       methodId,
       fields: formFields(form),
-      paid: (form.elements.namedItem("paid") as HTMLInputElement | null)?.value,
-      paidKey,
+      totalCents: dueCents,
+      fullTotalCents: fullDueCents,
     };
     writeDraft(p.slug, next);
     setDraft(next);
+    return next;
   }
 
   function saveDraftSoon() {
-    if (cash || sending.current) return;
+    if (cash || sending.current || attempt || !draftChecked) return;
     cancelDraftSave();
     const save = () => {
       cancelDraftSave();
@@ -663,7 +677,7 @@ export function PaymentForm({
   // The submit route checks for a previous record before requiring a version
   // and proof. Omit both so a missed lookup cannot create another submission.
   async function recoverCode() {
-    if (sending.current || !draft?.clientKey) return;
+    if (sending.current || !draft?.clientKey || draft.payableId !== p.id) return;
     cancelDraftSave();
     sending.current = true;
     setBusy(true);
@@ -683,7 +697,12 @@ export function PaymentForm({
       if (
         status !== 200 ||
         payload.recovered !== true ||
-        !isPublicConfirmation(payload.submission)
+        !isPublicConfirmation(payload.submission) ||
+        (draft.totalCents != null &&
+          (payload.submission.totalCents !== draft.totalCents ||
+            (payload.submission.paymentPlan ?? "full") !== draft.paymentPlan ||
+            (draft.paymentPlan === "half" &&
+              payload.submission.fullTotalCents !== draft.fullTotalCents)))
       ) {
         setRecoveryFailed(true);
         return;
@@ -723,15 +742,31 @@ export function PaymentForm({
       setClosed(true);
       return;
     }
-    if (!method || !draftChecked) return;
-    const blockedBySelection = cartActive
-      ? !!cartValidationError
-      : selectionUnavailable || !!quantityError;
-    if (sending.current || (blockedBySelection && !recoveringStock)) return;
+    if (
+      !method ||
+      !draftChecked ||
+      cashLocked ||
+      changedAttempt ||
+      hasSelectionBlocked ||
+      sending.current
+    )
+      return;
     const source = event.currentTarget;
     const data = new FormData(source);
+    // Disabled controls are omitted from FormData. Retry the original answers only.
+    if (attempt) {
+      for (const [name, value] of Object.entries(attempt.fields)) {
+        if (
+          name.startsWith("identity-") ||
+          name.startsWith("extra-") ||
+          name === "transactionReference"
+        )
+          data.set(name, value);
+      }
+    }
     setError("");
     setFieldError(null);
+    const proofInput = source.elements.namedItem("proof");
     let proof = data.get("proof");
     if (!cash) {
       const problem = firstProblem(source);
@@ -793,20 +828,9 @@ export function PaymentForm({
             : String(data.get(`extra-${f.id}`) ?? ""),
         ]),
       );
-      let clientKey: string | undefined;
-      if (!cash) {
-        cancelDraftSave();
-        clientKey = draft?.clientKey ?? crypto.randomUUID();
-        // Persist the key before sending, so a retry after a lost response is recognised.
-        persistDraft(source, clientKey);
-      }
-      const lines = cartActive
-        ? cart.map(({ variantId, quantity: lineQty, unitCents: lineUnitCents }) => ({
-            variantId,
-            quantity: lineQty,
-            unitCents: lineUnitCents,
-          }))
-        : [{ variantId: selected?.id ?? "base", quantity, unitCents }];
+      cancelDraftSave();
+      const snapshot = cash ? null : (attempt ?? persistDraft(source));
+      const clientKey = snapshot ? (snapshot.clientKey ?? crypto.randomUUID()) : undefined;
       const details = {
         payableId: p.id,
         payableVersion: p.version,
@@ -823,14 +847,27 @@ export function PaymentForm({
         ...(clientKey ? { clientKey } : {}),
       };
       if (cash) {
-        const response = await fetch("/api/admin/payments", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "cash", payableId: p.id, details }),
-        });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error ?? "Could not record the cash payment.");
-        onSaved?.(payload.submission);
+        const { submission } = await paymentAction({ action: "cash", payableId: p.id, details });
+        if (
+          typeof submission.id !== "string" ||
+          !submission.id.trim() ||
+          parsePaymentReference(submission.reference) !== submission.reference ||
+          submission.payableVersion !== p.version ||
+          submission.method.id !== methodId ||
+          submission.identity?.studentId !== normalizeStudentId(identity.studentId ?? "") ||
+          submission.totalCents !== dueCents ||
+          (effectivePlan === "half" && submission.fullTotalCents !== fullDueCents) ||
+          (submission.paymentPlan ?? "full") !== effectivePlan ||
+          submission.quantity !== quantity ||
+          !Array.isArray(submission.lines) ||
+          submission.lines.length !== 1 ||
+          submission.lines[0]?.variantId !== lines[0].variantId ||
+          submission.lines[0]?.quantity !== quantity ||
+          submission.lines[0]?.unitCents !== unitCents
+        )
+          throw new UnconfirmedPayment();
+        setCashLocked(true);
+        onSaved?.(submission);
         return;
       }
       if (proof instanceof File) {
@@ -866,6 +903,8 @@ export function PaymentForm({
           return;
         }
       }
+      // A new receiver or order remounts the report fields while compression is pending.
+      if (formRef.current !== source || source.elements.namedItem("proof") !== proofInput) return;
       if (!isOpen(p)) {
         setClosed(true);
         return;
@@ -873,6 +912,12 @@ export function PaymentForm({
       const form = new FormData();
       form.set("details", JSON.stringify(details));
       if (proof instanceof File) form.set("proof", proof);
+      // Freeze only when a write can actually reach the server, after compression.
+      if (snapshot && !attempt) {
+        const pending = { ...snapshot, clientKey };
+        writeDraft(p.slug, pending);
+        setDraft(pending);
+      }
       setUpload(0);
       const { status, payload } = await postWithProgress("/api/pay/submit", form, (percent) =>
         setUpload(percent),
@@ -885,6 +930,11 @@ export function PaymentForm({
           );
           return;
         }
+        if (snapshot && !attempt && status >= 400 && status < 500 && message) {
+          // A definite first rejection may be corrected. A retry could still have committed earlier.
+          writeDraft(p.slug, snapshot);
+          setDraft(snapshot);
+        }
         if (
           message.startsWith("There is not enough stock for your selected option and quantity.")
         ) {
@@ -895,12 +945,24 @@ export function PaymentForm({
         throw new Error(message || "Could not submit payment.");
       }
       // Keep the draft (and its recovery key) until a usable PAY confirmation arrives.
-      if (!isPublicConfirmation(payload.submission)) throw new UploadNetworkError("unconfirmed");
+      const confirmation = payload.submission;
+      if (
+        !isPublicConfirmation(confirmation) ||
+        confirmation.totalCents !== dueCents ||
+        (confirmation.paymentPlan ?? "full") !== effectivePlan ||
+        (effectivePlan === "half" && confirmation.fullTotalCents !== fullDueCents)
+      )
+        throw new UploadNetworkError("unconfirmed");
       clearDraft(p.slug);
       setRecovered(payload.recovered === true);
       setResult(payload.submission as PublicPaymentResult);
     } catch (e) {
-      if (e instanceof UploadNetworkError)
+      if (cash && e instanceof UnconfirmedPayment) {
+        setCashLocked(true);
+        setError(
+          "Cash payment unconfirmed. Do not record it again. Check Submissions by receipt number and student ID before continuing.",
+        );
+      } else if (e instanceof UploadNetworkError)
         setError(
           e.message === "timeout"
             ? `${PAYMENT_UPLOAD_TIMEOUT} ${PAYMENT_RETRY_GUIDANCE}`
@@ -934,6 +996,31 @@ export function PaymentForm({
         {!cash && <Link href="/pay/status">Check payment status with your PAY code</Link>}
       </section>
     );
+  if (changedAttempt)
+    return (
+      <section className="pay-panel pay-restored">
+        <h2>Check your earlier payment</h2>
+        <p role="alert">
+          The receiving account or order may have changed. Don’t send money again. Check your
+          original PAY code or contact the council with your proof.
+        </p>
+        {p.privacyContact && <p>{p.privacyContact}</p>}
+        {recoveryOption}
+        <Link href="/pay/status">Check payment status with your PAY code</Link>
+        <p>
+          Start over only if the council confirms the payment was not recorded. This clears your
+          saved details and recovery key.
+        </p>
+        <button
+          type="button"
+          className="pay-button pay-button--secondary"
+          disabled={busy}
+          onClick={startOver}
+        >
+          Start over
+        </button>
+      </section>
+    );
   if (!methods.length)
     return (
       <div className="pay-panel">
@@ -952,9 +1039,6 @@ export function PaymentForm({
   const verificationWindow = verifyPromise(p.verifyWithinDays);
   const hasSelectionGrid = p.pricing === "variants" || p.pricing === "contribution" || showQuantity;
   const hasStockTracking = p.pricing === "variants" || p.goods;
-  const hasSelectionBlocked = cartActive
-    ? !!cartValidationError
-    : selectionUnavailable || !!quantityError;
   const orderTotal = (
     <>
       <p className="pay-total">
@@ -969,10 +1053,13 @@ export function PaymentForm({
               : money(dueCents)}
         </strong>
       </p>
-      {effectivePlan === "half" && !paymentCorrection && <small>{HALF_PAYMENT_GUIDANCE}</small>}
+      {overLimit && <p role="alert">{paymentCorrection}</p>}
+      {effectivePlan === "half" && !paymentCorrection && (
+        <small>{installmentPreview(fullDueCents, cash)}</small>
+      )}
       <small>
         {showQuantity
-          ? `You can order up to ${p.maxQuantity} at a time, and ${p.perPayerLimit} in total.`
+          ? `You can order up to ${limit} at a time, and ${p.perPayerLimit} in total.`
           : p.perPayerLimit === 1
             ? "Limited to 1 payment per student."
             : `Up to ${p.perPayerLimit} submissions per student.`}
@@ -985,7 +1072,10 @@ export function PaymentForm({
     </>
   );
   const selectionFields = (
-    <fieldset className={cash ? "pay-panel" : "pay-panel pay-selection"} disabled={busy}>
+    <fieldset
+      className={cash ? "pay-panel" : "pay-panel pay-selection"}
+      disabled={busy || !!attempt || cashLocked}
+    >
       <legend>{cash ? "Your selection" : "Items"}</legend>
       {hasSelectionGrid && (
         <div className="pay-grid">
@@ -1094,7 +1184,7 @@ export function PaymentForm({
                   id="pay-quantity-error"
                   key={quantityError}
                   inline
-                  focus={quantityEdited && quantity >= 1 && !recoveringStock}
+                  focus={quantityEdited && quantity >= 1}
                 >
                   {quantityError}
                 </PaymentErrorNotice>
@@ -1121,7 +1211,7 @@ export function PaymentForm({
           )}
         </div>
       )}
-      {cash && selectionUnavailable && <p role="alert">{paymentCorrection}</p>}
+      {!showQuantity && quantityError && <p role="alert">{quantityError}</p>}
       {p.allowHalfPayment === true && (
         <div className="pay-plan-group">
           <span className="pay-plan-heading" id="pay-plan-label">
@@ -1175,7 +1265,7 @@ export function PaymentForm({
             <strong>Order summary</strong>
             {cartActive && (
               <span className="pay-cart-count">
-                {cartTotalQty} of {p.maxQuantity} {p.maxQuantity === 1 ? "item" : "items"}
+                {cartTotalQty} of {limit} {limit === 1 ? "item" : "items"}
               </span>
             )}
           </div>
@@ -1186,7 +1276,7 @@ export function PaymentForm({
                   const label = cartItemLabel(item.options);
                   const itemRemaining = variantRemainingStock(p, item.variantId, stock);
                   const canIncrease =
-                    cartTotalQty < p.maxQuantity &&
+                    cartTotalQty < limit &&
                     (itemRemaining === null || item.quantity < itemRemaining);
                   const lineCents = item.unitCents * item.quantity;
                   return (
@@ -1291,7 +1381,7 @@ export function PaymentForm({
     </fieldset>
   );
   const identityFields = (
-    <fieldset className="pay-panel" disabled={busy}>
+    <fieldset className="pay-panel" disabled={busy || !!attempt || cashLocked}>
       <legend>{cash ? "Payer details" : "Your details"}</legend>
       <div className="pay-grid">
         {p.identityFields.map((f) => (
@@ -1424,13 +1514,15 @@ export function PaymentForm({
       ref={formRef}
       key={formKey}
     >
-      {restored && !cash && (
+      {(restored || attempt) && !cash && (
         <div className="pay-panel pay-restored" role="status">
           <p>
             {draft?.clientKey
-              ? "If you already sent money, don't pay again. Use the same student ID and transaction reference, reattach your proof and review the privacy notice. Starting over clears this draft and may prevent us from finding your original PAY code."
+              ? "If you already sent money, don't pay again. Check for your original PAY code first. To retry the same submission, attach your proof and review the privacy notice. Start over only if the council confirms nothing was recorded. This clears your recovery key."
               : "We kept what you typed before you left this page. Check it, then continue."}
           </p>
+          {recoveryOption}
+          <Link href="/pay/status">Check payment status with your PAY code</Link>
           <button
             type="button"
             className="pay-button pay-button--secondary"
@@ -1452,17 +1544,20 @@ export function PaymentForm({
           {selectionFields}
         </div>
       )}
-      <fieldset className="pay-panel" disabled={busy}>
+      <fieldset
+        className="pay-panel"
+        disabled={busy || cashLocked}
+        aria-describedby={!cash && p.allowHalfPayment === true ? "pay-balance-note" : undefined}
+      >
         <legend>
           {cash
             ? "Cash receipt"
-            : draft?.clientKey || !method || emptyOrder
+            : draft?.clientKey || !method || paymentCorrection
               ? "Payment details"
               : "Send your payment"}
         </legend>
         {cash ? (
           <>
-            {paymentCorrection && <p role="status">{paymentCorrection}</p>}
             <label>
               Payment method
               <select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
@@ -1485,6 +1580,13 @@ export function PaymentForm({
           </>
         ) : (
           <>
+            {p.allowHalfPayment === true && (
+              <p id="pay-balance-note">
+                You can’t settle a remaining balance by placing another order here. If you already
+                paid, bring your receipt to the council and confirm how to settle any balance before
+                sending more money.
+              </p>
+            )}
             {!method && (
               <p role="alert">
                 We couldn’t confirm the previous receiving account. Choose a payment method and
@@ -1492,7 +1594,6 @@ export function PaymentForm({
                 continuing. Don’t send money again.
               </p>
             )}
-            {!method && recoveryOption}
             {methods.length === 1 && method && !restored ? (
               <p className="pay-method-single">
                 Pay with <strong>{methods[0].label}</strong>
@@ -1505,6 +1606,7 @@ export function PaymentForm({
                       type="radio"
                       name="paymentMethod"
                       value={m.id}
+                      disabled={!!attempt}
                       checked={m.id === methodId}
                       onChange={() => setMethodId(m.id)}
                     />
@@ -1524,13 +1626,17 @@ export function PaymentForm({
               ) : (
                 <PayTo key={method.id} method={method} dueCents={dueCents} />
               ))}
-            {draftChecked && method && !paymentCorrection && p.instructions && (
+            {draftChecked && method && !attempt && !paymentCorrection && p.instructions && (
               <p className="pay-collection-instructions">{p.instructions}</p>
             )}
           </>
         )}
       </fieldset>
-      <fieldset className="pay-panel" disabled={busy}>
+      <fieldset
+        className="pay-panel"
+        disabled={busy || cashLocked}
+        key={cash ? "cash" : JSON.stringify([methodId, orderKey])}
+      >
         {!cash && <legend>Report your payment</legend>}
         <div className={cash ? "pay-grid" : "pay-grid pay-report-fields"}>
           <label>
@@ -1543,7 +1649,15 @@ export function PaymentForm({
               maxLength={100}
               autoComplete="off"
               {...describedField("transactionReference")}
-              defaultValue={fields.transactionReference}
+              readOnly={!!attempt}
+              defaultValue={
+                draft &&
+                method &&
+                draft.orderKey === orderKey &&
+                restoredMethodId(p, draft) === methodId
+                  ? fields.transactionReference
+                  : ""
+              }
             />
             {inlineError("transactionReference")}
           </label>
@@ -1558,12 +1672,12 @@ export function PaymentForm({
                 aria-describedby="pay-paid-help"
                 inputMode="decimal"
                 required
-                defaultValue={draftPaid ?? (!paymentCorrection ? amountDue : "")}
-                key={paidKey}
+                defaultValue={!paymentCorrection ? amountDue : ""}
+                key={paymentCorrection || orderKey}
                 onChange={() => setAmountErrors((old) => ({ ...old, paid: "" }))}
               />
               <small id="pay-paid-help">
-                {(paymentCorrection && !recoveringStock ? "Check your selection above." : "") ||
+                {(paymentCorrection ? "Check your selection above." : "") ||
                   amountErrors.paid ||
                   `Enter the cash you received from the payer. The amount due is ${money(dueCents)}.`}
               </small>
@@ -1578,16 +1692,14 @@ export function PaymentForm({
                 className="pay-static-value"
                 aria-labelledby="pay-paid-label"
                 aria-describedby={
-                  (paymentCorrection && !recoveringStock) || effectivePlan === "half"
-                    ? "pay-paid-help"
-                    : undefined
+                  paymentCorrection || effectivePlan === "half" ? "pay-paid-help" : undefined
                 }
               >
-                {!paymentCorrection || recoveringStock ? money(dueCents) : "—"}
+                {!paymentCorrection ? money(dueCents) : "—"}
               </output>
-              {((paymentCorrection && !recoveringStock) || effectivePlan === "half") && (
+              {(paymentCorrection || effectivePlan === "half") && (
                 <small id="pay-paid-help">
-                  {paymentCorrection && !recoveringStock
+                  {paymentCorrection
                     ? "Check your selection above."
                     : `Half payment (50% of ${money(fullDueCents)})`}
                 </small>
@@ -1595,13 +1707,7 @@ export function PaymentForm({
             </div>
           )}
         </div>
-        {!cash && (
-          <input
-            type="hidden"
-            name="paid"
-            value={!paymentCorrection || recoveringStock ? amountDue : ""}
-          />
-        )}
+        {!cash && <input type="hidden" name="paid" value={!paymentCorrection ? amountDue : ""} />}
         {!cash && (
           <label>
             Screenshot of your receipt
@@ -1651,7 +1757,7 @@ export function PaymentForm({
               )}
             </details>
             <label className="pay-check">
-              <input name="consent" type="checkbox" required disabled={busy} />
+              <input name="consent" type="checkbox" required disabled={busy || cashLocked} />
               {privacy.statement}
             </label>
           </>
@@ -1721,7 +1827,7 @@ export function PaymentForm({
       {error && (
         <PaymentErrorNotice key={error}>
           {error}
-          {!timeout && error !== PAYMENT_CONNECTION_ERROR && (
+          {!cash && !timeout && error !== PAYMENT_CONNECTION_ERROR && (
             <>
               {" "}
               For payment questions or corrections: {p.privacyContact}{" "}
@@ -1734,7 +1840,7 @@ export function PaymentForm({
         className="pay-button"
         type="submit"
         aria-describedby={!cash ? "pay-submit-note" : undefined}
-        disabled={busy || !draftChecked || !method || (hasSelectionBlocked && !recoveringStock)}
+        disabled={busy || cashLocked || !draftChecked || !method || hasSelectionBlocked}
       >
         {busy ? "Submitting…" : cash ? "Record cash payment" : "Submit payment"}
       </button>

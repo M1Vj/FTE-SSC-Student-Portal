@@ -1,13 +1,19 @@
 "use client";
 
-import { CLIENT_KEY, PAYMENT_LABELS, parsePaymentReference, type Payable } from "@/domain/payments";
+import {
+  CLIENT_KEY,
+  PAYMENT_LABELS,
+  parsePaymentReference,
+  type Payable,
+  type PaymentMethod,
+} from "@/domain/payments";
 
 export const PAYMENT_CONNECTION_ERROR =
   "We couldn't reach the server. Check your connection and try again.";
 export const PAYMENT_UPLOAD_TIMEOUT =
   "Upload is taking too long. Check your connection and try again; your details are kept.";
 export const PAYMENT_RETRY_GUIDANCE =
-  "Don't pay again. Keep the same student ID and transaction reference, then press Submit payment again. If we already received your proof, we'll show your original PAY code.";
+  "Don't pay again. Check for your original PAY code first. If you retry, use the same payment details and proof.";
 
 export type PaymentCartItem = {
   variantId: string;
@@ -18,7 +24,7 @@ export type PaymentCartItem = {
 
 export type PaymentDraft = {
   v: 1;
-  payableId?: string;
+  payableId: string;
   payableVersion?: number;
   clientKey?: string;
   options?: string[];
@@ -27,18 +33,37 @@ export type PaymentDraft = {
   contribution?: string;
   paymentPlan?: "full" | "half";
   methodId?: string;
+  receiverKey?: string;
+  orderKey?: string;
   fields: Record<string, string>;
-  paid?: string;
-  paidKey?: string;
+  totalCents?: number;
+  fullTotalCents?: number;
 };
 
 export const MAX_CART_LINES = 20;
 
-// The editor can change the account behind a method ID. A saved version binds
-// the choice to the original receiver without storing account details here.
+// A method ID alone cannot identify the account shown before an app switch.
+export function receiverKey(method?: PaymentMethod) {
+  if (!method) return "";
+  return JSON.stringify([
+    method.id,
+    method.kind,
+    method.label,
+    method.accountName,
+    method.accountNumber,
+    method.qrUrl,
+    method.instructions,
+  ]);
+}
+
 export function restoredMethodId(payable: Payable, draft: PaymentDraft): string {
   if (draft.payableId !== payable.id || draft.payableVersion !== payable.version) return "";
-  return payable.methods.find((m) => m.kind !== "cash" && m.id === draft.methodId)?.id ?? "";
+  const method = payable.methods.find((m) => m.kind !== "cash" && m.id === draft.methodId);
+  return method && receiverKey(method) === draft.receiverKey ? method.id : "";
+}
+
+export function orderLimit(payable: Payable) {
+  return Math.min(payable.maxQuantity, payable.perPayerLimit);
 }
 
 export function cartItemLabel(options: string[]): string {
@@ -73,7 +98,7 @@ export function maxAddableForVariant(
   if (!variant) return 0;
   const remaining = stock?.[variant.id] ?? variant.stock;
   const currentInCart = cart.find((item) => item.variantId === variantId)?.quantity ?? 0;
-  const remainingOrderCapacity = Math.max(0, payable.maxQuantity - cartTotalQuantity(cart));
+  const remainingOrderCapacity = Math.max(0, orderLimit(payable) - cartTotalQuantity(cart));
   const remainingVariantCapacity =
     remaining === null ? remainingOrderCapacity : Math.max(0, remaining - currentInCart);
   return Math.min(remainingOrderCapacity, remainingVariantCapacity);
@@ -108,11 +133,11 @@ export function addCartItem(
     const remaining = stock?.[variant.id] ?? variant.stock;
     const currentInCart = existingIndex === -1 ? 0 : cart[existingIndex]!.quantity;
     const totalCartQty = cartTotalQuantity(cart);
-    if (totalCartQty >= payable.maxQuantity) {
+    if (totalCartQty >= orderLimit(payable)) {
       return {
         ok: false,
         cart,
-        reason: `Max ${payable.maxQuantity} items per order reached.`,
+        reason: `Max ${orderLimit(payable)} items per order reached.`,
       };
     }
     if (remaining !== null && remaining - currentInCart <= 0) {
@@ -127,9 +152,9 @@ export function addCartItem(
       ok: false,
       cart,
       reason:
-        remaining !== null && remaining - currentInCart < payable.maxQuantity - totalCartQty
+        remaining !== null && remaining - currentInCart < orderLimit(payable) - totalCartQty
           ? `Only ${maxAddable} more left for this option.`
-          : `You can add up to ${maxAddable} more (max ${payable.maxQuantity} items per order).`,
+          : `You can add up to ${maxAddable} more (max ${orderLimit(payable)} items per order).`,
     };
   }
   const label = cartItemLabel(variant.options);
@@ -225,8 +250,8 @@ export function validateCart(
     }
     totalQty += item.quantity;
   }
-  if (totalQty > payable.maxQuantity) {
-    return `You can order up to ${payable.maxQuantity} items at a time. Remove or reduce items before paying.`;
+  if (totalQty > orderLimit(payable)) {
+    return `You can order up to ${orderLimit(payable)} items at a time. Remove or reduce items before paying.`;
   }
   return "";
 }
@@ -274,11 +299,17 @@ export function readDraft(slug: string): PaymentDraft | null {
     const parsed = JSON.parse(raw) as PaymentDraft;
     if (
       parsed?.v !== 1 ||
+      typeof parsed.payableId !== "string" ||
+      !parsed.payableId.trim() ||
       !parsed.fields ||
       typeof parsed.fields !== "object" ||
       Array.isArray(parsed.fields) ||
       Object.values(parsed.fields).some((value) => typeof value !== "string") ||
-      (parsed.options != null && !Array.isArray(parsed.options)) ||
+      (parsed.options != null &&
+        (!Array.isArray(parsed.options) ||
+          parsed.options.some((value) => typeof value !== "string"))) ||
+      (parsed.quantity != null && typeof parsed.quantity !== "number") ||
+      (parsed.contribution != null && typeof parsed.contribution !== "string") ||
       (parsed.clientKey != null &&
         (typeof parsed.clientKey !== "string" || !CLIENT_KEY.test(parsed.clientKey)))
     )

@@ -159,13 +159,9 @@ export function ClearanceWorkspace({
   const manualDirty = Boolean(
     manualEvidence || manualReason || manualConfirmed || manualBasis !== "Evidence reviewed",
   );
+  const resolutionDirty = Boolean(resolutionDraft?.reason || resolutionConfirmed);
   const draftDirty = Boolean(
-    manualDirty ||
-    revokeRole ||
-    revokeReason ||
-    revokeConfirmed ||
-    resolutionDraft?.reason ||
-    resolutionConfirmed,
+    manualDirty || revokeRole || revokeReason || revokeConfirmed || resolutionDirty,
   );
   const recoveryBlocked = busy || uncertainIds.size > 0;
   const dirty = draftDirty || recoveryBlocked;
@@ -182,7 +178,10 @@ export function ClearanceWorkspace({
     setRevokeConfirmed(false);
     setResolutionConfirmed(false);
   };
-  const closeManual = () => {
+  const manualSelect = useRef<HTMLSelectElement>(null);
+  const manualRow = useRef<HTMLLIElement | null>(null);
+  const closeManual = (restoreFocus = true) => {
+    manualRow.current = restoreFocus ? (manualSelect.current?.closest("li") ?? null) : null;
     setManualRequirement(null);
     setManualEvidence("");
     setManualReason("");
@@ -193,6 +192,32 @@ export function ClearanceWorkspace({
   const lock = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (manualRequirement !== null) {
+      manualSelect.current?.focus();
+      return;
+    }
+    const row = manualRow.current;
+    manualRow.current = null;
+    if (!row || (document.activeElement !== document.body && !row.contains(document.activeElement)))
+      return;
+    // Cancellation restores the trigger. A saved requirement no longer has one.
+    if (row.isConnected) (row.querySelector<HTMLButtonElement>("button:enabled") ?? row).focus();
+    else (heading.current ?? search.current)?.focus();
+  }, [manualRequirement]);
+  useEffect(() => {
+    if (
+      manualRequirement !== null &&
+      !busy &&
+      mustRefresh &&
+      error &&
+      (document.activeElement === document.body ||
+        manualSelect.current?.form?.contains(document.activeElement))
+    ) {
+      refreshButton.current?.focus();
+    }
+  }, [manualRequirement, busy, mustRefresh, error]);
   const visible = useMemo(() => filterClearanceQueue(items, query, filter), [items, query, filter]);
   const selected = visible.find((item) => item.id === selectedId);
   const select = (id: string, reveal = false) => {
@@ -211,7 +236,7 @@ export function ClearanceWorkspace({
       requestAnimationFrame(() => heading.current?.focus());
       return true;
     }
-    closeManual();
+    closeManual(false);
     setRevokeRole("");
     setRevokeReason("");
     setRevokeConfirmed(false);
@@ -445,6 +470,11 @@ export function ClearanceWorkspace({
   };
   const refresh = async () => {
     if (lock.current || !selected) return;
+    if (
+      resolutionDirty &&
+      !window.confirm("Discard the unsaved cancellation details if the status refresh succeeds?")
+    )
+      return;
     lock.current = true;
     setActivity("Checking current status…");
     resetApprovals();
@@ -498,10 +528,13 @@ export function ClearanceWorkspace({
           : "Current save status checked and refreshed. Review the current requirements before signing; no student was advanced automatically.",
       );
     } catch {
+      const message = uncertainIds.has(selectedId)
+        ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask an authorized officer to reconcile it; you can work on another student."
+        : "Status could not be refreshed. No new action was submitted.";
       setError(
-        uncertainIds.has(selectedId)
-          ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask an authorized officer to reconcile it; you can work on another student."
-          : "Status could not be refreshed. No new action was submitted.",
+        resolutionDraft?.reason
+          ? message + " Inspect the pending save again to recover your reason for the same request."
+          : message,
       );
     } finally {
       lock.current = false;
@@ -643,7 +676,7 @@ export function ClearanceWorkspace({
                     {selected.studentId} · {selected.program} · Year {selected.year}
                   </p>
                 </div>
-                <button type="button" disabled={busy} onClick={refresh}>
+                <button ref={refreshButton} type="button" disabled={busy} onClick={refresh}>
                   {uncertainIds.has(selectedId) ? "Check original save" : "Refresh status"}
                 </button>
                 {printHrefForCase &&
@@ -740,7 +773,7 @@ export function ClearanceWorkspace({
               <h4>Requirements</h4>
               <ul className="clearance-desk__requirements">
                 {selected.evaluation.requirements.map((requirement) => (
-                  <li key={requirement.id}>
+                  <li key={requirement.id} tabIndex={-1}>
                     <div>
                       <strong>{requirement.label}</strong>
                       <span
@@ -780,6 +813,7 @@ export function ClearanceWorkspace({
                         <button
                           type="button"
                           disabled={busy || mustRefresh || manualRequirement !== null}
+                          aria-label={`Verify off-system: ${requirement.label}`}
                           onClick={() => {
                             setManualRequirement(requirement.id);
                             setReviewed(false);
@@ -805,6 +839,7 @@ export function ClearanceWorkspace({
                         </p>
                         <label htmlFor="manual-basis">Verification basis</label>
                         <select
+                          ref={manualSelect}
                           id="manual-basis"
                           value={manualBasis}
                           disabled={busy || mustRefresh}

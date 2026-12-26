@@ -68,6 +68,29 @@ async function submitted(f: Awaited<ReturnType<typeof fixture>>, patch = {}) {
   return { receipt, excuse };
 }
 describe("excuse HTTP privacy and decision contracts", () => {
+  it("recovers only the original attempt with its event and student ID, without submitting again", async () => {
+    const f = await fixture();
+    const attempt = "a".repeat(43);
+    const { receipt } = await submitted(f, { attempt });
+    const check = (proof: string, studentId: string, ctx = f.ctx) =>
+      POST(
+        request({ action: "status", reference: "FTEATTEMPT1:" + proof, studentId, website: "" }),
+        ctx,
+      );
+    const response = await check(attempt, "E-01");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(receipt);
+    expect(JSON.stringify(receipt)).not.toMatch(/Private|Unable|E-01|aaaaaa/);
+    for (const wrong of [
+      await check("b".repeat(43), "E-01"),
+      await check(attempt, "E-02"),
+      await check(attempt, "E-01", (await fixture()).ctx),
+    ]) {
+      expect(wrong.status).toBe(400);
+      expect(await wrong.text()).not.toContain(receipt.reference);
+    }
+    expect(await listEventExcuses(f.event.id)).toHaveLength(1);
+  });
   it("requires corrections and a reason to re-decide, retaining history and recomputing attendance and fines", async () => {
     const f = await fixture();
     const { excuse } = await submitted(f);

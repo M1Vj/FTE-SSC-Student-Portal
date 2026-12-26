@@ -18,16 +18,14 @@ import Link from "./intent-link";
 import { ActionArrow } from "./action-arrow";
 import { ProjectImage } from "@/design-system/project-image";
 import type { AcademicTerm } from "@/domain/public-board";
-import type {
-  PublicProjectCard as TermProjectPublication,
-  PublicPublication as TermPublication,
-} from "@/domain/amount-masking";
+import type { PublicProjectCard } from "@/domain/amount-masking";
 import { PublicMoney } from "./public-money";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
 import { createProjectCarouselMotion } from "./project-carousel-motion";
 import "../../../styles/reference-projects-carousel.css";
 
+export type TermProjectPublication = PublicProjectCard & { coverSrc?: string };
 type Filter = "All" | TermProjectPublication["status"];
 const filters: readonly Filter[] = ["All", "Completed", "Ongoing", "Proposed"];
 export function carouselProjects(
@@ -121,7 +119,7 @@ export function infiniteCarouselSlots<T>(items: readonly T[]) {
 type ProjectCarouselCardProps = {
   project: TermProjectPublication;
   index: number;
-  term: Pick<AcademicTerm, "slug">;
+  term: Pick<AcademicTerm, "id" | "slug">;
   active: boolean;
   expanded: boolean;
   duplicate: boolean;
@@ -198,7 +196,7 @@ const ProjectCarouselCard = memo(function ProjectCarouselCard({
       {!sizing && (
         <div className="project-showcase-image card-image">
           <ProjectImage
-            slug={project.slug}
+            src={project.published && project.termId === term.id ? project.coverSrc : undefined}
             title={title}
             fill
             sizes="(max-width: 620px) 84vw, (max-width: 1200px) 55vw, 700px"
@@ -279,7 +277,7 @@ export function ReferenceProjectsCarousel({
   publication,
   term,
 }: {
-  publication: Pick<TermPublication, "projects">;
+  publication: { projects: readonly TermProjectPublication[] };
   term: AcademicTerm;
 }) {
   const settings = usePublicCopy();

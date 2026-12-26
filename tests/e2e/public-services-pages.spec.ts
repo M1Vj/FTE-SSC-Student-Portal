@@ -440,6 +440,10 @@ test("Given no, one and multiple registrations or no collections, enabled servic
     await expect(
       page.getByRole("heading", { name: "No attendance or excuse forms open", exact: true }),
     ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Attendance and excuses", exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Check attendance or excuse status", exact: true }).first(),
+    ).toHaveAttribute("href", /\?mode=registration$/);
     const payables: Payable[] = (await (await admin.request.get("/api/admin/payments")).json())
       .payables;
     for (const payable of payables.filter((item) => item.status === "open")) {

@@ -281,6 +281,10 @@ function PrivateClearancePrint({
         </nav>
         <h1>Private clearance print preview</h1>
         <p>
+          To continue with this student, close this preview and return to the original tab. If you
+          use Back to clearance desk here, select the student again.
+        </p>
+        <p>
           This is a draft for authorized internal review, not an issued clearance. Nothing is signed
           or changed here. Use Refresh and print instead of the browser’s print shortcut.
         </p>

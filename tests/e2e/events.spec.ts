@@ -9,7 +9,6 @@ test("event slideshow loops and keeps the active article linked", async ({ page 
   await page.goto(`/?term=${term}`);
   const hero = page.locator("[data-event-hero]");
   await expect(hero).toHaveAttribute("data-in-view", "true");
-  // The no-chrome carousel contract exposes automatic rotation state without a toggle control.
   await expect(hero).toHaveAttribute("data-rotating", "true");
   await expect(hero.locator("#eventTitle")).toHaveText("Future Teachers’ Learning Day");
   await page.clock.fastForward(titleSwitchDelayMs);
@@ -22,9 +21,7 @@ test("event slideshow loops and keeps the active article linked", async ({ page 
   await expect(hero.locator("#eventTitle")).toHaveText("Peer Mentors Workshop");
   await page.clock.fastForward(titleSwitchDelayMs);
   await expect(hero.locator("#eventTitle")).toHaveText("Future Teachers’ Learning Day");
-  // No pause/play chrome (residual r33): rotation stays automatic; arrows keep the active article linked.
-  await expect(hero.getByRole("button", { name: "Pause slideshow" })).toHaveCount(0);
-  await expect(hero.getByRole("button", { name: "Play slideshow" })).toHaveCount(0);
+  await expect(hero.getByRole("button", { name: /Pause featured events/ })).toBeVisible();
   await expect(hero).toHaveAttribute("data-rotating", "true");
   await hero.getByRole("button", { name: "Next event" }).click();
   await page.clock.runFor(900);
@@ -36,18 +33,19 @@ test("event slideshow loops and keeps the active article linked", async ({ page 
   await hero.getByRole("button", { name: "Previous event" }).click();
   await page.clock.runFor(900);
   await expect(hero.locator("#eventTitle")).toHaveText("Future Teachers’ Learning Day");
-  // No slideshow toggle chrome (owner batch 1): manual control is arrows + counter.
-  await expect(hero.locator("[data-slideshow-toggle]")).toHaveCount(0);
   await expect(hero.getByRole("button", { name: "Next event" })).toBeVisible();
-  // Hover/focus pause: manual navigation leaves focus inside the card, so rotation
-  // rests until focus and pointer leave.
+  // Leaving a manually selected story must not restart rotation.
   await expect(hero).toHaveAttribute("data-rotating", "false");
+  await page.mouse.move(10, 10);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.clock.fastForward(titleSwitchDelayMs);
+  await expect(hero.locator("#eventTitle")).toHaveText("Future Teachers’ Learning Day");
+  await hero.getByRole("button", { name: /Resume featured events/ }).click();
   await page.mouse.move(10, 10);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await expect(hero).toHaveAttribute("data-rotating", "true");
   await page.clock.fastForward(titleSwitchDelayMs);
   await expect(hero.locator("#eventTitle")).toHaveText("Reading Corners Open House");
-  // No slideshow toggle chrome (owner batch 1): position counter persists as manual context.
   await expect(hero.locator(".event-hero-position")).toContainText("/");
   await expect(hero.getByRole("button", { name: "Previous event" })).toBeVisible();
   // Hover/focus pause: focusing the story link pauses rotation; leaving restores it.
@@ -84,7 +82,8 @@ test("a canceled event swipe keeps the current story selected", async ({ page })
         touchPoints: [{ x: start.x - 82, y: start.y }],
       });
       await expect(stage).toHaveAttribute("data-dragging", "true");
-      await expect(stage).not.toHaveCSS("--drag-x", "0px");
+      await expect(stage).toHaveCSS("--drag-x", "0px");
+      await expect(stage).toHaveCSS("--card-drag-x", "0px");
     };
 
     await moveAcrossStage();
@@ -121,8 +120,13 @@ test("event slideshow pauses on its outer keyboard surface", async ({ page }) =>
   await expect(hero).toBeFocused();
   await expect(hero).toHaveAttribute("data-rotating", "false");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await expect(hero).toHaveAttribute("data-rotating", "true");
+  await expect(hero).toHaveAttribute("data-rotating", "false");
   const manualTitle = await hero.locator("#eventTitle").textContent();
+  await page.clock.fastForward(titleSwitchDelayMs);
+  await expect(hero.locator("#eventTitle")).toHaveText(manualTitle!);
+  await hero.getByRole("button", { name: /Resume featured events/ }).press("Enter");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(hero).toHaveAttribute("data-rotating", "true");
   await page.clock.fastForward(titleSwitchDelayMs);
   await expect(hero.locator("#eventTitle")).not.toHaveText(manualTitle!);
 });
@@ -156,7 +160,6 @@ test("event slideshow pauses offscreen and resumes when visible", async ({ page 
   await page.goto(`/?term=${term}`);
   const hero = page.locator("[data-event-hero]");
   await expect(hero).toHaveAttribute("data-in-view", "true");
-  // The no-chrome carousel contract exposes automatic rotation state without a toggle control.
   await expect(hero).toHaveAttribute("data-rotating", "true");
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
@@ -178,9 +181,8 @@ test("reduced motion keeps event imagery still without disabling navigation", as
   await page.goto(`/?term=${term}`);
   const hero = page.locator("[data-event-hero]");
   await expect(hero).toHaveAttribute("data-rotating", "false");
-  // Reduced motion keeps the manual arrows available without adding toggle chrome.
   await expect(hero.getByRole("button", { name: "Next event" })).toBeEnabled();
-  // Round 40 ruling: no disabled slideshow-status indicator (toggle-chrome by another name; unit pin tests/events.test.ts:30) — static reduced-motion state is conveyed via data-rotating/data-motion-visible.
+  await expect(hero.locator(".event-hero-position")).toBeHidden();
   await expect(hero).toHaveAttribute("data-motion-visible", "false");
   await hero.getByRole("button", { name: "Next event" }).click();
   await expect(hero.locator("#eventTitle")).toHaveText("Reading Corners Open House");
@@ -243,7 +245,10 @@ test("event articles and index preserve semester boundaries", async ({
   await page.goto("/?term=ay-2025-2026-midyear");
   await expect(page.locator("#hero")).toHaveAttribute("data-events", "off");
   await expect(page.locator("#hero .home-hero-emblem")).toBeVisible();
-  // A9 (round 3 lane A): the solo hero carries the headline + emblem, no links.
+  await expect(page.locator("#hero").getByRole("link", { name: "All events" })).toHaveAttribute(
+    "href",
+    "/events?term=ay-2025-2026-midyear",
+  );
   await expect(page.locator("#hero-title")).toBeVisible();
   const missing = await request.get("/events/not-an-event");
   expect(missing.status()).toBe(404);

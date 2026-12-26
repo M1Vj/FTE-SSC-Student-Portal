@@ -317,6 +317,7 @@ function clearErrorsForPatch(errors: FieldErrors, patch: Partial<EditorDraft>): 
 
 export function ProjectEditorClient({
   project,
+  termId = null,
   source,
   committees,
   expenses,
@@ -328,6 +329,7 @@ export function ProjectEditorClient({
   publicPageReady = true,
 }: {
   project: ProjectHeading;
+  termId?: string | null;
   source: EditorSource;
   committees: readonly string[];
   expenses: readonly ExpenseOption[];
@@ -1328,6 +1330,8 @@ export function ProjectEditorClient({
                     <PhotosSection draft={draft} projectName={project.name} coverSrc={coverSrc} />
                   </fieldset>
                   <DocumentsSection
+                    projectId={project.id}
+                    termId={termId}
                     projectSlug={project.slug}
                     allowCorrections={allowCorrections}
                     removalLocked={publicLocked}

@@ -2,7 +2,7 @@ import type { TourDef } from "../help-entry";
 
 export const tour: TourDef = {
   page: "dashboard",
-  version: 2,
+  version: 3,
   steps: [
     {
       target: "[data-tour='dashboard-welcome']",
@@ -12,7 +12,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='dashboard-todo']",
       title: "To do",
-      body: "Up to six urgent tasks appear here. Open one to act on it.",
+      body: "This list covers up to six tasks in sections you can use. Open an item to review it.",
     },
     {
       target: "[data-tour='dashboard-spending']",
@@ -22,7 +22,7 @@ export const tour: TourDef = {
     {
       target: "[data-tour='dashboard-activity']",
       title: "Recent activity",
-      body: "Select View all to see up to 50 recent changes you have access to.",
+      body: "This feed groups changes across terms. When available, View all shows up to 50 actions you can see from the latest 200.",
     },
     {
       target: "[data-tour='nav-current']",

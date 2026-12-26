@@ -27,7 +27,7 @@ const reads = vi.hoisted(() => ({
         docDate: "2026-05-01",
       },
     ]),
-    getCurrentTerm: vi.fn(async () => ({ academicYear: "2031-2032", semester: "Midyear" })),
+    getCurrentTerm: vi.fn(async () => ({ id: "midyear", academicYear: "2031-2032", semester: "Midyear" })),
   },
 }));
 vi.mock("server-only", () => ({}));
@@ -195,15 +195,18 @@ describe("dashboard activity isolation", () => {
 
   it("does not handle a failed term lookup as an audit failure", async () => {
     reads.store.getCurrentTerm.mockRejectedValueOnce(new Error("term lookup failed"));
-    await expect(Dashboard()).rejects.toThrow("term lookup failed");
+    const html = renderToStaticMarkup(await Dashboard());
+    expect(html).toContain("Current term unavailable");
+    expect(html).toContain("No recent activity to show you.");
+    expect(html).not.toMatch(/term lookup failed|Recent activity is temporarily unavailable/);
+    expect(reads.store.listRecords).not.toHaveBeenCalled();
   });
 
   it("still filters a delayed activity response before sending it to the client", async () => {
     const pending = Promise.withResolvers<unknown[]>();
     reads.store.listAudit.mockReturnValueOnce(pending.promise);
     const page = Dashboard();
-    await Promise.resolve();
-    expect(reads.store.listRecords).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(reads.store.listRecords).toHaveBeenCalledWith("midyear"));
     expect(reads.store.listAudit).toHaveBeenCalledExactlyOnceWith(200);
     const entry = {
       id: "audit-1",
@@ -211,6 +214,7 @@ describe("dashboard activity isolation", () => {
       entityType: "official_record",
       actor: "private@example.test",
       entityId: "REC-1",
+      after: { title: "Audited minutes" },
       occurredAt: "2026-05-01T00:00:00Z",
     };
     pending.resolve([
@@ -224,7 +228,8 @@ describe("dashboard activity isolation", () => {
       },
     ]);
     const serialized = JSON.stringify(await page);
-    expect(serialized).toContain("Someone added Minutes awaiting review");
+    expect(serialized).toContain("Someone added Audited minutes");
+    expect(serialized).not.toContain("Someone added Minutes awaiting review");
     expect(serialized).not.toMatch(/private@example|secret|account.invite/);
   });
 });

@@ -1528,6 +1528,36 @@ export class SandboxAdminStore implements AdminStore {
     const checked = parseCreateProject(input);
     if (!checked.ok) return validationFailure("Project input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
+    const termId = state.termData?.activeTermId ?? CURRENT_TERM_ID;
+    if (creationTermConflict(ctx, termId))
+      return fail(
+        "conflict",
+        "The academic term changed. Check Projects before starting another draft.",
+      );
+    const prefix = /^project:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    if (prefix) {
+      const prior = state.audit.find(
+        (entry) => entry.action === "project.create" && entry.requestId.startsWith(prefix),
+      );
+      if (prior) {
+        const current = prior.entityId && findProject(state, prior.entityId);
+        const latest = state.audit.findLast(
+          (entry) => entry.action === "project.create" && entry.entityId === prior.entityId,
+        );
+        if (
+          !current ||
+          latest !== prior ||
+          prior.requestId !== ctx.requestId ||
+          prior.actor !== ctx.actor ||
+          prior.termId !== termId
+        )
+          return fail(
+            "conflict",
+            "This request already created a project. Check Projects before starting another draft.",
+          );
+        return ok(this.mode, makeAdminProject(current, state.projectDetails[current.id] ?? {}));
+      }
+    }
     const slug = uniqueSlug(checked.value.name, checked.value.slug, state.projects);
     const year = new Date().toLocaleString("en-CA", { timeZone: "Asia/Manila", year: "numeric" });
     const next =
@@ -1665,6 +1695,11 @@ export class SandboxAdminStore implements AdminStore {
       ...structuredClone(updated),
       updatedAt: readEntityVersion("project", updated.id) ?? undefined,
     });
+  }
+
+  async getExpenseByReceipt(termId: string, receipt: string) {
+    const rows = await this.listExpenses(true, termId);
+    return rows.find((row) => row.receipt === receipt) ?? null;
   }
 
   async listExpenses(includeVoided = true, termId?: string): Promise<readonly AdminExpense[]> {
@@ -1820,6 +1855,8 @@ export class SandboxAdminStore implements AdminStore {
     if (!checkedReceipt.ok)
       return validationFailure("Receipt number is invalid.", checkedReceipt.fieldErrors);
     const state = getCurrentTermState();
+    if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== state.termData?.activeTermId)
+      return fail("conflict", "The academic term changed. The expense was not published.");
     const index = state.expenses.findIndex((expense) => expense.receipt === checkedReceipt.value);
     if (index < 0) return fail("not_found", "Expense was not found.");
     const current = state.expenses[index];

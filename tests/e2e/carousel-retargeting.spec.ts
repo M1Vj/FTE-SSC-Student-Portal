@@ -247,15 +247,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             button.click();
           });
           requestAnimationFrame(() => {
-            const animation = track.getAnimations().find((a) => a.constructor === Animation)!;
+            const animation = track.getAnimations().find((a) => a.constructor === Animation);
             const cards = [...rail.querySelectorAll<HTMLElement>("article")].flatMap((card) =>
               card.getAnimations().filter((a) => a.constructor === Animation),
             );
             resolve({
               before,
               first: x(),
-              elapsed: animation.currentTime as number | null,
-              shared: cards.every((card) => card.startTime === animation.startTime),
+              elapsed: animation ? Number(animation.currentTime) : null,
+              shared: cards.every((card) => card.startTime === animation?.startTime),
               animatedCards: cards.length,
             });
           });
@@ -267,9 +267,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
     for (const result of results) {
       expect(result.first).toBeLessThan(result.before);
-      expect(result.elapsed).toBeGreaterThan(0);
-      expect(result.shared).toBe(true);
-      expect(result.animatedCards).toBeGreaterThan(0);
+      if (reducedMotion === "reduce") {
+        expect(result.elapsed).toBeNull();
+        expect(result.animatedCards).toBe(0);
+      } else {
+        expect(result.elapsed).toBeGreaterThan(0);
+        expect(result.shared).toBe(true);
+        expect(result.animatedCards).toBeGreaterThan(0);
+      }
     }
     await expect(page.locator("#projectRail")).toHaveAttribute("data-step", "2");
   });

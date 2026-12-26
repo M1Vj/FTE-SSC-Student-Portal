@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type {
   DeletionApproval,
   DeletionReconciliationDisposition,
@@ -10,14 +10,39 @@ import {
   listDeletionApprovals,
   reconcileDeletionAction,
 } from "@/server/admin/actions/deletion-approvals";
-import { Button, LoadError, RefreshingIndicator, Surface } from "../ui";
-import { ApprovalCard, approvalHeadingId, type ApprovalOperation } from "./approval-card";
+import { Button, LoadError, RefreshingIndicator, SelectField, Surface, TextField } from "../ui";
+import {
+  ApprovalCard,
+  approvalHeadingId,
+  capturedTermId,
+  targetKind,
+  type ApprovalOperation,
+} from "./approval-card";
 import { ApprovalDecisionDialog } from "./approval-decision-dialog";
 import { ApprovalReconciliationDialog } from "./approval-reconciliation-dialog";
 import styles from "./approvals.module.css";
 
 type Selection = { request: DeletionApproval; decision: ApprovalOperation; instance: number };
 type Feedback = { tone: "success" | "warning" | "error"; message: string };
+
+function matchesQuery(request: DeletionApproval, query: string) {
+  if (!query) return true;
+  const { target } = request;
+  return [
+    request.id,
+    target.label,
+    targetKind(target),
+    target.id,
+    capturedTermId(request),
+    target.kind === "uploaded-document" ? target.parent.id : undefined,
+    request.requestedBy,
+    request.reason,
+    request.reviewedBy,
+    request.reviewNote,
+    request.reconciliation?.by,
+    request.reconciliation?.note,
+  ].some((field) => field?.toLowerCase().includes(query));
+}
 
 async function readCurrentRequests() {
   try {
@@ -44,10 +69,23 @@ export function ApprovalsClient({
   const feedbackPanel = useRef<HTMLDivElement>(null);
   const focusOnClose = useRef<{ requestId: string; tone: Feedback["tone"] } | null>(null);
 
-  const waiting = requests?.filter(({ status }) => status === "pending" || status === "processing");
-  const reviewed = requests?.filter(
-    ({ status }) => status !== "pending" && status !== "processing",
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const searchId = useId();
+  const query = search.trim().toLowerCase();
+  const filtering = Boolean(query || statusFilter || typeFilter);
+  const types = new Set(requests?.map(({ target }) => targetKind(target)));
+  if (typeFilter) types.add(typeFilter);
+  const visible = requests?.filter(
+    (request) =>
+      (!statusFilter || request.status === statusFilter) &&
+      (!typeFilter || targetKind(request.target) === typeFilter) &&
+      matchesQuery(request, query),
   );
+  const waiting = visible?.filter(({ status }) => status === "pending" || status === "processing");
+  const processing = waiting?.filter(({ status }) => status === "processing").length ?? 0;
+  const reviewed = visible?.filter(({ status }) => status !== "pending" && status !== "processing");
 
   async function refresh() {
     if (inFlight.current) return;
@@ -62,7 +100,12 @@ export function ApprovalsClient({
 
   function openDecision(request: DeletionApproval, decision: ApprovalOperation) {
     if (inFlight.current) return;
-    if (decision === "reconcile" ? !request.canReconcile : request.status !== "pending") return;
+    if (
+      decision === "reconcile"
+        ? request.status !== "processing" || !request.canReconcile
+        : request.status !== "pending"
+    )
+      return;
     focusOnClose.current = null;
     setDialogError(null);
     setSelection((current) => ({ request, decision, instance: (current?.instance ?? 0) + 1 }));
@@ -80,7 +123,7 @@ export function ApprovalsClient({
       completed.tone !== "success"
         ? feedbackPanel.current
         : document.getElementById(approvalHeadingId(completed.requestId));
-    const focusTarget = target ?? refreshButton.current;
+    const focusTarget = target ?? feedbackPanel.current ?? refreshButton.current;
     focusTarget?.scrollIntoView({ block: "nearest" });
     return focusTarget;
   }
@@ -176,11 +219,66 @@ export function ApprovalsClient({
       >
         {feedback?.message}
       </div>
-      {waiting && reviewed ? (
+      {requests && waiting && reviewed ? (
         <>
+          <div className={styles.filters} role="search" aria-label="Approval requests">
+            <TextField
+              id={searchId}
+              label="Search requests"
+              type="search"
+              autoComplete="off"
+              placeholder="Title, ID, term, person or note"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <SelectField
+              label="Request status"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="processing">Processing</option>
+              <option value="approved">Approved</option>
+              <option value="declined">Declined</option>
+              <option value="failed">Failed</option>
+              <option value="reconciled">Reconciled</option>
+            </SelectField>
+            <SelectField
+              label="Item type"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+            >
+              <option value="">All types</option>
+              {[...types].sort().map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </SelectField>
+            <Button
+              variant="secondary"
+              disabled={!filtering && !search}
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("");
+                setTypeFilter("");
+                document.getElementById(searchId)?.focus();
+              }}
+            >
+              Clear filters
+            </Button>
+          </div>
+          <p className={styles.processing} role="status" aria-atomic="true">
+            Showing {waiting.length + reviewed.length} of {requests.length} requests ·{" "}
+            {waiting.length - processing} pending · {processing} processing · {reviewed.length}{" "}
+            reviewed
+          </p>
           <Surface header={{ title: "Pending requests" }}>
             {waiting.length === 0 ? (
-              <p className={styles.empty}>No pending requests</p>
+              <p className={styles.empty}>
+                {filtering ? "No pending requests match these filters." : "No pending requests"}
+              </p>
             ) : (
               <ul className={styles.list} role="list">
                 {waiting.map((request) => (
@@ -197,7 +295,9 @@ export function ApprovalsClient({
           </Surface>
           <Surface header={{ title: "Reviewed requests" }}>
             {reviewed.length === 0 ? (
-              <p className={styles.empty}>No reviewed requests</p>
+              <p className={styles.empty}>
+                {filtering ? "No reviewed requests match these filters." : "No reviewed requests"}
+              </p>
             ) : (
               <ul className={styles.list} role="list">
                 {reviewed.map((request) => (

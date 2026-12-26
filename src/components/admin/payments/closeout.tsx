@@ -578,21 +578,37 @@ export function Closeout({
             }
             if (
               current.version !== data.version ||
+              current.payable.version !== data.payable.version ||
               current.verifiedCents !== verified ||
-              current.remittedCents !== turned
+              current.remittedCents !== turned ||
+              current.varianceCents !== difference ||
+              difference !== verified - turned
             )
               return {
                 ok: false,
                 error:
                   "The collection changed. Review the updated totals and reason before confirming again.",
               };
-            await collectionAction(payableId, data.version, "close", { reason });
+            await collectionAction(payableId, data.version, "close", {
+              reason,
+              expectedPayableVersion: data.payable.version,
+              expectedVerifiedCents: verified,
+              expectedRemittedCents: turned,
+            });
             setClosing(false);
             setSavedNotice((await reload(data.version + 1)) ? "" : "Collection closed out.");
             announce("Collection closed out.");
             onClosed();
             return { ok: true };
           } catch (e) {
+            // A correction may have landed after the preflight. Refresh the
+            // summary for review, keeping the reason and never replaying a POST.
+            const latest = await reload();
+            if (latest?.payable.closedOutAt) {
+              setClosing(false);
+              announce("Collection already closed.");
+              onClosed();
+            }
             return { ok: false, error: e instanceof Error ? e.message : "Couldn't close out." };
           } finally {
             setBusy(false);

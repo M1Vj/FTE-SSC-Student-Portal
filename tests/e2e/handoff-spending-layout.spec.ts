@@ -332,6 +332,7 @@ for (const input of ["wheel", "PageDown"] as const) {
     await page.goto("/?term=ay-2026-2027-first-semester#funds");
     const funds = page.locator("#funds");
     const category = funds.locator(".folder-toggle[data-funds-category]").first();
+    await funds.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
     await category.scrollIntoViewIfNeeded();
     await category.click();
     await expect(funds).toHaveAttribute("data-funds-category-journey", "active");
@@ -344,7 +345,7 @@ for (const input of ["wheel", "PageDown"] as const) {
   });
 }
 
-test("category selection previews Documents and returns to the saved scroll position", async ({
+test("opted-in category selection previews Documents and returns to the saved scroll position", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "Journey timing runs in Chromium.");
@@ -353,6 +354,7 @@ test("category selection previews Documents and returns to the saved scroll posi
   await page.goto("/?term=ay-2026-2027-first-semester#funds");
   const funds = page.locator("#funds");
   const allocation = funds.locator(".funds-explorer-allocation");
+  await funds.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
   await allocation.scrollIntoViewIfNeeded();
   const startScrollY = await page.evaluate(() => window.scrollY);
   const category = expectedCategories.includes("Student support")
@@ -411,6 +413,7 @@ test("Escape cancels the category preview and returns to spending", async ({ pag
   await page.goto("/?term=ay-2026-2027-first-semester#funds");
   const funds = page.locator("#funds");
   const option = funds.locator('.folder-toggle[data-funds-category="Student support"]');
+  await funds.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
   await option.scrollIntoViewIfNeeded();
   await option.evaluate((element) => {
     element.addEventListener(

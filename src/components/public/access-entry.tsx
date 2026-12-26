@@ -3,9 +3,16 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { login } from "../../../app/(site)/(public)/access/actions";
 
-function displayLoginMessage(message: string, emailConfigured: boolean): string {
-  if (message === "Check your email and password.") {
-    return emailConfigured ? message : "Check your email or username and password.";
+function displayLoginMessage(message: string, emailConfigured: boolean) {
+  if (message === "Sign-in could not be confirmed. Check your details or try again later.") {
+    const hint = emailConfigured
+      ? "Check your email and password."
+      : "Check your email or username and password.";
+    return (
+      <>
+        <span>{hint}</span> If they’re correct, try again later.
+      </>
+    );
   }
   if (message === "Too many attempts. Wait a minute and try again.") {
     return "Too many attempts. Wait a minute, then try again.";
@@ -40,7 +47,7 @@ export function AccessEntry({
   const submittingRef = useRef(false);
 
   const serverMessage = displayLoginMessage(message, emailConfigured);
-  const showMessage = showServerMessage && !pending && serverMessage.length > 0;
+  const showMessage = showServerMessage && !pending && message.length > 0;
 
   useEffect(() => {
     if (!pending) submittingRef.current = false;

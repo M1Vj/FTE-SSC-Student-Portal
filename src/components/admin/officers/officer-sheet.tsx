@@ -65,6 +65,7 @@ export function OfficerSheet({
   const [editOfficer, setEditOfficer] = useState<AdminOfficer | null>(null);
   const [editDirty, setEditDirty] = useState(false);
   const [editPending, setEditPending] = useState(false);
+  const [editNeedsReview, setEditNeedsReview] = useState(false);
   const [statusReason, setStatusReason] = useState("");
   const [statusPending, setStatusPending] = useState(false);
   const [quickPending, setQuickPending] = useState(false);
@@ -158,6 +159,7 @@ export function OfficerSheet({
             positions={positions}
             onDirtyChange={setEditDirty}
             onPendingChange={setEditPending}
+            onReviewChange={setEditNeedsReview}
             onSaved={(updated) => {
               setSavedOfficer(updated);
               setEditDirty(false);
@@ -187,6 +189,7 @@ export function OfficerSheet({
               form="officer-editor-form"
               variant="primary"
               loading={editPending}
+              disabled={editNeedsReview}
               aria-label="Save changes"
             >
               Save changes

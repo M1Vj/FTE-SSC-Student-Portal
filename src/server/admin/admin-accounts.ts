@@ -44,6 +44,8 @@ const OFFICER_SESSION_COOKIE = "fte-local-admin";
 const OFFICER_SECURE_SESSION_COOKIE = "__Host-fte-local-admin";
 export const OFFICER_SETUP_EXPIRED_MESSAGE =
   "This link has expired. Ask a council admin for a new one.";
+export const OFFICER_SETUP_UNAVAILABLE_MESSAGE =
+  "Setup is unavailable. Try again later using the same link.";
 const OFFICER_GENERIC_CONFLICT = "An admin account with this email already exists.";
 
 export type OfficerAccountPublic = {
@@ -52,8 +54,9 @@ export type OfficerAccountPublic = {
   officerId: string | null;
   sections: AdminSection[];
   active: boolean;
-  /** Lifecycle state (DAL3c #16): off when deactivated, invited when a setup link is pending, active otherwise. */
-  state: "invited" | "active" | "off";
+  /** An enabled account without a password or usable invitation still needs setup. */
+  state: "invited" | "setup_required" | "active" | "off";
+  version: number;
   /** Server-supplied setup-link expiry (DAL3c #16); null once setup completes. */
   inviteExpiresAt: string | null;
   sessionEpoch: number;
@@ -160,7 +163,7 @@ function accountState(
   ) {
     return "invited";
   }
-  return "active";
+  return stored.passwordHash ? "active" : "setup_required";
 }
 
 function toPublic(stored: StoredOfficerAccount, now = Date.now()): OfficerAccountPublic {
@@ -171,6 +174,7 @@ function toPublic(stored: StoredOfficerAccount, now = Date.now()): OfficerAccoun
     sections: [...stored.sections],
     active: stored.active,
     state: accountState(stored, now),
+    version: stored.version,
     inviteExpiresAt:
       stored.setupTokenHash !== null && stored.setupExpiresAt !== null
         ? stored.setupExpiresAt
@@ -318,10 +322,24 @@ async function findStoredByEmail(email: string): Promise<StoredOfficerAccount | 
   );
   if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return undefined;
   if (result.data.length === 0) return null;
-  return parseStoredRow(result.data[0]) ?? undefined;
+  const row = result.data[0];
+  const stored = parseStoredRow(row);
+  if (
+    !stored ||
+    stored.email !== normalized ||
+    typeof row.active !== "boolean" ||
+    !Number.isSafeInteger(row.session_epoch) ||
+    row.session_epoch < 1 ||
+    (row.password_hash !== null &&
+      (!stored.passwordHash || !/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(stored.passwordHash)))
+  )
+    return undefined;
+  return stored;
 }
 
-async function findStoredBySetupHash(hash: string): Promise<StoredOfficerAccount | null> {
+async function findStoredBySetupHash(
+  hash: string,
+): Promise<StoredOfficerAccount | null | undefined> {
   if (!isLive()) {
     for (const stored of sandboxAccounts().values()) {
       if (
@@ -339,8 +357,19 @@ async function findStoredBySetupHash(hash: string): Promise<StoredOfficerAccount
     `admin_accounts?setup_token_hash=eq.${hash}&council_id=eq.${COUNCIL_ID}&select=*&limit=1`,
     "GET",
   );
-  if (!result.ok || !Array.isArray(result.data) || result.data.length !== 1) return null;
-  return parseStoredRow(result.data[0]);
+  if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return undefined;
+  if (result.data.length === 0) return null;
+  const row = result.data[0];
+  const stored = parseStoredRow(row);
+  if (
+    !stored ||
+    typeof row.active !== "boolean" ||
+    stored.setupTokenHash !== hash ||
+    !stored.setupExpiresAt ||
+    !Number.isFinite(Date.parse(stored.setupExpiresAt))
+  )
+    return undefined;
+  return stored;
 }
 
 async function readStoredById(id: string): Promise<StoredOfficerAccount | null | undefined> {
@@ -439,7 +468,7 @@ async function rpcSaveAccount(
   return { status: "ok", stored: saved };
 }
 
-// Keep the public sandbox version distinct even for simultaneous writes or clock rollback.
+// Keep sandbox audit timestamps ordered even for simultaneous writes or clock rollback.
 function nextSandboxStamp(previous: string): string {
   return new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString();
 }
@@ -561,7 +590,7 @@ export async function listAdminAccounts(): Promise<readonly OfficerAccountPublic
   const accounts: OfficerAccountPublic[] = [];
   for (const row of result.data) {
     const stored = parseStoredRow(row);
-    if (!stored) {
+    if (!stored || !stored.version) {
       throw new Error("Officer accounts are unavailable. Contact the administrator.");
     }
     accounts.push(toPublic(stored));
@@ -750,15 +779,17 @@ async function inviteEmailStatus(email: string, setupUrl: string): Promise<Email
   }
 }
 
+type AccountMutationCtx = MutationCtx & { expectedVersion?: number };
+
 export async function updateAdminAccess(
   id: string,
   input: UpdateAdminAccessInput,
-  ctx: MutationCtx,
+  ctx: AccountMutationCtx,
 ): Promise<AdminResult<OfficerAccountPublic>> {
   const checked = parseUpdateAdminAccessInput(input);
   if (!checked.ok) return fail("invalid_input", "Access input is invalid.", checked.fieldErrors);
-  const expected = ctx.expectedUpdatedAt;
-  if (typeof expected !== "string" || !expected.trim())
+  const expected = ctx.expectedVersion;
+  if (!expected || !Number.isSafeInteger(expected) || expected < 1)
     return fail("conflict", "Reload and review this account before saving.");
   // A submitted stale form must never overwrite a newer row. Only an
   // already-reviewed revocation can follow a concurrent writer. In the
@@ -766,7 +797,7 @@ export async function updateAdminAccess(
   const live = isLive();
   const queued = live ? undefined : sandboxAccounts().get(id);
   const queuedRevocation =
-    checked.value.active === false && queued?.active && queued.updatedAt === expected;
+    checked.value.active === false && queued?.active && queued.version === expected;
   const attemptAccess = async (
     retry: boolean,
   ): Promise<AdminResult<OfficerAccountPublic> | "retry"> => {
@@ -774,7 +805,7 @@ export async function updateAdminAccess(
     if (fresh === undefined)
       return fail("upstream_error", "Account lookup is unavailable. Reload and review.");
     if (!fresh) return fail("not_found", "Admin account was not found.");
-    const changed = fresh.updatedAt !== expected;
+    const changed = fresh.version !== expected;
     if (changed && !retry && !queuedRevocation)
       return fail("conflict", "Someone changed this account. Reload and review.");
     const turningOff = checked.value.active === false && fresh.active;
@@ -836,11 +867,11 @@ export async function updateAdminAccess(
 
 export async function resendInvite(
   id: string,
-  ctx: MutationCtx,
+  ctx: AccountMutationCtx,
 ): Promise<
   AdminResult<{ account: OfficerAccountPublic; setupUrl: string; emailStatus: EmailStatus }>
 > {
-  if (typeof ctx.expectedUpdatedAt !== "string" || !ctx.expectedUpdatedAt.trim())
+  if (!ctx.expectedVersion || !Number.isSafeInteger(ctx.expectedVersion) || ctx.expectedVersion < 1)
     return fail("conflict", "Reload and review this account before resending.");
   // A resend requires enabled access and never retries past a version conflict, so a concurrent
   // access-off always wins. Sandbox serializes on the mutation queue; live
@@ -853,7 +884,7 @@ export async function resendInvite(
     if (stored === undefined)
       return fail("upstream_error", "Account lookup is unavailable. Reload and review.");
     if (!stored) return fail("not_found", "Admin account was not found.");
-    if (ctx.expectedUpdatedAt !== stored.updatedAt)
+    if (ctx.expectedVersion !== stored.version)
       return fail("conflict", "Someone changed this account. Reload and review.");
     if (!stored.active) {
       return fail(
@@ -904,6 +935,7 @@ export async function completeSetup(
   }
   const tokenHash = hashSetupToken(token);
   const stored = await findStoredBySetupHash(tokenHash);
+  if (stored === undefined) return fail("upstream_error", OFFICER_SETUP_UNAVAILABLE_MESSAGE);
   // H1: setup never reactivates. A revoked (inactive) account stays off even
   // with a still-valid link; reactivation is a separate super-admin action.
   if (!stored || !stored.active || setupExpired(stored, Date.now())) {
@@ -1020,12 +1052,13 @@ export async function completeSetup(
 
 export async function peekSetupToken(
   token: string,
-): Promise<{ valid: true; email: string } | { valid: false }> {
+): Promise<{ valid: true } | { valid: false; unavailable?: true }> {
   if (typeof token !== "string" || token.length === 0 || token.length > 512)
     return { valid: false };
   const stored = await findStoredBySetupHash(hashSetupToken(token));
-  if (!stored || setupExpired(stored, Date.now())) return { valid: false };
-  return { valid: true, email: stored.email };
+  if (stored === undefined) return { valid: false, unavailable: true };
+  if (!stored?.active || setupExpired(stored, Date.now())) return { valid: false };
+  return { valid: true };
 }
 
 const officerLocks = new Map<string, { failures: number; lockedUntil: number }>();
@@ -1077,7 +1110,7 @@ export function __resetOfficerLocksForTests(): void {
 export async function verifyOfficerCredentials(
   email: string,
   password: string,
-): Promise<OfficerSessionAccount | null> {
+): Promise<OfficerSessionAccount | null | undefined> {
   if (
     typeof email !== "string" ||
     typeof password !== "string" ||
@@ -1091,7 +1124,8 @@ export async function verifyOfficerCredentials(
   const stored = await findStoredByEmail(email);
   if (!stored || !stored.active || !stored.passwordHash) {
     await verifyOfficerPassword(password, DUMMY_OFFICER_HASH);
-    return null;
+    // Only a definitive rejection may advance the account's lockout counter.
+    return stored === undefined ? undefined : null;
   }
   const matches = await verifyOfficerPassword(password, stored.passwordHash);
   if (!matches) return null;

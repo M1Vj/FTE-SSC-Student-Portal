@@ -38,6 +38,7 @@ PAGE = Page(
             Element(id="EVT-111", kind=Kind.BUTTON, label="Delete or Request deletion", does="Opens the event deletion confirmation for the signed-in role.", source=EDITOR),
         ]),
         Region(id="EVT-R3", title="Routes and recovery", does="Checks Events section access before loading scoped data.", children=[
+            Element(id="EVT-121", kind=Kind.FEATURE, label="EventRecoveryState", does="For an unconfirmed creation, keeps the attempted title, address and term so the officer can check the Events list before retrying. An uncertain update or publication calls for a reload.", source="src/components/admin/events/event-editor-helpers.ts"),
             Element(id="EVT-113", kind=Kind.FEATURE, label="Events page", does="Loads the council-scoped event list.", source="app/(admin)/admin/events/page.tsx"),
             Element(id="EVT-114", kind=Kind.FEATURE, label="New event page", does="Loads authorized terms for a new draft.", source="app/(admin)/admin/events/new/page.tsx"),
             Element(id="EVT-115", kind=Kind.FEATURE, label="Edit event page", does="Loads the event version before rendering the editor.", source="app/(admin)/admin/events/[id]/edit/page.tsx"),

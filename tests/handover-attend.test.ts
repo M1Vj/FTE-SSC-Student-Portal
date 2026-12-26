@@ -100,6 +100,7 @@ describe.skipIf(!jsdomModule)("student attendance handover", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now });
     send.mockReset();
     localStorage.clear();
+    sessionStorage.clear();
     const { createRoot } = await import("react-dom/client");
     root = createRoot(document.body.appendChild(document.createElement("div")));
   });
@@ -241,6 +242,112 @@ describe.skipIf(!jsdomModule)("student attendance handover", () => {
     await act(async () => button("Check my attendance")!.click());
     expect(document.querySelector("ul[data-stale]")?.textContent).toContain("Morning");
     expect(document.body.textContent).toContain("7:00");
+  });
+
+  it("times out a stalled check and ignores it after retry or pass replacement", async () => {
+    await mount(createElement(MyAttendance, { code: event.code, token: "first" }));
+    const pending = Promise.withResolvers<Response>();
+    send.mockReturnValueOnce(pending.promise);
+    await act(async () => button("Check my attendance")!.click());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(send.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+    expect(button("Check my attendance")?.disabled).toBe(false);
+    send.mockResolvedValueOnce(
+      Response.json({
+        sessions: [{ ...session, state: "not-scanned" }],
+        checkedAt: opensAt,
+      }),
+    );
+    await act(async () => button("Check my attendance")!.click());
+    await act(async () => pending.resolve(Response.json({}, { status: 400 })));
+    expect(document.body.textContent).toContain("Not scanned yet");
+    send.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => button("Check my attendance")!.click());
+    await act(async () => button("Cancel check")!.click());
+    expect(send.mock.calls[2]![1]?.signal?.aborted).toBe(true);
+    expect(document.querySelector("ul[data-stale]")?.textContent).toContain("Morning");
+    expect(document.activeElement?.textContent).toContain("Check cancelled");
+    send.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => button("Check my attendance")!.click());
+    await mount(createElement(MyAttendance, { code: event.code, token: "second" }));
+    expect(send.mock.calls[3]![1]?.signal?.aborted).toBe(true);
+    expect(document.body.textContent).not.toContain("Morning");
+    expect(button("Check my attendance")?.disabled).toBe(false);
+  });
+
+  it("recovers a lost reply by checking the same private attempt after reload and expiry", async () => {
+    await mount(createElement(StudentExcuse, { event, deadline: closesAt, closed: false }));
+    fillExcuse();
+    send.mockRejectedValueOnce(new TypeError("Lost reply"));
+    await submit();
+    const sent = JSON.parse(String(send.mock.calls[0]![1]?.body));
+    expect(sent.attempt).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(JSON.stringify(sessionStorage)).not.toMatch(/S-01|Synthetic|FTEEX1:/);
+    await mount(null);
+    await mount(createElement(StudentExcuse, { event, deadline: closesAt, closed: true }));
+    expect(field("recoveryId").value).toBe("");
+    expect(button("Submit excuse")).toBeUndefined();
+    field("recoveryId").value = "S-01";
+    send.mockResolvedValueOnce(Response.json({ ...receipt, status: "Approved" }));
+    await submit(field("recoveryId").form!);
+    expect(JSON.parse(String(send.mock.calls[1]![1]?.body))).toEqual({
+      action: "status",
+      reference: "FTEATTEMPT1:" + sent.attempt,
+      studentId: "S-01",
+      website: "",
+    });
+    expect(document.querySelector("output")?.textContent).toBe(reference);
+    expect(document.body.textContent).not.toContain("Awaiting review");
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("expires the tab's recovery proof and never submits again on a failed lookup", async () => {
+    await mount(createElement(StudentExcuse, { event, deadline: closesAt, closed: false }));
+    fillExcuse();
+    send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await submit();
+    expect(button("Submit excuse")?.disabled).toBe(true);
+    field("recoveryId").value = "S-02";
+    send.mockResolvedValueOnce(Response.json(receipt));
+    await submit(field("recoveryId").form!);
+    expect(document.querySelector("output")).toBeNull();
+    expect(button("Submit excuse")?.disabled).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_001);
+    });
+    expect(sessionStorage.length).toBe(0);
+    expect(field("recoveryId")).toBeNull();
+    expect(document.body.textContent).toContain("recovery window ended");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an in-memory check available when tab storage is blocked", async () => {
+    await mount(createElement(StudentExcuse, { event, deadline: closesAt, closed: false }));
+    vi.spyOn(dom.window.Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Blocked");
+    });
+    fillExcuse();
+    send.mockRejectedValueOnce(new TypeError("Lost reply"));
+    await submit();
+    field("recoveryId").value = "S-01";
+    send.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("Aborted")));
+        }),
+    );
+    await submit(field("recoveryId").form!);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(document.body.textContent).toContain("check timed out");
+    expect(button("Recover excuse code")?.disabled).toBe(false);
+    await act(async () => button("Forget the recovery key in this tab")!.click());
+    expect(field("recoveryId")).toBeNull();
+    expect(button("Submit excuse")?.disabled).toBe(false);
+    expect(field("reason").value).toContain("Synthetic reason");
   });
 
   it.each([

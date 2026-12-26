@@ -39,6 +39,7 @@ const account: OfficerAccountPublic = {
   active: true,
   state: "active",
   inviteExpiresAt: null,
+  version: 3,
   sessionEpoch: 1,
   setupPending: false,
   lastSignInAt: null,
@@ -159,12 +160,14 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
 
   it("clears a failed login message with the credentials when the dialog closes", async () => {
     const { AccessForm } = await import("@/components/public/access-form");
-    mocks.login.mockResolvedValue("Check your email and password.");
+    mocks.login.mockResolvedValue(
+      "Sign-in could not be confirmed. Check your details or try again later.",
+    );
     await render(createElement("dialog", { open: true }, createElement(AccessForm)));
     await fill('[name="username"]', "sample");
     await fill('[name="password"]', "synthetic");
     await click("Sign in");
-    expect(document.querySelector('[role="status"]')).toBeTruthy();
+    expect(document.querySelector('[role="status"]')?.textContent).toContain("try again later");
     await act(async () => {
       document.querySelector("dialog")!.dispatchEvent(new window.Event("close"));
     });
@@ -182,7 +185,7 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
     );
     await click("Regenerate setup link");
     expect(mocks.resend).toHaveBeenCalledTimes(1);
-    expect(mocks.resend.mock.calls[0][1].get("expectedUpdatedAt")).toBe(account.updatedAt);
+    expect(mocks.resend.mock.calls[0][1].get("expectedVersion")).toBe(String(account.version));
     expect(email.value).toBe("new@example.invalid");
     await click("Homepage");
     expect(mocks.router.push).not.toHaveBeenCalled();
@@ -242,7 +245,7 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
     expect(document.body.textContent).toContain("Enabling access does not send a setup link");
     await click("Save account access");
     const form: FormData = mocks.update.mock.calls[0][1];
-    expect(form.get("expectedUpdatedAt")).toBe(account.updatedAt);
+    expect(form.get("expectedVersion")).toBe(String(account.version));
     expect(form.get("active")).toBe("true");
     expect(button("Save account access").matches(":disabled")).toBe(true);
     await click("Refresh list");
@@ -325,7 +328,7 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
     expect(mocks.router.push).not.toHaveBeenCalled();
     await fill('[data-smtp-field="host"] input', "new.example.invalid");
     expect(button("Save email settings").disabled).toBe(true);
-    expect(document.body.textContent).toContain("clears the saved password");
+    expect(document.body.textContent).toContain("settings stay in use until you save a replacement");
     await act(async () => reject(new Error("lost response")));
     expect(document.body.textContent).toContain("could not be confirmed");
     await render(null);

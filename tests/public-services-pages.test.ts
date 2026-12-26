@@ -156,6 +156,22 @@ describe("public attendance discovery", () => {
     expect(result).toContain("No attendance or excuse forms open");
     expect(result).not.toContain(`/attend/${code}`);
   });
+  it("distinguishes closed forms from available attendance records", async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    reads.links.mockResolvedValue([{ ...link, status: "closed", registrationClosesAt: past }]);
+    reads.safeAttendance.mockResolvedValue({
+      code,
+      status: "closed",
+      registrationClosesAt: past,
+      sessions: [{ opensAt: past, closesAt: past }],
+      excuseDeadline: past,
+    });
+    const result = await html();
+    expect(result).toContain("No attendance or excuse forms open");
+    expect(result).toContain("Check attendance or excuse status");
+    expect(result).toContain(`href="/attend/${code}?mode=registration"`);
+    expect(result).not.toContain("Attendance and excuses");
+  });
   it.each([
     ["PIN", "open", true, -1],
     ["excuse", "closed", false, 1],

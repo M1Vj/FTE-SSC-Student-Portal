@@ -48,6 +48,8 @@ async function load(id?: string) {
       senderEmails?: Record<string, string | null>;
       allowCorrections?: boolean;
       allowEmailReplies?: boolean;
+      correctionsUnavailable?: boolean;
+      repliesUnavailable?: boolean;
       messages?: readonly AdminMessage[];
     }>
   >;
@@ -63,7 +65,7 @@ beforeEach(() => {
 describe("message loader contact boundary", () => {
   it("serializes only the contact for the authorized selected message", async () => {
     const result = await load("FB-002");
-    expect(state.contact).toHaveBeenCalledExactlyOnceWith("FB-002");
+    expect(state.contact).toHaveBeenCalledExactlyOnceWith("FB-002", { reportUnavailable: true });
     expect(result.props.senderEmails).toEqual({ "FB-002": "sender@example.test" });
   });
 
@@ -103,6 +105,7 @@ describe("message loader contact boundary", () => {
     state.contact.mockRejectedValueOnce(new Error("contacts down"));
     const result = await load("FB-002");
     expect(result.props.senderEmails).toEqual({ "FB-002": null });
+    expect(result.props.repliesUnavailable).toBe(true);
   });
 });
 
@@ -120,6 +123,8 @@ describe("message loader failure branches", () => {
       const result = await load("FB-002");
       expect(result.props.allowCorrections).toBe(false);
       expect(result.props.allowEmailReplies).toBe(false);
+      expect(result.props.correctionsUnavailable).toBe(true);
+      expect(result.props.repliesUnavailable).toBe(true);
       expect(state.contact).not.toHaveBeenCalled();
       expect(result.props.senderEmails).toEqual({});
     } finally {

@@ -123,6 +123,12 @@ PAGE = Page(
             does="Maps the current admin write endpoints and the message status server action.",
             source=_source(ADMIN_PROJECTS_API),
             children=[
+                _resource(
+                    "X-191",
+                    "documentScope",
+                    "Rechecks the term after finding a project or meeting and rejects a changed project address. Public downloads check the requested file again and exclude hidden project documents.",
+                    "src/server/admin/document-uploads.ts",
+                ),
                 _feature(
                     "X-01",
                     "Admin code split into per-page modules",
@@ -865,6 +871,12 @@ PAGE = Page(
                     "Email management, test, key-removal, and reply actions",
                     "Super-admin-only settings save, saved-settings test send to an explicit recipient, key removal with confirmation, and message reply actions with reply history entries.",
                     EMAIL_ACTIONS,
+                ),
+                _resource(
+                    "X-192",
+                    "getMessageContact",
+                    "Only super admins with Messages access can retrieve a validated reply address for one message. The inbox can distinguish an unavailable lookup from an anonymous sender without exposing upstream errors.",
+                    "src/server/admin/message-contacts.ts",
                 ),
                 _resource(
                     "X-153",

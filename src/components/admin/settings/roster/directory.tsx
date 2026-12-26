@@ -1,7 +1,16 @@
-import { useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { PageToolbar } from "../../ui/page-toolbar";
 import { Button, IconButton } from "../../ui/buttons";
-import { SelectField, TextField } from "../../ui/fields";
+import { SelectField, TextareaField, TextField } from "../../ui/fields";
+import { Dialog } from "../../ui/dialogs";
 import { FilterMenu, type FilterMenuGroup } from "../../ui/filter-menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { Popover, usePopoverClose } from "../../ui/popover";
@@ -42,7 +51,7 @@ type Sort = { field: Field; descending: boolean; order: Map<string, number> };
 function filteredRows(
   rows: Row[],
   filters: typeof defaults,
-  sortBy?: Sort,
+  order?: Map<string, number>,
   baseline?: Map<string, Row>,
 ) {
   const terms = searchTerms(filters.query);
@@ -59,10 +68,7 @@ function filteredRows(
       isMatch(terms, row.name, row.studentId)
     );
   });
-  if (sortBy)
-    result.sort(
-      (left, right) => (sortBy.order.get(left.id) ?? -1) - (sortBy.order.get(right.id) ?? -1),
-    );
+  if (order) result.sort((left, right) => (order.get(left.id) ?? -1) - (order.get(right.id) ?? -1));
   return result;
 }
 type Bulk = "year" | "program";
@@ -128,6 +134,7 @@ export function Directory({
   changes,
   extended,
   locked,
+  uncertain,
   refreshRequired,
   apply,
   createRow,
@@ -146,6 +153,7 @@ export function Directory({
   changes: Row[];
   extended: boolean;
   locked: boolean;
+  uncertain: boolean;
   refreshRequired: boolean;
   apply: (updates: Row[]) => boolean;
   createRow: () => Row;
@@ -184,12 +192,26 @@ export function Directory({
   const [checked, setChecked] = useState(new Set<string>());
   const [jump, setJump] = useState<Jump | null>(null);
   const [notice, notify] = useState("");
+  const [manualCopy, setManualCopy] = useState<{ text: string; rows: Row[] } | null>(null);
   const all = useMemo(() => combine(saved, changes), [saved, changes]);
   const visible = useMemo(
-    () => filteredRows(all, filters, sortBy, baseline),
+    () => filteredRows(all, filters, sortBy?.order, baseline),
     [all, filters, sortBy, baseline],
   );
-  const savedView = useMemo(() => filteredRows(saved, filters, sortBy), [saved, filters, sortBy]);
+  // Grid ranks can reflect unsaved edits. Rank the saved snapshot independently.
+  const savedOrder = useMemo(
+    () => sortBy && rank(saved, sortBy.field, sortBy.descending),
+    [saved, sortBy],
+  );
+  const savedView = useMemo(
+    () => filteredRows(saved, filters, savedOrder),
+    [saved, filters, savedOrder],
+  );
+  const copyAttempt = useRef(0);
+  useLayoutEffect(() => {
+    // A late permission response must not reopen a cleared or replaced selection.
+    copyAttempt.current++;
+  }, [phone, checked, requestedSelection, visible, uncertain, refreshRequired]);
   const rows = useMemo(() => (locked ? visible : [insertion, ...visible]), [visible, locked]);
   const selection = locate(rows, requestedSelection);
   function select(range: Range) {
@@ -257,26 +279,40 @@ export function Directory({
         end: { row: rows.length - 1, column: columns.length - 1 },
       });
   }
-  function download(draft: boolean) {
-    const records = draft ? visible : savedView;
+  function download(source: "draft" | "saved" | "selected", records: Row[]) {
+    const kind = uncertain
+      ? source === "saved"
+        ? "unverified-snapshot"
+        : "unverified-" + source
+      : source;
+    const includeStatus = extended && (filters.view === "all" || filters.view === "changes");
     const link = document.createElement("a");
-    link.download = `student-roster-${draft ? "draft" : "saved"}-${filters.view}.csv`;
+    link.download = `student-roster-${kind}-${filters.view}.csv`;
     link.href = URL.createObjectURL(
-      new Blob(["\ufeff", delimited(records, ",", extended)], { type: "text/csv;charset=utf-8" }),
+      new Blob(["\ufeff", delimited(records, ",", extended, includeStatus)], {
+        type: "text/csv;charset=utf-8",
+      }),
     );
     link.click();
     URL.revokeObjectURL(link.href);
   }
   async function copy() {
+    const attempt = ++copyAttempt.current;
     const range = {
       anchor: { row: 0, column: phone ? 0 : left },
       end: { row: picked.length - 1, column: phone ? columns.length - 1 : right },
     };
+    const text = copyRange(picked, range);
     try {
-      await navigator.clipboard.writeText(copyRange(picked, range));
+      await navigator.clipboard.writeText(text);
+      if (attempt !== copyAttempt.current) return;
       notify("Copied " + count(picked.length, "row") + ".");
     } catch {
-      notify("Clipboard unavailable. Use Ctrl or ⌘ + C in the grid.");
+      if (attempt !== copyAttempt.current) return;
+      if (phone) {
+        notify("");
+        setManualCopy({ text, rows: picked });
+      } else notify("Clipboard unavailable. Use Ctrl or ⌘ + C in the grid.");
     }
   }
   function empty() {
@@ -421,8 +457,8 @@ export function Directory({
               ...(filters.view !== "changes"
                 ? [
                     {
-                      label: "Download saved CSV",
-                      onSelect: () => download(false),
+                      label: uncertain ? "Download unverified snapshot CSV" : "Download saved CSV",
+                      onSelect: () => download("saved", savedView),
                       disabled: refreshRequired || !savedView.length,
                     },
                   ]
@@ -430,8 +466,8 @@ export function Directory({
               ...(changes.length
                 ? [
                     {
-                      label: "Download draft CSV",
-                      onSelect: () => download(true),
+                      label: uncertain ? "Download unverified draft CSV" : "Download draft CSV",
+                      onSelect: () => download("draft", visible),
                       disabled: refreshRequired || !visible.length,
                     },
                   ]
@@ -461,7 +497,50 @@ export function Directory({
         activeFilters={activeFilters}
         onClearAll={() => filter(defaults)}
       />
+      {(uncertain || refreshRequired) && (
+        <Note>
+          This snapshot may be out of date.{" "}
+          {refreshRequired
+            ? "Refresh the list before downloading."
+            : "Downloads may be missing changes from the latest save."}
+        </Note>
+      )}
       {phone && status && <Note>{status}</Note>}
+      {manualCopy && (
+        <Dialog
+          open
+          title="Clipboard unavailable"
+          description={
+            refreshRequired
+              ? "These rows may be out of date. Refresh the list before downloading."
+              : uncertain
+                ? "This selection may be out of date. Select the text to copy it or download the rows."
+                : "Select the text to copy it, or download the selected rows."
+          }
+          onOpenChange={() => setManualCopy(null)}
+          footer={
+            <>
+              <Button
+                disabled={refreshRequired}
+                onClick={() => download("selected", manualCopy.rows)}
+              >
+                {uncertain ? "Download unverified selection CSV" : "Download selected CSV"}
+              </Button>
+              <Button variant="primary" onClick={() => setManualCopy(null)}>
+                Done
+              </Button>
+            </>
+          }
+        >
+          <TextareaField
+            label="Selected students"
+            readOnly
+            rows={5}
+            value={manualCopy.text}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </Dialog>
+      )}
       <section
         className="adm-surface rg-card"
         aria-label="Students"

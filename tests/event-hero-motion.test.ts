@@ -19,7 +19,8 @@ describe("event hero motion contract", () => {
     inView: true,
   };
 
-  it("has no pause/play chrome; arrows remain the manual control (owner 2026-09-26)", () => {
+  it("uses the position counter for playback alongside the manual arrows", () => {
+    expect(source).toContain("event-hero-position");
     expect(source).not.toContain("event-hero-toggle");
     expect(source).not.toContain("Pause automatic event rotation");
     expect(source).toContain('aria-label="Previous event"');
@@ -82,7 +83,8 @@ describe("event hero motion contract", () => {
     const markup = renderToStaticMarkup(
       createElement(EventHero, { events: [], termSlug: "term" }, "Opening"),
     );
-    expect(markup).toContain("Explore projects");
+    expect(markup).toContain('href="/events?term=term"');
+    expect(markup).toContain("All events");
     expect(markup).not.toContain('aria-label="Next event"');
   });
 
@@ -117,7 +119,7 @@ describe("event hero motion contract", () => {
     expect(styles).not.toContain("translateX(-100%)");
     expect(styles).toContain('data-motion-visible="false"');
     expect(styles).toContain("animation-play-state: paused");
-    // No pause chrome: rotation state is data-rotating only.
+    // Automatic rotation and visible decorative motion are independent.
     expect(source).not.toContain("data-paused={playbackPaused}");
     expect(source).not.toContain("data-slideshow-toggle");
     expect(source).toContain("data-rotating={rotating}");

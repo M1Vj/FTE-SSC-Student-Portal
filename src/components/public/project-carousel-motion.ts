@@ -515,12 +515,17 @@ export function createProjectCarouselMotion(
   const fonts = () => measure(true);
   document.fonts.addEventListener("loadingdone", fonts);
   const motionPreference = () => {
-    if (reduced.matches && segment) finish();
+    if (!reduced.matches) return;
+    if (dragRAF) cancelAnimationFrame(dragRAF);
+    dragRAF = 0;
+    if (segment || dragX !== null) finish();
+    dragX = null;
+    dragSnapshot = null;
   };
   reduced.addEventListener("change", motionPreference);
   const flushDrag = () => {
     dragRAF = 0;
-    if (dragX === null) return;
+    if (dragX === null || reduced.matches) return;
     const x = dragX + pendingDragDelta;
     track.style.transform = translateTrack(x);
     cards.forEach((card, i) => {
@@ -543,7 +548,7 @@ export function createProjectCarouselMotion(
       retarget();
     },
     drag(delta: number) {
-      if (count < 2) return;
+      if (count < 2 || reduced.matches) return;
       if (dragX === null) {
         const drawn = snapshot();
         dragX = drawn.x;
@@ -561,6 +566,14 @@ export function createProjectCarouselMotion(
       if (dragRAF) {
         cancelAnimationFrame(dragRAF);
         dragRAF = 0;
+      }
+      if (reduced.matches) {
+        const change = cancelled ? 0 : projectSwipeStep(delta, velocity, collapsed + gap);
+        if (count > 1 && change) {
+          wanted += change;
+          retarget();
+        }
+        return;
       }
       if (dragX === null) return;
       dragX += delta;

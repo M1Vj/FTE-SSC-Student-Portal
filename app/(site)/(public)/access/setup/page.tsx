@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { AccessSetupForm } from "@/components/public/access-setup-form";
-import { peekSetupToken } from "@/server/admin/admin-accounts";
+import {
+  OFFICER_SETUP_EXPIRED_MESSAGE,
+  OFFICER_SETUP_UNAVAILABLE_MESSAGE,
+  peekSetupToken,
+} from "@/server/admin/admin-accounts";
 
 export const metadata: Metadata = {
   title: "Set your password",
@@ -33,7 +37,7 @@ export default async function AccessSetupPage({
             <AccessSetupForm token={token} />
           ) : (
             <p className="public-access-field-error" role="alert">
-              This link has expired. Ask a council admin for a new one.
+              {peek.unavailable ? OFFICER_SETUP_UNAVAILABLE_MESSAGE : OFFICER_SETUP_EXPIRED_MESSAGE}
             </p>
           )}
         </div>

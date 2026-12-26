@@ -31,7 +31,7 @@ async function invite() {
   if (!result.ok) throw new Error("Fixture invite failed");
   return {
     id: result.data.account.id,
-    expectedUpdatedAt: result.data.account.updatedAt,
+    expectedVersion: result.data.account.version,
     token: new URL(result.data.setupUrl, "http://localhost:3002").searchParams.get("token")!,
   };
 }
@@ -114,7 +114,7 @@ describe("sandbox setup claims", () => {
           { active: false },
           {
             ...ctx,
-            expectedUpdatedAt: rows[0].updatedAt,
+            expectedVersion: rows[0].version,
             reason: "Turn off the synthetic account access",
           },
         )
@@ -147,7 +147,7 @@ describe("sandbox setup claims", () => {
   });
 
   it("cannot reactivate access revoked while password hashing is pending", async () => {
-    const { id, token, expectedUpdatedAt } = await invite();
+    const { id, token, expectedVersion } = await invite();
     const started = Promise.withResolvers<void>();
     const hash = Promise.withResolvers<string>();
     state.hash.mockImplementationOnce(() => {
@@ -161,7 +161,7 @@ describe("sandbox setup claims", () => {
         await accounts.updateAdminAccess(
           id,
           { active: false },
-          { ...ctx, expectedUpdatedAt, reason: "Access revoked during setup" },
+          { ...ctx, expectedVersion, reason: "Access revoked during setup" },
         )
       ).ok,
     ).toBe(true);

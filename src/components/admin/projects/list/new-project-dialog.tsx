@@ -3,6 +3,8 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createProjectAction } from "@/server/admin/actions/projects";
+import type { AdminResult } from "@/server/admin/result";
+import type { AdminProject } from "@/domain/admin-data";
 import {
   Button,
   Dialog,
@@ -33,16 +35,66 @@ function serverFieldId(field: string): string {
   return FIELD_IDS.summaryBox;
 }
 
+type ProjectTerm = { id: string; label: string };
+
 export function NewProjectDialog({
   open,
   onOpenChange,
+  term,
 }: {
   open: boolean;
   onOpenChange: (open: boolean, reset?: boolean) => void;
+  term?: ProjectTerm;
 }) {
   const router = useRouter();
   const notify = useToast();
-  const [state, formAction, pending] = useActionState(createProjectAction, null);
+  const [reviewedTerm] = useState(term);
+  const creationKey = useRef<string | null>(null);
+  // Keep only the pending UUID in this tab. Never persist project contents.
+  const pendingKey = `admin:project-create:${reviewedTerm?.id}`;
+  function forgetAttempt() {
+    try {
+      window.sessionStorage.removeItem(pendingKey);
+    } catch {
+      // The in-memory key still protects retries if storage is disabled.
+    }
+  }
+  const [state, formAction, pending] = useActionState(
+    async (
+      previous: AdminResult<AdminProject> | null,
+      data: FormData,
+    ): Promise<AdminResult<AdminProject>> => {
+      try {
+        creationKey.current ??= window.sessionStorage.getItem(pendingKey) || crypto.randomUUID();
+        window.sessionStorage.setItem(pendingKey, creationKey.current);
+      } catch {
+        creationKey.current ??= crypto.randomUUID();
+      }
+      data.set("creationKey", creationKey.current);
+      try {
+        const result = await createProjectAction(previous, data);
+        if (result.ok || result.error.mutationApplied) forgetAttempt();
+        return result;
+      } catch (error) {
+        if (
+          error &&
+          typeof error === "object" &&
+          "digest" in error &&
+          String(error.digest).startsWith("NEXT_REDIRECT")
+        )
+          throw error;
+        return {
+          ok: false,
+          error: {
+            code: "upstream_error",
+            message:
+              "We couldn’t confirm whether the project was created. Retry here with the same details to check before creating another draft.",
+          },
+        };
+      }
+    },
+    null,
+  );
   const submitting = useRef(false);
   useEffect(() => {
     if (!pending && !state?.ok) submitting.current = false;
@@ -56,7 +108,8 @@ export function NewProjectDialog({
   const [validationAttempt, setValidationAttempt] = useState(0);
   const editingField = useRef<HTMLElement | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const dirty = name !== "" || status !== "" || summary !== "" || slugCustom;
+  const saved = state?.ok === false && state.error.mutationApplied;
+  const dirty = !saved && (name !== "" || status !== "" || summary !== "" || slugCustom);
   useUnsavedChangesGuard(open && dirty && !state?.ok);
   const busy = pending || state?.ok === true;
 
@@ -79,7 +132,10 @@ export function NewProjectDialog({
   );
   const discard = discardConfirmationView(
     () => setDiscardOpen(false),
-    () => onOpenChange(false, true),
+    () => {
+      if (state) forgetAttempt();
+      onOpenChange(false, true);
+    },
   );
 
   function revalidateField(field: keyof ReturnType<typeof validateNewProject>, value: string) {
@@ -147,7 +203,18 @@ export function NewProjectDialog({
       focusView={discardOpen ? "discard" : "form"}
       size="md"
       footer={
-        discardOpen ? (
+        saved ? (
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              onOpenChange(false, true);
+              router.refresh();
+            }}
+          >
+            Reload Projects
+          </Button>
+        ) : discardOpen ? (
           discard.footer
         ) : (
           <>
@@ -186,7 +253,7 @@ export function NewProjectDialog({
           aria-busy={busy || undefined}
           noValidate
           onSubmit={(event) => {
-            if (busy || submitting.current || discardOpen) {
+            if (busy || submitting.current || discardOpen || saved) {
               event.preventDefault();
               return;
             }
@@ -208,9 +275,15 @@ export function NewProjectDialog({
             }
           }}
         >
+          {reviewedTerm && (
+            <>
+              <p className="adm-t-body">{reviewedTerm.label}</p>
+              <input type="hidden" name="expectedTermId" value={reviewedTerm.id} />
+            </>
+          )}
           <TextField
             id={FIELD_IDS.name}
-            disabled={busy}
+            disabled={busy || saved}
             name="name"
             label="Project name"
             helpId="projects.new-name"
@@ -234,7 +307,7 @@ export function NewProjectDialog({
                     variant="ghost"
                     type="button"
                     className="admin-projects-slug__change"
-                    disabled={busy}
+                    disabled={busy || saved}
                     onClick={() => {
                       setCustomSlug(previewSlug(name));
                       setSlugCustom(true);
@@ -247,7 +320,7 @@ export function NewProjectDialog({
               {slugCustom ? (
                 <TextField
                   id={FIELD_IDS.slug}
-                  disabled={busy}
+                  disabled={busy || saved}
                   name="slug"
                   label="Web address"
                   helpId="projects.new-slug"
@@ -265,7 +338,7 @@ export function NewProjectDialog({
           ) : null}
           <RadioGroupField
             id={FIELD_IDS.status}
-            disabled={busy}
+            disabled={busy || saved}
             name="status"
             label="Status"
             helpId="projects.new-status"
@@ -284,7 +357,7 @@ export function NewProjectDialog({
           />
           <TextareaField
             id={FIELD_IDS.summary}
-            disabled={busy}
+            disabled={busy || saved}
             name="summary"
             label="Short summary"
             helpId="projects.new-summary"
@@ -305,13 +378,8 @@ export function NewProjectDialog({
   );
 }
 
-export function NewProjectLauncher() {
+export function NewProjectLauncher({ term }: { term: ProjectTerm }) {
   const [open, setOpen] = useState(false);
-  const [session, setSession] = useState(0);
-  const handleOpenChange = useCallback((nextOpen: boolean, reset = false) => {
-    if (reset) setSession((current) => current + 1);
-    setOpen(nextOpen);
-  }, []);
   return (
     <>
       <Button
@@ -322,7 +390,7 @@ export function NewProjectLauncher() {
       >
         New project
       </Button>
-      <NewProjectDialog key={session} open={open} onOpenChange={handleOpenChange} />
+      {open && <NewProjectDialog open={open} term={term} onOpenChange={setOpen} />}
     </>
   );
 }

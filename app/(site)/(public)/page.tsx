@@ -8,6 +8,7 @@ import { DocumentsLibrary } from "@/components/public/documents-library";
 import { FundsOverview } from "@/components/public/funds-overview";
 import { OfficerDirectory } from "@/components/public/officer-directory";
 import { ReferenceProjectsCarousel } from "@/components/public/reference-projects-carousel";
+import { projectCardsWithCovers } from "@/server/public/project-artwork";
 import { getPublicBoardWithSettings } from "@/domain/supabase-board-repository";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { hasCustomAnnouncement, homeSectionOrder } from "@/domain/home-sections";
@@ -16,6 +17,7 @@ import type { Metadata } from "next";
 import { publicRouteQuery, type PublicRouteProps } from "@/server/public/route-params";
 import { publicCanonical } from "@/domain/public-metadata";
 import { storyTermLabel } from "@/domain/project-story-label";
+import type { AcademicTerm } from "@/domain/public-board";
 import { StudentServices } from "@/components/public/student-services";
 import { studentServices } from "@/server/public/student-services";
 import { publicUploadedDocuments } from "@/server/admin/document-uploads";
@@ -27,9 +29,11 @@ export const dynamic = "force-static";
 function UploadsUnavailable({
   section,
   termSlug,
+  alternateTerm,
 }: {
   section: "finances" | "meetings";
   termSlug: string;
+  alternateTerm?: AcademicTerm;
 }) {
   const finances = section === "finances";
   return (
@@ -41,6 +45,14 @@ function UploadsUnavailable({
           Reload {finances ? "finances" : "documents"}
         </button>
       </form>
+      {alternateTerm && (
+        <Link
+          className="ds-button ds-button--quiet"
+          href={`/?term=${encodeURIComponent(alternateTerm.slug)}#records`}
+        >
+          Browse documents for {storyTermLabel(alternateTerm)}
+        </Link>
+      )}
       <Link
         className="ds-button ds-button--quiet"
         href={`/contact?term=${encodeURIComponent(termSlug)}`}
@@ -124,9 +136,8 @@ export default async function HomePage(props: PublicRouteProps) {
   );
   const alternateDocumentsTerm = alternateTerms.find((term) => term.isCurrent) ?? alternateTerms[0];
   const documentScope = { termId: board.term.id };
-  const publicEventIds = (board.publication.events ?? [])
-    .filter((event) => event.published !== false)
-    .map((event) => event.id);
+  const events = (board.publication.events ?? []).filter((event) => event.published !== false);
+  const publicEventIds = events.map((event) => event.id);
   const [financeUploads, meetingUploads, services] = await Promise.all([
     settings.sections.includes("funds")
       ? publicUploadedDocuments("finances", documentScope).catch(() => null)
@@ -153,7 +164,8 @@ export default async function HomePage(props: PublicRouteProps) {
           <AbstractHero
             key="hero"
             historical={!board.term.isCurrent}
-            publication={{ events: board.publication.events }}
+            publication={{ events }}
+            services={services}
             term={board.term}
             headline={settings.heroHeadline}
             lede={settings.heroCopy}
@@ -183,7 +195,9 @@ export default async function HomePage(props: PublicRouteProps) {
         return (
           <ReferenceProjectsCarousel
             key="projects"
-            publication={{ projects: publication.projects }}
+            publication={{
+              projects: projectCardsWithCovers(board.term.id, publication, publication.projects),
+            }}
             term={board.term}
           />
         );
@@ -207,7 +221,17 @@ export default async function HomePage(props: PublicRouteProps) {
             )}
           </FundsOverview>
         );
-      case "documents":
+      case "documents": {
+        const meetingStatus =
+          meetingUploads === null ? (
+            <UploadsUnavailable
+              section="meetings"
+              termSlug={board.term.slug}
+              alternateTerm={alternateDocumentsTerm}
+            />
+          ) : (
+            <PublishedDocuments documents={meetingUploads} section="meetings" />
+          );
         // Without any library rows, the upload read is the only remaining source.
         // Keep both section anchors without announcing a successful empty result.
         if (
@@ -229,9 +253,7 @@ export default async function HomePage(props: PublicRouteProps) {
               <div className="docs-section-head public-documents-heading">
                 <h2 id="documents-title">{settings.documentsTitle}</h2>
               </div>
-              <div id="records">
-                <UploadsUnavailable section="meetings" termSlug={board.term.slug} />
-              </div>
+              <div id="records">{meetingStatus}</div>
             </section>
           );
         }
@@ -250,13 +272,10 @@ export default async function HomePage(props: PublicRouteProps) {
             alternateTerm={alternateDocumentsTerm}
             hasMeetingUploads={meetingUploads !== null && meetingUploads.length > 0}
           >
-            {meetingUploads === null ? (
-              <UploadsUnavailable section="meetings" termSlug={board.term.slug} />
-            ) : (
-              <PublishedDocuments documents={meetingUploads} section="meetings" />
-            )}
+            {meetingStatus}
           </DocumentsLibrary>
         );
+      }
       case "officers":
         return (
           <OfficerDirectory

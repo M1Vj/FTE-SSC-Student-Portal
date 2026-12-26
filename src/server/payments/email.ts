@@ -23,18 +23,19 @@ import {
 import { checkSmtpDestination, resolveSmtpDestination } from "./smtp-destination";
 export const SMTP_PASSWORD_REENTRY =
   "Re-enter the password because the server or username changed.";
-/** Raised only after the revoking write has committed, so the UI can safely refresh. */
-export class SmtpPasswordRevoked extends PaymentError {
-  readonly code = "password_revoked";
-  constructor() {
-    super(SMTP_PASSWORD_REENTRY);
+export class SmtpSettingsChanged extends PaymentError {
+  constructor(readonly settings: ReturnType<typeof maskedSmtpSettings>) {
+    super("SMTP settings changed. Review the saved settings before trying again.", 409);
   }
+}
+function checkVersion(saved: StoredSmtp | null, expected: unknown) {
+  if (expected !== (saved?.version ?? 0)) throw new SmtpSettingsChanged(maskedSmtpSettings(saved));
 }
 function encryptionKey(): Buffer {
   const key = process.env.SETTINGS_ENCRYPTION_KEY ?? "";
   if (!/^[a-fA-F0-9]{64}$/.test(key))
     throw new PaymentError(
-      "SMTP encryption is unavailable. Configure SETTINGS_ENCRYPTION_KEY as 32 random bytes in hex.",
+      "SMTP encryption is unavailable. Ask the site administrator to enable secure storage.",
       503,
     );
   return Buffer.from(key, "hex");
@@ -108,11 +109,24 @@ function parseConfig(v: Record<string, unknown>): StoredSmtp["config"] {
   };
 }
 export async function publicSmtpSettings() {
-  const saved = await readSmtp();
+  return maskedSmtpSettings(await readSmtp());
+}
+function maskedSmtpSettings(saved: StoredSmtp | null) {
+  const config = saved?.config;
   return {
     source: saved ? "database" : process.env.SMTP_HOST ? "environment" : "empty",
     version: saved?.version ?? 0,
-    config: saved?.config ?? null,
+    config: config
+      ? {
+          host: config.host,
+          port: config.port,
+          security: config.security,
+          username: config.username,
+          fromName: config.fromName,
+          fromAddress: config.fromAddress,
+          replyTo: config.replyTo,
+        }
+      : null,
     passwordSaved: !!saved?.passwordCiphertext || (!saved && !!process.env.SMTP_PASSWORD),
     encryptionAvailable:
       paymentBackend().mode === "sandbox" ||
@@ -134,23 +148,18 @@ export async function smtpSetup(): Promise<"ready" | "off" | "key_missing"> {
 export async function saveSmtpSettings(input: Record<string, unknown>, actor: string) {
   const config = parseConfig(input),
     old = await readSmtp();
-  demand(input.version === (old?.version ?? 0), "SMTP settings changed. Refresh.");
+  checkVersion(old, input.version);
   const destinationChanged =
     old &&
     (["host", "port", "security", "username"] as const).some(
       (key) => old.config[key] !== config[key],
     );
-  if (destinationChanged && (input.password === undefined || input.password === "")) {
-    // Revoke the saved secret even though this incomplete save returns an error.
-    // Optimistic concurrency prevents stale requests from revoking a newer save.
-    await writeSmtp({ version: old.version + 1, config, passwordCiphertext: "" }, actor);
-    throw new SmtpPasswordRevoked();
-  }
-  let ciphertext = old?.passwordCiphertext;
-  if (input.password !== undefined) {
+  // An incomplete edit must neither move the old secret nor disable the working server.
+  let ciphertext = destinationChanged ? undefined : old?.passwordCiphertext;
+  if (input.password !== undefined && input.password !== "") {
     demand(
       typeof input.password === "string" &&
-        input.password.length >= 1 &&
+        input.password.trim().length >= 1 &&
         input.password.length <= 4096 &&
         !/[\r\n\0]/.test(input.password),
       "Enter a valid replacement SMTP password.",
@@ -158,14 +167,21 @@ export async function saveSmtpSettings(input: Record<string, unknown>, actor: st
     ciphertext = encryptSmtpPassword(input.password);
   }
   demand(ciphertext, old ? SMTP_PASSWORD_REENTRY : "Enter an SMTP password.");
-  await writeSmtp(
-    { version: (old?.version ?? 0) + 1, config, passwordCiphertext: ciphertext },
-    actor,
-  );
-  return publicSmtpSettings();
+  const next = { version: (old?.version ?? 0) + 1, config, passwordCiphertext: ciphertext };
+  try {
+    await writeSmtp(next, actor);
+  } catch (error) {
+    // A competing save can also win between the read and the guarded database write.
+    if (
+      error instanceof PaymentError &&
+      (error.status === 409 || error.message === "SMTP settings changed. Refresh.")
+    )
+      checkVersion(await readSmtp(), input.version);
+    throw error;
+  }
+  return maskedSmtpSettings(next);
 }
-async function smtpCredentials() {
-  const saved = await readSmtp();
+function smtpCredentials(saved: StoredSmtp | null) {
   if (saved) {
     demand(saved.passwordCiphertext, SMTP_PASSWORD_REENTRY);
     return { ...saved.config, password: decryptSmtpPassword(saved.passwordCiphertext) };
@@ -183,10 +199,14 @@ async function smtpCredentials() {
   demand(process.env.SMTP_PASSWORD, "Configure the SMTP password.");
   return { ...config, password: process.env.SMTP_PASSWORD };
 }
-export async function sendPaymentMail(message: { to: string; subject: string; text: string }) {
-  // Sandbox selection happens before reading credentials or creating any network transport.
+export async function sendPaymentMail(
+  message: { to: string; subject: string; text: string },
+  expectedVersion?: number,
+) {
+  // Validate the actual send snapshot before decryption, DNS or transport creation.
+  const saved = await readSmtp();
+  if (expectedVersion !== undefined) checkVersion(saved, expectedVersion);
   if (paymentBackend().mode === "sandbox") {
-    const saved = await readSmtp();
     if (saved) demand(saved.passwordCiphertext, SMTP_PASSWORD_REENTRY);
     if (upgradeSandbox().failMail) {
       throw Object.assign(new Error("Synthetic transport failure"), { code: "ECONNREFUSED" });
@@ -194,7 +214,7 @@ export async function sendPaymentMail(message: { to: string; subject: string; te
     upgradeSandbox().messages.push(structuredClone(message));
     return;
   }
-  const config = await smtpCredentials();
+  const config = smtpCredentials(saved);
   const address = await resolveSmtpDestination(config.host, config.port);
   const transport = nodemailer.createTransport({
     host: address,

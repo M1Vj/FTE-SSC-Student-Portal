@@ -307,11 +307,11 @@ it("loads older trash for search and retains the current list on a failed read",
   const trash = () => render(() => TrashClient({ initialItems }));
   runtime.more
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce([{ ...item, id: "older" }]);
+    .mockResolvedValueOnce([initialItems[199], { ...item, id: "older" }]);
   await control(trash(), "Load more items").onClick();
   expect(nodes(trash()).filter((n) => n.props.item)).toHaveLength(200);
   await control(trash(), "Load more items").onClick();
-  expect(runtime.more).toHaveBeenCalledWith({ offset: 200, limit: 200 });
+  expect(runtime.more).toHaveBeenCalledWith({ offset: 199, limit: 200 });
   expect(nodes(trash()).filter((n) => n.props.item)).toHaveLength(201);
 });
 
@@ -334,7 +334,10 @@ it("drops an older Trash page that arrives after a fresh list", async () => {
   const loading = control(trash(), "Load more items").onClick();
   initialItems = [item];
   trash();
-  done([{ ...item, id: "stale" }]);
+  done([
+    { ...item, id: "199" },
+    { ...item, id: "stale" },
+  ]);
   await loading;
   expect(
     nodes(trash())

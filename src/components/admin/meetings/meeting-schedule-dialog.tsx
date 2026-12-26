@@ -17,10 +17,13 @@ import {
 } from "@/components/admin/ui";
 import { MeetingIcon } from "./meeting-icons";
 import { createMeetingAction } from "@/server/admin/actions/meetings";
+import type { AdminResult } from "@/server/admin/result";
 import {
   focusMeetingError,
+  formatDateToken,
   formatTimeRange,
   isWeekday,
+  meetingsPageHref,
   nearLimitMaxLength,
   validateTimeRange,
   validateMeetingCreationDate,
@@ -28,6 +31,28 @@ import {
 
 type ScheduleField = "title" | "type" | "date" | "startTime" | "endTime" | "location";
 type ScheduleValues = Record<ScheduleField, string>;
+
+function reviewOutcome(result: AdminResult<AdminMeeting> | null) {
+  if (!result || result.ok) return null;
+  if (result.error.mutationApplied) return "saved";
+  return result.error.code === "upstream_error" ? "unconfirmed" : null;
+}
+
+async function submitMeeting(
+  previous: AdminResult<AdminMeeting> | null,
+  form: FormData,
+): Promise<AdminResult<AdminMeeting>> {
+  // React can queue a second submit before the pending state disables the button.
+  if (previous && (previous.ok || reviewOutcome(previous))) return previous;
+  try {
+    const result = await createMeetingAction(null, form);
+    if (result?.ok === true && result.data?.id && result.data.date) return result;
+    if (result?.ok === false && result.error?.code) return result;
+  } catch {
+    // Losing the action response doesn't tell us whether the insert committed.
+  }
+  return { ok: false, error: { code: "upstream_error", message: "Meeting save unconfirmed" } };
+}
 
 const FIELD_LABELS: Record<string, string> = {
   title: "Title",
@@ -61,7 +86,8 @@ export function MeetingScheduleDialog({
   const defaultEndTime = recordingPast ? "" : "18:00";
   const optionSettings = useOptionSettings();
   const options = optionList(optionSettings, "meetingTypes");
-  const [state, formAction, pending] = useActionState(createMeetingAction, null);
+  const [state, formAction, pending] = useActionState(submitMeeting, null);
+  const review = reviewOutcome(state);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [values, setValues] = useState<ScheduleValues>({
     title: "",
@@ -104,14 +130,14 @@ export function MeetingScheduleDialog({
   );
 
   useEffect(() => {
-    if (errorItems.length === 0) return;
+    if (review || errorItems.length === 0) return;
     const first = errorItems[0];
     if (!first) return;
     const target = "fieldId" in first ? first.fieldId : first.id;
     if (firstError.current === target) return;
     firstError.current = target;
     focusMeetingError(target);
-  }, [errorItems]);
+  }, [errorItems, review]);
 
   useEffect(() => {
     if (state?.ok !== true || handledMeetingId.current === state.data.id) return;
@@ -166,7 +192,44 @@ export function MeetingScheduleDialog({
     values.type !== (options[0]?.value ?? "") ||
     values.startTime !== defaultTime ||
     values.endTime !== defaultEndTime;
-  useUnsavedChangesGuard(open && dirty);
+  useUnsavedChangesGuard(open && dirty && !review);
+  if (review) {
+    const saved = review === "saved";
+    // Fetch a fresh list even if the action response (and cache invalidation) was lost.
+    const reviewMeetings = () =>
+      window.location.replace(
+        meetingsPageHref(new URLSearchParams(), { when: "all", date: values.date }),
+      );
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) reviewMeetings();
+        }}
+        title={saved ? "Meeting saved" : "Meeting save unconfirmed"}
+        closeLabel="Close and review meetings"
+        focusView="review"
+        footer={
+          <Button type="button" variant="primary" onClick={reviewMeetings}>
+            Review meetings
+          </Button>
+        }
+      >
+        <p className="meetings-form-intro" role="alert">
+          {saved
+            ? "We couldn’t load the saved meeting’s details. Don’t enter it again."
+            : "The meeting may already be saved. Check the list before entering it again."}{" "}
+          Look for “<span className="meetings-primary-cell__title">{values.title.trim()}</span>” on{" "}
+          {formatDateToken(values.date)}.
+        </p>
+        <p className="meetings-primary-cell__title">
+          {[values.type, formatTimeRange(values.startTime, values.endTime), values.location.trim()]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </Dialog>
+    );
+  }
   function requestClose() {
     if (pending) return;
     if (confirmDiscard) {

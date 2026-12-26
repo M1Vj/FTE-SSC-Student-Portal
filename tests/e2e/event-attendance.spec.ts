@@ -351,6 +351,7 @@ test("R3 reprepare refreshes mounted revision, sessions and camera callback whil
       .getByRole("combobox", { name: "Scanner session", exact: true })
       .selectOption(added.id);
     await page.getByRole("button", { name: "Switch to Added session", exact: true }).click();
+    await page.getByRole("button", { name: "Resume scanning", exact: true }).click();
     // This callback was installed before preparation changed the page revision.
     await page.evaluate((token) => {
       (window as typeof window & { __decode?: string }).__decode = token;

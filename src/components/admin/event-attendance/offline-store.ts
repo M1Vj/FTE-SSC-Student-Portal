@@ -384,6 +384,8 @@ export type CompensateRetiredScopeResult =
     };
 
 export type OfflineScopeState = {
+  /** Present only for a targeted replay check in the same transaction. */
+  replayRecorded?: boolean;
   activeDeviceId: string | null;
   pendingReleases: PendingDeviceRelease[];
   snapshot: OfflineSnapshot | undefined;
@@ -1221,11 +1223,17 @@ export function readOfflineScope(
   actor: string,
   code: string,
   guard?: WriteGuard,
+  replay?: Pick<QueuedAttempt, "sessionId" | "registrationId">,
 ): Promise<OfflineScopeState> {
   return guardedTransaction<OfflineScopeState>(
-    ["snapshots", "attempts"],
+    replay ? ["snapshots", "attempts", "markers"] : ["snapshots", "attempts"],
     "readonly",
     (tx, done, metaStore) => {
+      // IndexedDB completes this read before the later attempts read. A peer can
+      // remove a queue row by accepting it OR by dismissing a rejection.
+      const marker = replay
+        ? tx.objectStore("markers").get(markerKey({ ...replay, actor, code }))
+        : undefined;
       const scopeReq = tx.objectStore(metaStore).get(scopeKey(actor, code));
       scopeReq.onsuccess = () => {
         const scope = readStoredScope(scopeReq.result, actor, code);
@@ -1260,6 +1268,7 @@ export function readOfflineScope(
                 a.ack!.status !== "already recorded",
             ).length;
             done({
+              ...(marker && { replayRecorded: marker.result?.state === "recorded" }),
               activeDeviceId,
               pendingReleases: scope.pendingReleases,
               snapshot,
@@ -1625,7 +1634,7 @@ export function queuedAttempts(actor: string, code: string, guard?: WriteGuard) 
   );
 }
 /** Queue and local replay marker commit together, before the UI acknowledges storage. */
-const markerKey = (a: QueuedAttempt) =>
+const markerKey = (a: Pick<QueuedAttempt, "actor" | "code" | "sessionId" | "registrationId">) =>
   `${key(a.actor, a.code)}:${a.sessionId}:${a.registrationId}`;
 function isMatchingCurrentSnapshot(
   stored: StoredSnapshot | undefined,

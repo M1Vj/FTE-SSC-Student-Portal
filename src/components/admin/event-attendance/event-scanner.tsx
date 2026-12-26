@@ -72,6 +72,7 @@ type Result = {
   undoUntil?: number;
 };
 type ScannerAck = ScanAck<Registration["student"]> & {
+  registrationId?: string;
   expiresAt?: number;
   scopeDeviceId?: string;
   preparedAt?: string;
@@ -330,6 +331,14 @@ export function EventScanner({
   const feedbackRef = useRef(true);
   const [mode, setMode] = useState<"door" | "desk">("door");
   const [pendingSession, setPendingSession] = useState("");
+  const [resumeRequired, setResumeRequired] = useState(false);
+  const sessionSummary = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    // Start and Resume disappear on success. Preserve focus if the operator
+    // moved elsewhere while waiting for camera permission.
+    if (camera && !resumeRequired && document.activeElement === document.body)
+      sessionSummary.current?.focus();
+  }, [camera, resumeRequired]);
   const [discardPrompt, setDiscardPrompt] = useState<{
     error: PendingOfflineEvidenceError;
     renewed: boolean;
@@ -345,6 +354,7 @@ export function EventScanner({
   const [walkinBusy, setWalkinBusy] = useState(false);
   const [walkinError, setWalkinError] = useState("");
   const cameraPaused = Boolean(
+    resumeRequired ||
     findOpen ||
     pendingSession ||
     walkin ||
@@ -355,11 +365,12 @@ export function EventScanner({
     undoBusy ||
     (mode === "desk" && (query || lookupStatus)),
   );
-  // A running decoder keeps its original callback across renders.
-  const pauseFrames = useRef(false);
+  // A running decoder keeps its original callback. Dispatch only to the latest
+  // committed session so both the submission and its feedback use that session.
+  const scanFrame = useRef<((token: string) => Promise<void>) | null>(null);
   useLayoutEffect(() => {
-    pauseFrames.current = cameraPaused;
-  }, [cameraPaused]);
+    scanFrame.current = cameraPaused ? null : scan;
+  });
   const [lastUndo, setLastUndo] = useState<{
     recordId: string;
     until: number;
@@ -653,6 +664,7 @@ export function EventScanner({
     if (stream instanceof MediaStream) stream.getTracks().forEach((t) => t.stop());
     if (video.current) video.current.srcObject = null;
     setCamera(false);
+    setResumeRequired(false);
   }, []);
   const denyAccess = useCallback(() => {
     const wasDenied = denied.current;
@@ -1232,7 +1244,7 @@ export function EventScanner({
       );
       return undefined;
     }
-    return registration.student;
+    return registration;
   }
   async function scan(token?: string, registrationId?: string) {
     if (inFlight.current || !canUseRoster()) return;
@@ -1280,10 +1292,14 @@ export function EventScanner({
         }
         let ack = recentScanAck(scanAck.current, token, selection.current, now);
         if (ack && ack.scopeDeviceId) {
+          const replay = ack.registrationId
+            ? { sessionId: ack.sessionId, registrationId: ack.registrationId }
+            : undefined;
           const durable = await readOfflineScope(
             actor,
             event.code,
             typeof session.writeGuard === "function" ? session.writeGuard() : undefined,
+            replay,
           ).catch(() => null);
           if (!canUseRoster() || !(await verifySession())) return;
           const postNow = Date.now();
@@ -1303,12 +1319,9 @@ export function EventScanner({
             ack = undefined;
           } else {
             ack = recentScanAck(scanAck.current, token, selection.current, postNow);
-            const studentId = ack?.student?.studentId;
-            const registration = durable.snapshot.registrations.find(
-              (r) => r.student.studentId === studentId,
-            );
             const queued = durable.attempts.find(
-              (a) => a.sessionId === selection.current && a.registrationId === registration?.id,
+              (a) =>
+                a.sessionId === selection.current && a.registrationId === replay?.registrationId,
             );
             if (ack && queued) {
               setResult({
@@ -1318,6 +1331,15 @@ export function EventScanner({
                   ? "Ask the event lead to check this scan before recording a correction."
                   : "Waiting for sync. Attendance is not confirmed yet.",
                 student: ack.student,
+              });
+              return;
+            }
+            if (ack && (!replay || !durable.replayRecorded)) {
+              applyScopeState(durable);
+              setResult({
+                kind: "error",
+                message: "Attendance is not confirmed.",
+                hint: "Ask the event lead to check attendance before scanning again.",
               });
               return;
             }
@@ -1345,7 +1367,12 @@ export function EventScanner({
       const attemptSessionId = selection.current;
       const acknowledge = (
         student?: Registration["student"],
-        offlineScope?: { expiresAt: number; scopeDeviceId?: string; preparedAt?: string },
+        offlineScope?: {
+          registrationId: string;
+          expiresAt: number;
+          scopeDeviceId?: string;
+          preparedAt?: string;
+        },
       ) => {
         if (!canUseRoster()) return;
         if (offlineScope) {
@@ -1371,6 +1398,7 @@ export function EventScanner({
             student,
             ...(offlineScope
               ? {
+                  registrationId: offlineScope.registrationId,
                   expiresAt: offlineScope.expiresAt,
                   scopeDeviceId: offlineScope.scopeDeviceId,
                   preparedAt: offlineScope.preparedAt,
@@ -1380,7 +1408,7 @@ export function EventScanner({
       };
       const runOffline = async () => {
         const beforeSnap = snap.current;
-        const student = await offline(
+        const registration = await offline(
           attemptId,
           capturedAt,
           attemptSessionId,
@@ -1388,14 +1416,15 @@ export function EventScanner({
           registrationId,
         );
         if (!canUseRoster()) return;
-        if (student) {
+        if (registration) {
           const afterSnap = snap.current;
           if (
             beforeSnap &&
             afterSnap === beforeSnap &&
             Date.now() < Date.parse(afterSnap.expiresAt)
           ) {
-            acknowledge(student, {
+            acknowledge(registration.student, {
+              registrationId: registration.id,
               expiresAt: Date.parse(afterSnap.expiresAt),
               scopeDeviceId: afterSnap.deviceId,
               preparedAt: afterSnap.preparedAt,
@@ -1404,7 +1433,7 @@ export function EventScanner({
             scanAck.current = undefined;
           }
         }
-        outcome = student ? "pending" : null;
+        outcome = registration ? "pending" : null;
       };
       try {
         if (!navigator.onLine) {
@@ -1500,7 +1529,7 @@ export function EventScanner({
       const instance = new Scanner(
         video.current,
         (r) => {
-          if (isCurrent() && !pauseFrames.current) return scan(r.data);
+          if (isCurrent()) return scanFrame.current?.(r.data);
         },
         {
           preferredCamera: "environment",
@@ -2121,7 +2150,7 @@ export function EventScanner({
             </option>
           ))}
         </SelectField>
-        <p className="ea-scanner-session">
+        <p className="ea-scanner-session" ref={sessionSummary} tabIndex={-1}>
           {camera ? (cameraPaused ? "Scanning paused ·" : "Scanning") : "Session:"}{" "}
           <strong>{sessionTitle}</strong>
           {(() => {
@@ -2234,6 +2263,11 @@ export function EventScanner({
       </div>
       {!camera && queueStatus}
       <div className="ea-admin-actions ea-scanner-quick">
+        {camera && resumeRequired && (
+          <Button variant="primary" onClick={() => setResumeRequired(false)}>
+            Resume scanning
+          </Button>
+        )}
         <Button onClick={() => setMoreOpen(true)} aria-haspopup="dialog">
           More
         </Button>
@@ -2489,7 +2523,7 @@ export function EventScanner({
           if (!open) setPendingSession("");
         }}
         title={`Switch to ${nextSessionTitle ?? "this session"}?`}
-        description={`Scans after this count for ${nextSessionTitle ?? "the new session"}. Check that your line is for that session.`}
+        description={`Scans after this count for ${nextSessionTitle ?? "the new session"}. ${camera ? "Remove the current pass before you resume scanning." : "Check that your line is for that session."}`}
         initialFocus="cancel"
         footer={
           <>
@@ -2501,6 +2535,7 @@ export function EventScanner({
               disabled={!nextSessionTitle || busy || walkinBusy}
               onClick={() => {
                 if (inFlight.current || walkinInFlight.current || !nextSessionTitle) return;
+                setResumeRequired(Boolean(scanner.current || starting.current));
                 selection.current = pendingSession;
                 setSessionId(pendingSession);
                 setResult(null);

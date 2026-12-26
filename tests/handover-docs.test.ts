@@ -532,7 +532,19 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       )!;
       category.focus();
       await act(async () => category.click());
+      await flush();
+      await flush();
+      await flush();
+      expect(document.querySelector(".funds-travel-lock.active")).toBeNull();
+      expect(list.scrollTop).toBe(100);
+      expect(document.activeElement).toBe(category);
+      await act(async () =>
+        document.querySelector<HTMLInputElement>('#funds input[type="checkbox"]')!.click(),
+      );
+      await act(async () => category.click());
       expect(document.querySelector(".funds-travel-lock.active")).not.toBeNull();
+      expect(document.activeElement).toBe(category);
+      expect(document.querySelector(".funds-travel-status")!.hasAttribute("tabindex")).toBe(false);
       await act(async () => {
         if (input === "PageDown")
           window.dispatchEvent(new KeyboardEvent("keydown", { key: input }));

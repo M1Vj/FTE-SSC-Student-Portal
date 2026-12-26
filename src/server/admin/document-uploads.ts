@@ -98,6 +98,17 @@ export async function documentScope(parent: DocumentParent): Promise<Scope> {
   throw new DocumentError("The document parent was not found.", "not_found");
 }
 
+export async function documentUploadScope(parent: DocumentParent, params: URLSearchParams) {
+  const scope = await documentScope(parent);
+  if (
+    parent.section === "projects" &&
+    (params.get("projectId") !== scope.id || params.get("termId") !== scope.termId)
+  ) {
+    throw new DocumentError("The project or term has changed. Reload the editor.", "conflict");
+  }
+  return scope;
+}
+
 function sameScope(left: Scope, right: Scope) {
   return left.section === right.section && left.id === right.id && left.termId === right.termId;
 }
@@ -602,7 +613,11 @@ export async function publicUploadedDocuments(
   options: { termId?: string; parentId?: string; id?: string } = {},
 ): Promise<PublishedDocument[]> {
   const mode = getDataMode();
-  if (mode === "unavailable") return [];
+  if (mode === "unavailable") {
+    if (options.id !== undefined)
+      throw new DocumentError("The download is temporarily unavailable.", "upstream_error");
+    return [];
+  }
   if (mode === "sandbox") {
     const store = getAdminStore();
     if (section !== "projects") {
