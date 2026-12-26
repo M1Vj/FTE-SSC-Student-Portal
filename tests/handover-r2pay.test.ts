@@ -199,11 +199,14 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const writeText = vi.fn();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await render();
+    expect(request).toHaveBeenCalledOnce();
     const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
     await act(async () => copy.click());
+    expect(request).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledWith(shirt.methods[0].accountNumber);
     vi.setSystemTime(Date.now() + 60_001);
     await act(async () => copy.click());
+    expect(request).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledOnce();
     expect(transfer()).toBeNull();
     const retry = Array.from(host.querySelectorAll("button")).find((el) =>
@@ -215,7 +218,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(transfer()).toBeNull();
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(3); // Initial display, guarded copy, manual retry.
   });
 
   it("ignores superseded, timed out and offline reads and retains a pending lookup on remount", async () => {
@@ -285,6 +288,156 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () => {
       window.dispatchEvent(new Event("pageshow"));
     });
+    expect(transfer()).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  function clipboard() {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    return writeText;
+  }
+
+  it.each(["number", "amount"])(
+    "checks the current receiver before copying %s inside the display window",
+    async (kind) => {
+      const writeText = clipboard();
+      await render();
+      await fill();
+      const copy = host.querySelector<HTMLButtonElement>(`[aria-label^="Copy ${kind}"]`)!;
+      copy.focus();
+      const finish = delayRead();
+      await act(async () => {
+        copy.click();
+        copy.click();
+      });
+      expect(writeText).not.toHaveBeenCalled();
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(host.textContent).not.toContain(shirt.methods[0].accountNumber);
+      await act(async () =>
+        finish(
+          receiverReply({ ...shirt, methods: [{ ...shirt.methods[0], accountNumber: "ROTATED" }] }),
+        ),
+      );
+      expect(transfer()).toBeNull();
+      expect(host.textContent).not.toContain("ROTATED");
+      expect(document.activeElement?.textContent).toBe("Check receiving account");
+      expect(field("transactionReference").value).toBe("OR-123");
+      expect(writeText).not.toHaveBeenCalled();
+      expect(post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["offline", "unmount", "amount", "timeout"])(
+    "never copies after a late matching answer following %s",
+    async (event) => {
+      const writeText = clipboard();
+      await render();
+      const finish = delayRead();
+      const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy amount"]')!;
+      await act(async () => copy.click());
+      if (event === "amount") await quantity("2");
+      else
+        await act(async () => {
+          if (event === "offline") window.dispatchEvent(new Event("offline"));
+          if (event === "unmount") root.render(null);
+          if (event === "timeout") await vi.advanceTimersByTimeAsync(10_000);
+        });
+      await act(async () => finish(receiverReply(shirt)));
+      expect(writeText).not.toHaveBeenCalled();
+      expect(post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["copy", "qr", "outside"])(
+    "manages focus at receiver expiry and through a delayed retry from %s",
+    async (origin) => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+      });
+      await render({ ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] });
+      const outside = field("identity-name");
+      const target =
+        origin === "outside"
+          ? outside
+          : host.querySelector<HTMLElement>(
+              origin === "copy" ? ".pay-copy" : ".pay-qr-disclosure summary",
+            )!;
+      target.focus();
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      const retry = Array.from(host.querySelectorAll("button")).find(
+        (el) => el.textContent === "Check receiving account",
+      )!;
+      expect(document.activeElement).toBe(origin === "outside" ? outside : retry);
+      retry.focus();
+      const finish = delayRead();
+      await act(async () => retry.click());
+      expect(document.activeElement).toBe(retry);
+      if (origin === "outside") outside.focus();
+      await act(async () => finish(Response.json({}, { status: 429 })));
+      expect(document.activeElement).toBe(origin === "outside" ? outside : retry);
+      await act(async () => retry.click());
+      expect(transfer()).toBeTruthy();
+      if (origin === "outside") expect(document.activeElement).toBe(outside);
+      else expect(transfer()!.contains(document.activeElement)).toBe(true);
+      expect(post).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["show", "save"])(
+    "rechecks QR %s against a same-version rotation and never follows a replacement",
+    async (operation) => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: () => ({
+          matches: operation === "save",
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      });
+      const method = { ...shirt.methods[0], qrUrl: "/test-old.png" };
+      await render({ ...shirt, methods: [method] });
+      const trigger = host.querySelector<HTMLElement>(
+        operation === "show" ? ".pay-qr-disclosure summary" : ".pay-qr button, .pay-qr a",
+      )!;
+      const open = vi
+        .spyOn(window.HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {});
+      try {
+        const finish = delayRead();
+        trigger.focus();
+        await act(async () => trigger.click());
+        expect(host.querySelector(".pay-qr img")).toBeNull();
+        await act(async () =>
+          finish(receiverReply({ ...shirt, methods: [{ ...method, qrUrl: "/test-new.png" }] })),
+        );
+        expect(transfer()).toBeNull();
+        expect(open).not.toHaveBeenCalled();
+        expect(document.activeElement?.textContent).toBe("Check receiving account");
+        expect(post).not.toHaveBeenCalled();
+      } finally {
+        open.mockRestore();
+      }
+    },
+  );
+
+  it("refuses a delayed copy when the disclosure expires during the live read", async () => {
+    const writeText = clipboard();
+    await render();
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
+    await act(async () => {
+      vi.advanceTimersByTime(59_000);
+    });
+    const finish = delayRead();
+    await act(async () => trigger.click());
+    await act(async () => {
+      vi.advanceTimersByTime(1_001);
+    });
+    await act(async () => finish(receiverReply(shirt)));
+    expect(writeText).not.toHaveBeenCalled();
     expect(transfer()).toBeNull();
     expect(post).not.toHaveBeenCalled();
   });

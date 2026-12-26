@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEventHandler } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isOpen, money, type Payable, type PaymentMethod } from "@/domain/payments";
 import { readPaymentJson } from "./read-payment-json";
 import { copyText, receiverKey } from "./form-helpers";
@@ -19,7 +19,16 @@ export function paymentReferenceLabel(kind: PaymentMethod["kind"] | undefined) {
   return kind && kind !== "cash" ? methodDetails[kind].reference : "Transaction reference no.";
 }
 
-function CopyValue({ text, label }: { text: string; label: string }) {
+type ReceiverAction = { control: HTMLElement; run: () => void };
+type Verify = (control: HTMLElement, run: () => void) => void;
+type TransferCheck = { checking: boolean; verify: Verify };
+
+function CopyValue({
+  text,
+  label,
+  checking,
+  verify,
+}: { text: string; label: string } & TransferCheck) {
   const [feedback, setFeedback] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(false);
@@ -35,18 +44,23 @@ function CopyValue({ text, label }: { text: string; label: string }) {
       <button
         type="button"
         className="pay-button pay-button--secondary pay-copy"
-        aria-label={label}
-        onClick={async () => {
-          const copied = await copyText(text);
-          if (!mounted.current) return;
-          if (timer.current) clearTimeout(timer.current);
-          setFeedback(copied ? "Copied ✓" : "Couldn’t copy. Press and hold the value to copy it.");
-          timer.current = setTimeout(() => setFeedback(""), 2_000);
-        }}
+        aria-label={checking ? "Checking receiving account" : label}
+        aria-disabled={checking}
+        onClick={(event) =>
+          verify(event.currentTarget, async () => {
+            const copied = await copyText(text);
+            if (!mounted.current) return;
+            if (timer.current) clearTimeout(timer.current);
+            setFeedback(
+              copied ? "Copied ✓" : "Couldn’t copy. Check clipboard permissions and try again.",
+            );
+            timer.current = setTimeout(() => setFeedback(""), 2_000);
+          })
+        }
       >
         Copy
       </button>
-      {feedback && (
+      {!checking && feedback && (
         <span className="pay-copy-feedback" role="status">
           {feedback}
         </span>
@@ -55,27 +69,60 @@ function CopyValue({ text, label }: { text: string; label: string }) {
   );
 }
 
-function PaymentQr({ method, app }: { method: PaymentMethod; app: string }) {
+function PaymentQr({
+  method,
+  app,
+  checking,
+  verify,
+}: { method: PaymentMethod; app: string } & TransferCheck) {
   const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
-    const applyDefault = () => {
-      if (details.current) details.current.open = media.matches;
+    // The initial disclosure follows the verified render. Later expansions
+    // go through the same live check as keyboard activation.
+    if (details.current) details.current.open = media.matches;
+    const collapse = () => {
+      if (details.current && !media.matches) details.current.open = false;
     };
-    applyDefault();
-    media.addEventListener("change", applyDefault);
-    return () => media.removeEventListener("change", applyDefault);
+    media.addEventListener("change", collapse);
+    return () => media.removeEventListener("change", collapse);
   }, []);
   return (
     <details ref={details} className="pay-qr-disclosure">
-      <summary>Show QR code</summary>
+      <summary
+        onClick={(event) => {
+          if (details.current?.open) return;
+          event.preventDefault();
+          verify(event.currentTarget, () => {
+            if (details.current) details.current.open = true;
+          });
+        }}
+      >
+        Show QR code
+      </summary>
       <div className="pay-qr">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={method.qrUrl} alt={`Payment QR code for ${method.accountName}`} />
+        {!checking && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={method.qrUrl} alt={`Payment QR code for ${method.accountName}`} />
+        )}
         <small>Scan with {app}</small>
-        <a href={method.qrUrl} download target="_blank" rel="noreferrer">
+        <button
+          type="button"
+          className="pay-button pay-button--secondary"
+          aria-disabled={checking}
+          onClick={(event) =>
+            verify(event.currentTarget, () => {
+              const link = document.createElement("a");
+              link.href = method.qrUrl;
+              link.download = "";
+              link.target = "_blank";
+              link.rel = "noreferrer";
+              link.click();
+            })
+          }
+        >
           Save QR image
-        </a>
+        </button>
       </div>
     </details>
   );
@@ -92,23 +139,23 @@ function groupedNumber(accountNumber: string, kind: PaymentMethod["kind"]) {
 function PayTo({
   method,
   dueCents,
-  onClickCapture,
+  ...check
 }: {
   method: PaymentMethod;
   dueCents: number;
-  onClickCapture: MouseEventHandler;
-}) {
+} & TransferCheck) {
   if (method.kind === "cash") return null;
   const { name, number } = methodDetails[method.kind];
   const bank = method.kind === "bank";
   return (
-    <div className="pay-instructions pay-transfer" onClickCapture={onClickCapture}>
+    <div className="pay-instructions pay-transfer">
       <dl className="pay-to">
         <div>
           <dt>Amount to send</dt>
           <dd>
             <strong className="pay-to-amount">{money(dueCents)}</strong>
             <CopyValue
+              {...check}
               key={dueCents}
               text={(dueCents / 100).toFixed(2)}
               label={`Copy amount ${money(dueCents)}`}
@@ -117,15 +164,19 @@ function PayTo({
         </div>
         <div>
           <dt>Account name</dt>
-          <dd>{method.accountName}</dd>
+          <dd>{!check.checking && method.accountName}</dd>
         </div>
         <div>
           <dt>{number}</dt>
           <dd>
             <span className="pay-to-number">
-              {groupedNumber(method.accountNumber, method.kind)}
+              {!check.checking && groupedNumber(method.accountNumber, method.kind)}
             </span>
-            <CopyValue text={method.accountNumber} label={`Copy number ${method.accountNumber}`} />
+            <CopyValue
+              {...check}
+              text={method.accountNumber}
+              label={`Copy number ${method.accountNumber}`}
+            />
           </dd>
         </div>
         {bank && !/^bank(?: transfer)?$/i.test(method.label) && (
@@ -135,8 +186,8 @@ function PayTo({
           </div>
         )}
       </dl>
-      {method.qrUrl && <PaymentQr method={method} app={name} />}
-      {method.instructions && <p>{method.instructions}</p>}
+      {method.qrUrl && <PaymentQr {...check} method={method} app={name} />}
+      {!check.checking && method.instructions && <p>{method.instructions}</p>}
     </div>
   );
 }
@@ -154,31 +205,52 @@ export function CheckedTransfer({
   dueCents: number;
   review: boolean;
 }) {
-  const [state, setState] = useState<"checking" | "ready" | "unavailable">("checking");
-  const [retry, setRetry] = useState(0);
-  const expires = useRef(0);
+  const [state, setState] = useState<
+    "checking" | "ready" | "confirming" | "unavailable" | "retrying"
+  >("checking");
+  const [selectionNotice, setSelectionNotice] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
+  const checkNow = useRef<((action?: ReceiverAction) => void) | null>(null);
   const { id, slug, version, instructions } = payable;
   const methodId = method.id;
   const expected = receiverKey(method);
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (document.activeElement === document.body)
+      region.current?.querySelector<HTMLElement>("summary,button")?.focus();
+  }, [state]);
+
   useEffect(() => {
     let active: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let expires = 0;
+    function transition(next: typeof state) {
+      moveFocus.current = !!region.current?.contains(document.activeElement);
+      setState(next);
+    }
     function withdraw() {
       active?.abort();
       active = null;
       clearTimeout(timer);
-      expires.current = 0;
-      setState("unavailable");
+      expires = 0;
+      transition("unavailable");
     }
-    async function check() {
-      if (document.hidden || !navigator.onLine) return withdraw();
+    async function check(action?: ReceiverAction) {
+      if (document.hidden || !navigator.onLine || !isOpen(payable)) return withdraw();
       if (active) return;
+      if (action && Date.now() >= expires) return withdraw();
       clearTimeout(timer);
-      expires.current = 0;
-      setState("checking");
+      setSelectionNotice(false);
+      const until = action ? expires : Date.now() + 60_000;
+      if (action) setState("confirming");
+      else
+        setState((previous) =>
+          previous === "unavailable" || previous === "retrying" ? "retrying" : "checking",
+        );
       const request = new AbortController();
       active = request;
-      const until = Date.now() + 60_000;
       try {
         const value = await readPaymentJson(
           `/api/pay/receiver?slug=${encodeURIComponent(slug)}&method=${encodeURIComponent(methodId)}`,
@@ -193,81 +265,118 @@ export function CheckedTransfer({
           receiverKey(value.method) !== expected ||
           document.hidden ||
           !navigator.onLine ||
+          !isOpen(payable) ||
           Date.now() >= until
         )
           return withdraw();
-        expires.current = until;
+        expires = until;
         timer = setTimeout(withdraw, until - Date.now());
-        setState("ready");
+        transition("ready");
+        // Never carry a delayed action across an amount/order change or submission.
+        if (
+          action?.control.isConnected &&
+          !action.control.closest("fieldset:disabled") &&
+          !action.control.matches(":disabled")
+        )
+          action.run();
       } catch {
         if (active === request) withdraw();
       } finally {
         if (active === request) active = null;
       }
     }
-    void check();
+    checkNow.current = check;
+    const refresh = () => void check();
+    refresh();
     const events = ["pageshow", "focus", "online"];
     const departures = ["pagehide", "blur", "offline"];
-    events.forEach((event) => window.addEventListener(event, check));
+    events.forEach((event) => window.addEventListener(event, refresh));
     departures.forEach((event) => window.addEventListener(event, withdraw));
-    document.addEventListener("visibilitychange", check);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
+      checkNow.current = null;
       active?.abort();
       active = null;
-      expires.current = 0;
       clearTimeout(timer);
-      events.forEach((event) => window.removeEventListener(event, check));
+      events.forEach((event) => window.removeEventListener(event, refresh));
       departures.forEach((event) => window.removeEventListener(event, withdraw));
-      document.removeEventListener("visibilitychange", check);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [id, slug, version, instructions, methodId, expected, retry]);
+  }, [id, slug, version, instructions, methodId, expected, payable]);
 
-  if (state === "checking")
-    return <p role="status">Checking the receiving account. Wait before sending money.</p>;
-  if (state !== "ready")
-    return (
-      <>
-        <p role="alert">
-          We couldn’t confirm the receiving account. Don’t send money. Check your connection and try
-          again. If the details changed, reload to review them before paying. If you already paid,
-          keep your proof and contact the council. Don’t pay again.
-        </p>
-        {payable.privacyContact && <p>{payable.privacyContact}</p>}
-        <button
-          className="pay-button pay-button--secondary"
-          type="button"
-          onClick={() => setRetry((n) => n + 1)}
-        >
-          Check receiving account
-        </button>
-      </>
-    );
-
-  // Timers may be suspended in the background. Check at the interaction
-  // boundary too, before copying either value or opening/saving the QR.
+  const checking = state === "confirming";
   const transfer = (
     <PayTo
       method={method}
       dueCents={dueCents}
-      onClickCapture={(event) => {
-        if (Date.now() < expires.current && !document.hidden && navigator.onLine && isOpen(payable))
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        setState("unavailable");
-      }}
+      checking={checking}
+      verify={(control, run) => checkNow.current?.({ control, run })}
     />
   );
-  return review ? (
-    <details>
-      <summary>Review transfer details. Already paid? Don’t send money again.</summary>
-      {transfer}
-    </details>
-  ) : (
-    <>
-      <strong>Send your payment</strong>
-      {transfer}
-      {instructions && <p className="pay-collection-instructions">{instructions}</p>}
-    </>
+  return (
+    <div
+      ref={region}
+      onCopy={(event) => {
+        // A browser selection must not bypass the live receiver check.
+        if (state === "ready" || checking) {
+          event.preventDefault();
+          setSelectionNotice(true);
+        }
+      }}
+    >
+      {selectionNotice && state === "ready" && (
+        <p role="status">Use the Copy button so we can check the receiving account first.</p>
+      )}
+      {state !== "ready" && state !== "unavailable" && (
+        <p role="status">Checking the receiving account. Wait before sending money.</p>
+      )}
+      {(state === "unavailable" || state === "retrying") && (
+        <>
+          {state === "unavailable" && (
+            <p role="alert">
+              We couldn’t confirm the receiving account. Don’t send money. Check your connection and
+              try again. If the details changed, reload to review them before paying. If you already
+              paid, keep your proof and contact the council. Don’t pay again.
+            </p>
+          )}
+          {payable.privacyContact && <p>{payable.privacyContact}</p>}
+          <button
+            className="pay-button pay-button--secondary"
+            type="button"
+            aria-disabled={state === "retrying"}
+            onClick={() => checkNow.current?.()}
+          >
+            Check receiving account
+          </button>
+        </>
+      )}
+      {(state === "ready" || checking) &&
+        (review ? (
+          <details>
+            <summary
+              onClick={(event) => {
+                const details = event.currentTarget.parentElement;
+                if (details?.hasAttribute("open")) return;
+                event.preventDefault();
+                checkNow.current?.({
+                  control: event.currentTarget,
+                  run: () => details?.setAttribute("open", ""),
+                });
+              }}
+            >
+              Review transfer details. Already paid? Don’t send money again.
+            </summary>
+            {transfer}
+          </details>
+        ) : (
+          <>
+            {!checking && <strong>Send your payment</strong>}
+            {transfer}
+            {!checking && instructions && (
+              <p className="pay-collection-instructions">{instructions}</p>
+            )}
+          </>
+        ))}
+    </div>
   );
 }

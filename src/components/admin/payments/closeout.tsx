@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { money } from "@/domain/payments";
 import {
   effectiveRemittances,
@@ -16,7 +16,6 @@ import {
   HistoryButton,
   KeyFigures,
   KitEmptyState,
-  LoadError,
   LoadingRegion,
   MoneyField,
   ReasonDialog,
@@ -28,6 +27,7 @@ import {
   useAnnounce,
 } from "@/components/admin/ui";
 import { formatManila } from "@/components/payments/format";
+import { UnconfirmedPayment } from "./api";
 import { collectionAction, useCollection } from "./collection-data";
 
 function closeSnapshot(audit: CollectionAuditEvent[]) {
@@ -96,7 +96,11 @@ function remittanceOpener(label: string) {
   const openers = [
     ...document.querySelectorAll<HTMLElement>(".pay-remit-records [aria-label]"),
   ].filter((el) => el.getAttribute("aria-label") === label && el.offsetParent !== null);
-  return openers.at(-1) ?? document.getElementById("pay-remit-add");
+  return (
+    document.getElementById("pay-remit-retry") ??
+    openers.at(-1) ??
+    document.getElementById("pay-remit-add")
+  );
 }
 function focusRemittance(label: string) {
   remittanceOpener(label)?.focus();
@@ -117,6 +121,17 @@ export function Closeout({
 }) {
   const { data, error, loading, reload } = useCollection(payableId, refresh);
   const announce = useAnnounce();
+  const interacting = useRef(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+  const [uncertain, setUncertain] = useState<{
+    payableId: string;
+    version: number;
+    ids: Set<string>;
+  } | null>(null);
+  const [matchNotice, setMatchNotice] = useState("");
   const savedRowLabel = useRef<string | null>(null);
   const [adding, setAdding] = useState(false),
     [draft, setDraft] = useState<Draft>({ from: "", to: "", amountCents: null, at: "", notes: "" }),
@@ -130,7 +145,44 @@ export function Closeout({
     [correctedNotes, setCorrectedNotes] = useState(""),
     [closing, setClosing] = useState(false),
     [savedNotice, setSavedNotice] = useState("");
-  if (error && !data) return <LoadError what="remittance records" onRetry={() => void reload()} />;
+  useEffect(() => {
+    if (!restore.current || loading || busy) return;
+    restore.current = false;
+    if (document.activeElement === document.body)
+      (retryButton.current ?? addButton.current)?.focus();
+  }, [loading, error, busy, adding]);
+  async function retry() {
+    if (interacting.current || loading) return;
+    interacting.current = true;
+    try {
+      const current = await reload();
+      if (current) {
+        restore.current = !!retryButton.current && retryButton.current.matches(":focus");
+        setSavedNotice("");
+      }
+    } finally {
+      interacting.current = false;
+    }
+  }
+  const retryControl = (
+    <Button
+      id="pay-remit-retry"
+      ref={retryButton}
+      size="sm"
+      aria-disabled={loading}
+      onClick={() => void retry()}
+    >
+      Retry
+    </Button>
+  );
+  if (error && !data)
+    return (
+      <div role="alert" className="adm-state adm-state--error">
+        <p>Could not load remittance records. Check your connection and try again.</p>
+        {retryControl}
+        {loading && <p role="status">Checking records…</p>}
+      </div>
+    );
   if (!data) return <LoadingRegion label="Loading remittance records" />;
   const {
     verifiedCents: verified,
@@ -153,7 +205,63 @@ export function Closeout({
     draft.amountCents !== null ||
     !!draft.notes.trim() ||
     draft.at !== initialAt;
+  // A lost POST response leaves the result unknown. Only a read can reconcile
+  // the original attempt. Compare raw rows before any later corrections.
+  async function checkOriginal() {
+    if (!uncertain || uncertain.payableId !== payableId || interacting.current || loading) return;
+    interacting.current = true;
+    setBusy(true);
+    try {
+      const latest = await reload();
+      if (!latest) {
+        setSaveError(
+          "Couldn’t check the original remittance. Don’t save again. Check your connection and retry the check.",
+        );
+        return;
+      }
+      const matches = latest.remittances.filter(
+        (row) =>
+          typeof row.id === "string" &&
+          row.id.trim() &&
+          !uncertain.ids.has(row.id) &&
+          row.amountCents === draft.amountCents &&
+          row.from === draft.from.trim() &&
+          row.to === draft.to.trim() &&
+          Date.parse(row.at) === Date.parse(draft.at + ":00+08:00") &&
+          row.notes === draft.notes.trim(),
+      );
+      if (latest.version > uncertain.version && matches.length === 1) {
+        setUncertain(null);
+        setAdding(false);
+        setMatchNotice(
+          "A matching remittance was found. Review the record and any corrections before recording another handover.",
+        );
+        restore.current = !!saveButton.current?.matches(":focus");
+      } else if (
+        latest.version === uncertain.version &&
+        latest.remittances.length === uncertain.ids.size &&
+        latest.remittances.every((row) => uncertain.ids.has(row.id))
+      ) {
+        setUncertain(null);
+        setSaveError(
+          "The records are unchanged. Review the original handover before deciding whether to save again.",
+        );
+      } else {
+        setSaveError(
+          "The collection changed. Check the records and any corrections with the treasurer before recording anything else.",
+        );
+      }
+    } finally {
+      interacting.current = false;
+      setBusy(false);
+    }
+  }
   function openAdd() {
+    if (uncertain) {
+      setAdding(true);
+      return;
+    }
+    setMatchNotice("");
     savedRowLabel.current = null;
     const at = manilaNow();
     setInitialAt(at);
@@ -163,7 +271,7 @@ export function Closeout({
     setAdding(true);
   }
   async function save() {
-    if (busy || error || loading || !data) return;
+    if (interacting.current || uncertain || busy || error || loading || !data) return;
     const next: typeof errors = {};
     if (!draft.from.trim()) next.from = "Enter who turned over the money.";
     if (!draft.to.trim()) next.to = "Enter who received it.";
@@ -184,6 +292,7 @@ export function Closeout({
       );
       return;
     }
+    interacting.current = true;
     setBusy(true);
     setSaveError("");
     try {
@@ -204,25 +313,45 @@ export function Closeout({
       const message = `Remittance of ${money(draft.amountCents ?? 0)} recorded.`;
       setSavedNotice((await reload(data.version + 1)) ? "" : message);
       announce(message);
-      // Focus the new row's opener (the newest visible match), else the visible Add button.
+      // A failed refresh leaves Add disabled. Keep the read-only retry reachable.
       requestAnimationFrame(() => {
-        focusRemittance(label);
+        if (
+          document.activeElement === document.body ||
+          document.activeElement === addButton.current
+        )
+          focusRemittance(label);
       });
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : "Couldn't save the record.");
+      if (e instanceof UnconfirmedPayment) {
+        setUncertain({
+          payableId,
+          version: data.version,
+          ids: new Set(data.remittances.map((row) => row.id)),
+        });
+        setSaveError(
+          "The save could not be confirmed. Don’t record it again. Check the original remittance first.",
+        );
+      } else setSaveError(e instanceof Error ? e.message : "Couldn't save the record.");
     } finally {
+      interacting.current = false;
       setBusy(false);
     }
   }
   const field = (key: keyof Draft) => ({ "data-remit-field": key });
   return (
     <div className="pay-admin-stack">
+      {matchNotice && <p role="status">{matchNotice}</p>}
+      {uncertain && !adding && (
+        <p role="alert">
+          The previous save could not be confirmed. Reopen the original handover to check it before
+          adding another.
+        </p>
+      )}
       {error && (
         <div role="alert" className="pay-admin-note pay-admin-note--locked pay-admin-refresh">
           <p>{savedNotice} Couldn&apos;t refresh. Totals and records may be out of date.</p>
-          <Button size="sm" loading={loading} onClick={() => void reload()}>
-            Retry
-          </Button>
+          {retryControl}
+          {loading && <p role="status">Checking records…</p>}
         </div>
       )}
       {closed && (
@@ -264,12 +393,13 @@ export function Closeout({
             title: `Remittance records (${rows.length})`,
             end: (
               <Button
+                ref={addButton}
                 id="pay-remit-add"
                 variant="primary"
-                disabled={error || loading || busy}
+                disabled={(!uncertain && error) || loading || busy}
                 onClick={openAdd}
               >
-                Add remittance
+                {uncertain ? "Review original handover" : "Add remittance"}
               </Button>
             ),
           }}
@@ -357,14 +487,19 @@ export function Closeout({
         title="Add remittance record"
         size="md"
         footer={
-          <FormActions dirty={adding && dirty} saving={busy} onCancel={() => setAdding(false)}>
+          <FormActions
+            dirty={adding && dirty && !uncertain}
+            saving={busy}
+            onCancel={() => setAdding(false)}
+          >
             <Button
+              ref={saveButton}
               variant="primary"
-              loading={busy}
-              disabled={error || loading}
-              onClick={() => void save()}
+              disabled={!uncertain && error}
+              aria-disabled={busy || loading}
+              onClick={() => void (uncertain ? checkOriginal() : save())}
             >
-              Save record
+              {uncertain ? "Check original remittance" : "Save record"}
             </Button>
           </FormActions>
         }
@@ -375,11 +510,16 @@ export function Closeout({
               Fix the highlighted fields, then save again.
             </p>
           )}
+          {busy && (
+            <p role="status">
+              {uncertain ? "Checking the original remittance…" : "Saving record…"}
+            </p>
+          )}
           <FormGrid pairs>
             <div {...field("from")}>
               <TextField
                 label="Turned over by"
-                disabled={busy}
+                disabled={busy || !!uncertain}
                 required
                 maxLength={120}
                 value={draft.from}
@@ -390,7 +530,7 @@ export function Closeout({
             <div {...field("to")}>
               <TextField
                 label="Received by"
-                disabled={busy}
+                disabled={busy || !!uncertain}
                 required
                 maxLength={120}
                 hint="Name and role, for example Treasurer A. Reyes"
@@ -402,7 +542,7 @@ export function Closeout({
             <div {...field("amountCents")}>
               <MoneyField
                 label="Amount"
-                disabled={busy}
+                disabled={busy || !!uncertain}
                 required
                 minCents={1}
                 maxCents={100_000_000}
@@ -416,7 +556,7 @@ export function Closeout({
             <div {...field("at")}>
               <TextField
                 type="datetime-local"
-                disabled={busy}
+                disabled={busy || !!uncertain}
                 label="Date and time"
                 required
                 hint="Manila time"
@@ -429,7 +569,7 @@ export function Closeout({
           <div {...field("notes")}>
             <TextareaField
               label="Reference or notes"
-              disabled={busy}
+              disabled={busy || !!uncertain}
               maxLength={500}
               hint="Official receipt number, deposit slip, or where the cash is kept"
               value={draft.notes}

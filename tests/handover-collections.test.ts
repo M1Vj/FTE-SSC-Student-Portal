@@ -340,6 +340,122 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
     expect(JSON.parse(fetch.mock.calls[1][1].body).correction.amountCents).toBe(0);
   });
 
+  it.each(["matched", "absent", "unavailable", "different", "preexisting", "ambiguous"])(
+    "checks the original remittance before permitting a repeat after a lost save (%s)",
+    async (result) => {
+      const row = {
+        id: "saved",
+        from: "A",
+        to: "B",
+        at: "2025-01-01T01:00:00+08:00",
+        amountCents: 1200,
+        notes: "",
+      };
+      const next = {
+        ...snapshot,
+        version: 4,
+        audit: [{ action: "remittance" }],
+        remittances:
+          result === "ambiguous"
+            ? [row, { ...row, id: "second" }]
+            : [{ ...row, to: result === "different" ? "C" : row.to }],
+        remittedCents: 1200,
+        varianceCents: -200,
+      };
+      let finish!: (value: Response) => void;
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json(result === "preexisting" ? { ...next, version: 3 } : snapshot),
+        )
+        .mockRejectedValueOnce(new TypeError("lost"))
+        .mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+        );
+      vi.stubGlobal("fetch", fetch);
+      await mountCloseout();
+      await click("Add remittance");
+      await fill('[data-remit-field="from"] input', "A");
+      await fill('[data-remit-field="to"] input', "B");
+      await fill('[data-remit-field="at"] input', "2025-01-01T01:00");
+      await fill('[data-remit-field="amountCents"] input', "12");
+      const save = button("Save record");
+      save.focus();
+      await act(async () => {
+        save.click();
+        if (result !== "matched") save.click();
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(host.textContent).toMatch(/could not be confirmed/i);
+      expect(button("Save record")?.disabled ?? true).toBe(true);
+      const check = button("Check original remittance");
+      expect(check).toBeDefined();
+      expect(document.activeElement).toBe(check);
+      await act(async () => {
+        check.click();
+        check.click();
+      });
+      expect(document.activeElement).toBe(check);
+      await act(async () =>
+        finish(
+          result === "unavailable"
+            ? Response.json({}, { status: 503 })
+            : Response.json(result === "absent" ? snapshot : next),
+        ),
+      );
+      expect(fetch.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual([
+        "GET",
+        "POST",
+        "GET",
+      ]);
+      if (result === "matched") {
+        expect(host.textContent).toMatch(/matching remittance/i);
+        expect(document.activeElement).toBe(button("Add remittance"));
+        expect(button("Save record")).toBeUndefined();
+        expect(button("Open row")).toBeDefined();
+      } else if (result === "absent") {
+        expect(button("Save record").disabled).toBe(false);
+        expect(host.textContent).toMatch(/review/i);
+      } else {
+        expect(host.textContent).not.toMatch(/matching remittance found|recorded\./i);
+        expect(button("Save record")?.disabled ?? true).toBe(true);
+        expect(button("Check original remittance")).toBeDefined();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "keeps focus through remittance retry unless moved away (%s)",
+    async (leave) => {
+      let finish!: (value: Response) => void;
+      const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+        );
+      vi.stubGlobal("fetch", fetch);
+      await mountCloseout();
+      const outside = document.body.appendChild(document.createElement("button"));
+      const retry = button("Retry");
+      retry.focus();
+      await act(async () => {
+        retry.click();
+        retry.click();
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(document.activeElement).toBe(retry);
+      expect(retry.getAttribute("aria-disabled")).toBe("true");
+      if (leave) outside.focus();
+      await act(async () => finish(Response.json(snapshot)));
+      expect(document.activeElement).toBe(leave ? outside : button("Add remittance"));
+    },
+  );
+
   it("times out initial and preflight totals reads, ignoring late data without a write", async () => {
     vi.useFakeTimers();
     let finish!: (value: Response) => void;
