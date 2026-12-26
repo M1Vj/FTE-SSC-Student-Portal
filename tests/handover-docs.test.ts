@@ -442,11 +442,12 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
     expect(JSON.stringify(window.sessionStorage)).toBe(reminder);
   });
 
-  it.each(["term", "officer", "unchanged"])(
+  it.each(["term", "officer", "same-term refresh"])(
     "binds a pending reminder recheck to its context (%s)",
     async (change) => {
       const owner = identity.accountId;
       const reminder = await reviewedReminder();
+      const title = document.querySelector<HTMLInputElement>("#record-title")!;
       let finish!: () => void;
       actions.checkRecord.mockReturnValueOnce(
         new Promise((resolve) => {
@@ -458,7 +459,7 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       expect(actions.checkRecord.mock.calls[1]![0]).toBe(actions.checkRecord.mock.calls[0]![0]);
       try {
         if (change === "officer") identity.accountId = "officer:other";
-        if (change !== "unchanged") await recordDraft(2, "term-b");
+        if (change !== "same-term refresh") await recordDraft(2, "term-b");
         if (change === "officer") {
           expect(document.querySelector<HTMLInputElement>("#record-title")!.value).toBe("");
           expect(button("Check save")).toBeUndefined();
@@ -467,10 +468,16 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
         identity.accountId = owner;
       }
       const saved = await recordDraft(2, "term-a");
+      if (change === "same-term refresh") {
+        // Fresh props for the same officer, term and form key preserve the pending review.
+        expect(document.querySelector("#record-title")).toBe(title);
+        expect(title.value).toBe("A minutes");
+        expect(JSON.stringify(window.sessionStorage)).toBe(reminder);
+      }
       await act(async () => finish());
       expect(saved).not.toHaveBeenCalled();
       expect(actions.createRecord).toHaveBeenCalledOnce();
-      if (change === "unchanged") {
+      if (change === "same-term refresh") {
         expect(window.sessionStorage.length).toBe(0);
         expect(document.body.textContent).toContain("Reminder cleared");
         return;

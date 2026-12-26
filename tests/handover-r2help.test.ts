@@ -89,7 +89,7 @@ describe("dashboard read boundaries", () => {
     expect(html).toContain("Meetings are temporarily unavailable");
     expect(html).toContain("Balance unavailable");
     expect(html).toContain("Reload dashboard");
-    expect(html).not.toMatch(/No meetings scheduled|private|Nothing needs your attention/);
+    expect(html).not.toMatch(/No meetings scheduled|private|No tasks to show on your dashboard/);
     expect(await render()).toContain("Review minutes");
   });
 
@@ -101,14 +101,18 @@ describe("dashboard read boundaries", () => {
     expect(html).not.toMatch(/Review minutes|Manual|Books|Voting|256\.00|Midyear/);
   });
 
-  it("does not report an empty queue when every task source fails", async () => {
+  it("shows an empty queue only after the failed task sources recover", async () => {
     for (const read of [store.listExpenses, store.listMessages, store.listRecords]) {
-      read.mockRejectedValueOnce(new Error("private"));
+      read.mockRejectedValueOnce(new Error("private")).mockResolvedValueOnce([]);
     }
     const html = await render();
     expect(html).toContain("Voting");
     expect(html).toContain("Reload dashboard");
-    expect(html).not.toMatch(/Nothing needs your attention|No spending|private/);
+    expect(html).toContain("The task list may be incomplete.");
+    expect(html).not.toMatch(/No tasks to show on your dashboard|No spending|private/);
+    const recovered = await render();
+    expect(recovered).toContain("No tasks to show on your dashboard.");
+    expect(recovered).not.toMatch(/The task list may be incomplete|Reload dashboard/);
   });
 
   it("never labels historical receipts with a current term namesake", async () => {
