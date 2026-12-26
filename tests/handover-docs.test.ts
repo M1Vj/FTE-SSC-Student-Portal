@@ -1,4 +1,4 @@
-import { act, createElement } from "react";
+import { act, createElement, StrictMode, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -225,6 +225,45 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
     );
     return saved;
   }
+
+  it("closes Add record after one successful create under StrictMode", async () => {
+    const { RecordFormDialog } = await import("@/components/admin/records/record-form-dialog");
+    const saved = vi.fn();
+    function AddRecord() {
+      const [open, setOpen] = useState(true);
+      return open
+        ? createElement(RecordFormDialog, {
+            open,
+            record: null,
+            term: { id: "term-a", label: "First semester" },
+            types: ["Minutes"],
+            today: "2026-10-01",
+            onOpenChange: setOpen,
+            onSaved: () => {
+              saved();
+              setOpen(false);
+            },
+          })
+        : null;
+    }
+
+    actions.createRecord.mockResolvedValueOnce({
+      ok: true,
+      mode: "live",
+      data: { id: "REC-saved" },
+    });
+    mount();
+    await act(async () => root.render(createElement(StrictMode, null, createElement(AddRecord))));
+    await vi.waitFor(() => expect(button("Save record").disabled).toBe(false));
+    await fill("#record-title", "Committee minutes");
+    await act(async () => button("Save record").click());
+    expect(actions.createRecord).toHaveBeenCalledOnce();
+    expect(actions.checkRecord).not.toHaveBeenCalled();
+    expect(saved).toHaveBeenCalledOnce();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+    expect(actions.notify).toHaveBeenCalledExactlyOnceWith("Saved", { tone: "success" });
+  });
 
   it.each(["thrown", "upstream"])(
     "requires an exact read after a record save error (%s)",

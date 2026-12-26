@@ -106,6 +106,8 @@ function RecordForm({
   const lifecycle = useRef({ active: true });
   useEffect(() => {
     const state = lifecycle.current;
+    // Strict Mode runs setup again after its development-only cleanup.
+    state.active = true;
     return () => {
       state.active = false;
     };
