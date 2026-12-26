@@ -54,6 +54,7 @@ type ProjectRecord = Readonly<{
   slug: string;
   name: string;
   title?: string;
+  coverSrc?: string;
   status: ProjectStatusValue;
   details?: ProjectDetailsData;
 }>;
@@ -63,7 +64,7 @@ type ProjectDetailsProps = Readonly<{
   termSlug?: string;
   relatedProjects?: readonly ProjectRecord[];
   publicationId?: string;
-  uploadedDocuments?: readonly PublishedDocument[];
+  uploadedDocuments?: readonly PublishedDocument[] | null;
 }>;
 
 const moneyFormatter = new Intl.NumberFormat("en-PH", {
@@ -73,45 +74,15 @@ const moneyFormatter = new Intl.NumberFormat("en-PH", {
   maximumFractionDigits: 2,
 });
 
-// Only current-term projects have numbered photo assets. Historical fixture
-// entries still publish photo references, so those references use the cover
-// image instead of requesting a dead numbered URL.
-const PROJECT_PHOTO_ASSET_COUNTS: Readonly<Record<string, number>> = {
-  "community-teaching-clinic": 3,
-  "digital-portfolio-lab": 3,
-  "learning-access-toolkit": 3,
-  "peer-mentoring-hub": 1,
-  "practice-teaching-exchange": 3,
-  "project-basa": 6,
-  "student-accessibility-wayfinding": 3,
-  "teaching-laboratory-revitalization": 2,
-};
-
-export function projectPhotoSrc(
-  projectSlug: string,
-  index: number,
-  photo?: ProjectPhotoReference,
-): string {
-  const explicitSrc = photo && typeof photo !== "string" ? photo.src?.trim() : undefined;
-  if (explicitSrc) {
-    return explicitSrc;
-  }
-
-  const numberedCount = PROJECT_PHOTO_ASSET_COUNTS[projectSlug] ?? 0;
-  return index < numberedCount
-    ? `/images/projects/${projectSlug}-${index + 1}.jpg`
-    : `/images/projects/${projectSlug}-cover.jpg`;
-}
-
 export function relatedProjectCoverSrc(
-  projectSlug: string,
   photos?: readonly ProjectPhotoReference[],
-): string {
+  coverSrc?: string,
+): string | undefined {
   const explicitPhoto = photos?.find(
     (photo): photo is Readonly<{ label: string; src: string }> =>
       typeof photo !== "string" && Boolean(photo.src?.trim()),
   );
-  return explicitPhoto?.src.trim() || `/images/projects/${projectSlug}-cover.jpg`;
+  return explicitPhoto?.src.trim() || coverSrc;
 }
 
 function projectPhotoLabel(photo: ProjectPhotoReference): string {
@@ -167,43 +138,18 @@ function statusCopy(status: ProjectStatusValue): {
   };
 }
 
-const STATUS_DATE_PATTERN =
-  /\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b/gi;
+// Only standalone report/update timestamps are metadata. A date embedded in
+// a decision, deadline or scheduled review is part of the published note.
+const STATUS_TIMESTAMP =
+  /^(?:(?:reported|update(?:d)?|last (?:updated|changed|change)|date)(?: on)?[ ,;:\-–—]+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})[:;,.-]?$/i;
 
-const DATE_ONLY_STATUS_MARKER =
-  /^(?:reported|update(?:d)?|last\s+(?:updated|changed|change)|date)(?:\s+on)?$/i;
-
-/**
- * Keep the useful status and progress copy while hiding publication/update
- * dates that duplicate the term context shown in the page header.
- *
- * Status records use middots as field separators. A date is removed from its
- * field; fields that only become a date marker (for example, "Reported") are
- * dropped entirely. Other notes retain their meaningful text (for example,
- * "Committee review 16 May 2026" becomes "Committee review").
- */
 export function formatCurrentStatus(currentStatus: string): string {
-  const normalized = currentStatus.replace(/\s+/g, " ").trim();
-  if (!normalized) return "Status details are not published.";
-
-  const cleanedSegments = normalized
+  const segments = currentStatus
+    .replace(/\s+/g, " ")
+    .trim()
     .split(/\s*·\s*/)
-    .map((segment) => {
-      const hadDate = STATUS_DATE_PATTERN.test(segment);
-      STATUS_DATE_PATTERN.lastIndex = 0;
-      if (!hadDate) return segment.trim();
-
-      const withoutDate = segment
-        .replace(STATUS_DATE_PATTERN, "")
-        .replace(/\s{2,}/g, " ")
-        .replace(/\s*[,;:]\s*$/g, "")
-        .replace(/^\s*[,;:\-–—]+\s*|\s*[,;:\-–—]+\s*$/g, "")
-        .trim();
-      return DATE_ONLY_STATUS_MARKER.test(withoutDate) ? "" : withoutDate;
-    })
-    .filter(Boolean);
-
-  return cleanedSegments.join(" · ") || "Status details are not published.";
+    .filter((segment) => segment && !STATUS_TIMESTAMP.test(segment));
+  return segments.join(" · ") || "Status details are not published.";
 }
 
 function budgetSummary(status: ProjectStatusValue): string {
@@ -246,25 +192,20 @@ export function formatBudgetVariance(
 }
 
 function PublishedProjectImage({
-  projectSlug,
+  src,
   index,
-  photo,
   alt,
   sizes,
 }: Readonly<{
-  projectSlug: string;
+  src: string;
   index: number;
-  photo?: ProjectPhotoReference;
   alt: string;
   sizes: string;
 }>) {
-  const numberedSrc = projectPhotoSrc(projectSlug, index, photo);
-  const fallbackSrc = `/images/projects/${projectSlug}-cover.jpg`;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  // Derive the displayed source from the current identity. When a client
-  // navigation changes the slug, index, or explicit asset, the old failure
-  // marker no longer matches and the new image renders immediately.
-  const src = failedSrc === numberedSrc ? fallbackSrc : numberedSrc;
+  if (failedSrc === src) {
+    return <span role="status">Photograph unavailable</span>;
+  }
 
   return (
     <Image
@@ -275,51 +216,25 @@ function PublishedProjectImage({
       sizes={sizes}
       priority={index === 0}
       fetchPriority={index === 0 ? "high" : undefined}
-      onError={() => {
-        if (numberedSrc !== fallbackSrc) setFailedSrc(numberedSrc);
-      }}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
 
-function RelatedProjectCover({
-  projectSlug,
-  title,
-  photos,
-}: Readonly<{
-  projectSlug: string;
-  title: string;
-  photos?: readonly ProjectPhotoReference[];
-}>) {
-  const primarySrc = relatedProjectCoverSrc(projectSlug, photos);
-  const fallbackCoverSrc = `/images/projects/${projectSlug}-cover.jpg`;
-  const currentKey = `${projectSlug}:${primarySrc}`;
-  const [stage, setStage] = useState<{ key: string; step: 0 | 1 | 2 }>({
-    key: currentKey,
-    step: 0,
-  });
-  const step = stage.key === currentKey ? stage.step : 0;
-
-  if (step === 2) {
+function RelatedProjectCover({ src, title }: { src?: string; title: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (!src || failedSrc === src) {
     return <span className="public-project-related-image-fallback" aria-hidden="true" />;
   }
-
-  const src = step === 0 ? primarySrc : fallbackCoverSrc;
-
   return (
     <Image
+      key={src}
       src={src}
       alt={`${title} project photograph`}
       fill
       unoptimized={!canOptimizePublicImage(src)}
       sizes="(max-width: 700px) 100vw, 45vw"
-      onError={() => {
-        if (step === 0 && primarySrc !== fallbackCoverSrc) {
-          setStage({ key: currentKey, step: 1 });
-        } else {
-          setStage({ key: currentKey, step: 2 });
-        }
-      }}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
@@ -329,12 +244,13 @@ export function ProjectDetails({
   termSlug,
   relatedProjects = [],
   publicationId,
-  uploadedDocuments = [],
+  uploadedDocuments: uploads = [],
 }: ProjectDetailsProps) {
+  const uploadedDocuments = uploads ?? [];
   const [activePhoto, setActivePhoto] = useState<{
     title: string;
     index: number;
-    photo: ProjectPhotoReference;
+    src: string;
   } | null>(null);
   const storyRef = useRef<HTMLDivElement>(null);
 
@@ -625,7 +541,18 @@ export function ProjectDetails({
           <p className="public-project-evidence-note">
             Supporting references published for this project appear below.
           </p>
-          {!details.photos.length && !details.documents.length && !uploadedDocuments.length ? (
+          {uploads === null ? (
+            <p className="public-project-detail-note" role="status">
+              Uploaded documents are temporarily unavailable.{" "}
+              <button
+                className="ds-button ds-button--quiet"
+                type="button"
+                onClick={() => window.location.reload()}
+              >
+                Reload project
+              </button>
+            </p>
+          ) : !details.photos.length && !details.documents.length && !uploadedDocuments.length ? (
             <p className="public-project-detail-note">No supporting files are published.</p>
           ) : null}
           {details.photos.length ? <h3>Photos</h3> : null}
@@ -633,19 +560,26 @@ export function ProjectDetails({
             <div className="public-project-photo-grid">
               {details.photos.map((photo, index) => {
                 const photoLabel = projectPhotoLabel(photo);
+                const src = typeof photo !== "string" && photo.src?.trim();
+                if (!src) {
+                  return (
+                    <figure className="public-project-photo-figure" key={index}>
+                      <figcaption>{photoLabel} · Photo reference only</figcaption>
+                    </figure>
+                  );
+                }
                 return (
                   <figure className="public-project-photo-figure" key={`${project.slug}-${index}`}>
                     <button
                       type="button"
                       className="public-project-photo-trigger"
                       aria-label={`View larger: ${photoLabel}`}
-                      onClick={() => setActivePhoto({ title: photoLabel, index, photo })}
+                      onClick={() => setActivePhoto({ title: photoLabel, index, src })}
                     >
                       <div className="public-project-photo-frame">
                         <PublishedProjectImage
-                          projectSlug={project.slug}
+                          src={src}
                           index={index}
-                          photo={photo}
                           alt={photoLabel}
                           sizes="(max-width: 767px) 100vw, (max-width: 1079px) 50vw, 340px"
                         />
@@ -701,7 +635,9 @@ export function ProjectDetails({
                 {documentReferences === 1 ? "reference" : "references"}
                 {visibleUploadedDocuments > 0
                   ? ` · ${visibleUploadedDocuments} uploaded ${visibleUploadedDocuments === 1 ? "document" : "documents"}`
-                  : ""}
+                  : evidenceVisible && uploads === null
+                    ? " · Uploaded document count unavailable"
+                    : ""}
                 .
               </dd>
             </div>
@@ -741,9 +677,11 @@ export function ProjectDetails({
                   >
                     <span className="public-project-related-image">
                       <RelatedProjectCover
-                        projectSlug={relatedProject.slug}
                         title={relatedTitle}
-                        photos={relatedProject.details?.photos}
+                        src={relatedProjectCoverSrc(
+                          relatedProject.details?.photos,
+                          relatedProject.coverSrc,
+                        )}
                       />
                     </span>
                     <span className="public-project-related-copy">
@@ -778,9 +716,8 @@ export function ProjectDetails({
           <>
             <div className="public-project-photo-dialog-frame">
               <PublishedProjectImage
-                projectSlug={project.slug}
+                src={activePhoto.src}
                 index={activePhoto.index}
-                photo={activePhoto.photo}
                 alt={activePhoto.title}
                 sizes="(max-width: 767px) 100vw, 800px"
               />

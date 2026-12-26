@@ -14,6 +14,7 @@ import { ImportFile } from "./roster/import-file";
 import { Review, check } from "./roster/review";
 import { combine, merge, savedRows, settleIds } from "./roster/grid-state";
 import { Confirmation } from "./roster/confirmation";
+import { compareDraft, ResolveConflicts } from "./roster/compare-draft";
 import { useRosterSave } from "./roster/use-roster-save";
 import { makeRow, record, travel, issues, type Row, type History } from "./roster/draft";
 export {
@@ -82,6 +83,7 @@ function StudentRosterSectionInner({
   const [parsingFile, setParsingFile] = useState(false);
   const [editing, setEditing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [comparison, setComparison] = useState<ReturnType<typeof compareDraft>>(null);
   const [importing, setImporting] = useState(false);
   const [version, setVersion] = useState(0);
   const rows = history.rows;
@@ -102,7 +104,17 @@ function StudentRosterSectionInner({
     setReviewing(false);
     setEditing(false);
     setVersion((previous) => previous + 1);
-    setHistory({ past: [], future: [], rows: [] });
+    // Undo may recover exclusions, never a change already applied by the server.
+    const excluded = rows
+      .filter((row) => row.exclude)
+      .map((row) => ({
+        ...row,
+        exclude: false,
+        reason: "",
+        evidence: row.evidence || save.sourceNote,
+      }));
+    setHistory({ past: excluded.length ? [excluded] : [], future: [], rows: [] });
+    return excluded.length;
   }
   const save = useRosterSave({
     connected,
@@ -128,9 +140,9 @@ function StudentRosterSectionInner({
   const savedIds = useMemo(() => new Set(saved.map((row) => row.studentId)), [saved]);
   const problems = useMemo(() => issues(rows, savedIds), [rows, savedIds]);
   const stale = rows.some((row) => row.original && row.revision !== boot?.roster.revision);
-  const locked = readOnly || !storageReady || !!roster || uncertain;
+  const locked = readOnly || !storageReady || !!roster || uncertain || save.refreshRequired;
   const extended = !!boot?.roster.profiles;
-  useUnsavedChangesGuard(!!boot && (editing || pendingFile || !!rows.length));
+  useUnsavedChangesGuard(!!boot && (editing || pendingFile || parsingFile || !!rows.length));
   function commit(next: Row[]) {
     setHistory((previous) => record(previous, next));
     save.setLoadedBatch(null);
@@ -139,6 +151,7 @@ function StudentRosterSectionInner({
     save.setError("");
   }
   function apply(updates: Row[]) {
+    if (locked || busy || parsingFile || reviewing) return false;
     try {
       commit(merge(rows, settleIds(updates, combine(saved, rows))));
       return true;
@@ -148,35 +161,28 @@ function StudentRosterSectionInner({
     }
   }
   function undo(redo: boolean) {
-    if (locked || busy || reviewing) return;
+    if (locked || busy || reviewing || parsingFile) return;
+    if (!(redo ? history.future : history.past).length) return;
     setHistory((previous) => travel(previous, redo));
+    save.setAppliedReceipt(null);
     save.setLoadedBatch(null);
     save.setError("");
     save.setMessage("");
   }
   function rebase() {
-    const latest = new Map(saved.map((row) => [row.id, row]));
-    if (rows.some((row) => row.original && !latest.has(row.id))) {
+    const next = compareDraft(rows, saved);
+    if (!next) {
       save.setError("A student left the roster. Discard the affected change first.");
       return;
     }
-    commit(
-      merge(
-        [],
-        rows.map((row) => {
-          if (!row.original) return row;
-          const current = latest.get(row.id)!;
-          return {
-            ...current,
-            ...Object.fromEntries(
-              (["name", "program", "year", "archived"] as const)
-                .filter((field) => row[field] !== row.original![field])
-                .map((field) => [field, row[field]]),
-            ),
-          };
-        }),
-      ),
-    );
+    if (next.conflicts.length) setComparison(next);
+    else finishComparison(next.rows);
+  }
+  function finishComparison(next: Row[]) {
+    setComparison(null);
+    commit(merge([], next));
+    save.setMessage("Compared with the latest list. You can undo this step.");
+    save.pendingVerifyFocusRef.current = true;
   }
   function review() {
     save.setPreview(null);
@@ -222,7 +228,20 @@ function StudentRosterSectionInner({
     >
       <h2 className="rg-hidden">Student roster</h2>
       {error && (
-        <Note tone="danger" action={!boot && <Button onClick={retry}>Try again</Button>}>
+        <Note
+          tone="danger"
+          action={
+            !boot ? (
+              <Button onClick={retry}>Try again</Button>
+            ) : (
+              save.refreshRequired && (
+                <Button disabled={busy} onClick={() => void reload()}>
+                  Retry refresh
+                </Button>
+              )
+            )
+          }
+        >
           {error}
         </Note>
       )}
@@ -252,10 +271,24 @@ function StudentRosterSectionInner({
           )}
           {!readOnly && <Confirmation save={save} />}
           {stale && !locked && (
-            <Note tone="danger" action={<Button onClick={rebase}>Compare with latest list</Button>}>
+            <Note
+              tone="danger"
+              action={
+                <Button disabled={busy || parsingFile} onClick={rebase}>
+                  Compare with latest list
+                </Button>
+              }
+            >
               The list changed while you were editing. Compare your changes with the latest names
               and details before saving.
             </Note>
+          )}
+          {comparison && !locked && (
+            <ResolveConflicts
+              comparison={comparison}
+              cancel={() => setComparison(null)}
+              finish={finishComparison}
+            />
           )}
           <h3 className="rg-hidden" ref={verifyHeadingRef} tabIndex={-1}>
             Student list
@@ -269,6 +302,8 @@ function StudentRosterSectionInner({
                 changes: rows,
                 extended,
                 locked,
+                uncertain,
+                refreshRequired: save.refreshRequired,
                 apply,
                 createRow,
                 undo,
@@ -294,33 +329,33 @@ function StudentRosterSectionInner({
                 )
               }
             />
-            {!readOnly && (
-              <ImportFile
-                saved={saved}
-                rows={rows}
-                createRow={createRow}
-                parsingFile={parsingFile}
-                setParsingFile={setParsingFile}
-                setPending={setPendingFile}
-                open={importing && !locked}
-                onClose={() => setImporting(false)}
-                extended={extended}
-                onLoad={(next, notice, file) => {
-                  if (file) save.setSourceNote(file.batch ? file.name : "");
-                  commit(next);
-                  setVersion((previous) => previous + 1);
-                  save.setLoadedBatch(file?.batch ?? null);
-                  save.setMessage(notice);
-                }}
-              />
-            )}
             {save.loadedBatch && (
               <p className="rg-batch" aria-live="polite" aria-atomic="true">
                 Loaded batch: {save.loadedBatch}
               </p>
             )}
           </fieldset>
-          {reviewing && !roster && !uncertain && (
+          {!readOnly && (
+            <ImportFile
+              saved={saved}
+              rows={rows}
+              createRow={createRow}
+              parsingFile={parsingFile}
+              setParsingFile={setParsingFile}
+              setPending={setPendingFile}
+              open={importing && !locked}
+              onClose={() => setImporting(false)}
+              extended={extended}
+              onLoad={(next, notice, file) => {
+                if (file) save.setSourceNote(file.batch ? file.name : "");
+                commit(next);
+                setVersion((previous) => previous + 1);
+                save.setLoadedBatch(file?.batch ?? null);
+                save.setMessage(notice);
+              }}
+            />
+          )}
+          {reviewing && !locked && (
             <Review
               {...{ save, rows, close }}
               update={(next) => setHistory((previous) => ({ ...previous, rows: next }))}

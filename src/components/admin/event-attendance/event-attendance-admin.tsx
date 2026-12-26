@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { PassReceipt, Registration } from "@/domain/event-pass";
 import type { EventExcuse } from "@/domain/event-excuses";
 import type { PrivacyNotice } from "@/domain/event-attendance-privacy";
+import { attendanceJson } from "@/components/event-attendance/my-attendance";
 import { PassCard } from "@/components/event-attendance/pass-card";
 import { formatAdminDate } from "../shared/format-date";
 import { formatAdminSessionWindow, formatManila } from "@/components/event-attendance/format";
@@ -23,6 +24,7 @@ import {
   absenteeWarnings,
   matchesAbsence,
   sessionCounts,
+  studentId,
   FIELD_LABELS,
   IDENTITY_FIELDS,
   MAX_ATTENDANCE_ROSTER_ROWS,
@@ -56,6 +58,14 @@ import {
 const endpoint = "/api/admin/event-attendance";
 const unknownSaveOutcome = "Could not confirm the save. Check the event list before retrying.";
 class AttendanceRequestError extends Error {}
+type Correction = { code: string; reason: FormDataEntryValue | null } & (
+  | { action: "manual"; sessionId: string; student: StudentIdentity }
+  | { action: "remove"; recordId: string }
+);
+type CorrectionTarget = { code: string } & (
+  | { action: "manual"; sessionId: string; studentId: string }
+  | { action: "remove"; recordId: string }
+);
 type Detail = {
   event: AttendanceEvent;
   records: AttendanceRecord[];
@@ -102,7 +112,7 @@ function newEvent(defaultPrivacyNotice: PrivacyNotice): AttendanceEventInput {
   };
 }
 async function request<T>(url: string, body?: unknown): Promise<T> {
-  const response = await fetch(
+  const { response, body: payload } = await attendanceJson(
     url,
     body === undefined
       ? { cache: "no-store" }
@@ -115,10 +125,17 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   const isJson = response.headers.get("content-type")?.includes("application/json");
   if (response.redirected || (!isJson && response.status === 401))
     throw new AttendanceRequestError("Sign in again to continue.");
-  const result = isJson ? await response.json().catch(() => null) : null;
+  const result = isJson ? payload : null;
+  const action = body && typeof body === "object" && "action" in body ? body.action : undefined;
+  const correction = action === "remove" || action === "manual";
+  const rejection = typeof result?.error === "string" && result.error.trim();
+  if (
+    (action && action !== "save" && response.status >= 500) ||
+    (correction && (response.status === 408 || (!response.ok && !rejection)))
+  )
+    throw new Error("Unconfirmed change.");
   if (!response.ok) {
-    if (typeof result?.error === "string" && result.error.trim())
-      throw new AttendanceRequestError(result.error);
+    if (rejection) throw new AttendanceRequestError(result.error);
     throw new AttendanceRequestError(
       response.status === 503
         ? "Attendance service is unavailable. Try again shortly."
@@ -137,6 +154,7 @@ export function EventAttendanceAdmin({
 }) {
   usePageTitle({ title: "Event attendance" });
   const [events, setEvents] = useState<AttendanceEvent[] | null>(null);
+  const [listFailed, setListFailed] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [editor, setEditor] = useState<AttendanceEventInput | null>(null);
   const [editorBaseline, setEditorBaseline] = useState("");
@@ -156,18 +174,38 @@ export function EventAttendanceAdmin({
   const [rosterText, setRosterText] = useState("");
   const [removeId, setRemoveId] = useState("");
   const [removeError, setRemoveError] = useState("");
+  const [unchecked, setUnchecked] = useState<CorrectionTarget>();
+  const manualForm = useRef<HTMLFormElement>(null);
+  const correctionAlert = useRef<HTMLParagraphElement>(null);
+  const removalAlert = useRef<HTMLParagraphElement>(null);
   const [liveRows, setLiveRows] = useState<{ key: string; data: RowPage } | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [registrations, setRegistrations] = useState<Registration[] | null>(null);
   const [replacement, setReplacement] = useState<PassReceipt>();
   const [page, setPage] = useState(0);
   const selectedCode = detail?.event.code;
+  const pending = unchecked?.code === selectedCode ? unchecked : undefined;
   const draft = detail?.event.status === "draft";
   const activeCode = useRef<string | undefined>(undefined);
   const serverOffset = useRef(0);
   const saveInFlight = useRef(false);
+  const changeInFlight = useRef(false);
+  const registrationRequest = useRef(0);
   const saveAlertRef = useRef<HTMLParagraphElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const correctionFocus = useRef<"status" | "alert" | null>(null);
+  // The native dialog restores its opener as it closes. Wait for React to
+  // commit both the dialog change and the replacement message before focusing.
+  useEffect(() => {
+    if (busy || !correctionFocus.current) return;
+    if (correctionFocus.current === "status") {
+      if (removeId || !message) return;
+      statusRef.current?.focus();
+    } else {
+      (removalAlert.current ?? correctionAlert.current)?.focus();
+    }
+    correctionFocus.current = null;
+  }, [busy, error, message, removeError, removeId]);
   useEffect(() => {
     if (saveError) saveAlertRef.current?.focus();
   }, [saveError]);
@@ -176,11 +214,31 @@ export function EventAttendanceAdmin({
   }, [message]);
   async function loadList() {
     const data = await request<{ events: AttendanceEvent[] }>(endpoint);
+    setListFailed(false);
     setEvents(data.events);
   }
   async function loadDetail(code: string) {
     const data = await request<Detail>(`${endpoint}?code=${code}`);
     if (activeCode.current !== code) return;
+    if (
+      data.event?.code !== code ||
+      !Array.isArray(data.records) ||
+      !data.records.every(
+        (r) =>
+          typeof r?.id === "string" &&
+          r.id &&
+          r.eventId === data.event.id &&
+          typeof r.sessionId === "string" &&
+          r.sessionId &&
+          typeof r.student?.studentId === "string" &&
+          r.student.studentId,
+      ) ||
+      !Array.isArray(data.event.sessions) ||
+      !data.event.sessions.length ||
+      !Array.isArray(data.pins) ||
+      !Number.isFinite(data.serverNow)
+    )
+      throw new Error("Could not read the attendee table.");
     // Runs only after an explicit network response, never during rendering.
     // eslint-disable-next-line react-hooks/purity
     serverOffset.current = data.serverNow - Date.now();
@@ -190,6 +248,7 @@ export function EventAttendanceAdmin({
     setSessionId((old) =>
       data.event.sessions.some((s) => s.id === old) ? old : data.event.sessions[0]!.id,
     );
+    return data;
   }
   useEffect(() => {
     let live = true;
@@ -199,7 +258,7 @@ export function EventAttendanceAdmin({
       })
       .catch((e) => {
         if (!live) return;
-        setEvents([]);
+        setListFailed(true);
         setError(e.message);
       });
     return () => {
@@ -294,6 +353,7 @@ export function EventAttendanceAdmin({
     activeCode.current = code;
     try {
       await loadDetail(code);
+      if (activeCode.current !== code) return;
       setEditor(null);
       setView("attendees");
       setQuery("");
@@ -303,36 +363,178 @@ export function EventAttendanceAdmin({
       setRegistrations(null);
       setReplacement(undefined);
     } catch (e) {
-      setError((e as Error).message);
+      if (activeCode.current === code) setError((e as Error).message);
     }
   }
-  async function act(body: unknown, success: string, onError?: (message: string) => void) {
+  async function loadRegistrations(code: string, query = "") {
+    const seq = ++registrationRequest.current;
+    const current = () => seq === registrationRequest.current && activeCode.current === code;
+    setRegistrations(null);
+    setError("");
+    try {
+      const data = await request<{ registrations: Registration[] }>(
+        `/api/admin/event-attendance/scanner?code=${code}${query ? `&q=${encodeURIComponent(query)}` : ""}`,
+      );
+      if (current()) setRegistrations(data.registrations);
+    } catch (e) {
+      if (current()) setError((e as Error).message);
+    }
+  }
+  function searchRegistrations(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedCode) return;
+    const q = new FormData(e.currentTarget).get("q");
+    void loadRegistrations(selectedCode, String(q ?? ""));
+  }
+  async function reissue(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const registrationId = e.currentTarget.dataset.registrationId;
+    if (!registrationId || !selectedCode || changeInFlight.current) return;
+    changeInFlight.current = true;
+    setBusy(true);
+    setReplacement(undefined);
+    setMessage("");
+    setError("");
+    try {
+      const receipt = await request<PassReceipt>("/api/admin/event-attendance/scanner", {
+        action: "reissue",
+        code: selectedCode,
+        registrationId,
+        reason: new FormData(e.currentTarget).get("reason"),
+      });
+      if (activeCode.current !== selectedCode) return;
+      if (receipt.registrationId !== registrationId || !receipt.token || !receipt.student)
+        throw new Error("Missing replacement pass.");
+      setReplacement(receipt);
+      setMessage(
+        "Old pass and device recovery revoked. Download or print this replacement at the desk.",
+      );
+    } catch (e) {
+      if (activeCode.current === selectedCode)
+        setError(
+          e instanceof AttendanceRequestError
+            ? e.message
+            : "Could not confirm the replacement. The old pass may have been revoked. Check with the event lead before retrying.",
+        );
+    } finally {
+      changeInFlight.current = false;
+      setBusy(false);
+    }
+  }
+  // Read the full event, never a filtered page. Another officer may have made
+  // the change, so report only the state we can verify.
+  async function checkCorrection(change: CorrectionTarget) {
+    let warning: string;
+    try {
+      const fresh = await loadDetail(change.code);
+      if (!fresh) return;
+      const recorded =
+        change.action === "remove"
+          ? fresh.records.some((r) => r.id === change.recordId)
+          : fresh.records.some(
+              (r) => r.sessionId === change.sessionId && r.student.studentId === change.studentId,
+            );
+      setUnchecked(undefined);
+      if (change.action === "remove" ? !recorded : recorded) {
+        setError("");
+        setRemoveError("");
+        if (change.action === "remove") setRemoveId("");
+        else manualForm.current?.reset();
+        setMessage(
+          change.action === "remove"
+            ? "The selected record is no longer in the attendee table."
+            : "Attendance is recorded for this student and session.",
+        );
+        correctionFocus.current = "status";
+        return;
+      }
+      warning =
+        change.action === "remove"
+          ? "The record is still in the attendee table. Review the reason before confirming removal again."
+          : "Could not confirm the correction. No matching attendance was found. Review the details before trying again.";
+    } catch {
+      if (activeCode.current !== change.code) return;
+      setUnchecked(change);
+      warning = "Could not confirm the correction. Check attendance before making another change.";
+    }
+    setError(warning);
+    if (change.action === "remove") setRemoveError(warning);
+    correctionFocus.current = "alert";
+  }
+
+  async function recheck() {
+    if (!pending || changeInFlight.current) return;
+    changeInFlight.current = true;
+    setBusy(true);
+    try {
+      await checkCorrection(pending);
+    } finally {
+      changeInFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function act(body: Correction, success: string, onError?: (message: string) => void) {
+    if (changeInFlight.current || !selectedCode || pending) return false;
+    changeInFlight.current = true;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const result = await request<{ record?: AttendanceRecord; duplicate?: boolean }>(
-        endpoint,
-        body,
-      );
+      const result = await request<{
+        ok?: boolean;
+        record?: AttendanceRecord;
+        duplicate?: boolean;
+      }>(endpoint, body);
+      if (activeCode.current !== selectedCode) return false;
+      if (
+        body.action === "remove"
+          ? result.ok !== true
+          : !result.record?.id || typeof result.duplicate !== "boolean"
+      )
+        throw new Error("Unconfirmed attendance change.");
+      correctionFocus.current = "status";
       setMessage(
         result.duplicate
           ? `Already checked in · ${formatManila(result.record!.checkedAt)}`
           : success,
       );
-      if (selectedCode) await loadDetail(selectedCode);
+      try {
+        await loadDetail(selectedCode);
+      } catch {
+        if (activeCode.current === selectedCode)
+          setError(
+            "The table could not reload. Choose Refresh attendee table before making another correction.",
+          );
+      }
       return true;
     } catch (e) {
-      setError((e as Error).message);
-      onError?.((e as Error).message);
+      if (activeCode.current !== selectedCode) return false;
+      if (e instanceof AttendanceRequestError) {
+        correctionFocus.current = "alert";
+        setError(e.message);
+        onError?.(e.message);
+      } else {
+        await checkCorrection(
+          body.action === "remove"
+            ? { action: body.action, code: body.code, recordId: body.recordId }
+            : {
+                action: body.action,
+                code: body.code,
+                sessionId: body.sessionId,
+                studentId: body.student.studentId,
+              },
+        );
+      }
       return false;
     } finally {
+      changeInFlight.current = false;
       setBusy(false);
     }
   }
   async function removeSelected(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!detail) return;
+    if (!detail || pending || changeInFlight.current) return;
     const reason = new FormData(e.currentTarget).get("reason");
     setRemoveError("");
     if (
@@ -346,10 +548,17 @@ export function EventAttendanceAdmin({
   }
   async function addManual(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!detail) return;
+    if (!detail || pending || changeInFlight.current) return;
     const form = e.currentTarget;
     const data = new FormData(form);
-    const student: StudentIdentity = { studentId: String(data.get("studentId")) };
+    let student: StudentIdentity;
+    try {
+      student = { studentId: studentId(data.get("studentId")) };
+    } catch {
+      setError("Check the student ID before adding attendance.");
+      correctionFocus.current = "alert";
+      return;
+    }
     for (const f of detail.event.fields) student[f] = String(data.get(f));
     if (
       await act(
@@ -400,6 +609,7 @@ export function EventAttendanceAdmin({
         loadDetail(saved.code),
       ]);
       if (listResult.status === "rejected") {
+        setListFailed(false);
         setEvents((current) => [
           saved,
           ...(current ?? []).filter((event) => event.id !== saved.id),
@@ -426,6 +636,7 @@ export function EventAttendanceAdmin({
     }
   }
   function openEditor(next: AttendanceEventInput, source: AttendanceEvent | null) {
+    activeCode.current = selectedCode;
     setEditor(next);
     setEditorBaseline(JSON.stringify(next));
     setEditing(source);
@@ -503,18 +714,13 @@ export function EventAttendanceAdmin({
         )}
       </div>
       {error && (
-        <p role="alert" className="ea-error-banner">
+        <p ref={correctionAlert} tabIndex={-1} role="alert" className="ea-error-banner">
           {error}
         </p>
       )}
       {!editor && saveAlert}
       {message && (
-        <p
-          ref={statusRef}
-          role="status"
-          tabIndex={message === "Event saved." ? -1 : undefined}
-          className="ea-status-banner"
-        >
+        <p ref={statusRef} role="status" tabIndex={-1} className="ea-status-banner">
           {message}
         </p>
       )}
@@ -820,7 +1026,20 @@ export function EventAttendanceAdmin({
           title="Attendance events"
           description="Draft links stay hidden. Open an event to manage check-ins."
         >
-          {events === null ? (
+          {listFailed && events === null ? (
+            <Button
+              onClick={() => {
+                setError("");
+                setListFailed(false);
+                void loadList().catch((e) => {
+                  setListFailed(true);
+                  setError(e.message);
+                });
+              }}
+            >
+              Retry loading attendance events
+            </Button>
+          ) : events === null ? (
             <LoadingRegion label="Loading attendance events" />
           ) : events.length ? (
             <ul className="ea-event-list">
@@ -858,6 +1077,9 @@ export function EventAttendanceAdmin({
               if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();
               activeCode.current = undefined;
+              registrationRequest.current += 1;
+              setReplacement(undefined);
+              setRemoveId("");
               setDetail(null);
               setEditor(null);
               setMessage("");
@@ -926,9 +1148,23 @@ export function EventAttendanceAdmin({
               <ButtonLink href={`${endpoint}?code=${event.code}&export=csv`}>
                 Download CSV
               </ButtonLink>
-              <Button onClick={() => loadDetail(event.code).catch((e) => setError(e.message))}>
-                Refresh attendee table
-              </Button>
+              {pending ? (
+                !removeId && (
+                  <Button disabled={busy} onClick={recheck}>
+                    {busy ? "Checking attendance…" : "Check attendance"}
+                  </Button>
+                )
+              ) : (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setError("");
+                    void loadDetail(event.code).catch((e) => setError(e.message));
+                  }}
+                >
+                  Refresh attendee table
+                </Button>
+              )}
               {!draft && (
                 <Button
                   onClick={async () => {
@@ -959,6 +1195,7 @@ export function EventAttendanceAdmin({
               <SelectField
                 label="Active session"
                 value={sessionId}
+                disabled={busy || !!pending}
                 onChange={(e) => setSessionId(e.target.value)}
                 hint={
                   session ? formatAdminSessionWindow(session.opensAt, session.closesAt) : undefined
@@ -989,13 +1226,9 @@ export function EventAttendanceAdmin({
               setMessage("");
               setError("");
               setPage(0);
-              if (v === "registrations")
-                request<{ registrations: Registration[] }>(
-                  `/api/admin/event-attendance/scanner?code=${event.code}`,
-                )
-                  .then((d) => setRegistrations(d.registrations))
-                  .catch((e) => setError(e.message));
-              if (v === "pin") void loadDetail(event.code);
+              if (v === "registrations") void loadRegistrations(event.code);
+              else registrationRequest.current += 1;
+              if (v === "pin") void loadDetail(event.code).catch((e) => setError(e.message));
             }}
             items={[
               { id: "attendees", label: "Attendees" },
@@ -1011,21 +1244,7 @@ export function EventAttendanceAdmin({
                   <>
                     {view === "registrations" && (
                       <Card title="Registered students">
-                        <form
-                          className="ea-admin-form"
-                          onSubmit={async (e) => {
-                            e.preventDefault();
-                            try {
-                              const q = new FormData(e.currentTarget).get("q");
-                              const d = await request<{ registrations: Registration[] }>(
-                                `/api/admin/event-attendance/scanner?code=${event.code}&q=${encodeURIComponent(String(q ?? ""))}`,
-                              );
-                              setRegistrations(d.registrations);
-                            } catch (e) {
-                              setError((e as Error).message);
-                            }
-                          }}
-                        >
+                        <form className="ea-admin-form" onSubmit={searchRegistrations}>
                           <TextField label="Search registrations" name="q" maxLength={120} />
                           <div className="ea-admin-actions">
                             <Button type="submit">Search</Button>
@@ -1035,6 +1254,9 @@ export function EventAttendanceAdmin({
                           Showing up to 100 matches. Narrow the search for larger lists.
                         </p>
                         <div className="ea-registration-list">
+                          {registrations === null && !error && (
+                            <LoadingRegion label="Loading registrations" />
+                          )}
                           {registrations?.length === 0 && (
                             <KitEmptyState
                               variant="no-matches"
@@ -1047,28 +1269,8 @@ export function EventAttendanceAdmin({
                             <form
                               key={r.id}
                               className="ea-admin-form ea-registration-item"
-                              onSubmit={async (e) => {
-                                e.preventDefault();
-                                try {
-                                  const reason = new FormData(e.currentTarget).get("reason");
-                                  setReplacement(
-                                    await request<PassReceipt>(
-                                      "/api/admin/event-attendance/scanner",
-                                      {
-                                        action: "reissue",
-                                        code: event.code,
-                                        registrationId: r.id,
-                                        reason,
-                                      },
-                                    ),
-                                  );
-                                  setMessage(
-                                    "Old pass and device recovery revoked. Download or print this replacement at the desk.",
-                                  );
-                                } catch (e) {
-                                  setError((e as Error).message);
-                                }
-                              }}
+                              data-registration-id={r.id}
+                              onSubmit={reissue}
                             >
                               <p className="ea-registration-student">
                                 {r.student.studentId} · {r.student.name} · {r.student.program}
@@ -1082,7 +1284,11 @@ export function EventAttendanceAdmin({
                                 maxLength={500}
                               />
                               <div className="ea-admin-actions">
-                                <Button type="submit" aria-label={`Reissue ${r.student.studentId}`}>
+                                <Button
+                                  type="submit"
+                                  disabled={busy}
+                                  aria-label={`Reissue ${r.student.studentId}`}
+                                >
                                   Reissue
                                 </Button>
                               </div>
@@ -1290,6 +1496,7 @@ export function EventAttendanceAdmin({
                                           <Button
                                             size="sm"
                                             variant="danger-ghost"
+                                            disabled={busy || !!pending}
                                             aria-label={`Remove ${row.student.studentId}`}
                                             onClick={() => {
                                               setRemoveError("");
@@ -1328,18 +1535,29 @@ export function EventAttendanceAdmin({
                             }}
                           >
                             <form className="ea-admin-form" onSubmit={removeSelected}>
-                              {removeError && <p role="alert">{removeError}</p>}
+                              {removeError && (
+                                <p ref={removalAlert} tabIndex={-1} role="alert">
+                                  {removeError}
+                                </p>
+                              )}
                               <TextField
                                 label="Removal reason"
                                 name="reason"
+                                disabled={busy}
                                 minLength={3}
                                 maxLength={500}
                                 required
                               />
                               <div className="ea-admin-actions">
-                                <Button type="submit" variant="danger" disabled={busy}>
-                                  Confirm removal
-                                </Button>
+                                {pending ? (
+                                  <Button type="button" disabled={busy} onClick={recheck}>
+                                    {busy ? "Checking attendance…" : "Check attendance"}
+                                  </Button>
+                                ) : (
+                                  <Button type="submit" variant="danger" disabled={busy}>
+                                    Confirm removal
+                                  </Button>
+                                )}
                                 <Button type="button" onClick={() => setRemoveId("")}>
                                   Cancel removal
                                 </Button>
@@ -1407,12 +1625,13 @@ export function EventAttendanceAdmin({
                         title="Manual attendance correction"
                         description="Use for verified attendance or paper reconciliation. A reason is required, including outside a session’s window."
                       >
-                        <form className="ea-admin-form" onSubmit={addManual}>
+                        <form ref={manualForm} className="ea-admin-form" onSubmit={addManual}>
                           {["studentId" as const, ...event.fields].map((f) => (
                             <TextField
                               key={f}
                               label={FIELD_LABELS[f]}
                               name={f}
+                              disabled={busy || !!pending}
                               required
                               maxLength={f === "studentId" ? 64 : 120}
                             />
@@ -1420,12 +1639,13 @@ export function EventAttendanceAdmin({
                           <TextField
                             label="Correction reason"
                             name="reason"
+                            disabled={busy || !!pending}
                             minLength={3}
                             required
                             maxLength={500}
                           />
                           <div className="ea-admin-actions">
-                            <Button type="submit" variant="primary" disabled={busy}>
+                            <Button type="submit" variant="primary" disabled={busy || !!pending}>
                               Add attendance
                             </Button>
                           </div>

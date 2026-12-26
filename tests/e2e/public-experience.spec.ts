@@ -792,7 +792,7 @@ test("administrator access remains truthful and wired", async ({ page }) => {
   await expect(page.getByRole("button", { name: /show password/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /sign in/i })).toBeEnabled();
   await expect(page.locator(".public-access-form-notice")).toContainText(
-    "Forgot your password? Ask your council's tech lead.",
+    "Forgot your password? Contact your SSC administrator.",
   );
   await expect(page.getByRole("status")).toHaveCount(0);
   await page.locator(".public-access-entry input[autocomplete='username']").fill("admin");
@@ -1308,7 +1308,7 @@ test.describe("Hero and access contract", () => {
       page.getByRole("heading", { name: "Admin sign in", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(page.locator(".public-access-form-notice")).toContainText(
-      "Forgot your password? Ask your council's tech lead.",
+      "Forgot your password? Contact your SSC administrator.",
     );
     await expect(page.getByRole("tab", { name: "Officer", exact: true })).toHaveCount(0);
     await expect(page.getByText(/officer workspace/i)).toHaveCount(0);

@@ -126,6 +126,8 @@ export default async function AdminProjectEditPage({
   };
   return (
     <ProjectEditorClient
+      key={project.id}
+      termId={currentTerm?.id ?? null}
       project={projectHeading}
       source={source}
       committees={committees}

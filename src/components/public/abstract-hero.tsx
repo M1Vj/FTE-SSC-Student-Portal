@@ -1,4 +1,7 @@
+import Link from "next/link";
 import type { AcademicTerm, TermPublication } from "@/domain/public-board";
+import { publicCanonical } from "@/domain/public-metadata";
+import { paymentCtaLabel, type StudentServicesState } from "@/domain/student-services";
 import { BrandMark } from "./brand-mark";
 import { EventHero } from "./event-hero";
 
@@ -54,6 +57,7 @@ export function AbstractHero({
   headline,
   lede,
   showEvents = true,
+  services,
 }: Readonly<{
   historical: boolean;
   publication: Pick<TermPublication, "events">;
@@ -61,12 +65,14 @@ export function AbstractHero({
   headline?: string;
   lede?: string;
   showEvents?: boolean;
+  services?: StudentServicesState | null;
 }>) {
   const custom = headline?.trim() ? splitHeroHeadline(headline) : null;
   const lines: [string, string] = custom ?? ["Open governance.", "Informed students."];
   const accessibleHeadline = lines.join(" ");
   const events = publication.events ?? [];
   const eventsVisible = showEvents && events.length > 0;
+  const linkToEvents = showEvents && !eventsVisible;
 
   const copy = (
     <div className="declaration council-opening-copy home-hero-copy" data-hero-copy>
@@ -77,6 +83,38 @@ export function AbstractHero({
       <p className="home-hero-lede">
         {lede?.trim() || "Follow your council’s projects, spending, documents, and events."}
       </p>
+      {services?.showPayments || services?.showAttendance || linkToEvents ? (
+        <nav className="home-hero-actions" aria-label="Quick links">
+          {services?.showPayments && (
+            <Link className="home-hero-cta" href="/pay" prefetch={false}>
+              {paymentCtaLabel(services)}
+            </Link>
+          )}
+          {services?.showPayments && (
+            <Link className="home-hero-cta" href="/pay/status" prefetch={false}>
+              Payment status
+            </Link>
+          )}
+          {services?.showAttendance && (
+            <Link
+              className="home-hero-cta"
+              href={publicCanonical("/attendance", term)}
+              prefetch={false}
+            >
+              Attendance
+            </Link>
+          )}
+          {linkToEvents && (
+            <Link
+              className="home-hero-cta"
+              href={`/events?term=${encodeURIComponent(term.slug)}`}
+              prefetch={false}
+            >
+              All events
+            </Link>
+          )}
+        </nav>
+      ) : null}
     </div>
   );
 

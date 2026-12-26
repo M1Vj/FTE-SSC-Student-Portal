@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -278,8 +279,15 @@ function csvCell(value: string | number, formulaSafe = true): string {
   return `"${safeValue.replaceAll('"', '""')}"`;
 }
 
-function csvAmountCell(amountCents: number | PublicAmount): string {
-  return typeof amountCents === "number" ? (amountCents / 100).toFixed(2) : amountCents.text;
+function hasMaskedAmounts(expenses: readonly (TermExpense | PublicExpense)[]): boolean {
+  return expenses.some(({ amountCents }) => typeof amountCents !== "number" && amountCents.masked);
+}
+
+function csvAmountCell(amount: number | PublicAmount): string {
+  if (typeof amount !== "number" && amount.masked) return csvCell(amount.text);
+  const cents = typeof amount === "number" ? amount : amount.cents;
+  if (cents === undefined || !Number.isSafeInteger(cents)) return csvCell("Unavailable");
+  return csvCell((cents / 100).toFixed(2), false);
 }
 
 export function buildExpensesCsv(expenses: readonly (TermExpense | PublicExpense)[]): string {
@@ -289,24 +297,21 @@ export function buildExpensesCsv(expenses: readonly (TermExpense | PublicExpense
     "Category",
     "Transaction date",
     "Posted date",
-    "Amount (PHP)",
+    hasMaskedAmounts(expenses) ? "Amount (PHP - masked)" : "Amount (PHP)",
     "Status",
   ];
   const header = headers.join(",");
-  const rows = expenses.map((expense) => {
-    const valuesByHeader: Record<string, string> = {
-      Receipt: expense.receipt,
-      Description: expense.description,
-      Category: expense.category,
-      "Transaction date": expense.transacted,
-      "Posted date": expense.posted,
-      "Amount (PHP)": csvAmountCell(expense.amountCents),
-      Status: expense.status,
-    };
-    return headers
-      .map((name) => csvCell(valuesByHeader[name] ?? "", !name.includes("Amount")))
-      .join(",");
-  });
+  const rows = expenses.map((expense) =>
+    [
+      csvCell(expense.receipt),
+      csvCell(expense.description),
+      csvCell(expense.category),
+      csvCell(expense.transacted),
+      csvCell(expense.posted),
+      csvAmountCell(expense.amountCents),
+      csvCell(expense.status),
+    ].join(","),
+  );
   // The BOM belongs to the header, not to its own record: joining it as a
   // separate row would give Excel an empty first line and push the header to
   // row 2.
@@ -347,6 +352,7 @@ export type ExpensesCsvScope = "all" | "category";
 export type ExpensesCsvFilenameOptions = Readonly<{
   scope?: ExpensesCsvScope;
   filtered?: boolean;
+  masked?: boolean;
 }>;
 
 export function expensesCsvFilename(
@@ -369,7 +375,8 @@ export function expensesCsvFilename(
     : `-${categoryToken}${collidesWithFilteredSuffix ? "--category" : ""}${categoryGuard}`;
   const filteredToken = options?.filtered ? "-filtered" : "";
   const guard = collisionGuard(termToken, termSlug);
-  return `fte-ssc-expenses-${termToken}${categorySegment}${filteredToken}${guard}.csv`;
+  const prefix = options?.masked ? "fte-ssc-masked-expenses" : "fte-ssc-expenses";
+  return `${prefix}-${termToken}${categorySegment}${filteredToken}${guard}.csv`;
 }
 
 export type CsvDownloadEnvironment = Readonly<{
@@ -387,7 +394,7 @@ function browserCsvDownloadEnvironment(): CsvDownloadEnvironment {
     createObjectURL: (blob) => URL.createObjectURL(blob),
     revokeObjectURL: (url) => URL.revokeObjectURL(url),
     scheduleRevoke: (callback) => {
-      window.setTimeout(callback, 0);
+      window.setTimeout(callback, 1000);
     },
   };
 }
@@ -401,16 +408,20 @@ export function downloadExpensesCsv(
 ): void {
   const blob = new Blob([buildExpensesCsv(expenses)], { type: "text/csv;charset=utf-8" });
   const url = environment.createObjectURL(blob);
-  const anchor = environment.createAnchor();
-  anchor.href = url;
-  anchor.download = expensesCsvFilename(termSlug, category, options);
-  anchor.rel = "noopener noreferrer";
-  anchor.referrerPolicy = "no-referrer";
+  let anchor: HTMLAnchorElement | undefined;
   try {
+    anchor = environment.createAnchor();
+    anchor.href = url;
+    anchor.download = expensesCsvFilename(termSlug, category, {
+      ...options,
+      masked: hasMaskedAmounts(expenses),
+    });
+    anchor.rel = "noopener noreferrer";
+    anchor.referrerPolicy = "no-referrer";
     environment.appendAnchor(anchor);
     anchor.click();
   } finally {
-    anchor.remove();
+    anchor?.remove();
     environment.scheduleRevoke(() => environment.revokeObjectURL(url));
   }
 }
@@ -497,6 +508,11 @@ function getCategoryColor(index: number): string {
 
 export function FundsOverview({ publication, term, children }: FundsOverviewProps) {
   const settings = usePublicCopy();
+  const interactive = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const showToast = useToast();
   const fundsId = useId();
   const [ExplorerContent, setExplorerContent] = useState<
@@ -510,7 +526,9 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const [explorerMountedKey, setExplorerMountedKey] = useState<string | null>(null);
   const [transactionSearch, setTransactionSearch] = useState("");
   const [categoryJourneyActive, setCategoryJourneyActive] = useState(false);
-  const [clientReady, setClientReady] = useState(false);
+  const [canPreview, setCanPreview] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [csvError, setCsvError] = useState<"overview" | "explorer" | null>(null);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [activeMetricKey, setActiveMetricKey] = useState<FundsMetricKey | null>(null);
   const [metricPopoverStyle, setMetricPopoverStyle] = useState<CSSProperties>({});
@@ -532,12 +550,9 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const bodyOverflowBeforeExplorerRef = useRef<string | null>(null);
   const pendingDocumentHashRef = useRef<string | null>(null);
   const journeyActiveRef = useRef(false);
-  const journeyFocusRef = useRef<HTMLElement | null>(null);
   const journeyReturnTopRef = useRef<number | null>(null);
   const journeyAbortRef = useRef<AbortController | null>(null);
-  const journeyUserInitiatedRef = useRef(false);
   const componentMountedRef = useRef(false);
-  const journeyStatusRef = useRef<HTMLDivElement>(null);
   const transactionsListRef = useRef<HTMLDivElement>(null);
   const focusLayoutRef = useRef<HTMLDivElement>(null);
   const reconcileToggleRef = useRef<HTMLButtonElement>(null);
@@ -565,6 +580,8 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     setExplorerCategory(ALL_FUNDS_CATEGORIES);
     setTransactionSearch("");
     setExplorerOpen(false);
+    setCsvError(null);
+    setPreviewEnabled(false);
     setReconcileOpen(false);
     setActiveMetricKey(null);
     setCommitPopoverOpen(false);
@@ -618,16 +635,40 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
   const committedPct = publication.finance.committedPct;
   const sourcePoolPct = publication.finance.sourcePct;
   const itemizedSpendNote = itemizedSpendNoteText(funds, publishedExpensesCents);
+  const overviewMasked = hasMaskedAmounts(visibleExpenses);
+  const explorerMasked = explorerMounted && hasMaskedAmounts(displayedExpenses);
+  const csvPolicy = "CSV files keep amounts masked. You cannot total them in a spreadsheet.";
+  const csvFailure = "Could not start the CSV download. Check your browser settings and try again.";
+
+  function exportRows(
+    rows: readonly PublicExpense[],
+    selection: FundsCategorySelection,
+    filtered = false,
+  ) {
+    if (!rows.length) return;
+    setCsvError(null);
+    try {
+      downloadExpensesCsv(
+        rows.map((expense) => ({
+          ...expense,
+          category: optionLabel(settings, "financeCategories", expense.category),
+        })),
+        term.slug,
+        selection.scope === "category"
+          ? optionLabel(settings, "financeCategories", selection.category)
+          : undefined,
+        undefined,
+        { scope: selection.scope, filtered },
+      );
+    } catch {
+      setCsvError(explorerOpen ? "explorer" : "overview");
+    }
+  }
 
   const runCategoryJourney = (): void => {
-    const userInitiated = journeyUserInitiatedRef.current;
-    journeyUserInitiatedRef.current = false;
-    if (!userInitiated) {
-      return;
-    }
     if (
       journeyActiveRef.current ||
-      !clientReady ||
+      !previewEnabled ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       return;
@@ -640,8 +681,6 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     const headerOffset = Math.max(headerBounds?.bottom ?? 0, headerBounds?.height ?? 0, 74);
     const returnTop = window.scrollY;
     journeyReturnTopRef.current = returnTop;
-    journeyFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     journeyActiveRef.current = true;
     const controller = new AbortController();
     journeyAbortRef.current = controller;
@@ -652,6 +691,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
+        if (controller.signal.aborted) return;
         const list = documents.querySelector<HTMLElement>(".public-documents-list-region");
         const linked = list?.querySelector<HTMLElement>(".record-row.linked");
         if (list && linked) {
@@ -659,6 +699,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             linked.getBoundingClientRect().top - list.getBoundingClientRect().top - 48;
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         }
+        if (controller.signal.aborted) return;
         const anchor = linked ?? list ?? documents;
         const usable = window.innerHeight - headerOffset;
         const documentsTop = Math.max(
@@ -699,7 +740,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     selection: FundsCategorySelection,
     previewDocuments = false,
   ): void => {
-    if (journeyActiveRef.current) return;
+    setCsvError(null);
     setSelectedExpenseCategory((current) =>
       isSameFundsCategorySelection(current, selection) ? current : selection,
     );
@@ -713,10 +754,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
         }),
       );
     }
-    if (previewDocuments) {
-      journeyUserInitiatedRef.current = true;
-      runCategoryJourney();
-    }
+    if (previewDocuments) runCategoryJourney();
   };
 
   useLayoutEffect(() => {
@@ -802,6 +840,11 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       }
     };
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stopForReducedMotion = () => {
+      if (reducedMotion.matches) journeyAbortRef.current?.abort();
+    };
+    reducedMotion.addEventListener("change", stopForReducedMotion);
     document.documentElement.style.scrollBehavior = "auto";
     window.addEventListener("wheel", cancelJourney, { capture: true, passive: true });
     window.addEventListener("touchstart", cancelJourney, { capture: true, passive: true });
@@ -809,9 +852,9 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
     window.addEventListener("pointerdown", cancelJourney, { capture: true });
     window.addEventListener("hashchange", cancelJourney);
     window.addEventListener("popstate", cancelJourney);
-    journeyStatusRef.current?.focus({ preventScroll: true });
 
     return () => {
+      reducedMotion.removeEventListener("change", stopForReducedMotion);
       document.documentElement.style.scrollBehavior = previousScrollBehavior;
       window.removeEventListener("wheel", cancelJourney, true);
       window.removeEventListener("touchstart", cancelJourney, true);
@@ -819,20 +862,21 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
       window.removeEventListener("pointerdown", cancelJourney, true);
       window.removeEventListener("hashchange", cancelJourney);
       window.removeEventListener("popstate", cancelJourney);
-      const focusTarget = journeyFocusRef.current;
-      journeyFocusRef.current = null;
-      if (componentMountedRef.current && focusTarget?.isConnected) {
-        focusTarget.focus({ preventScroll: true });
-      }
     };
   }, [categoryJourneyActive]);
 
   useEffect(() => {
     componentMountedRef.current = true;
-    const frame = window.requestAnimationFrame(() => setClientReady(true));
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncPreview = () => {
+      setCanPreview(!motion.matches && Boolean(document.getElementById("documents")));
+      if (motion.matches) setPreviewEnabled(false);
+    };
+    syncPreview();
+    motion.addEventListener("change", syncPreview);
     return () => {
       componentMountedRef.current = false;
-      window.cancelAnimationFrame(frame);
+      motion.removeEventListener("change", syncPreview);
       journeyAbortRef.current?.abort();
       journeyAbortRef.current = null;
     };
@@ -1163,11 +1207,38 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
         aria-label={hasCategories ? "Fund position and spending explorer" : "Fund position"}
       >
         {/* 1. Available balance strip */}
+        {!hasCompleteReconciliation ? (
+          <div style={{ padding: "18px 24px", color: "var(--ds-ink)", fontSize: 15 }}>
+            <p role="status">
+              {[
+                funds.openingCents,
+                funds.inflowCents,
+                funds.outflowCents,
+                funds.committedCents,
+                funds.availableCents,
+              ].every((amount) => amount === null)
+                ? "Fund totals are unavailable for this term."
+                : "Some fund totals are unavailable for this term."}{" "}
+              Missing amounts do not mean zero.{" "}
+              {hasCategories
+                ? "You can still review the published expenses below."
+                : "Check back later if the totals are still missing."}
+            </p>
+            <button
+              type="button"
+              className="ds-button ds-button--secondary"
+              onClick={() => window.location.reload()}
+            >
+              Retry loading funds
+            </button>
+          </div>
+        ) : null}
         <div className="balance-strip">
           <div className="balance-main">
             <div className="available-label">Available balance</div>
             <button
               className="balance-trigger metric-trigger"
+              disabled={!interactive}
               type="button"
               data-metric="Available balance"
               data-percent={availablePct?.toFixed(1) ?? "unavailable"}
@@ -1184,6 +1255,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item metric-trigger"
               type="button"
               data-metric="Starting Balance"
+              disabled={!interactive}
               data-percent={sourcePoolPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Starting Balance", sourcePoolCents)}
               aria-expanded={activeMetricKey === "starting"}
@@ -1199,6 +1271,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item primary metric-trigger"
               type="button"
               data-metric="Expenditure"
+              disabled={!interactive}
               data-percent={publishedSpendPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Expenditure", funds.outflowCents)}
               aria-expanded={activeMetricKey === "expenditure"}
@@ -1214,6 +1287,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               className="summary-item metric-trigger"
               type="button"
               data-metric="Semestral Budget"
+              disabled={!interactive}
               data-percent={committedPct?.toFixed(1) ?? "unavailable"}
               aria-label={accessibleMetricButtonLabel("Semestral Budget", funds.committedCents)}
               aria-expanded={activeMetricKey === "budget"}
@@ -1234,6 +1308,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
             <button
               className="reconcile-toggle"
               id="reconcileToggle"
+              disabled={!interactive}
               ref={reconcileToggleRef}
               type="button"
               aria-expanded={reconcileOpen}
@@ -1433,7 +1508,28 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                   >
                     Categorical Spending
                   </h3>
-                  <p>Choose a category to see its published expenses.</p>
+                  <p>Choose a category to highlight its receipts and filter the CSV.</p>
+                  {overviewMasked ? <p id={`${fundsId}-csv-policy`}>{csvPolicy}</p> : null}
+                  {canPreview ? (
+                    <p>
+                      <label
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          minHeight: 44,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={previewEnabled}
+                          onChange={(event) => setPreviewEnabled(event.currentTarget.checked)}
+                        />{" "}
+                        Scroll to documents and back when I select a category
+                      </label>
+                    </p>
+                  ) : null}
+                  {csvError === "overview" ? <p role="alert">{csvFailure}</p> : null}
                   {itemizedSpendNote ? (
                     <p
                       className="funds-detail-note"
@@ -1448,25 +1544,9 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                   <button
                     type="button"
                     className="funds-csv-trigger ds-button ds-button--secondary outline-btn"
-                    onClick={() => {
-                      const isAllCategories = effectiveSelectedCategory.scope === "all";
-                      downloadExpensesCsv(
-                        visibleExpenses.map((expense) => ({
-                          ...expense,
-                          category: optionLabel(settings, "financeCategories", expense.category),
-                        })),
-                        term.slug,
-                        isAllCategories
-                          ? undefined
-                          : optionLabel(
-                              settings,
-                              "financeCategories",
-                              effectiveSelectedCategory.category,
-                            ),
-                        undefined,
-                        { scope: isAllCategories ? "all" : "category" },
-                      );
-                    }}
+                    onClick={() => exportRows(visibleExpenses, effectiveSelectedCategory)}
+                    disabled={!interactive || !visibleExpenses.length}
+                    aria-describedby={overviewMasked ? `${fundsId}-csv-policy` : undefined}
                     aria-label={explorerCsvAriaLabel({
                       displayedCount: visibleExpenses.length,
                       category: effectiveSelectedCategory,
@@ -1489,6 +1569,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                     className="funds-view-all ds-button ds-button--secondary"
                     aria-haspopup="dialog"
                     aria-controls="funds-explorer-dialog"
+                    disabled={!interactive}
                     onClick={() => {
                       const openingKey = publicationKey;
                       setActiveMetricKey(null);
@@ -1498,6 +1579,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                           if (!componentMountedRef.current) return;
                           if (publicationKeyRef.current !== openingKey) return;
                           setExplorerContent(() => Content);
+                          setCsvError(null);
                           setTransactionSearch("");
                           setExplorerCategory(ALL_FUNDS_CATEGORIES);
                           setExplorerMountedKey(openingKey);
@@ -1709,6 +1791,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
           id="funds-explorer-dialog"
           className="funds-explorer-dialog"
           aria-labelledby="funds-explorer-title"
+          aria-describedby={explorerMasked ? `${fundsId}-dialog-policy` : undefined}
           // The dialog element IS the visible panel here (the surface fills the
           // box). Dismissal waits for the full click, which a drag inside the
           // panel cannot produce, and it must start on the panel itself, so a
@@ -1755,65 +1838,61 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
           }}
         >
           {ExplorerContent && (explorerOpen || explorerMounted) ? (
-            <ExplorerContent
-              active={explorerOpen}
-              displayedExpenses={displayedExpenses}
-              visibleExpenses={explorerExpenses}
-              categorySummaries={categorySummaries}
-              selectedExpenseCategory={effectiveExplorerCategory}
-              transactionSearch={transactionSearch}
-              publicationKey={`${publication.id}:${publication.termId}`}
-              transactionsListRef={transactionsListRef}
-              categorySelectRef={categorySelectRef}
-              onClose={() => setExplorerOpen(false)}
-              onSearch={setTransactionSearch}
-              onCategory={(nextCategory) =>
-                setExplorerCategory((current) =>
-                  isSameFundsCategorySelection(current, nextCategory) ? current : nextCategory,
-                )
-              }
-              onDownloadCsv={() => {
-                if (displayedExpenses.length === 0) return;
-                const hasSearch = transactionSearch.trim().length > 0;
-                const isAllCategories = effectiveExplorerCategory.scope === "all";
-                downloadExpensesCsv(
-                  displayedExpenses.map((expense) => ({
-                    ...expense,
-                    category: optionLabel(settings, "financeCategories", expense.category),
-                  })),
-                  term.slug,
-                  isAllCategories
-                    ? undefined
-                    : optionLabel(
-                        settings,
-                        "financeCategories",
-                        effectiveExplorerCategory.category,
-                      ),
-                  undefined,
-                  { scope: isAllCategories ? "all" : "category", filtered: hasSearch },
-                );
-              }}
-              onFindDocument={(selectedExpense) => {
-                pendingDocumentHashRef.current = `receipts-${encodeURIComponent(selectedExpense.receipt)}`;
-                setTransactionSearch("");
-                setSelectedExpenseCategory(ALL_FUNDS_CATEGORIES);
-                setExplorerOpen(false);
-              }}
-            />
+            <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+              {explorerMasked ? (
+                <p id={`${fundsId}-dialog-policy`} style={{ margin: "12px 20px 0", fontSize: 14 }}>
+                  {csvPolicy}
+                </p>
+              ) : null}
+              {csvError === "explorer" ? (
+                <p role="alert" style={{ margin: "12px 20px 0" }}>
+                  {csvFailure}
+                </p>
+              ) : null}
+              <ExplorerContent
+                active={explorerOpen}
+                displayedExpenses={displayedExpenses}
+                visibleExpenses={explorerExpenses}
+                categorySummaries={categorySummaries}
+                selectedExpenseCategory={effectiveExplorerCategory}
+                transactionSearch={transactionSearch}
+                publicationKey={`${publication.id}:${publication.termId}`}
+                transactionsListRef={transactionsListRef}
+                categorySelectRef={categorySelectRef}
+                onClose={() => setExplorerOpen(false)}
+                onSearch={(query) => {
+                  setCsvError(null);
+                  setTransactionSearch(query);
+                }}
+                onCategory={(nextCategory) => {
+                  setCsvError(null);
+                  setExplorerCategory((current) =>
+                    isSameFundsCategorySelection(current, nextCategory) ? current : nextCategory,
+                  );
+                }}
+                onDownloadCsv={() =>
+                  exportRows(
+                    displayedExpenses,
+                    effectiveExplorerCategory,
+                    transactionSearch.trim().length > 0,
+                  )
+                }
+                onFindDocument={(selectedExpense) => {
+                  pendingDocumentHashRef.current = `receipts-${encodeURIComponent(selectedExpense.receipt)}`;
+                  setTransactionSearch("");
+                  setSelectedExpenseCategory(ALL_FUNDS_CATEGORIES);
+                  setExplorerOpen(false);
+                }}
+              />
+            </div>
           ) : null}
         </dialog>
       )}
 
-      {clientReady && categoryJourneyActive
+      {categoryJourneyActive
         ? createPortal(
-            <div className="funds-travel-lock active">
-              <div
-                ref={journeyStatusRef}
-                className="funds-travel-status"
-                role="status"
-                aria-live="polite"
-                tabIndex={-1}
-              >
+            <div className="funds-travel-lock active" style={{ pointerEvents: "none" }}>
+              <div className="funds-travel-status" role="status" aria-live="polite">
                 Showing category documents, then returning to spending.
               </div>
             </div>,

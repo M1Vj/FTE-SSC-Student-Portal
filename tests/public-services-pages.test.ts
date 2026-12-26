@@ -103,7 +103,7 @@ describe("public attendance discovery", () => {
         const slug = requested === "historical" ? "historical" : "current";
         return {
           state: "ready",
-          term: { slug },
+          term: { slug, isCurrent: slug === "current", publicationStatus: "published" },
           requestedTermFound:
             requested === undefined || requested === "historical" || requested === "current",
           publication: { events: [{ ...published, id: slug, title: `${slug} assembly` }] },
@@ -119,6 +119,9 @@ describe("public attendance discovery", () => {
         await AttendancePage({ searchParams: Promise.resolve(query) }),
       );
       expect(result).toContain(`${selected} assembly`);
+      expect(result).toContain(
+        selected === "historical" ? 'href="/?term=historical">Home</a>' : 'href="/">Home</a>',
+      );
       expect(result).toContain(`/attend/${selected === "historical" ? historicalCode : code}`);
       expect(result).not.toContain(`/attend/${selected === "historical" ? code : historicalCode}`);
       if (notice) expect(result).toContain(notice);
@@ -155,6 +158,22 @@ describe("public attendance discovery", () => {
     expect(result).toContain("<h1>Attendance</h1>");
     expect(result).toContain("No attendance or excuse forms open");
     expect(result).not.toContain(`/attend/${code}`);
+  });
+  it("distinguishes closed forms from available attendance records", async () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    reads.links.mockResolvedValue([{ ...link, status: "closed", registrationClosesAt: past }]);
+    reads.safeAttendance.mockResolvedValue({
+      code,
+      status: "closed",
+      registrationClosesAt: past,
+      sessions: [{ opensAt: past, closesAt: past }],
+      excuseDeadline: past,
+    });
+    const result = await html();
+    expect(result).toContain("No attendance or excuse forms open");
+    expect(result).toContain("Check attendance or excuse status");
+    expect(result).toContain(`href="/attend/${code}?mode=registration"`);
+    expect(result).not.toContain("Attendance and excuses");
   });
   it.each([
     ["PIN", "open", true, -1],

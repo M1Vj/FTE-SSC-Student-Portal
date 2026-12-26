@@ -405,9 +405,15 @@ describe("lane DAL2 queued server changes", () => {
   it("S1 renders the partial-sign-out notice only for the failure flag", async () => {
     const { createElement } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const { AccessSignoutNotice } = await import("@/components/public/access-entry");
+    const { AccessEntry } = await import("@/components/public/access-entry");
 
-    const shown = renderToStaticMarkup(createElement(AccessSignoutNotice));
-    expect(shown).toContain("Couldn&#x27;t sign out everywhere. Try again.");
+    const hidden = renderToStaticMarkup(createElement(AccessEntry, { signoutPartial: false }));
+    expect(hidden).not.toContain('role="status"');
+    const shown = renderToStaticMarkup(createElement(AccessEntry, { signoutPartial: true }));
+    expect(shown).toContain('role="status"');
+    expect(shown).toMatch(/signed out (here|on this (browser|device))|signed out of this browser/i);
+    expect(shown).toMatch(/other sessions may still be active/i);
+    expect(shown).toMatch(/sign in again.*sign out again/i);
+    expect(shown).toMatch(/contact.*admin/i);
   });
 });

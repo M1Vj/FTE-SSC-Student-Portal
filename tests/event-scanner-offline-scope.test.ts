@@ -611,6 +611,65 @@ describe.skipIf(!jsdomModule)(
     ] as const;
 
     it.each(schemas)(
+      "requires a recorded marker after a peer resolves a scan ($label)",
+      async ({ legacyV1 }) => {
+        const db = createFakeIndexedDB({ legacyV1 });
+        vi.stubGlobal("indexedDB", db.indexedDB);
+        vi.stubGlobal("localStorage", createMemoryLocalStorage().storage);
+        vi.stubGlobal("BroadcastChannel", undefined);
+        vi.stubGlobal("fetch", async () => jsonResponse({ counts: {} }));
+        const peer = peerStore.createScannerSession();
+        expect(await peer.initialize()).toBe(true);
+        const guard = peer.writeGuard();
+        const deviceId = await peerStore.reserveOfflineScope("actor-1", "EV1", guard);
+        await peerStore.saveSnapshot(makeSnapshot({ deviceId }), guard, deviceId);
+        await mountScanner();
+        await setOnline(false);
+        await clickButton("Start camera");
+        async function frame(data: string) {
+          await act(async () => cameraMock.decode!({ data }));
+          await flushUi();
+        }
+        await frame(TOKEN_A);
+        const alice = db.attempts()[0]!;
+        expect(alice.registrationId).toBe("reg-1");
+        await runAsPeer(() =>
+          peerStore.acknowledge(
+            "actor-1",
+            "EV1",
+            [{ attemptId: alice.attemptId, status: "rejected" }],
+            guard,
+          ),
+        );
+        await frame(TOKEN_A);
+        expect(container.textContent).toContain("This scan needs review.");
+        await runAsPeer(() => peerStore.resolveAttempt("actor-1", "EV1", alice.attemptId, guard));
+        await frame(TOKEN_A);
+        expect(db.attempts()).toHaveLength(0);
+        expect(container.textContent).not.toContain("Already counted:");
+        expect(container.textContent).toContain("Attendance is not confirmed.");
+        await frame(TOKEN_B);
+        const bob = db.attempts()[0]!;
+        expect(bob.registrationId).toBe("reg-2");
+        await runAsPeer(() =>
+          peerStore.acknowledge(
+            "actor-1",
+            "EV1",
+            [{ attemptId: bob.attemptId, status: "accepted" }],
+            guard,
+          ),
+        );
+        await frame(TOKEN_B);
+        expect(db.attempts()).toHaveLength(0);
+        expect(container.textContent).toContain("Already counted: Bob Synthetic");
+        for (const replay of [alice, { ...bob, sessionId: "session-2" }]) {
+          const scope = await peerStore.readOfflineScope("actor-1", "EV1", guard, replay);
+          expect(scope.replayRecorded).toBe(false);
+        }
+      },
+    );
+
+    it.each(schemas)(
       "healthy lifecycle: event-scoped prepare, offline scan + replay, sync, exact clear-device release, and UUID rotation ($label)",
       async ({ legacyV1 }) => {
         const db = createFakeIndexedDB({ legacyV1 });
@@ -689,7 +748,10 @@ describe.skipIf(!jsdomModule)(
         await flushUi();
         expect(db.attempts()).toHaveLength(1);
         expect(container.textContent).toContain("Already scanned just now");
-        expect(container.textContent).toContain("Already counted: Alice Synthetic");
+        expect(container.textContent).toContain(
+          "Waiting for sync. Attendance is not confirmed yet.",
+        );
+        expect(container.textContent).not.toContain("Already counted:");
 
         // Reconnect, sync, and clear -> exact id1 released.
         await setOnline(true);

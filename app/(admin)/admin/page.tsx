@@ -11,20 +11,33 @@ import {
   formatDashboardDateLine,
   greetingLine,
   hasLoggedExpenses,
-  meetingTitle,
   resolveRecentRows,
   selectUpcomingMeetings,
   spendingByCategory,
 } from "@/components/admin/dashboard";
-import { fixtureRepository } from "@/domain/repository";
+import { Surface } from "@/components/admin/ui/surface";
+import { unstable_rethrow } from "next/navigation";
+import { isIsoDate, manilaTodayISO, pickCurrentTerm } from "@/domain/terms";
 import { adminReader } from "@/server/admin/reader";
 import { filterAuditByAccess } from "@/server/admin/dashboard";
 import { requireAdminSection } from "@/server/admin/permissions";
+import { clearanceReleaseAvailable } from "@/server/clearance/installed-runtime";
 import "../../../styles/admin-page-dashboard.css";
 
 /** Audit rows to read; the feed shows this many after filtering. */
 const AUDIT_WINDOW = 200;
 const AUDIT_FEED_ROWS = 50;
+
+// Keep unavailable reads distinct from a successful empty result. Never swallow
+// a Next redirect, notFound or other framework control-flow exception.
+async function readCard<T>(read: () => Promise<T>) {
+  try {
+    return await read();
+  } catch (error) {
+    unstable_rethrow(error);
+    return undefined;
+  }
+}
 
 export default async function AdminDashboardPage() {
   const access = await requireAdminSection("dashboard");
@@ -35,73 +48,99 @@ export default async function AdminDashboardPage() {
     !access.isSuperAdmin && access.sections.length === 1 && access.sections[0] === "dashboard";
   // Fetch only permitted sections; unpermitted sections stay hidden.
   // Audit is filtered to the officer's sections so no other tab leaks.
-  const [
-    messages,
-    projects,
-    expenses,
-    records,
-    meetings,
-    funds,
-    org,
-    officers,
-    rawAudit,
-    currentTerm,
-  ] = await Promise.all([
-    access.sections.includes("messages") ? reader.listMessages() : Promise.resolve([]),
-    access.sections.includes("projects") ? reader.listProjects() : Promise.resolve([]),
-    access.sections.includes("finances") ? reader.listExpenses() : Promise.resolve([]),
-    access.sections.includes("records") ? reader.listRecords() : Promise.resolve([]),
-    access.sections.includes("meetings") ? reader.listMeetings() : Promise.resolve([]),
-    access.sections.includes("finances")
-      ? reader.getFundsSummary()
-      : Promise.resolve({ availableCents: 0 }),
-    fixtureRepository.getOrg(),
-    access.sections.includes("officers") ? reader.listOfficers() : Promise.resolve([]),
-    // A wider window than the block shows, so a restricted officer whose newest
-    // entries are all off-limits still gets permitted ones instead of an empty
-    // feed. The feed still renders at most AUDIT_FEED_ROWS rows after filtering.
-    reader.listAudit(AUDIT_WINDOW, true),
-    reader.getCurrentTerm(),
-  ]);
-  const period = dashboardPeriodLabel(currentTerm, org.period);
-  // Filter first, then take the window, so the feed is never short because a
-  // busy neighbour's entries crowded out the ones this officer may read.
-  const audit = filterAuditByAccess(rawAudit, access).slice(0, AUDIT_FEED_ROWS);
-  const upcoming = selectUpcomingMeetings(meetings, now);
+  const showRecords = access.sections.includes("records");
+  const { showMeetings, showSpending } = visibility;
+  const showPayments = access.sections.includes("payments");
+  // The Excuses tab and its decision API both require Event attendance.
+  const showExcuses = access.sections.includes("event-attendance");
+  const clearanceOnly =
+    !access.isSuperAdmin &&
+    access.sections.includes("clearance") &&
+    access.sections.every((section) => section === "dashboard" || section === "clearance");
+  const needsTerm = showRecords || showMeetings || showSpending || showPayments || showExcuses;
+  const messagesRead = access.sections.includes("messages") ? readCard(reader.listMessages) : [];
+  const auditRead = readCard(() => reader.listAudit(AUDIT_WINDOW, true));
+  const term = await readCard(reader.getCurrentTerm);
+
+  // The resolver also accepts a published term selected by date without a current flag.
+  const reviewTerm =
+    typeof term?.id === "string" &&
+    term.id.trim() &&
+    (!term.publicationStatus || term.publicationStatus === "published") &&
+    isIsoDate(term.startsOn) &&
+    isIsoDate(term.endsOn) &&
+    term.startsOn <= term.endsOn
+      ? pickCurrentTerm([term], manilaTodayISO(now))
+      : null;
+
+  // Meetings still resolve the current term internally. Recheck after all
+  // reads, including slow activity, before offering current-term deep links.
+  const [messages, rawAudit, records, meetings, expenses, funds, payment, excuseCode] =
+    await Promise.all([
+      messagesRead,
+      auditRead,
+      term && showRecords ? readCard(() => reader.listRecords(term.id)) : [],
+      term && showMeetings ? readCard(reader.listMeetings) : [],
+      term && showSpending ? readCard(() => reader.listExpenses(true, term.id)) : [],
+      term && showSpending ? readCard(() => reader.getFundsSummary(term.id)) : null,
+      reviewTerm && showPayments
+        ? readCard(async () => {
+            const { pendingPaymentForTerm } = await import("@/server/payments/store");
+            return pendingPaymentForTerm(reviewTerm);
+          })
+        : null,
+      reviewTerm && showExcuses
+        ? readCard(async () => {
+            const { pendingExcuseEventCode } = await import("@/server/event-attendance/excuses");
+            return pendingExcuseEventCode(reviewTerm);
+          })
+        : null,
+    ]);
+  const confirmed = term && needsTerm ? await readCard(reader.getCurrentTerm) : term;
+  const termChanged =
+    term &&
+    confirmed !== undefined &&
+    (term.id !== confirmed?.id ||
+      term.updatedAt !== confirmed?.updatedAt ||
+      term.isCurrent !== confirmed?.isCurrent ||
+      term.isPublished !== confirmed?.isPublished ||
+      term.publicationStatus !== confirmed?.publicationStatus ||
+      term.startsOn !== confirmed?.startsOn ||
+      term.endsOn !== confirmed?.endsOn);
+  const currentTerm = termChanged ? undefined : confirmed;
+  const period = termChanged
+    ? "The current term changed"
+    : currentTerm === undefined
+      ? "Current term unavailable"
+      : dashboardPeriodLabel(currentTerm, "No current term is set");
+  const missing = [
+    !messages && "Messages",
+    showRecords && (!records || !currentTerm) && "Records",
+    showSpending && (!expenses || !currentTerm) && "Expenses",
+    showPayments && (!currentTerm || !reviewTerm || payment === undefined) && "Payments",
+    showExcuses && (!currentTerm || !reviewTerm || excuseCode === undefined) && "Event attendance",
+  ].filter((source): source is string => !!source);
+  const retry =
+    currentTerm === undefined ||
+    missing.length > 0 ||
+    !meetings ||
+    funds === undefined ||
+    !rawAudit;
+  const upcoming = selectUpcomingMeetings(currentTerm && meetings ? meetings : [], now);
   const attention = buildAttention({
-    messages,
-    records,
-    expenses,
+    messages: messages ?? [],
+    records: currentTerm && records ? records : [],
+    expenses: currentTerm && expenses ? expenses : [],
+    pendingPayment: currentTerm ? payment : null,
+    pendingExcuseCode: currentTerm ? excuseCode : null,
   });
-  const names = new Map<string, string>();
-  for (const project of projects) {
-    names.set(`project:${project.id}`, project.name);
-    if (project.slug) names.set(`project:${project.slug}`, project.name);
-  }
-  for (const expense of expenses) {
-    names.set(`expense:${expense.receipt}`, expense.description);
-  }
-  for (const record of records) {
-    names.set(`record:${record.id}`, record.title);
-    names.set(`official_record:${record.id}`, record.title);
-  }
-  for (const item of meetings) {
-    names.set(`meeting:${item.id}`, meetingTitle(item));
-  }
-  const actorNames = new Map<string, string>();
-  for (const officer of officers) {
-    names.set(`officer:${officer.id}`, officer.name);
-    const email = (officer.email ?? "").trim().toLowerCase();
-    if (email && !actorNames.has(email)) actorNames.set(email, officer.name);
-  }
-  for (const item of messages) {
-    names.set(`message:${item.id}`, "a message");
-  }
-  const viewer = { email: access.email, displayName: access.displayName };
-  const recentAll = resolveRecentRows(audit, names, now.getTime(), {
-    viewerEmail: viewer.email,
-    viewerName: viewer.displayName,
-    actorNames,
+
+  // History spans terms. A current receipt, record ID or slug may belong to
+  // someone else's historical item. Only use labels from the audit itself.
+  const audit = filterAuditByAccess(rawAudit ?? [], access).slice(0, AUDIT_FEED_ROWS);
+  const recentAll = resolveRecentRows(audit, new Map(), now.getTime(), {
+    viewerEmail: access.email,
+    viewerName: access.displayName,
   });
   const recentRows = recentAll.slice(0, ACTIVITY_PREVIEW_ROWS);
   const greeting = greetingLine(access.displayName, now);
@@ -116,28 +155,56 @@ export default async function AdminDashboardPage() {
           <span className="dash-greeting__period">{period}</span>
         </span>
       </p>
+      {retry ? (
+        <form action="/admin" method="get">
+          <span role="status">Some dashboard information is unavailable. </span>
+          <button className="dash-head-link" type="submit">
+            Reload dashboard
+          </button>
+        </form>
+      ) : null}
       <div className="dash-grid">
         <div className={visibility.showMeetings ? "dash-todo" : "dash-todo dash-span-full"}>
-          <AttentionList items={attention.items} dashboardOnly={dashboardOnly} />
+          <AttentionList
+            items={attention.items}
+            dashboardOnly={dashboardOnly}
+            missing={missing}
+            showPayments={showPayments}
+            showExcuses={showExcuses}
+            signingDesk={clearanceOnly ? clearanceReleaseAvailable() : undefined}
+          />
         </div>
         {visibility.showMeetings ? (
           <div className="dash-meetings">
-            <UpcomingMeetings meetings={upcoming.slice(0, 3)} totalCount={upcoming.length} />
+            <UpcomingMeetings
+              meetings={upcoming.slice(0, 3)}
+              totalCount={upcoming.length}
+              unavailable={!meetings || !currentTerm}
+            />
           </div>
         ) : null}
         {visibility.showSpending ? (
           <div className="dash-spending">
             <SpendingBars
-              rows={spendingByCategory(expenses, currentTerm)}
-              balanceCents={funds.availableCents}
-              hasLoggedExpenses={hasLoggedExpenses(expenses)}
+              rows={spendingByCategory(expenses ?? [], currentTerm ?? null)}
+              balanceCents={currentTerm && funds ? funds.availableCents : null}
+              hasLoggedExpenses={hasLoggedExpenses(expenses ?? [])}
+              unavailable={!expenses || currentTerm === undefined}
               termScoped
-              hasCurrentTerm={currentTerm !== null}
+              hasCurrentTerm={!!currentTerm}
             />
           </div>
         ) : null}
         <div className={visibility.showSpending ? "dash-activity" : "dash-activity dash-span-full"}>
-          <RecentChanges rows={recentRows} all={recentAll} />
+          {!rawAudit ? (
+            <Surface header={{ title: "Recent activity" }}>
+              <p className="dash-quiet" role="status">
+                Recent activity is temporarily unavailable.
+              </p>
+            </Surface>
+          ) : (
+            <RecentChanges rows={recentRows} all={recentAll} />
+          )}
         </div>
       </div>
     </div>

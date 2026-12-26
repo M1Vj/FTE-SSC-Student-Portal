@@ -55,7 +55,9 @@ for (const width of [1440, 390]) {
           }
           if (surface.dialog === "#public-admin-login-dialog") {
             await expect(dialog).toHaveAccessibleName("Admin sign in");
-            await expect(dialog).not.toHaveAttribute("aria-describedby");
+            await expect(dialog).toHaveAccessibleDescription(
+              "Need account access? Contact your SSC administrator.",
+            );
             await expect(dialog.locator(".feedback-description")).toHaveCount(0);
             await expect(dialog.getByLabel("Email or username", { exact: true })).toBeVisible();
           }
@@ -83,7 +85,7 @@ test("access keeps only the short password recovery note", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Admin sign in", exact: true })).toBeVisible();
   await expect(page.locator(".public-access-entry-panel-heading p")).toHaveCount(0);
   await expect(page.locator(".public-access-form-notice")).toHaveText(
-    "Forgot your password? Ask your council's tech lead.",
+    "Forgot your password? Contact your SSC administrator.",
   );
 });
 

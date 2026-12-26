@@ -10,7 +10,6 @@ export default function ClearanceSetupNotFound() {
         <ButtonLink variant="primary" href="/admin/clearance">
           Back to Clearance
         </ButtonLink>
-        <ButtonLink href="/admin/settings">Open Settings</ButtonLink>
         <ButtonLink href="/admin">Go to Dashboard</ButtonLink>
       </div>
     </section>

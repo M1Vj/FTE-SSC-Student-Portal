@@ -13,7 +13,6 @@ import type {
 import type { OfficerDeckPerson } from "@/components/public/officers/officers.engine";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { ActionArrow } from "./action-arrow";
-import { useToast } from "@/components/ui/toast";
 import { storyTermLabel } from "@/domain/project-story-label";
 import { formatPublicDate } from "@/lib/public-format";
 import { isRemoteOfficerPortrait } from "@/lib/public-image";
@@ -410,7 +409,8 @@ function OfficerProfileDialog({ term }: { term: AcademicTerm }) {
 
 export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
   const settings = usePublicCopy();
-  const showToast = useToast();
+  const [failedEntries, setFailedEntries] = useState<readonly OfficerEntry[] | null>(null);
+  const restoreFocus = useRef(false);
   const rootRef = useRef<HTMLElement>(null);
   const entries = useMemo<readonly OfficerEntry[]>(() => {
     const people = new Map(publication.people.map((person) => [person.id, person]));
@@ -457,26 +457,62 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     [entries, summaries, publication.officerAttendance],
   );
   const termLabel = storyTermLabel(term);
+  const unavailable = failedEntries === entries;
+  const ContactContainer = unavailable ? "div" : "noscript";
 
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || entries.length === 0) return;
+    const retrying = restoreFocus.current && !unavailable;
+    if (restoreFocus.current) {
+      restoreFocus.current = false;
+      root
+        .querySelector<HTMLElement>(unavailable ? "[data-officer-retry]" : "#officersRail")
+        ?.focus();
+    }
+    if (unavailable) return;
     root.dataset.termLabel = termLabel;
     let disposed = false;
     let loaded = false;
-    let ready = false;
     let pendingActivation: HTMLElement | null = null;
     let cleanup: (() => void) | undefined;
     let observer: IntersectionObserver | null = null;
 
     const recordPendingClick = (event: MouseEvent) => {
-      if (ready) return;
       const target =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>(".officer-name-link, .officer-card, .officers-arrow")
           : null;
-      if (target) pendingActivation = target;
+      if (!target) return;
+      pendingActivation = target;
       loadEngine();
+    };
+
+    const recordPendingEnter = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Enter" ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.matches("#officersRail, .officer-card")
+      )
+        return;
+      event.preventDefault();
+      pendingActivation = root.querySelector(".officer-card.is-active .officer-name-link");
+      loadEngine();
+    };
+
+    const clearPendingActivation = () => {
+      pendingActivation = null;
+    };
+
+    const detachPending = () => {
+      root.removeEventListener("click", recordPendingClick, true);
+      root.removeEventListener("keydown", recordPendingEnter, true);
+      root.removeEventListener("focusout", clearPendingActivation);
     };
 
     const detachTriggers = () => {
@@ -494,15 +530,16 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       void import("./officers/officers.engine")
         .then(({ initOfficersSection }) => {
           if (disposed) return;
-          ready = true;
-          root.removeEventListener("click", recordPendingClick, true);
           cleanup = initOfficersSection(root, people);
+          detachPending();
           const replay = pendingActivation;
           pendingActivation = null;
           if (replay?.isConnected) replay.click();
         })
         .catch(() => {
-          if (!disposed) showToast("Could not load officer controls. Reload to try again.");
+          if (disposed) return;
+          restoreFocus.current = root.contains(document.activeElement);
+          setFailedEntries(entries);
         });
     };
 
@@ -511,7 +548,13 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     };
 
     root.addEventListener("click", recordPendingClick, true);
-    if (window.location.hash === "#officers" || typeof IntersectionObserver === "undefined") {
+    root.addEventListener("keydown", recordPendingEnter, true);
+    root.addEventListener("focusout", clearPendingActivation);
+    if (
+      retrying ||
+      window.location.hash === "#officers" ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       loadEngine();
     } else {
       root.addEventListener("pointerdown", loadEngine, true);
@@ -529,11 +572,11 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
     return () => {
       disposed = true;
       pendingActivation = null;
-      root.removeEventListener("click", recordPendingClick, true);
+      detachPending();
       detachTriggers();
       cleanup?.();
     };
-  }, [entries.length, people, termLabel, showToast]);
+  }, [entries, people, termLabel, unavailable]);
 
   return (
     <section
@@ -549,66 +592,92 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
       </header>
       {entries.length ? (
         <>
-          <div className="carousel-wrap">
-            <div
-              className="officers-rail"
-              id="officersRail"
-              data-officer-directory
-              role="region"
-              aria-roledescription="carousel"
-              aria-label="Officer directory cards"
-              tabIndex={0}
-              data-side-scrollable="true"
-            >
-              {entries.map((entry, index) => (
-                <OfficerCard
-                  key={`${term.slug}-${index}-${entry.sourceIndex}`}
-                  entry={entry}
-                  summary={summaries[index] ?? attendanceFor(publication, entry.person.id)}
-                  index={index}
-                />
-              ))}
+          {unavailable ? (
+            <div>
+              <p role="status">
+                Interactive profiles could not load. Officer details are listed below.
+              </p>
+              <button
+                type="button"
+                data-officer-retry=""
+                onClick={() => {
+                  restoreFocus.current = true;
+                  setFailedEntries(null);
+                }}
+              >
+                Retry interactive profiles
+              </button>
             </div>
-            {entries.length > 1 ? (
-              <div className="officers-controls">
-                <button
-                  type="button"
-                  className="officers-arrow"
-                  data-officers-previous
-                  aria-label="Previous officer"
-                  disabled
-                >
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path
-                      d="m12.5 5-5 5 5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  className="officers-arrow"
-                  data-officers-next
-                  aria-label="Next officer"
-                >
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path
-                      d="m7.5 5 5 5-5 5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
+          ) : (
+            <div className="carousel-wrap">
+              <div
+                className="officers-rail"
+                id="officersRail"
+                data-officer-directory
+                role="region"
+                aria-roledescription="carousel"
+                aria-label="Officer directory cards"
+                aria-describedby="officer-keyboard-help"
+                aria-keyshortcuts={
+                  entries.length > 1 ? "ArrowLeft ArrowRight Home End Enter" : "Enter"
+                }
+                tabIndex={0}
+                data-side-scrollable="true"
+              >
+                {entries.map((entry, index) => (
+                  <OfficerCard
+                    key={`${term.slug}-${index}-${entry.sourceIndex}`}
+                    entry={entry}
+                    summary={summaries[index] ?? attendanceFor(publication, entry.person.id)}
+                    index={index}
+                  />
+                ))}
               </div>
-            ) : null}
-            <p className="sr-only" aria-live="polite" data-officers-status />
-          </div>
-          <noscript>
+              {entries.length > 1 ? (
+                <div className="officers-controls">
+                  <button
+                    type="button"
+                    className="officers-arrow"
+                    data-officers-previous
+                    aria-label="Previous officer"
+                    disabled
+                  >
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <path
+                        d="m12.5 5-5 5 5 5"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="officers-arrow"
+                    data-officers-next
+                    aria-label="Next officer"
+                  >
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <path
+                        d="m7.5 5 5 5-5 5"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              ) : null}
+              <p className="sr-only" id="officer-keyboard-help">
+                {entries.length > 1 ? "Use the left and right arrow keys to browse officers. " : ""}
+                Press Enter to open the selected profile.
+              </p>
+              <p className="sr-only" aria-live="polite" data-officers-status />
+            </div>
+          )}
+          <ContactContainer>
             <section aria-label="Officer contact details" style={{ overflowWrap: "anywhere" }}>
               <ul>
                 {entries.map((entry, index) => {
@@ -666,7 +735,7 @@ export function OfficerDirectory({ publication, term }: OfficerDirectoryProps) {
                 })}
               </ul>
             </section>
-          </noscript>
+          </ContactContainer>
         </>
       ) : (
         <p className="officer-empty">No officers published for this semester.</p>

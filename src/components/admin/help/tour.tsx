@@ -12,6 +12,8 @@ import {
 } from "react";
 import { opaqueAccountKey, useAdminIdentity } from "../ui/admin-identity";
 import { tours } from "./tours";
+import { content as settingsContent } from "./content/settings";
+import type { TourDef, TourStep } from "./help-entry";
 
 export const TOURS_OFF_KEY = "fte-admin-tours-off";
 const sessionPreferences = new WeakMap<Window, boolean>();
@@ -50,6 +52,19 @@ function tourPageForPath(pathname: string): string {
   return parts[1];
 }
 
+/**
+ * Identity of the contextual help currently shown by a page. Settings keeps
+ * one pathname while its active tab and help entry change, so pathname alone
+ * cannot tell a mounted tour that its target and copy are stale.
+ */
+export function tourContextKey(root?: ParentNode): string {
+  const source = root ?? (typeof document === "undefined" ? null : document);
+  if (!source) return "|";
+  const help = source.querySelector<HTMLElement>("[data-tour='settings-help']");
+  const tab = source.querySelector<HTMLElement>("[role='tab'][aria-selected='true']");
+  return [help?.dataset.helpId ?? "", tab?.id ?? tab?.textContent?.trim() ?? ""].join("|");
+}
+
 type TourContextValue = { start: (page?: string) => boolean; available: boolean };
 
 const TourContext = createContext<TourContextValue>({ start: () => false, available: false });
@@ -65,14 +80,52 @@ export function useTour() {
  * hidden one, so the step would be skipped instead of highlighted.
  */
 function firstVisibleTarget(selector: string): HTMLElement | null {
+  if (!selector) return null;
   for (const el of document.querySelectorAll(selector)) {
     if (!(el instanceof HTMLElement)) continue;
+    if (el.closest("[hidden], [aria-hidden='true']")) continue;
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.display === "none") continue;
     const box = el.getBoundingClientRect();
     if (box.width > 0 && box.height > 0) return el;
   }
   return null;
+}
+
+const fallback: TourStep = {
+  target: "",
+  title: "Page guide",
+  body: "There are no steps to highlight right now. Once the page loads, choose Take a tour in the account menu to try again.",
+};
+
+function availableSteps(tour: TourDef, isSuperAdmin: boolean): TourStep[] {
+  const visible: TourStep[] = [];
+  for (const step of tour.steps) {
+    const target = firstVisibleTarget(step.target);
+    if (!target) continue;
+    if (target.dataset.tour === "settings-help") {
+      const id = target.dataset.helpId ?? "";
+      if (!isSuperAdmin && ["settings.accounts", "settings.email", "settings.terms"].includes(id))
+        continue;
+      const help = settingsContent[id];
+      if (help) visible.push({ ...step, title: help.title, body: help.what });
+    } else if (
+      target.dataset.tour === "dashboard-welcome" &&
+      (!firstVisibleTarget("[data-tour='dashboard-meetings']") ||
+        !firstVisibleTarget("[data-tour='dashboard-spending']"))
+    ) {
+      visible.push({
+        ...step,
+        body: "Only sections you can access appear here. Ask a council administrator for more access.",
+      });
+    } else {
+      visible.push(step);
+    }
+  }
+  const pageStep = visible.some(
+    (step) => !["[data-tour='nav-current']", "[data-tour='topbar-help']"].includes(step.target),
+  );
+  return pageStep ? visible : [fallback];
 }
 
 function targetRect(selector: string): {
@@ -135,12 +188,50 @@ export function TourProvider({ children }: { children: ReactNode }) {
     height: number;
   } | null>(null);
   const [popStyle, setPopStyle] = useState<{ top: number; left: number } | null>(null);
-  const [visibleSteps, setVisibleSteps] = useState<number[]>([]);
+  const [visibleSteps, setVisibleSteps] = useState<TourStep[]>([]);
+  const [contextKey, setContextKey] = useState("");
+  const previousContextKey = useRef<string | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const replayFrame = useRef<number | null>(null);
 
-  const tour = tours[page];
+  const tour = Object.hasOwn(tours, page) ? tours[page] : undefined;
+
+  // A Settings tab can change through client state, browser Back, or a
+  // responsive tab control without changing pathname. Observe the contextual
+  // help identity so an active tour cannot retain the Accounts step after the
+  // page returns to Homepage (or another tab).
+  useEffect(() => {
+    const read = () => (page === "settings" ? tourContextKey() : "");
+    const update = () =>
+      setContextKey((current) => {
+        const next = read();
+        return current === next ? current : next;
+      });
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-selected", "data-help-id", "id"],
+    });
+    return () => observer.disconnect();
+  }, [page, pathname]);
+
+  useEffect(() => {
+    const previous = previousContextKey.current;
+    previousContextKey.current = contextKey;
+    if (previous === null || previous === contextKey) return;
+    if (replayFrame.current !== null) cancelAnimationFrame(replayFrame.current);
+    replayFrame.current = null;
+    openerRef.current = null;
+    setActive(false);
+    setModal(false);
+    setRect(null);
+    setPopStyle(null);
+    setVisibleSteps([]);
+  }, [contextKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,28 +266,24 @@ export function TourProvider({ children }: { children: ReactNode }) {
     markDone(storageKey);
     if (modal) {
       requestAnimationFrame(() => {
-        const fallback = useOpener ?? document.getElementById("admin-page-title");
-        fallback?.focus({ preventScroll: true });
+        const opener =
+          useOpener?.isConnected && useOpener !== document.body
+            ? useOpener
+            : document.querySelector<HTMLElement>("[data-tour='topbar-help'], #admin-page-title");
+        opener?.focus({ preventScroll: true });
       });
     }
-  }, [markDone, storageKey, modal]);
+  }, [markDone, storageKey, modal, setActive, setRect]);
 
   const begin = useCallback(
     (manual = false) => {
       if (!tour || suppressedNow() || (!manual && toursDisabled())) return false;
-      const visible = tour.steps
-        .map((step, i) => ({ step, i }))
-        .filter(({ step }) => firstVisibleTarget(step.target) !== null)
-        .map(({ i }) => i);
-      if (visible.length === 0) {
-        markDone(storageKey);
-        return false;
-      }
+      const visible = availableSteps(tour, identity.isSuperAdmin === true);
       setVisibleSteps(visible);
       openerRef.current ??=
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setIndex(0);
-      const first = tour.steps[visible[0]!];
+      const first = visible[0];
       if (manual)
         firstVisibleTarget(first.target)?.scrollIntoView({ block: "center", behavior: "instant" });
       setRect(targetRect(first.target));
@@ -205,7 +292,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setActive(true);
       return true;
     },
-    [tour, storageKey, markDone],
+    [
+      tour,
+      identity.isSuperAdmin,
+      setVisibleSteps,
+      setIndex,
+      setRect,
+      setPopStyle,
+      setModal,
+      setActive,
+    ],
   );
 
   const start = useCallback(
@@ -271,22 +367,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!active || !tour) return;
     const update = () => {
-      const stepIndex = visibleSteps[index];
-      const step = stepIndex === undefined ? undefined : tour.steps[stepIndex];
+      const step = visibleSteps[index];
       if (!step) {
         close();
         return;
       }
       const next = targetRect(step.target);
-      if (!next) {
-        /* Target disappeared: skip it, or close when none remain. */
+      if (!next && step.target) {
         const remaining = visibleSteps.slice(0, index).concat(visibleSteps.slice(index + 1));
-        if (remaining.length === 0) {
-          close();
-          return;
-        }
-        setVisibleSteps(remaining);
-        setIndex(Math.min(index, remaining.length - 1));
+        setVisibleSteps(remaining.length ? remaining : [fallback]);
+        setIndex(Math.max(0, Math.min(index, remaining.length - 1)));
         return;
       }
       setRect(next);
@@ -294,6 +384,10 @@ export function TourProvider({ children }: { children: ReactNode }) {
       const vw = window.innerWidth;
       const popWidth = Math.min(320, vw - 32);
       const popHeight = Math.min(popRef.current?.offsetHeight ?? 220, vh - 32);
+      if (!next) {
+        setPopStyle({ top: (vh - popHeight) / 2, left: (vw - popWidth) / 2 });
+        return;
+      }
       const below = next.bottom + 8;
       const above = next.top - 8;
       const left = Math.max(16, Math.min(next.left, vw - popWidth - 16));
@@ -313,7 +407,17 @@ export function TourProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onScroll);
+    const observer = new MutationObserver(onScroll);
+    const host = popRef.current?.closest(".adm-tour")?.previousElementSibling;
+    if (host)
+      observer.observe(host, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["hidden", "aria-hidden", "class", "style", "data-tour"],
+      });
     return () => {
+      observer.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onScroll);
@@ -340,8 +444,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ start, available: !!tour }), [start, tour]);
 
-  const stepIndex = visibleSteps[index];
-  const step = stepIndex === undefined || !tour ? undefined : tour.steps[stepIndex];
+  const step = visibleSteps[index];
   const total = visibleSteps.length;
 
   const pad = 8;
@@ -357,12 +460,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         {children}
       </div>
       {active && step ? (
-        <div
-          className="adm-tour"
-          role="dialog"
-          aria-modal={modal}
-          aria-label={`Tour: ${tour.page}`}
-        >
+        <div className="adm-tour" role="dialog" aria-modal={modal} aria-label={`Tour: ${page}`}>
           <div
             className="adm-tour__mask"
             style={{ top: 0, left: 0, right: 0, height: top }}
@@ -385,6 +483,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
           />
           <div
             className="adm-tour__ring"
+            hidden={!rect}
             style={{ top, left, width, height, maxWidth: vw ? vw - 1 : undefined }}
             aria-hidden="true"
           />
@@ -464,12 +563,12 @@ export function TourProvider({ children }: { children: ReactNode }) {
                   onClick={() => {
                     const prev = visibleSteps[index - 1];
                     setIndex(index - 1);
-                    if (prev !== undefined && tour.steps[prev]) {
-                      firstVisibleTarget(tour.steps[prev].target)?.scrollIntoView({
+                    if (prev) {
+                      firstVisibleTarget(prev.target)?.scrollIntoView({
                         block: "center",
                         behavior: "instant",
                       });
-                      setRect(targetRect(tour.steps[prev].target));
+                      setRect(targetRect(prev.target));
                     }
                   }}
                 >
@@ -484,18 +583,22 @@ export function TourProvider({ children }: { children: ReactNode }) {
                   onClick={() => {
                     const next = visibleSteps[index + 1];
                     setIndex(index + 1);
-                    if (next !== undefined && tour.steps[next]) {
-                      firstVisibleTarget(tour.steps[next].target)?.scrollIntoView({
+                    if (next) {
+                      firstVisibleTarget(next.target)?.scrollIntoView({
                         block: "center",
                         behavior: "instant",
                       });
-                      setRect(targetRect(tour.steps[next].target));
+                      setRect(targetRect(next.target));
                     }
                   }}
                 >
                   Next
                 </button>
-              ) : null}
+              ) : (
+                <button type="button" className="adm-btn adm-btn--primary" onClick={close}>
+                  Done
+                </button>
+              )}
             </div>
           </div>
         </div>

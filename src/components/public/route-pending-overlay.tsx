@@ -1,16 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { storyTermLabel } from "@/domain/project-story-label";
+import type { AcademicTerm } from "@/domain/public-board";
+import { publicCanonical, publishedRouteTerm } from "@/domain/public-metadata";
 import { BrandMark } from "./brand-mark";
-import { ROUTE_PENDING_CANCEL_EVENT } from "./route-pending-events";
+import { cancelRoutePendingNavigation, ROUTE_PENDING_CANCEL_EVENT } from "./route-pending-events";
 import "../../../styles/loading-overlay.css";
 
 const DELAY_MS = 150;
 const EXIT_MS = 250;
+const SLOW_MS = 8_000;
+// A captured click can be intercepted before a navigation ever commits.
+const CLICK_TIMEOUT_MS = 15_000;
 const FALLBACK_EVENT = "fte-route-fallback-change";
 let fallbackCount = 0;
+
+export type SemesterNavigation = (href: string, label: string) => void;
+type RouteRequest = { href: string; label?: string; target: string };
 
 export function scheduleRoutePendingReveal(reveal: () => void) {
   return window.setTimeout(reveal, DELAY_MS);
@@ -20,13 +29,33 @@ function routeKey(pathname: string, search: string) {
   return search ? `${pathname}?${search}` : pathname;
 }
 
-function LoaderArtwork() {
+export function shouldStartRoutePending(href: string, from: URL) {
+  if (!href.startsWith("/") || href.startsWith("//")) return false;
+  const target = new URL(href, from);
+  // API links include attachment redirects. A download never commits a page.
+  if (target.origin !== from.origin || target.pathname.startsWith("/api/")) return false;
+  return (
+    target.pathname !== from.pathname ||
+    target.searchParams.toString() !== from.searchParams.toString()
+  );
+}
+
+export function ordinaryRouteRequest(href: string, from: URL): RouteRequest | null {
+  if (!shouldStartRoutePending(href, from)) return null;
+  const destination = new URL(href, from);
+  return {
+    href: destination.href,
+    target: routeKey(destination.pathname, destination.searchParams.toString()),
+  };
+}
+
+function LoaderArtwork({ label }: { label?: string }) {
   return (
     <div className="public-loader-mark">
       <span className="public-loader-glow" aria-hidden="true" />
       <BrandMark size="100%" tone="brand" animated />
       <span className="public-loader-progress" aria-hidden="true" />
-      <span className="public-loader-caption">Loading</span>
+      <span className="public-loader-caption">{label ? `Loading ${label}` : "Loading"}</span>
     </div>
   );
 }
@@ -57,17 +86,90 @@ export function RouteLoadingFallback() {
   );
 }
 
-function PortalOverlay({ exiting }: { exiting: boolean }) {
+type LoadingContext = {
+  request: RouteRequest | null;
+  label?: string;
+  terms?: readonly AcademicTerm[];
+};
+
+function SlowNavigation({ request, label, terms }: LoadingContext) {
+  const router = useRouter();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const timer = window.setTimeout(() => dialog.showModal(), SLOW_MS);
+    return () => {
+      window.clearTimeout(timer);
+      if (dialog.open) dialog.close();
+    };
+  }, [request]);
+
+  const committed = (url: URL) =>
+    !request || request.target === routeKey(url.pathname, url.searchParams.toString());
+  function back() {
+    const url = new URL(window.location.href);
+    if (!committed(url)) {
+      // Supersede the push without leaving the current form or popping an unrelated entry.
+      router.replace(url.href, { scroll: false });
+      cancelRoutePendingNavigation();
+    } else if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      const term = publishedRouteTerm(url.searchParams.getAll("term"), terms ?? [], url.pathname);
+      window.location.replace(publicCanonical("/", term));
+    }
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      className="public-loader-recovery"
+      aria-labelledby="public-loader-message"
+      onCancel={(event) => {
+        event.preventDefault();
+        back();
+      }}
+    >
+      <p id="public-loader-message">Loading {label ?? "this page"} is taking longer than usual.</p>
+      <button
+        type="button"
+        onClick={() => {
+          if (request && !committed(new URL(window.location.href)))
+            window.location.assign(request.href);
+          else window.location.reload();
+        }}
+      >
+        Retry
+      </button>
+      <button type="button" onClick={back}>
+        Back
+      </button>
+    </dialog>
+  );
+}
+
+function PortalOverlay({
+  exiting,
+  request,
+  label,
+  terms,
+  fallback,
+}: LoadingContext & {
+  exiting: boolean;
+  fallback: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.showPopover();
+    element.showPopover?.();
     document.body.dataset.routeLoaderOpen = "true";
     return () => {
       delete document.body.dataset.routeLoaderOpen;
-      if (element.matches(":popover-open")) element.hidePopover();
+      if (typeof element.hidePopover === "function" && element.matches(":popover-open"))
+        element.hidePopover();
     };
   }, []);
 
@@ -77,11 +179,13 @@ function PortalOverlay({ exiting }: { exiting: boolean }) {
       popover="manual"
       className="public-loader public-loader--portal"
       data-exiting={exiting ? "true" : undefined}
-      role="status"
-      aria-label="Loading page"
-      aria-busy={!exiting}
     >
-      <LoaderArtwork />
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <LoaderArtwork label={label} />
+      </div>
+      {!exiting && (request || fallback) && (
+        <SlowNavigation request={request} label={label} terms={terms} />
+      )}
     </div>,
     document.body,
   );
@@ -93,14 +197,18 @@ export function createRoutePendingController({
   reducedMotion,
   setPhase,
   getFallbackCount,
+  setRequest,
 }: {
   reducedMotion: () => boolean;
   setPhase: (next: RoutePendingPhase | ((value: RoutePendingPhase) => RoutePendingPhase)) => void;
   getFallbackCount: () => number;
+  setRequest?: (request: RouteRequest | null) => void;
 }) {
   let origin: string | null = null;
+  let target: string | null = null;
   let armTimer: number | undefined;
   let exitTimer: number | undefined;
+  let clickTimer: number | undefined;
 
   const clearTimers = () => {
     window.clearTimeout(armTimer);
@@ -118,43 +226,82 @@ export function createRoutePendingController({
       exitTimer = window.setTimeout(() => setPhase("hidden"), EXIT_MS);
     }
   };
-  const start = (from: string) => {
+  const cancel = () => {
+    window.clearTimeout(clickTimer);
+    origin = null;
+    target = null;
+    setRequest?.(null);
+    if (getFallbackCount() === 0) hide();
+  };
+  const start = (from: string, request?: RouteRequest) => {
     origin = from;
+    target = request?.target ?? null;
+    setRequest?.(request ?? null);
+    window.clearTimeout(clickTimer);
+    if (!request) clickTimer = window.setTimeout(cancel, CLICK_TIMEOUT_MS);
     show();
   };
-  const cancel = () => {
-    origin = null;
-    if (getFallbackCount() === 0) hide();
-  };
   const arrive = (current: string) => {
-    if (origin === null || origin === current) return;
-    origin = null;
-    if (getFallbackCount() === 0) hide();
+    if (current === origin) return;
+    if (current === target && getFallbackCount() > 0) {
+      origin = null;
+    } else if (origin !== null || target !== null) cancel();
   };
   const fallbackChange = () => {
     if (getFallbackCount() > 0) show();
-    else if (origin === null) hide();
+    else if (origin === null) cancel();
   };
 
-  return { start, cancel, arrive, fallbackChange, dispose: clearTimers };
+  const dispose = () => {
+    window.clearTimeout(clickTimer);
+    clearTimers();
+  };
+  return { start, cancel, arrive, fallbackChange, dispose };
 }
 
-export function RoutePendingIndicator() {
+export function RoutePendingIndicator({
+  semesterNavigation,
+  terms,
+}: {
+  semesterNavigation?: Ref<SemesterNavigation>;
+  terms?: readonly AcademicTerm[];
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const current = routeKey(pathname, searchParams.toString());
   const [phase, setPhase] = useState<RoutePendingPhase>("hidden");
+  const [request, setRequest] = useState<RouteRequest | null>(null);
+  const [fallback, setFallback] = useState(false);
   const controllerRef = useRef<ReturnType<typeof createRoutePendingController> | null>(null);
+
+  useImperativeHandle(
+    semesterNavigation,
+    (): SemesterNavigation => (href, label) => {
+      const from = new URL(window.location.href);
+      if (!shouldStartRoutePending(href, from)) return;
+      const to = new URL(href, from);
+      controllerRef.current?.start(routeKey(from.pathname, from.searchParams.toString()), {
+        href,
+        label,
+        target: routeKey(to.pathname, to.searchParams.toString()),
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const controller = createRoutePendingController({
       reducedMotion: () => reduced.matches,
       setPhase,
+      setRequest,
       getFallbackCount: () => fallbackCount,
     });
     controllerRef.current = controller;
-    const onFallback = () => controller.fallbackChange();
+    const onFallback = () => {
+      setFallback(fallbackCount > 0);
+      controller.fallbackChange();
+    };
     const onCancel = () => controller.cancel();
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) controller.cancel();
@@ -170,23 +317,20 @@ export function RoutePendingIndicator() {
       )
         return;
       const anchor = (event.target as HTMLElement | null)?.closest?.("a[href]");
-      if (!anchor || anchor.hasAttribute("download") || anchor.getAttribute("target") === "_blank")
-        return;
-      const href = anchor.getAttribute("href") ?? "";
-      if (!href.startsWith("/") || href.startsWith("//")) return;
-      const target = new URL(href, window.location.href);
-      if (target.pathname === window.location.pathname && target.search === window.location.search)
-        return;
-      controller.start(
-        routeKey(window.location.pathname, window.location.search.replace(/^\?/, "")),
-      );
+      if (!anchor || anchor.hasAttribute("download")) return;
+      const target = anchor.getAttribute("target");
+      if (target && target !== "_self") return;
+      const from = new URL(window.location.href);
+      const next = ordinaryRouteRequest(anchor.getAttribute("href") ?? "", from);
+      if (!next) return;
+      controller.start(routeKey(from.pathname, from.searchParams.toString()), next);
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener(FALLBACK_EVENT, onFallback);
     window.addEventListener(ROUTE_PENDING_CANCEL_EVENT, onCancel);
     window.addEventListener("popstate", onCancel);
     window.addEventListener("pageshow", onPageShow);
-    if (fallbackCount > 0) controller.fallbackChange();
+    if (fallbackCount > 0) onFallback();
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener(FALLBACK_EVENT, onFallback);
@@ -203,5 +347,15 @@ export function RoutePendingIndicator() {
   }, [current]);
 
   if (phase === "hidden") return null;
-  return <PortalOverlay exiting={phase === "exiting"} />;
+  // Crossing layouts can remount this indicator inside an already committed fallback.
+  const term = publishedRouteTerm(searchParams.getAll("term"), terms ?? [], pathname);
+  return (
+    <PortalOverlay
+      exiting={phase === "exiting"}
+      request={request}
+      label={request?.label ?? (fallback && term ? storyTermLabel(term) : undefined)}
+      terms={terms}
+      fallback={fallback && !!terms}
+    />
+  );
 }

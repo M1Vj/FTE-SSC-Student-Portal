@@ -480,18 +480,19 @@ describe("#16 access lifecycle", () => {
     expect(typeof invited.data.account.inviteExpiresAt).toBe("string");
     expect(invited.data.account.state).toBe("invited");
     const id = invited.data.account.id;
+    const reviewed = { ...ctx, expectedVersion: invited.data.account.version };
     const self = await mod.updateAdminAccess(
       id,
       { active: false },
-      { ...ctx, actor: "lifecycle@vsu.edu.ph", reason: "Leaving the council soon" },
+      { ...reviewed, actor: "lifecycle@vsu.edu.ph", reason: "Leaving the council soon" },
     );
     expect(self).toMatchObject({ ok: false, error: { code: "forbidden" } });
-    const noReason = await mod.updateAdminAccess(id, { active: false }, ctx);
+    const noReason = await mod.updateAdminAccess(id, { active: false }, reviewed);
     expect(noReason).toMatchObject({ ok: false, error: { code: "invalid_input" } });
     const off = await mod.updateAdminAccess(
       id,
       { active: false },
-      { ...ctx, reason: "Graduated this semester" },
+      { ...reviewed, reason: "Graduated this semester" },
     );
     expect(off.ok).toBe(true);
     if (off.ok) expect(off.data.state).toBe("off");

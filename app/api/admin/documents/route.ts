@@ -3,7 +3,7 @@ import { DocumentError, readDocumentChunk } from "@/server/admin/document-storag
 import { acceptDocumentPart } from "@/server/admin/document-staging";
 import { getAdminAccess } from "@/server/admin/permissions";
 import {
-  documentScope,
+  documentUploadScope,
   guardDocuments,
   listDocuments,
   parseDocumentParent,
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     if (!access.sections.includes(parent.section))
       throw new DocumentError("This section is not available to your account.", "forbidden");
     return Response.json(
-      { ok: true, data: await listDocuments(await documentScope(parent)) },
+      { ok: true, data: await listDocuments(await documentUploadScope(parent, params)) },
       { headers },
     );
   } catch (error) {
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     const name = params.get("name");
     if (!name || name.length > 1024)
       throw new DocumentError("The file name is invalid.", "invalid_input");
-    const scope = await documentScope(parent);
+    const scope = await documentUploadScope(parent, params);
     const { token, upload } = await acceptDocumentPart(
       params,
       scope,

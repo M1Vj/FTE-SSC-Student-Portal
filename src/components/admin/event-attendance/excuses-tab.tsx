@@ -1,7 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AttendanceEvent, AttendanceRecord } from "@/domain/event-attendance";
-import { EXCUSE_STATUSES, type EventExcuse, type ExcuseStatus } from "@/domain/event-excuses";
+import {
+  EXCUSE_STATUSES,
+  isRequiredStudent,
+  type EventExcuse,
+  type ExcuseStatus,
+} from "@/domain/event-excuses";
 import {
   Button,
   KeyFigures,
@@ -17,6 +22,7 @@ import {
 } from "../ui";
 import { ScrollTableNoMatches } from "../ui/scroll-table";
 import { EXCUSE_STATUS, needsDecision } from "@/components/event-attendance/format";
+import { attendanceJson } from "@/components/event-attendance/my-attendance";
 import { formatAdminDate } from "../shared/format-date";
 import { ExcuseDetail, readOfficerExcuse } from "./excuse-detail";
 import { CheckIcon } from "@/components/ui/icons";
@@ -26,6 +32,24 @@ const DEFAULT_STATUS: ExcuseStatus[] = ["Submitted", "Appealed"];
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((v) => b.includes(v));
 const byAge = (a: EventExcuse, b: EventExcuse) => a.createdAt.localeCompare(b.createdAt);
+
+function approvalMessage(
+  event: AttendanceEvent,
+  records: readonly AttendanceRecord[],
+  updated: EventExcuse,
+) {
+  const required = isRequiredStudent(event, updated.student);
+  const outcomes = updated.sessionIds.map((id) => {
+    const session = event.sessions.find((s) => s.id === id);
+    if (!session) return "Removed session.";
+    const present = records.some(
+      (r) => r.sessionId === id && r.student.studentId === updated.student.studentId,
+    );
+    const status = present ? "Present" : required ? "now Excused" : "Not required";
+    return `${session.title} is ${status}.`;
+  });
+  return `${updated.status}. ${outcomes.join(" ")}`;
+}
 
 function matchesExcuseFilters(
   e: EventExcuse,
@@ -94,7 +118,7 @@ export function ExcusesTab({
   const [session, setSession] = useState("any");
   const [file, setFile] = useState("any");
   const [sort, setSort] = useState("oldest");
-  const [page, setPage] = useState(1);
+  const [requestedPage, setPage] = useState(1);
   const [openId, setOpenId] = useState<string>();
   const [unconfirmedIds, setUnconfirmedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [queue, setQueue] = useState(false);
@@ -102,6 +126,7 @@ export function ExcusesTab({
   const [decided, setDecided] = useState(0);
   const [statusLine, setStatusLine] = useState("");
   const [queueEnd, setQueueEnd] = useState(false);
+  const reviewNextRef = useRef<HTMLButtonElement>(null);
   const queueEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The dialog and its Review next return target are gone; move focus to the end panel.
@@ -118,6 +143,10 @@ export function ExcusesTab({
     if (sort === "newest") list.reverse();
     return list;
   }, [excuses, statuses, search, session, file, sort]);
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE));
+  const page = Math.min(requestedPage, pageCount);
+  // A decision can remove the last match on this page. Stay on the new page if the list grows.
+  if (page !== requestedPage) setPage(page);
   const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
   const counts = {
     open: excuses.filter((e) => needsDecision(e.status)).length,
@@ -309,6 +338,7 @@ export function ExcusesTab({
           ) : (
             <Button
               variant="primary"
+              ref={reviewNextRef}
               className="ea-review-next"
               icon={<CheckIcon />}
               disabled={inScopeOpen === 0}
@@ -407,7 +437,7 @@ export function ExcusesTab({
         {rows.length > PAGE && (
           <PaginationBar
             page={page}
-            pageCount={Math.ceil(rows.length / PAGE)}
+            pageCount={pageCount}
             total={rows.length}
             pageSize={PAGE}
             onPageChange={setPage}
@@ -479,6 +509,9 @@ export function ExcusesTab({
             },
           }}
           onClose={() => {
+            // The opener disappears when the decision no longer matches the filter.
+            if (!queue && !pageRows.some((row) => row.id === current.id))
+              requestAnimationFrame(() => reviewNextRef.current?.focus());
             setOpenId(undefined);
             setQueue(false);
             setStatusLine("");
@@ -490,11 +523,10 @@ export function ExcusesTab({
             onRemove(current.id);
           }}
           onReload={async (id) => {
-            const response = await fetch(
+            const { response, body: result } = await attendanceJson(
               `/api/admin/event-attendance/excuses?code=${encodeURIComponent(event.code)}&id=${id}`,
               { cache: "no-store" },
             );
-            const result = await response.json().catch(() => null);
             const fresh = readOfficerExcuse(result?.excuse, current);
             if (!response.ok) throw new Error(result?.error ?? "Couldn't reload this excuse.");
             if (!fresh) throw new Error("Couldn't read the current excuse.");
@@ -504,7 +536,12 @@ export function ExcusesTab({
           onDecided={(updated, message) => {
             onChange(updated);
             if (!queue) {
-              setStatusLine(message);
+              if (
+                needsDecision(current.status) &&
+                (updated.status === "Approved" || updated.status === "Appeal approved")
+              ) {
+                setStatusLine(approvalMessage(event, records, updated));
+              } else setStatusLine(message);
               return;
             }
             const made = decided + 1;

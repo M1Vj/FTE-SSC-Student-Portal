@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { sandboxOrigin } from "./helpers/admin-login.mjs";
 
+const partialSignout =
+  "You’re signed out of this browser. Other sessions may still be active. Sign in again, then sign out again to end those sessions, or contact a council admin for help.";
+
 test("opening Admin consumes only the sign-in flag without reloading the publication", async ({
   page,
 }) => {
@@ -36,7 +39,7 @@ test("opening Admin consumes only the sign-in flag without reloading the publica
     const dialog = page.getByRole("dialog", { name: "Admin sign in" });
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(page).toHaveURL(`${base}/?term=${term}&signout=partial#documents`);
-    await expect(dialog.getByText("Couldn't sign out everywhere. Try again.")).toBeVisible();
+    await expect(dialog.getByRole("status").filter({ hasText: partialSignout })).toBeVisible();
     await expect(page.locator("dialog.public-admin-login-dialog")).toHaveCount(1);
     await expect(dialog.locator('input[name="username"]')).toBeFocused();
     await page.keyboard.press("Escape");
@@ -113,7 +116,7 @@ for (const width of [1440, 393]) {
     try {
       const dialog = page.getByRole("dialog", { name: "Admin sign in" });
       await expect(dialog).toBeVisible({ timeout: 15_000 });
-      await expect(dialog.getByText("Couldn't sign out everywhere. Try again.")).toBeVisible();
+      await expect(dialog.getByRole("status").filter({ hasText: partialSignout })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-pending-section-hash", "documents");
       await expect(page).toHaveURL(sandboxOrigin + path + "#documents");
       await expect(dialog.locator('input[name="username"]')).toBeFocused();

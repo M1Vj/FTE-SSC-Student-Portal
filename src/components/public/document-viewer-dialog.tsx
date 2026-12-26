@@ -71,6 +71,7 @@ function DocumentFrame({ pdfUrl, title }: { pdfUrl: string; title: string }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const canMountPreview = previewReady && verified && !failed;
   useEffect(() => {
     let active = true;
@@ -127,13 +128,33 @@ function DocumentFrame({ pdfUrl, title }: { pdfUrl: string; title: string }) {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [pdfUrl]);
+  }, [pdfUrl, attempt]);
 
   return (
     <div className={`document-viewer-frame-container${failed ? " is-failed" : ""}`}>
       <div className="document-viewer-file-actions">
-        <strong>{failed ? "Preview unavailable" : "File preview"}</strong>
-        <span>{failed ? "Use Open file to view the original." : "Published PDF"}</span>
+        <strong role="status" tabIndex={-1}>
+          {failed ? "Preview unavailable" : loaded ? "File preview" : "Loading PDF preview…"}
+        </strong>
+        {failed ? (
+          <button
+            type="button"
+            className="ds-button ds-button--quiet"
+            onClick={(event) => {
+              event.currentTarget.parentElement
+                ?.querySelector("strong")
+                ?.focus({ preventScroll: true });
+              setVerified(false);
+              setLoaded(false);
+              setFailed(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Retry preview
+          </button>
+        ) : (
+          <span>Published PDF</span>
+        )}
       </div>
       <div ref={previewRef} className="document-viewer-preview">
         {!loaded && !failed ? (
@@ -292,10 +313,17 @@ export function DocumentViewerDialog({
   const coreMetadata: AdditionalMetadataEntry[] = [
     { label: "Reference", value: <code>{document.id}</code> },
     document.type ? { label: "Type", value: document.type } : null,
-    document.date ? { label: "Published", value: formatPublicDate(document.date) } : null,
-    document.format ? { label: "Format", value: document.format } : null,
+    document.date
+      ? {
+          label: withheld ? "Record published" : "Published",
+          value: formatPublicDate(document.date),
+        }
+      : null,
+    document.format ? { label: withheld ? "File format" : "Format", value: document.format } : null,
     document.fileSize ? { label: "File size", value: document.fileSize } : null,
-    document.status ? { label: "Status", value: document.status } : null,
+    document.status
+      ? { label: withheld ? "Record status" : "Status", value: document.status }
+      : null,
     ...additionalMetadata,
   ].filter((entry): entry is AdditionalMetadataEntry => entry !== null);
 

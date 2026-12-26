@@ -1581,6 +1581,7 @@
 
 .reference-shell .all-projects-results {
   margin: 0 0 20px;
+  overflow-wrap: anywhere;
   color: #526681;
   font-size: 13px;
 }
@@ -1836,10 +1837,16 @@
   .reference-shell .all-projects-page .project-showcase-filters button {
     min-width: 0;
     justify-content: center;
+    padding-inline: 6px;
+    gap: 5px;
   }
   .reference-shell .all-projects-page .project-showcase-search {
     flex: 1 1 100%;
     min-width: 0;
+  }
+  .project-showcase .project-showcase-search input,
+  .reference-shell .all-projects-page .project-showcase-search input {
+    font-size: 16px;
   }
   .reference-shell .all-projects-card {
     grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
@@ -1849,9 +1856,11 @@
     aspect-ratio: 1;
     min-height: 110px;
   }
-  .reference-shell .all-projects-card:not([data-featured="true"]) .all-projects-sdgs,
-  .reference-shell .all-projects-card:not([data-featured="true"]) p {
+  .reference-shell .all-projects-card:not([data-featured="true"]) .all-projects-sdgs {
     display: none;
+  }
+  .reference-shell .all-projects-card .all-projects-summary {
+    overflow-wrap: anywhere;
   }
 
   .reference-shell .all-projects-card .all-projects-link {

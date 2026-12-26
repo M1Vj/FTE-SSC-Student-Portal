@@ -1,6 +1,6 @@
 "use client";
 
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import {
   Suspense,
   useCallback,
@@ -14,10 +14,17 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FteSscMark } from "@/components/brand/fte-ssc-mark";
 import { FeedbackDialog } from "@/components/public/feedback-dialog";
-import { RoutePendingIndicator } from "@/components/public/route-pending-overlay";
+import {
+  RoutePendingIndicator,
+  type SemesterNavigation,
+} from "@/components/public/route-pending-overlay";
 import { LoginIntentOpener } from "@/components/public/login-route-bridge";
 import { cancelRoutePendingNavigation } from "@/components/public/route-pending-events";
-import { TermSelector, TermSelectorPlaceholder } from "@/components/public/term-selector";
+import {
+  publishedTerms,
+  TermSelector,
+  TermSelectorPlaceholder,
+} from "@/components/public/term-selector";
 import { ThemeToggle, ThemeTogglePlaceholder } from "@/components/public/theme-toggle";
 import {
   usePublicPopoverMotion,
@@ -31,11 +38,12 @@ import { ScrollReveal } from "@/components/public/scroll-reveal";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { footerStatementSentence, usesLegacyFooterQuote } from "@/domain/site-settings";
 import type { AcademicTerm } from "@/domain/public-board";
-import { publicCanonical } from "@/domain/public-metadata";
+import { storyTermLabel } from "@/domain/project-story-label";
+import { publicCanonical, publishedRouteTerm } from "@/domain/public-metadata";
 import type { PublicFooterActivity } from "@/domain/site-activity";
 import { SamplePreviewProvider } from "@/components/ui/sample-preview";
 import { ToastProvider } from "@/components/ui/toast";
-import { PublicServiceLinks } from "./public-service-links";
+import { PublicServiceLinks, PublicServiceTerms } from "./public-service-links";
 import "../../../styles/public-service-navigation.css";
 
 const publicExploreLinks = [
@@ -69,14 +77,33 @@ type PublicNavigationProps = Readonly<{
   links: readonly PublicLink[];
 }>;
 
-function fallbackTermSlug(terms: readonly AcademicTerm[], currentTerm?: AcademicTerm): string {
-  return currentTerm?.slug ?? terms.find((term) => term.isCurrent)?.slug ?? terms[0]?.slug ?? "";
-}
-
 function homeHref(term: string, hash?: string): string {
   const query = term ? `?term=${encodeURIComponent(term)}` : "";
   const fragment = hash ? `#${hash}` : "";
   return `/${query}${fragment}`;
+}
+
+export function termChangeHref(url: URL, nextTerm: string, selectedTerm?: string) {
+  // Reselecting the displayed semester must not abandon a partially filled task.
+  if (nextTerm === selectedTerm && /^\/(?:pay|attend)(?:\/|$)/.test(url.pathname)) return null;
+  // A detail slug may identify a different item in another semester.
+  const section = url.pathname.match(/^\/(?:publication\/[^/]+\/)?(events|projects)(?:\/|$)/);
+  if (section) {
+    if (nextTerm === selectedTerm) return null;
+    return `/${section[1]}?term=${encodeURIComponent(nextTerm)}`;
+  }
+  if (url.pathname === "/attendance") return `/attendance?term=${encodeURIComponent(nextTerm)}`;
+  if (publicRouteKind(url.pathname) !== "home") return homeHref(nextTerm);
+  const params = new URLSearchParams(url.search);
+  params.set("term", nextTerm);
+  return `/?${params}${url.hash}`;
+}
+
+export function confirmTermDeparture(pathname: string, label: string) {
+  // A restored draft, cart or attachment need not have fired an input event.
+  if (!/^\/(?:pay|attend)(?:\/|$)/.test(pathname)) return true;
+  if (!document.querySelector("[data-public-main] form")) return true;
+  return window.confirm(`Switch to ${label}? You’ll leave this form and may lose unsaved changes.`);
 }
 
 function canFocusHeaderControl(node: HTMLElement | null | undefined): node is HTMLElement {
@@ -127,27 +154,47 @@ export function chooseDesktopMenuCloseFocusTarget({
   return canFocusHeaderControl(brand) ? brand : null;
 }
 
+export function watchMobileMenuDismissal(
+  menu: HTMLElement,
+  trigger: HTMLElement,
+  close: () => void,
+) {
+  const closeOnOutsidePointer = (event: PointerEvent | FocusEvent) => {
+    const target = event.target;
+    if (!(target instanceof Node) || menu.contains(target) || trigger.contains(target)) return;
+    const restore = event.type === "pointerdown" && menu.contains(document.activeElement);
+    close();
+    if (restore) {
+      // Wait for native pointer focus. Never pull focus off another control.
+      window.requestAnimationFrame(() => {
+        if (
+          trigger.isConnected &&
+          (document.activeElement === document.body || menu.contains(document.activeElement))
+        ) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    }
+  };
+  document.addEventListener("pointerdown", closeOnOutsidePointer);
+  document.addEventListener("focusin", closeOnOutsidePointer);
+  window.addEventListener("popstate", close);
+  return () => {
+    document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    document.removeEventListener("focusin", closeOnOutsidePointer);
+    window.removeEventListener("popstate", close);
+  };
+}
+
 function resolveTermSelection(
   values: readonly string[],
   terms: readonly AcademicTerm[],
   currentTerm?: AcademicTerm,
   pathname?: string,
 ) {
-  let explicitTerm: AcademicTerm | undefined;
-  // Publication pages read their semester from the route even with a conflicting query.
-  if (pathname?.startsWith("/publication/")) {
-    try {
-      const slug = decodeURIComponent(pathname.split("/", 3)[2]);
-      explicitTerm = terms.find((term) => term.slug === slug);
-    } catch {
-      explicitTerm = undefined;
-    }
-  } else if (values.length === 1) {
-    explicitTerm = terms.find((term) => term.slug === values[0]);
-  }
-  const selectedTerm = explicitTerm ?? currentTerm;
-  // The selector can display a fallback without choosing a publication for Attendance.
-  return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? fallbackTermSlug(terms, currentTerm) };
+  const explicitTerm = publishedRouteTerm(values, terms, pathname);
+  const selectedTerm = explicitTerm ?? currentTerm ?? terms.find((term) => term.isCurrent);
+  return { selectedTerm, resolvedTerm: selectedTerm?.slug ?? "" };
 }
 
 function PublicNavigationFallback({
@@ -201,7 +248,11 @@ function PublicNavigationFallback({
             Admin login
           </span>
           <ThemeTogglePlaceholder />
-          <span className="public-menu-placeholder" aria-hidden="true" inert>
+          <span
+            className="public-menu-placeholder"
+            aria-hidden="true"
+            style={{ visibility: "hidden" }}
+          >
             <span className="public-menu-icon" aria-hidden="true" />
           </span>
           <noscript>
@@ -226,7 +277,10 @@ function PublicNavigation({
   terms,
   currentTerm,
   links,
-}: PublicNavigationProps): React.ReactElement {
+  semesterNavigation,
+}: PublicNavigationProps & {
+  semesterNavigation: RefObject<SemesterNavigation | null>;
+}): React.ReactElement {
   const settings = usePublicCopy();
   const hasServices = Boolean(settings.showPayments || settings.showAttendance);
   const router = useRouter();
@@ -615,7 +669,12 @@ function PublicNavigation({
     const syncFromHash = () => {
       const hash = window.location.hash.slice(1);
       const canonicalSection = canonicalSectionForHash(hash);
-      setActiveSection(knownSections.has(canonicalSection) ? canonicalSection : null);
+      // A hash identifies the destination, but the current marker follows the
+      // reading line after the page has actually landed there.
+      if (!knownSections.has(canonicalSection)) {
+        setActiveSection(null);
+        return;
+      }
     };
 
     const scrollToHashTarget = (behavior: ScrollBehavior, expectedHash: string): boolean => {
@@ -646,6 +705,8 @@ function PublicNavigation({
         if (scrollToHashTarget(behavior, expectedHash)) {
           clearHashWait();
           if (behavior === "instant") stabilizeHashLanding(expectedHash);
+          if (behavior === "instant")
+            window.requestAnimationFrame(() => syncActiveSectionRef.current?.());
           return;
         }
 
@@ -810,7 +871,7 @@ function PublicNavigation({
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || !menuOpen) return;
+      if (event.key !== "Escape" || !menuOpen || event.defaultPrevented) return;
       closeMobileMenu();
       window.requestAnimationFrame(() => menuTriggerRef.current?.focus({ preventScroll: true }));
     };
@@ -820,22 +881,8 @@ function PublicNavigation({
   }, [closeMobileMenu, menuOpen]);
 
   useEffect(() => {
-    if (!menuOpen) return;
-
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (menuRef.current?.contains(target) || menuTriggerRef.current?.contains(target)) return;
-
-      const shouldRestoreFocus = menuRef.current?.contains(document.activeElement) ?? false;
-      closeMobileMenu();
-      if (shouldRestoreFocus) {
-        window.requestAnimationFrame(() => menuTriggerRef.current?.focus({ preventScroll: true }));
-      }
-    };
-
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    if (!menuOpen || !menuRef.current || !menuTriggerRef.current) return;
+    return watchMobileMenuDismissal(menuRef.current, menuTriggerRef.current, closeMobileMenu);
   }, [closeMobileMenu, menuOpen]);
 
   useEffect(() => {
@@ -879,10 +926,16 @@ function PublicNavigation({
   const sectionHref = (id: string) => homeHref(resolvedTerm, id);
   const handleTermChange = (nextTerm: string) => {
     const url = new URL(window.location.href);
-    url.pathname = "/";
-    url.searchParams.set("term", nextTerm);
     closeMobileMenu();
-    router.push(`${url.pathname}${url.search}${url.hash}`, { scroll: false });
+    const href = termChangeHref(url, nextTerm, selectedTerm?.slug);
+    const term = terms.find((candidate) => candidate.slug === nextTerm);
+    if (!href || !term) return;
+    const label = storyTermLabel(term);
+    if (!confirmTermDeparture(url.pathname, label)) return;
+    semesterNavigation.current?.(href, label);
+    router.push(href, {
+      scroll: publicRouteKind(url.pathname) !== "home",
+    });
   };
 
   const focusSectionTarget = (section: HTMLElement) => {
@@ -896,7 +949,6 @@ function PublicNavigation({
   const handleSectionClick = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
       return;
-    setActiveSection(id);
     closeMobileMenu();
     if (window.location.pathname === "/") {
       const target = document.getElementById(id);
@@ -991,6 +1043,7 @@ function PublicNavigation({
             terms={terms}
             currentTerm={currentTerm}
             value={resolvedTerm}
+            ready={isInteractive}
             onChange={handleTermChange}
           />
           <span className="public-term-separator" role="separator" aria-orientation="vertical" />
@@ -1001,6 +1054,7 @@ function PublicNavigation({
             type="button"
             className="public-menu-trigger"
             disabled={!isInteractive}
+            style={isInteractive ? undefined : { visibility: "hidden" }}
             aria-expanded={menuOpen}
             aria-controls="public-mobile-menu"
             aria-label="Menu"
@@ -1040,9 +1094,11 @@ function PublicNavigation({
         inert={!menuOpen}
       >
         <nav aria-label="Public">
-          <p className="public-menu-heading" aria-hidden="true">
-            Explore
-          </p>
+          {links.length > 0 && (
+            <p className="public-menu-heading" aria-hidden="true">
+              Explore
+            </p>
+          )}
           {links.map((link) => (
             <a
               key={link.id}
@@ -1054,9 +1110,11 @@ function PublicNavigation({
               {link.label}
             </a>
           ))}
-          <p className="public-menu-heading" aria-hidden="true">
-            Student services
-          </p>
+          {hasServices && (
+            <p className="public-menu-heading" aria-hidden="true">
+              Student services
+            </p>
+          )}
           <PublicServiceLinks attendanceHref={attendanceHref} onNavigate={closeMobileMenu} />
           <p className="public-menu-heading" aria-hidden="true">
             Actions
@@ -1091,6 +1149,7 @@ function PublicFooter({
   );
 
   const termQuery = resolvedTerm ? `?term=${encodeURIComponent(resolvedTerm)}` : "";
+  const page = pathname.replace(/^\/publication\/[^/]+(?=\/|$)/, "");
 
   useEffect(() => {
     const footer = footerRef.current;
@@ -1273,13 +1332,25 @@ function PublicFooter({
             <span>{settings.footerAddress}</span>
           </div>
           <nav className="public-footer-links" aria-label="Legal and contact links">
-            <Link href={`/privacy${termQuery}`} prefetch={true}>
+            <Link
+              href={`/privacy${termQuery}`}
+              prefetch={true}
+              aria-current={page === "/privacy" ? "page" : undefined}
+            >
               Privacy
             </Link>
-            <Link href={`/terms${termQuery}`} prefetch={true}>
+            <Link
+              href={`/terms${termQuery}`}
+              prefetch={true}
+              aria-current={page === "/terms" ? "page" : undefined}
+            >
               Terms
             </Link>
-            <Link href={`/contact${termQuery}`} prefetch={true}>
+            <Link
+              href={`/contact${termQuery}`}
+              prefetch={true}
+              aria-current={page === "/contact" ? "page" : undefined}
+            >
               Contact
             </Link>
             {showFeedback && (
@@ -1349,16 +1420,19 @@ export function publicRouteKind(pathname: string): PublicRouteKind {
 
 export function PublicShell({
   children,
-  terms,
-  currentTerm,
+  terms: availableTerms,
+  currentTerm: requestedTerm,
   sections,
   activity,
 }: PublicShellProps) {
+  const terms = useMemo(() => publishedTerms(availableTerms), [availableTerms]);
+  const currentTerm = requestedTerm?.publicationStatus === "published" ? requestedTerm : undefined;
   const links = useMemo(() => visiblePublicLinks(sections), [sections]);
   const pathname = usePathname();
   const publicRoute = publicRouteKind(pathname);
   const navDirection = useNavDirection(pathname);
   const taskPage = /^\/(?:pay|attend)\//.test(pathname);
+  const semesterNavigation = useRef<SemesterNavigation>(null);
   const [enteredPath, setEnteredPath] = useState<string | null>(null);
   const isPageEntering = enteredPath !== pathname;
 
@@ -1403,7 +1477,12 @@ export function PublicShell({
               <PublicNavigationFallback terms={terms} currentTerm={currentTerm} links={links} />
             }
           >
-            <PublicNavigation terms={terms} currentTerm={currentTerm} links={links} />
+            <PublicNavigation
+              terms={terms}
+              currentTerm={currentTerm}
+              links={links}
+              semesterNavigation={semesterNavigation}
+            />
           </Suspense>
 
           <main
@@ -1420,7 +1499,7 @@ export function PublicShell({
             tabIndex={-1}
             data-public-main
           >
-            {children}
+            <PublicServiceTerms.Provider value={terms}>{children}</PublicServiceTerms.Provider>
           </main>
 
           <Suspense fallback={null}>
@@ -1437,7 +1516,7 @@ export function PublicShell({
             <LoginIntentOpener />
           </Suspense>
           <Suspense fallback={null}>
-            <RoutePendingIndicator />
+            <RoutePendingIndicator semesterNavigation={semesterNavigation} terms={terms} />
           </Suspense>
         </div>
       </SamplePreviewProvider>

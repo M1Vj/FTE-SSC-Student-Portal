@@ -33,7 +33,8 @@ async function resolveFeedbackTermQuery(
       const terms = await publicBoardRepository.getPublishedTerms();
       if (!terms.some((published) => published.slug === candidate)) return "";
     } catch {
-      return "";
+      // An outage cannot establish that a saved semester is invalid.
+      // Preserve it as we do when configuration is unavailable.
     }
   }
   return `?term=${encodeURIComponent(candidate)}`;
@@ -53,6 +54,11 @@ export default async function FeedbackPage({ searchParams }: FeedbackPageProps =
         <p>Send a suggestion, concern, or question privately to the student council.</p>
       </header>
       <FeedbackDialogTrigger termQuery={termQuery} />
+      <noscript>
+        <p className="public-information-note">
+          The form needs JavaScript. Use Contact above to find council officers.
+        </p>
+      </noscript>
       <p className="public-information-note">
         Prefer browsing first? <Link href={`/${termQuery}`}>Return to the Student Portal</Link>.
       </p>

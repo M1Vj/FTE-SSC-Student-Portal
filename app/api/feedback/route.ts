@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { readBoundedJson } from "@/lib/auth/api-input";
 import { trustedClientThrottleKey } from "@/lib/auth/local-auth";
 import {
-  checkFeedbackRate,
+  reserveFeedbackAttempt,
   notifyFeedbackReceived,
   submitPublicFeedback,
 } from "@/server/admin/feedback";
@@ -40,10 +40,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     requestHeaders.get("x-forwarded-for"),
     requestHeaders.get("x-real-ip"),
   );
-  if (!checkFeedbackRate(key)) {
+  const retryAfter = reserveFeedbackAttempt(key);
+  if (retryAfter > 0) {
     return NextResponse.json(
-      { error: "Too many messages. Wait a minute and try again." },
-      { status: 429, headers: { "Retry-After": "60" } },
+      { error: "Too many messages. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } },
     );
   }
   const result = await submitPublicFeedback({

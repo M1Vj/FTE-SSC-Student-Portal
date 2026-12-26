@@ -42,6 +42,7 @@ import {
 } from "./records-helpers";
 import { RecordDetailDialog } from "./record-detail-dialog";
 import { RecordFormDialog } from "./record-form-dialog";
+import { CorrectionSettingsNotice } from "./records-load-error";
 
 const STATUS_OPTIONS = ["All", "Draft", "Waiting for review", "Public", "Archived"].map(
   (status) => ({
@@ -140,13 +141,15 @@ function syncCommittedDetailHistory(
 
 export function RecordsExplorer({
   records,
+  term,
   today,
   allowCorrections = false,
   reports,
 }: {
   records: readonly AdminRecord[];
+  term?: { id: string; label: string };
   today: string;
-  allowCorrections?: boolean;
+  allowCorrections?: boolean | null;
   reports?: ReactNode;
 }) {
   usePageTitle({ title: "Records" });
@@ -184,9 +187,10 @@ export function RecordsExplorer({
     [records, optionSettings],
   );
   const selectedTypes = useMemo(
-    () => parseRecordTypes(activeParams.get("type"), allTypes),
+    () => parseRecordTypes(activeParams.get("type"), allTypes, activeParams.get("typeEncoding")),
     [activeParams, allTypes],
   );
+  const unavailableTypes = selectedTypes.filter((type) => !allTypes.includes(type));
   const statusFilter = parseRecordStatusFilter(activeParams.get("status"));
   const sort = parseRecordSort(activeParams.get("sort"));
   const requestedPage = parseRecordPage(activeParams.get("page"));
@@ -471,6 +475,9 @@ export function RecordsExplorer({
 
   return (
     <div className="rec-page adm-list-page" ref={listRef}>
+      {allowCorrections === null && !selectedRecord ? (
+        <CorrectionSettingsNotice onRetry={refreshRecords} />
+      ) : null}
       <PageToolbar
         label="Records filters"
         tourTarget="records-toolbar"
@@ -546,6 +553,12 @@ export function RecordsExplorer({
         activeFilters={activeFilters}
         onClearAll={filtersActive ? clearAll : undefined}
       />
+      {unavailableTypes.length > 0 ? (
+        <p role="status">
+          Unavailable record types: {unavailableTypes.map((type) => `“${type}”`).join(", ")}. Only
+          available selections can match. Change or clear the type filter to see other records.
+        </p>
+      ) : null}
       <Surface variant="list" label="Records" header={{ start: resultText }}>
         <ScrollTable
           caption="Records"
@@ -696,6 +709,7 @@ export function RecordsExplorer({
         open={formOpen && selectedRecord === null}
         onOpenChange={setFormOpen}
         record={null}
+        term={term}
         types={allTypes}
         today={today}
         onSaved={savedRecord}

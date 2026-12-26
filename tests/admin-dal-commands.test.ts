@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateMeetingInput, CreateProjectInput } from "@/server/admin/validation";
+import { CURRENT_TERM_ID } from "@/domain/public-board-fixture";
 
 const actionMocks = vi.hoisted(() => ({
   guardMutation: vi.fn(async () => ({
@@ -55,6 +56,7 @@ function expenseInput(overrides: Record<string, unknown> = {}) {
 
 function expenseForm(amount: string, receipt = "OR-2026-901"): FormData {
   const form = new FormData();
+  form.set("expectedTermId", CURRENT_TERM_ID);
   form.set("receipt", receipt);
   form.set("description", "New laboratory materials");
   form.set("category", "Learning facilities");
@@ -136,6 +138,8 @@ describe("DAL-2 admin commands", () => {
     const { parseCreateProject } = await import("@/server/admin/validation");
     const form = new FormData();
     form.set("name", "Project with details");
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", crypto.randomUUID());
     form.set("status", "Ongoing");
     form.set("summary", "");
     form.set("published", "false");
@@ -681,7 +685,7 @@ describe("DAL-2 admin commands", () => {
       expect(afterDirectClear).toMatchObject({ details: { timeline: "" } });
       if (!afterDirectClear?.updatedAt) throw new Error("Expected direct-clear stamp");
 
-      // 6. Strict locked and unknown-version paths refuse unchanged reversed timelines.
+      // 6. Keep strict content validation. Hiding alone never writes the timeline.
       const strictSeed = await seedTimeline(legacy, afterDirectClear.updatedAt);
       if (!strictSeed.ok || !strictSeed.data.updatedAt) throw new Error("Expected strict stamp");
 
@@ -741,9 +745,25 @@ describe("DAL-2 admin commands", () => {
       (reasonField.props.onChange as (event: { currentTarget: { value: string } }) => void)({
         currentTarget: { value: "Temporarily hiding public details pending review." },
       });
-      const lockedVisibility = await submitForm(renderEditor(lockedProps));
-      expect(lockedVisibility.prevented).toBe(true);
-      expect(readTimelineErrors(renderEditor(lockedProps))["edit-end"]).toBe(orderError);
+      const patch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ error: "Conflict" }, { status: 409 }));
+      try {
+        const lockedVisibility = await submitForm(renderEditor(lockedProps));
+        expect(lockedVisibility.prevented).toBe(false);
+        expect(patch).toHaveBeenCalledTimes(1);
+        const [url, init] = patch.mock.calls[0]!;
+        expect(url).toBe("/api/admin/projects");
+        expect(init?.method).toBe("PATCH");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          id: expect.any(String),
+          expectedUpdatedAt: strictSeed.data.updatedAt,
+          detailsPublic: false,
+          reason: "Temporarily hiding public details pending review.",
+        });
+      } finally {
+        patch.mockRestore();
+      }
 
       resetEditorMount();
       const lockedCorrectionTree = renderEditor(lockedProps);
@@ -1397,6 +1417,34 @@ describe("DAL-2 admin commands", () => {
     }
   });
 
+  it("keeps the recording term and creation key on the guarded meeting write", async () => {
+    const store = await getStore();
+    const create = vi.spyOn(store, "createMeeting");
+    const { createMeetingAction } = await import("@/server/admin/actions/meetings");
+    const meeting = { ...meetingInput(), date: today(), timeLabel: "" };
+    const form = new FormData();
+    for (const [name, value] of Object.entries(meeting)) form.set(name, value);
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", "invalid");
+    await expect(createMeetingAction(null, form)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "invalid_input" },
+    });
+    expect(create).not.toHaveBeenCalled();
+
+    const creationKey = crypto.randomUUID();
+    form.set("creationKey", creationKey);
+    await expect(createMeetingAction(null, form)).resolves.toMatchObject({
+      ok: true,
+      data: { ...meeting, status: "Today" },
+    });
+    expect(actionMocks.guardMutation).toHaveBeenCalledWith("admin-meetings");
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      meeting,
+      expect.objectContaining({ expectedTermId: CURRENT_TERM_ID, creationKey }),
+    );
+  });
+
   it("revalidates meeting routes when a saved write cannot refresh the roster", async () => {
     const store = await getStore();
     const { failAfterMutation } = await import("@/server/admin/result");
@@ -1490,6 +1538,8 @@ describe("DAL-2 admin commands", () => {
     const { createProjectAction } = await import("@/server/admin/actions/projects");
     const form = new FormData();
     form.set("name", "Safe project name");
+    form.set("expectedTermId", CURRENT_TERM_ID);
+    form.set("creationKey", crypto.randomUUID());
     form.set("status", "Ongoing");
     form.set("summary", "");
     form.set("published", "false");

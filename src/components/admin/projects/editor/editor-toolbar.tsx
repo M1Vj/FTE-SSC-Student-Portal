@@ -3,22 +3,24 @@ import { ButtonLink, StatusChip } from "@/components/admin/ui";
 
 export function EditorToolbar({
   published,
+  publicationPending = false,
   publicHref,
   history,
   children,
 }: {
   published: boolean;
+  publicationPending?: boolean;
   publicHref?: string;
   history?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="project-editor-toprow">
-      <StatusChip tone={published ? "success" : "default"}>
-        {published ? "Published" : "Draft"}
+      <StatusChip tone={published && !publicationPending ? "success" : "default"}>
+        {publicationPending ? "Check publication" : published ? "Published" : "Draft"}
       </StatusChip>
       {history}
-      {publicHref ? (
+      {publicHref && !publicationPending ? (
         <ButtonLink
           variant="ghost"
           href={publicHref}

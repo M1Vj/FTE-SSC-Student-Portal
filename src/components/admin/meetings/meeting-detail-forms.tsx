@@ -129,7 +129,7 @@ export function MeetingDetailsForm({
   onCancel?: () => void;
   /** Server-returned meeting after a successful save (dialog lifts the version, F3). */
   onSaved?: (updated: AdminMeeting) => void;
-  onDirtyChange?: (dirty: boolean) => void;
+  onDirtyChange?: (dirty: boolean, pending: boolean) => void;
   footerTarget?: HTMLElement | null;
 }) {
   const optionSettings = useOptionSettings();
@@ -211,8 +211,8 @@ export function MeetingDetailsForm({
   );
   useUnsavedChangesGuard(!readOnly && dirty);
   useEffect(() => {
-    onDirtyChange?.(!readOnly && (dirty || pending));
-    return () => onDirtyChange?.(false);
+    onDirtyChange?.(!readOnly && dirty, pending);
+    return () => onDirtyChange?.(false, false);
   }, [dirty, pending, readOnly, onDirtyChange]);
 
   if (readOnly) {
@@ -265,6 +265,8 @@ export function MeetingDetailsForm({
   return (
     <form
       id="meeting-details-form"
+      inert={pending}
+      aria-busy={pending}
       action={formAction}
       onSubmit={validate}
       className="meetings-form"
@@ -377,17 +379,18 @@ export function MeetingAgendaEditor({
   onCancel?: () => void;
   /** Server-returned meeting after a successful save (dialog lifts the version, F3). */
   onSaved?: (updated: AdminMeeting) => void;
-  onDirtyChange?: (dirty: boolean) => void;
+  onDirtyChange?: (dirty: boolean, pending: boolean) => void;
   footerTarget?: HTMLElement | null;
 }) {
   const initial = meeting.agenda.map((item, index) => ({ ...item, id: `agenda-${index + 1}` }));
   const [items, setItems] = useState<AgendaDraft[]>(initial);
-  const [version, setVersion] = useDraftVersion(
-    meeting.updatedAt ?? "",
-    ownSave ||
-      JSON.stringify(items.map(({ time, label }) => [time, label])) ===
-        JSON.stringify(meeting.agenda.map(({ time, label }) => [time, label])),
-  );
+  const unchanged =
+    items.length === meeting.agenda.length &&
+    items.every(
+      ({ time, label }, index) =>
+        time === meeting.agenda[index].time && label === meeting.agenda[index].label,
+    );
+  const [version, setVersion] = useDraftVersion(meeting.updatedAt ?? "", ownSave || unchanged);
   const [draft, setDraft] = useState({ time: "", label: "" });
   const [draftErrors, setDraftErrors] = useState<Record<string, string>>({});
   const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
@@ -573,13 +576,11 @@ export function MeetingAgendaEditor({
     document.getElementById(Object.keys(nextErrors)[0] ?? `agenda-row-${invalid.id}`)?.focus();
   }
 
-  const dirty =
-    JSON.stringify(items.map(({ time, label }) => ({ time, label }))) !==
-      JSON.stringify(meeting.agenda) || Boolean(draft.time || draft.label);
+  const dirty = !unchanged || Boolean(draft.time || draft.label);
   useUnsavedChangesGuard(dirty);
   useEffect(() => {
-    onDirtyChange?.(dirty || pending);
-    return () => onDirtyChange?.(false);
+    onDirtyChange?.(dirty, pending);
+    return () => onDirtyChange?.(false, false);
   }, [dirty, pending, onDirtyChange]);
 
   const versionConflict =
@@ -593,6 +594,8 @@ export function MeetingAgendaEditor({
   return (
     <form
       id="meeting-agenda-form"
+      inert={pending}
+      aria-busy={pending}
       action={formAction}
       onSubmit={validate}
       className="meetings-form"

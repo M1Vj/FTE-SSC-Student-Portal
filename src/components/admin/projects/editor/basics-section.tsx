@@ -98,6 +98,9 @@ export function BasicsSection({
             ) : draft.showSlugField ? (
               <TextField
                 id="edit-slug"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 label="Web address"
                 className="adm-editor-web-address"
                 aria-describedby="project-editor-address-preview"
@@ -129,6 +132,7 @@ export function BasicsSection({
               type="button"
               variant="secondary"
               className="project-editor-address__change"
+              disabled={!locked && draft.showSlugField && !!errors["edit-slug"]}
               onClick={locked ? copyLink : () => onChange({ showSlugField: !draft.showSlugField })}
             >
               {locked ? "Copy link" : draft.showSlugField ? "Close" : "Change"}

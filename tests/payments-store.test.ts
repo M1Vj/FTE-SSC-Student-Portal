@@ -76,6 +76,10 @@ describe("local payments store", () => {
     const closed = await savePayable({ ...p, status: "closed" }, "officer");
     expect(closed.version).toBe(p.version + 1);
     await expect(submitting).rejects.toThrow("changed");
+    await expect(submitting).rejects.toMatchObject({
+      status: 409,
+      code: "payment_details_unavailable",
+    });
     expect(await listSubmissions(p.id)).toHaveLength(0);
   });
   it("verifies an old paid claim without any time-based loss of its item", async () => {

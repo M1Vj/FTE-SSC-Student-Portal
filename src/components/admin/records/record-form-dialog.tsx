@@ -1,15 +1,31 @@
 "use client";
+import { useAdminIdentity } from "../ui/admin-identity";
+import { useCreationAttempt } from "../creation-attempt";
 import { useOptionSettings } from "@/components/admin/settings/lists-context";
 import { optionList } from "@/domain/site-settings";
 
 const uploadsSupported = false;
 
-import { useActionState, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+} from "react";
 import type { AdminRecord } from "@/domain/admin-data";
-import { createRecordAction, updateRecordAction } from "@/server/admin/actions/records";
+import {
+  checkRecordCreationAction,
+  createRecordAction,
+  updateRecordAction,
+} from "@/server/admin/actions/records";
 import type { AdminResult } from "@/server/admin/result";
 import {
   Button,
+  CheckboxField,
   DateField,
   DialogStack,
   ErrorSummary,
@@ -27,16 +43,30 @@ import {
   validateRecordFile,
 } from "./records-helpers";
 
-export function RecordFormDialog({
+type SaveResult = AdminResult<AdminRecord | null> & {
+  checkRequired?: boolean;
+  checked?: FormData;
+  cleared?: boolean;
+};
+
+export function RecordFormDialog(props: ComponentProps<typeof RecordForm>) {
+  // A change of officer must also reset any in-flight check and reviewed result.
+  const { accountId } = useAdminIdentity();
+  return <RecordForm key={accountId} {...props} />;
+}
+
+function RecordForm({
   open,
   onOpenChange,
   record,
+  term,
   today,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   record: AdminRecord | null;
+  term?: { id: string; label: string };
   types: readonly string[];
   today: string;
   onSaved: () => void;
@@ -47,16 +77,104 @@ export function RecordFormDialog({
     [optionSettings, record?.type],
   );
   const types = options.map((option) => option.value);
-  const action = record ? updateRecordAction : createRecordAction;
-  // A thrown action (network loss) would leave submitBusyRef stuck true and the
-  // form permanently dead, so every write is wrapped in runRecordWrite.
+  // A fresh dialog key starts each draft. A background refresh must not retarget it.
+  const [openedTerm] = useState(term);
+  const attempt = useCreationAttempt("record", open && !record);
+  const restored = attempt.restored;
+  const reviewedTerm =
+    restored && restored.termId !== openedTerm?.id
+      ? { id: restored.termId, label: `Original term ${restored.termId}` }
+      : openedTerm;
+  const termChanged = reviewedTerm?.id !== term?.id;
+  // Freeze only a draft actually sent for creation. Restored checks are
+  // editable guesses until the server verifies the original submission.
+  const submitted = useRef<FormData | null>(null);
+  const submitBusyRef = useRef(false);
+  useEffect(
+    () => () => {
+      // A check that outlives this officer's dialog must leave the reminder intact.
+      submitBusyRef.current = false;
+    },
+    [],
+  );
   const [result, formAction, pending] = useActionState(
-    (previous: AdminResult<AdminRecord> | null, formData: FormData) =>
-      runRecordWrite(() => action(previous, formData)),
+    async (previous: SaveResult | null, formData: FormData | "clear"): Promise<SaveResult> => {
+      if (formData === "clear") {
+        // Recheck the reviewed snapshot, never a fresh form or a new creation key.
+        const checked = previous?.checked;
+        if (
+          !restored ||
+          !checked ||
+          termChanged ||
+          checked.get("creationKey") !== restored.key ||
+          checked.get("expectedTermId") !== restored.termId
+        )
+          return {
+            ok: false,
+            error: { code: "conflict", message: "Review the original record and term again." },
+          };
+        const check = await runRecordWrite(() => checkRecordCreationAction(checked));
+        if (!check.ok || !submitBusyRef.current) return check;
+        attempt.resolve(restored.key);
+        return { ...check, cleared: check.data === null };
+      }
+      if (record) return runRecordWrite(() => updateRecordAction(null, formData));
+      const recovering = Boolean(submitted.current || restored);
+      const checkOnly = Boolean(restored) || (recovering && (!previous?.ok || termChanged));
+      const original = submitted.current ?? formData;
+      const key = restored?.key ?? submitted.current?.get("creationKey") ?? crypto.randomUUID();
+      if (typeof key !== "string" || !reviewedTerm || !attempt.ready)
+        return {
+          ok: false,
+          error: { code: "invalid_input", message: "Reload Records and check the term." },
+        };
+      original.set("creationKey", key);
+      original.set("expectedTermId", reviewedTerm.id);
+      if (!checkOnly) {
+        attempt.remember({ key, termId: reviewedTerm.id });
+        submitted.current = original;
+      }
+      const outcome = await runRecordWrite(() =>
+        checkOnly ? checkRecordCreationAction(original) : createRecordAction(null, original),
+      );
+      if (checkOnly && !submitBusyRef.current) return outcome;
+      if (!outcome.ok && (recovering || outcome.error.code === "upstream_error")) {
+        return {
+          ok: false,
+          checkRequired: Boolean(submitted.current),
+          error:
+            outcome.error.code === "upstream_error"
+              ? {
+                  code: "upstream_error",
+                  message:
+                    "We could not confirm the save. Your draft is kept. Check the save before trying again.",
+                }
+              : !checkOnly
+                ? {
+                    code: outcome.error.code,
+                    message:
+                      "The retry did not confirm the original save. Check the save before trying again.",
+                  }
+                : outcome.error,
+        };
+      }
+      if (restored && outcome.ok && outcome.data === null) return { ...outcome, checked: original };
+      if (!outcome.ok || outcome.data) {
+        attempt.resolve(key);
+        submitted.current = null;
+      }
+      return outcome;
+    },
     null,
   );
-  const submitBusyRef = useRef(false);
-  const handledResultRef = useRef<AdminResult<AdminRecord> | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const noMatch = result?.ok && result.data === null && !result.cleared;
+  const retryReady = noMatch && !termChanged && !restored;
+  const checkFrozenDraft = result?.checkRequired || (noMatch && termChanged && !restored);
+  const saved = result?.ok && result.data !== null;
+  const locked =
+    !attempt.ready || pending || saved || result?.cleared || retryReady || checkFrozenDraft;
+  const handledResultRef = useRef<SaveResult | null>(null);
   const notify = useToast();
   const initial = useMemo(
     () => ({
@@ -76,7 +194,8 @@ export function RecordFormDialog({
   const [attachmentName, setAttachmentName] = useState("");
   const [fileError, setFileError] = useState("");
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
-  const [dismissedResult, setDismissedResult] = useState<AdminResult<AdminRecord> | null>(null);
+  const [dismissedResult, setDismissedResult] = useState<SaveResult | null>(null);
+  const canReview = restored && !termChanged && result?.checked && result !== dismissedResult;
   const stack = useDialogStack({ id: "form", title: "Add record", body: null });
   const activeServerError =
     result && !result.ok && result !== dismissedResult && !pending ? result.error : null;
@@ -98,14 +217,20 @@ export function RecordFormDialog({
     [activeServerError, clientErrors, fileError],
   );
   const dirty =
-    title !== initial.title ||
-    type !== initial.type ||
-    docDate !== initial.docDate ||
-    attachmentName !== "";
+    !result?.cleared &&
+    (Boolean(restored) ||
+      title !== initial.title ||
+      type !== initial.type ||
+      docDate !== initial.docDate ||
+      attachmentName !== "");
   useUnsavedChangesGuard(open && dirty && !pending);
-  const actions = (
+  const actions = result?.cleared ? (
+    <Button type="button" variant="primary" onClick={() => onOpenChange(false)}>
+      Close
+    </Button>
+  ) : (
     <div className="rec-form-footer">
-      {dirty ? <span role="status">Unsaved changes</span> : null}
+      {dirty && !locked ? <span role="status">Unsaved changes</span> : null}
       <Button
         type="button"
         variant="secondary"
@@ -114,15 +239,30 @@ export function RecordFormDialog({
       >
         Cancel
       </Button>
-      <Button
-        type="submit"
-        form="record-form"
-        variant="primary"
-        loading={pending}
-        disabled={pending}
-      >
-        Save record
-      </Button>
+      {checkFrozenDraft ? (
+        <Button
+          type="button"
+          variant="primary"
+          loading={pending}
+          onClick={() => {
+            if (pending || submitBusyRef.current || !submitted.current) return;
+            submitBusyRef.current = true;
+            startTransition(() => formAction(new FormData()));
+          }}
+        >
+          Check save
+        </Button>
+      ) : (
+        <Button
+          type="submit"
+          form="record-form"
+          variant="primary"
+          loading={pending}
+          disabled={!attempt.ready || pending || saved}
+        >
+          {retryReady ? "Retry save" : restored ? "Check save" : "Save record"}
+        </Button>
+      )}
     </div>
   );
 
@@ -131,7 +271,15 @@ export function RecordFormDialog({
     handledResultRef.current = result;
     submitBusyRef.current = false;
     if (result.ok) {
-      notify(result.mode === "sandbox" ? "Saved in test mode" : "Saved", { tone: "success" });
+      if (!result.data) return;
+      notify(
+        termChanged && !record
+          ? `Save confirmed for ${reviewedTerm?.label}`
+          : result.mode === "sandbox"
+            ? "Saved in test mode"
+            : "Saved",
+        { tone: "success" },
+      );
       onSaved();
       return;
     }
@@ -143,7 +291,7 @@ export function RecordFormDialog({
       fieldPrefix: "record",
     })[0]?.fieldId;
     if (firstId) requestAnimationFrame(() => document.getElementById(firstId)?.focus());
-  }, [notify, onSaved, result]);
+  }, [notify, onSaved, result, reviewedTerm?.label, termChanged, record]);
 
   function clearErrorsForEdit(field: string) {
     setClientErrors((current) => {
@@ -152,7 +300,10 @@ export function RecordFormDialog({
       delete next[field];
       return next;
     });
-    if (result && !result.ok && dismissedResult !== result) setDismissedResult(result);
+    if (result && (!result.ok || result.checked) && dismissedResult !== result) {
+      setReviewed(false);
+      setDismissedResult(result);
+    }
   }
 
   function requestClose(nextOpen: boolean) {
@@ -169,8 +320,20 @@ export function RecordFormDialog({
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending || submitBusyRef.current) {
+    if (
+      !attempt.ready ||
+      pending ||
+      submitBusyRef.current ||
+      saved ||
+      result?.cleared ||
+      checkFrozenDraft
+    ) {
       event.preventDefault();
+      return;
+    }
+    setReviewed(false);
+    if (retryReady) {
+      submitBusyRef.current = true;
       return;
     }
     const validation = validateRecordForm({ title, type, docDate }, types);
@@ -186,20 +349,76 @@ export function RecordFormDialog({
     submitBusyRef.current = true;
   }
 
-  const formBody = (
+  const formBody = result?.cleared ? (
+    <p role="status">
+      Reminder cleared. The original save may still finish. Check Records before entering it again.
+    </p>
+  ) : (
     <form
       id="record-form"
       tabIndex={-1}
       className="rec-form"
       noValidate
       action={formAction}
+      // A successful read must not reset the selected type before the next check.
+      onReset={(event) => event.preventDefault()}
       onSubmit={handleSubmit}
     >
-      {record ? <input type="hidden" name="id" value={record.id} /> : null}
+      {!attempt.ready ? <p role="status">Checking for a previous save…</p> : null}
+      {record ? (
+        <input type="hidden" name="id" value={record.id} />
+      ) : reviewedTerm ? (
+        <>
+          <p className="adm-t-body">{reviewedTerm.label}</p>
+          <input type="hidden" name="expectedTermId" value={reviewedTerm.id} />
+        </>
+      ) : null}
       {record?.updatedAt ? (
         <input type="hidden" name="expectedUpdatedAt" value={record.updatedAt} />
       ) : null}
       <ErrorSummary errors={errorItems} />
+      {attempt.temporary ? (
+        <p role="alert">Tab storage is unavailable. Check this save before reloading.</p>
+      ) : null}
+      {retryReady ? (
+        <p role="status">No matching record was found. Retry save to send this same draft again.</p>
+      ) : canReview ? (
+        <>
+          <p role="status">
+            No matching save was found. It may still finish. Clearing removes only this reminder if
+            a fresh check also finds no match.
+          </p>
+          <CheckboxField
+            id="record-reviewed"
+            label={`I reviewed Records for ${reviewedTerm?.label} and found no matching record.`}
+            checked={reviewed}
+            disabled={pending}
+            onChange={(event) => setReviewed(event.currentTarget.checked)}
+          />
+          <Button
+            type="button"
+            disabled={pending || !reviewed}
+            onClick={() => {
+              if (!reviewed || pending || submitBusyRef.current) return;
+              submitBusyRef.current = true;
+              setReviewed(false);
+              startTransition(() => formAction("clear"));
+            }}
+          >
+            Recheck and clear reminder
+          </Button>
+        </>
+      ) : noMatch && result !== dismissedResult ? (
+        <p role="status">
+          No matching save was found. Check the original details again before creating another
+          record.
+        </p>
+      ) : restored && !saved ? (
+        <p role="status">
+          A previous save is unconfirmed. Enter or correct the original details to check it.
+          Checking does not create a record.
+        </p>
+      ) : null}
       <TextField
         id="record-title"
         name="title"
@@ -214,7 +433,7 @@ export function RecordFormDialog({
         maxLength={160}
         required
         error={fieldErrors.title}
-        disabled={pending}
+        disabled={locked}
       />
       <div className="rec-form-pair">
         <SelectField
@@ -229,7 +448,7 @@ export function RecordFormDialog({
           }}
           required
           error={fieldErrors.type}
-          disabled={pending}
+          disabled={locked}
         >
           {options.map((option) => (
             <option value={option.value} key={option.value}>
@@ -250,7 +469,7 @@ export function RecordFormDialog({
           }}
           required
           error={fieldErrors.docDate}
-          disabled={pending}
+          disabled={locked}
         />
       </div>
       {uploadsSupported ? (
@@ -270,7 +489,7 @@ export function RecordFormDialog({
             });
           }}
           error={fieldErrors.file}
-          disabled={pending}
+          disabled={locked}
         />
       ) : null}
       {attachmentName ? (
@@ -291,7 +510,9 @@ export function RecordFormDialog({
     showBack: false,
     body: (
       <p>
-        Your changes will be lost. Choose Keep editing to stay here, or Discard to close the form.
+        {result?.checkRequired || retryReady || restored
+          ? "This record may already be saved. Discard clears the form. Reopen Add record to check the same save."
+          : "Your changes will be lost. Choose Keep editing to stay here, or Discard to close the form."}
       </p>
     ),
     footer: (

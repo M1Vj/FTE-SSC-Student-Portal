@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useUnsavedChangesGuard } from "../ui/guarded-link";
 import {
   acceptSignoffReceipt,
   acceptManualVerificationReceipt,
@@ -73,6 +74,8 @@ export type ClearanceWorkspaceProps = {
   onRevoke?: (request: RevokeSignoffRequest) => Promise<RevokeSignoffReceipt>;
   /** Connect this to the existing admin navigation guard when mounting the workspace. */
   onUnsavedChange?: (dirty: boolean) => void;
+  /** Keep local operations with unknown outcomes on this page until reconciled. */
+  onRecoveryBlockedChange?: (blocked: boolean) => void;
   preview?: boolean;
   /** Restored from the private server registry, never browser persistence. */
   blockedCaseIds?: readonly string[];
@@ -80,6 +83,11 @@ export type ClearanceWorkspaceProps = {
   fenceMessages?: Readonly<Record<string, string>>;
   onRestore?: (caseId: string) => Promise<ClearanceCase>;
 };
+
+function DeskNavigationGuard({ dirty }: { dirty: boolean }) {
+  useUnsavedChangesGuard(dirty);
+  return null;
+}
 
 export function ClearanceWorkspace({
   printHrefForCase,
@@ -92,6 +100,7 @@ export function ClearanceWorkspace({
   onVerifyManual,
   onRevoke,
   onUnsavedChange,
+  onRecoveryBlockedChange,
   preview = false,
   blockedCaseIds = [],
   refreshedCases,
@@ -101,7 +110,14 @@ export function ClearanceWorkspace({
   onCancelPending,
 }: ClearanceWorkspaceProps) {
   const [resolution, setResolution] = useState<PendingClearanceResolution | null>(null);
-  const [resolutionReason, setResolutionReason] = useState("");
+  const [resolutionDraft, setResolutionDraft] = useState<{
+    requestId: string;
+    reason: string;
+  } | null>(null);
+  const resolutionReason =
+    resolution?.status === "pending" && resolutionDraft?.requestId === resolution.requestId
+      ? resolutionDraft.reason
+      : "";
   const [resolutionConfirmed, setResolutionConfirmed] = useState(false);
   const [storedItems, setItems] = useState(initialCases);
   const items = useMemo(
@@ -124,7 +140,8 @@ export function ClearanceWorkspace({
   const [selectedId, setSelectedId] = useState(initialCases[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ClearanceFilter>("all");
-  const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState("");
+  const busy = Boolean(activity);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [completed, setCompleted] = useState(0);
@@ -140,22 +157,31 @@ export function ClearanceWorkspace({
   const [uncertainIds, setUncertainIds] = useState<Set<string>>(() => new Set());
   const pendingOperations = useRef(new Map<string, PendingClearanceOperation>());
   const manualDirty = Boolean(
-    manualEvidence || manualReason || manualConfirmed || revokeReason || revokeConfirmed,
+    manualEvidence || manualReason || manualConfirmed || manualBasis !== "Evidence reviewed",
   );
+  const resolutionDirty = Boolean(resolutionDraft?.reason || resolutionConfirmed);
+  const draftDirty = Boolean(
+    manualDirty || revokeRole || revokeReason || revokeConfirmed || resolutionDirty,
+  );
+  const recoveryBlocked = busy || uncertainIds.size > 0;
+  const dirty = draftDirty || recoveryBlocked;
   useEffect(() => {
-    const dirty = manualDirty || busy || uncertainIds.size > 0;
     onUnsavedChange?.(dirty);
-    const preventUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    if (dirty) window.addEventListener("beforeunload", preventUnload);
-    return () => {
-      window.removeEventListener("beforeunload", preventUnload);
-      onUnsavedChange?.(false);
-    };
-  }, [manualDirty, busy, uncertainIds, onUnsavedChange]);
-  const closeManual = () => {
+    return () => onUnsavedChange?.(false);
+  }, [dirty, onUnsavedChange]);
+  useEffect(() => {
+    onRecoveryBlockedChange?.(recoveryBlocked);
+  }, [recoveryBlocked, onRecoveryBlockedChange]);
+  const resetApprovals = () => {
+    setReviewed(false);
+    setManualConfirmed(false);
+    setRevokeConfirmed(false);
+    setResolutionConfirmed(false);
+  };
+  const manualSelect = useRef<HTMLSelectElement>(null);
+  const manualRow = useRef<HTMLLIElement | null>(null);
+  const closeManual = (restoreFocus = true) => {
+    manualRow.current = restoreFocus ? (manualSelect.current?.closest("li") ?? null) : null;
     setManualRequirement(null);
     setManualEvidence("");
     setManualReason("");
@@ -163,30 +189,67 @@ export function ClearanceWorkspace({
     setManualBasis("Evidence reviewed");
   };
   const mustRefresh = uncertainIds.has(selectedId) || blockedCaseIds.includes(selectedId);
+  const statusAction = uncertainIds.has(selectedId) ? "Check original save" : "Refresh status";
   const lock = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (manualRequirement !== null) {
+      manualSelect.current?.focus();
+      return;
+    }
+    const row = manualRow.current;
+    manualRow.current = null;
+    if (!row || (document.activeElement !== document.body && !row.contains(document.activeElement)))
+      return;
+    // Cancellation restores the trigger. A saved requirement no longer has one.
+    if (row.isConnected) (row.querySelector<HTMLButtonElement>("button:enabled") ?? row).focus();
+    else (heading.current ?? search.current)?.focus();
+  }, [manualRequirement]);
+  useEffect(() => {
+    if (
+      manualRequirement !== null &&
+      !busy &&
+      mustRefresh &&
+      error &&
+      (document.activeElement === document.body ||
+        manualSelect.current?.form?.contains(document.activeElement))
+    ) {
+      refreshButton.current?.focus();
+    }
+  }, [manualRequirement, busy, mustRefresh, error]);
   const visible = useMemo(() => filterClearanceQueue(items, query, filter), [items, query, filter]);
-  const selected = items.find((item) => item.id === selectedId);
-  const select = (id: string) => {
-    if (lock.current) return;
+  const selected = visible.find((item) => item.id === selectedId);
+  const select = (id: string, reveal = false) => {
+    if (lock.current) return false;
     if (
       id !== selectedId &&
-      manualDirty &&
-      !window.confirm("Discard this unsaved verification and switch students?")
+      draftDirty &&
+      !window.confirm("Discard unsaved clearance details and switch students?")
     )
-      return;
-    closeManual();
+      return false;
+    if (reveal) {
+      setFilter("all");
+      setQuery("");
+    }
+    if (id === selectedId) {
+      requestAnimationFrame(() => heading.current?.focus());
+      return true;
+    }
+    closeManual(false);
     setRevokeRole("");
     setRevokeReason("");
     setRevokeConfirmed(false);
     setResolution(null);
-    setResolutionReason("");
+    setResolutionDraft(null);
     setResolutionConfirmed(false);
     setSelectedId(id);
     setReviewed(false);
     setError("");
+    setNotice("");
     requestAnimationFrame(() => heading.current?.focus());
+    return true;
   };
   const resolvePending = async (cancel: boolean) => {
     if (
@@ -208,12 +271,10 @@ export function ClearanceWorkspace({
     )
       return;
     lock.current = true;
-    setBusy(true);
-    setReviewed(false);
-    setManualConfirmed(false);
+    setActivity(cancel ? "Cancelling pending save…" : "Inspecting pending save…");
+    resetApprovals();
     setError("");
     setNotice("");
-    setResolutionConfirmed(false);
     try {
       if (cancel && resolution?.status === "pending") {
         const request: CancelPendingClearanceRequest = {
@@ -226,27 +287,32 @@ export function ClearanceWorkspace({
         // Consume the reviewed inspection before dispatch. Lost responses require a new inspection.
         setResolution(null);
         const result = acceptCancellation(await onCancelPending(request), request);
-        setResolutionReason("");
-        setNotice(
+        setResolutionDraft(null);
+        const outcome =
           result.status === "committed"
-            ? "The original save already committed. Refresh status and review it before a new decision."
-            : "Pending save cancelled. No clearance was issued or retried. Refresh status and review it before a new decision.",
-        );
+            ? "The original save already committed."
+            : "Pending save cancelled. No clearance was issued or retried.";
+        setNotice(`${outcome} Use ${statusAction} and review the case before a new decision.`);
       } else {
         setResolution(null);
         const result = acceptResolution(await onInspectResolution(selected.id), selected.id);
+        if (result.status !== "pending" || result.requestId !== resolutionDraft?.requestId)
+          setResolutionDraft(null);
         setResolution(result);
         if (result.status === "clear")
-          setNotice("No pending save remains. Refresh status and review it before a new decision.");
+          setNotice(
+            `No pending save remains. Use ${statusAction} and review the case before a new decision.`,
+          );
       }
     } catch {
       setResolution(null);
+      if (cancel) setUncertainIds((previous) => new Set(previous).add(selected.id));
       setError(
         "Resolution could not be confirmed. Actions remain locked. Inspect the pending save again to reconcile; do not retry the original decision.",
       );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setActivity("");
     }
   };
   const sign = async (role: string) => {
@@ -261,7 +327,8 @@ export function ClearanceWorkspace({
     )
       return;
     lock.current = true;
-    setBusy(true);
+    setActivity("Saving sign-off…");
+    resetApprovals();
     setError("");
     setNotice("");
     const request: SignoffRequest = {
@@ -289,7 +356,7 @@ export function ClearanceWorkspace({
       );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setActivity("");
     }
   };
   const verifyManual = async () => {
@@ -306,7 +373,8 @@ export function ClearanceWorkspace({
     )
       return;
     lock.current = true;
-    setBusy(true);
+    setActivity("Saving verification…");
+    resetApprovals();
     setError("");
     setNotice("");
     const request: ManualVerificationRequest = {
@@ -343,7 +411,7 @@ export function ClearanceWorkspace({
       );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setActivity("");
     }
   };
   const revoke = async () => {
@@ -360,7 +428,8 @@ export function ClearanceWorkspace({
     )
       return;
     lock.current = true;
-    setBusy(true);
+    setActivity("Revoking signature…");
+    resetApprovals();
     setError("");
     setNotice("");
     const request: RevokeSignoffRequest = {
@@ -399,13 +468,21 @@ export function ClearanceWorkspace({
       );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setActivity("");
     }
   };
   const refresh = async () => {
     if (lock.current || !selected) return;
+    if (
+      resolutionDirty &&
+      !window.confirm("Discard the unsaved cancellation details if the status refresh succeeds?")
+    )
+      return;
     lock.current = true;
-    setBusy(true);
+    setActivity("Checking current status…");
+    resetApprovals();
+    setResolution(null);
+    setNotice("");
     setError("");
     try {
       const pending = pendingOperations.current.get(selected.id);
@@ -438,28 +515,38 @@ export function ClearanceWorkspace({
         next.delete(selected.id);
         return next;
       });
-      setReviewed(false);
-      setResolution(null);
-      setResolutionConfirmed(false);
-      setManualConfirmed(false);
+      setResolutionDraft(null);
+      if (manualRequirement && !canManuallyVerify(item, manualRequirement)) closeManual();
+      if (
+        !item.canRevoke ||
+        !item.revocableRoles?.length ||
+        (revokeRole && !item.revocableRoles.includes(revokeRole))
+      ) {
+        setRevokeRole("");
+        setRevokeReason("");
+      }
       setNotice(
         pending && !onRestore
           ? "The original save was recorded. Current status is refreshed; review it before any further action. No student was advanced automatically."
-          : "Current save status checked and refreshed. Review the current requirements before signing; no student was advanced automatically.",
+          : "Current save status checked and refreshed. Review the evidence and sign-offs. If the outcome is unclear, ask a primary admin to check. Do not repeat the decision.",
       );
     } catch {
+      const message = uncertainIds.has(selectedId)
+        ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask a primary admin to check it. You can work on another student."
+        : "Status could not be refreshed. No new action was submitted. If this continues, ask a primary admin to check.";
       setError(
-        uncertainIds.has(selectedId)
-          ? "The original save is still unconfirmed. This student remains locked against repeat actions. Ask an authorized officer to reconcile it; you can work on another student."
-          : "Status could not be refreshed. No new action was submitted.",
+        resolutionDraft?.reason
+          ? message + " Inspect the pending save again to recover your reason for the same request."
+          : message,
       );
     } finally {
       lock.current = false;
-      setBusy(false);
+      setActivity("");
     }
   };
   return (
     <section className="clearance-desk" aria-label="Clearance workspace" aria-busy={busy}>
+      <DeskNavigationGuard dirty={dirty} />
       <header className="clearance-desk__header">
         <div>
           <h2>Clearance desk</h2>
@@ -469,10 +556,11 @@ export function ClearanceWorkspace({
         </div>
         <div className="clearance-desk__count">
           <strong>{completed}</strong>
-          <span>sign-offs this session</span>
+          <span>sign-offs on this page</span>
         </div>
       </header>
-      {fenceMessages[selectedId] && (
+      {/* The current action already announces its progress or outcome. */}
+      {selected && !activity && !notice && !error && fenceMessages[selectedId] && (
         <p role="status" className="clearance-desk__banner">
           {fenceMessages[selectedId]}
         </p>
@@ -484,11 +572,28 @@ export function ClearanceWorkspace({
         </p>
       )}
       <p className="clearance-desk__hint">
-        Find a student, check their requirements, then save your sign-off and move to the next
-        student.
+        {selected && mustRefresh
+          ? "This student needs a status check before a new decision. Select another student to continue."
+          : "Find a student, check their requirements, then save your sign-off and move to the next student."}
       </p>
+      {uncertainIds.size > 0 && (
+        <div className="clearance-desk__recovery" role="group" aria-label="Unconfirmed saves">
+          {items
+            .filter((item) => uncertainIds.has(item.id))
+            .map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                disabled={busy}
+                onClick={() => select(item.id, true)}
+              >
+                Review unconfirmed save · {item.studentId}
+              </button>
+            ))}
+        </div>
+      )}
       <div role="status" aria-live="polite" className="clearance-desk__notice">
-        {notice}
+        {activity || notice}
       </div>
       {error && (
         <p role="alert" className="clearance-desk__error">
@@ -506,14 +611,20 @@ export function ClearanceWorkspace({
             placeholder="Student ID, name or program"
             value={query}
             disabled={busy}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              resetApprovals();
+              setQuery(event.target.value);
+            }}
           />
           <label htmlFor="clearance-filter">Show</label>
           <select
             id="clearance-filter"
             value={filter}
             disabled={busy}
-            onChange={(event) => setFilter(event.target.value as ClearanceFilter)}
+            onChange={(event) => {
+              resetApprovals();
+              setFilter(event.target.value as ClearanceFilter);
+            }}
           >
             {Object.entries(labels).map(([key, label]) => (
               <option key={key} value={key}>
@@ -521,7 +632,7 @@ export function ClearanceWorkspace({
               </option>
             ))}
           </select>
-          <p>
+          <p role="status">
             {visible.length} {visible.length === 1 ? "student" : "students"}
           </p>
           <ul>
@@ -537,16 +648,26 @@ export function ClearanceWorkspace({
                   <span>
                     {item.studentId} · {item.program} {item.year}
                   </span>
-                  <span
-                    className={`clearance-desk__badge clearance-desk__badge--${caseStatus(item)}`}
-                  >
-                    {labels[caseStatus(item)]}
-                  </span>
+                  {uncertainIds.has(item.id) || blockedCaseIds.includes(item.id) ? (
+                    <span className="clearance-desk__badge clearance-desk__badge--review">
+                      {uncertainIds.has(item.id) ? "Check original save" : "Status check required"}
+                    </span>
+                  ) : (
+                    <span
+                      className={`clearance-desk__badge clearance-desk__badge--${caseStatus(item)}`}
+                    >
+                      {labels[caseStatus(item)]}
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
           </ul>
-          {!visible.length && <p>No matching students. Try a different name, ID or filter.</p>}
+          {!items.length ? (
+            <p>No student records are available on this page.</p>
+          ) : (
+            !visible.length && <p>No matching students. Try a different name, ID or filter.</p>
+          )}
         </aside>
         <div className="clearance-desk__detail">
           {selected ? (
@@ -560,8 +681,8 @@ export function ClearanceWorkspace({
                     {selected.studentId} · {selected.program} · Year {selected.year}
                   </p>
                 </div>
-                <button type="button" disabled={busy} onClick={refresh}>
-                  {uncertainIds.has(selectedId) ? "Check original save" : "Refresh status"}
+                <button ref={refreshButton} type="button" disabled={busy} onClick={refresh}>
+                  {statusAction}
                 </button>
                 {printHrefForCase &&
                   !preview &&
@@ -573,15 +694,14 @@ export function ClearanceWorkspace({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Open clearance slip
+                      Open clearance slip <span className="sr-only"> in a new tab</span>
                     </a>
                   )}
               </header>
               {mustRefresh && (
                 <p className="clearance-desk__banner">
-                  {uncertainIds.has(selectedId)
-                    ? "A previous save is unconfirmed. Check its original status before continuing. Do not submit it again."
-                    : "Check current save status before another action for this student. No new action will be submitted by refreshing."}
+                  Use {statusAction} to check this student’s current status without submitting a
+                  decision. Do not repeat a save to check whether it went through.
                 </p>
               )}
               {mustRefresh &&
@@ -615,7 +735,13 @@ export function ClearanceWorkspace({
                             maxLength={1000}
                             disabled={busy}
                             autoComplete="off"
-                            onChange={(event) => setResolutionReason(event.target.value)}
+                            onChange={(event) => {
+                              setResolutionDraft({
+                                requestId: resolution.requestId,
+                                reason: event.target.value,
+                              });
+                              setResolutionConfirmed(false);
+                            }}
                           />
                         </label>
                         <p>
@@ -651,7 +777,7 @@ export function ClearanceWorkspace({
               <h4>Requirements</h4>
               <ul className="clearance-desk__requirements">
                 {selected.evaluation.requirements.map((requirement) => (
-                  <li key={requirement.id}>
+                  <li key={requirement.id} tabIndex={-1}>
                     <div>
                       <strong>{requirement.label}</strong>
                       <span
@@ -691,6 +817,7 @@ export function ClearanceWorkspace({
                         <button
                           type="button"
                           disabled={busy || mustRefresh || manualRequirement !== null}
+                          aria-label={`Verify off-system: ${requirement.label}`}
                           onClick={() => {
                             setManualRequirement(requirement.id);
                             setReviewed(false);
@@ -716,6 +843,7 @@ export function ClearanceWorkspace({
                         </p>
                         <label htmlFor="manual-basis">Verification basis</label>
                         <select
+                          ref={manualSelect}
                           id="manual-basis"
                           value={manualBasis}
                           disabled={busy || mustRefresh}
@@ -847,7 +975,10 @@ export function ClearanceWorkspace({
                         value={revokeReason}
                         maxLength={1000}
                         disabled={busy || mustRefresh}
-                        onChange={(event) => setRevokeReason(event.target.value)}
+                        onChange={(event) => {
+                          setRevokeReason(event.target.value);
+                          setRevokeConfirmed(false);
+                        }}
                       />
                     </label>
                     <label>
@@ -909,10 +1040,7 @@ export function ClearanceWorkspace({
                       const index = visible.findIndex((item) => item.id === selected.id);
                       const next = visible[index + 1];
                       if (next) select(next.id);
-                      else {
-                        select("");
-                        search.current?.focus();
-                      }
+                      else if (select("")) search.current?.focus();
                     }}
                   >
                     Skip for now
@@ -931,16 +1059,25 @@ export function ClearanceWorkspace({
                       }
                       onClick={() => void sign(role)}
                     >
-                      {busy
-                        ? "Saving…"
-                        : selected.multipleSignoffs
-                          ? `Sign off · ${role}`
-                          : "Sign off"}
+                      {selected.multipleSignoffs ? `Sign off · ${role}` : "Sign off"}
                     </button>
                   ))}
                 </div>
               </footer>
             </>
+          ) : !items.length ? (
+            <p>
+              There are no records to review here. Ask a setup officer to check this term’s roster
+              and clearance records.
+            </p>
+          ) : selectedId ? (
+            <div className="clearance-desk__empty">
+              <h3>The selected student is outside these results</h3>
+              <p>Choose a student from the queue or clear the search and filter to return.</p>
+              <button type="button" disabled={busy} onClick={() => select(selectedId, true)}>
+                Clear search and filter
+              </button>
+            </div>
           ) : (
             <div className="clearance-desk__empty">
               <h3>Ready for the next student</h3>

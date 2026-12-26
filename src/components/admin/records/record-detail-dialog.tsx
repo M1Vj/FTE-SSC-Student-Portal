@@ -40,7 +40,6 @@ import {
 import {
   canEditRecordDetails,
   correctionVisibility,
-  createRecordHistoryPager,
   diffRecordFields,
   findRecordFieldConflicts,
   formatRecordDate,
@@ -62,6 +61,7 @@ import {
   type RecordFieldConflict,
   type RecordTransition,
 } from "./records-helpers";
+import { CorrectionSettingsNotice } from "./records-load-error";
 import { isReasonValid } from "@/components/admin/ui/reason-dialog";
 import type { AdminResult } from "@/server/admin/result";
 
@@ -99,7 +99,7 @@ export function RecordDetailDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void | Promise<void>;
-  allowCorrections?: boolean;
+  allowCorrections?: boolean | null;
   types?: readonly string[];
 }) {
   const optionSettings = useOptionSettings();
@@ -401,7 +401,6 @@ export function RecordDetailDialog({
 
   function pushHistory() {
     if (!record) return;
-    historyLoad.reset();
     stack.push({ id: "history", title: "History", body: null });
   }
 
@@ -454,48 +453,28 @@ export function RecordDetailDialog({
     if (transition.confirm === "unpublish") return `Unpublish '${record?.title ?? "record"}'?`;
     return `Archive '${record?.title ?? "record"}'?`;
   }
-  // Stable across renders: HistoryView refetches whenever `load` changes.
+  // HistoryView keeps prior pages and retries the same cursor on failure.
   const historyRecordId = record?.id;
-  const [historyLoad] = useState(() =>
-    // Lesson 11: "Older events" must actually page past the first window, so
-    // drain every cursor page (50 each) instead of capping the register at
-    // one request. The local pager still serves stable 10-row windows.
-    createRecordHistoryPager(async () => {
+  const historyLoad = useCallback(
+    async (cursor?: string | null) => {
       if (!historyRecordId) throw new Error("No record is open.");
-      const all: Array<{
-        id: string;
-        label: string;
-        actor: string;
-        at: string;
-        reason: string | null;
-      }> = [];
-      let cursor: string | undefined;
-      for (;;) {
-        const historyPage = await loadEntityHistoryPageAction(
-          "record",
-          historyRecordId,
-          50,
-          cursor,
-        );
-        if (!historyPage.ok) throw new Error(historyPage.error.message);
-        for (const event of historyPage.data.events) {
-          all.push({
-            id: event.id,
-            label: event.label,
-            actor: event.actor,
-            at: event.at,
-            reason: event.reason,
-          });
-        }
-        if (!historyPage.data.hasOlder || !historyPage.data.cursor) break;
-        cursor = historyPage.data.cursor;
-      }
-      return all;
-    }),
+      const result = await loadEntityHistoryPageAction(
+        "record",
+        historyRecordId,
+        10,
+        cursor ?? undefined,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      return {
+        events: [...result.data.events],
+        nextCursor: result.data.hasOlder ? result.data.cursor : null,
+      };
+    },
+    [historyRecordId],
   );
 
   async function queueCorrection(patch: Record<string, unknown>, correctionReason: string) {
-    if (!record || correctBusyRef.current) return null;
+    if (!record || allowCorrections !== true || correctBusyRef.current) return null;
     if (!correctVersion) {
       const message = "This record is missing a version stamp. Reload and review before saving.";
       setCorrectError(message);
@@ -1003,6 +982,12 @@ export function RecordDetailDialog({
       </div>
     ) : null;
 
+  const settingsNotice =
+    allowCorrections === null ? (
+      <CorrectionSettingsNotice onRetry={onChanged} />
+    ) : activeId === "correct" && !allowCorrections ? (
+      <p role="status">Corrections are turned off. Your draft is still here.</p>
+    ) : null;
   const detailBody = (
     <dl className="admin-detail-list">
       <div>
@@ -1112,7 +1097,9 @@ export function RecordDetailDialog({
                   ? "You have unsaved edits and a correction draft. Save or discard them before changing status."
                   : editDirty
                     ? "You have unsaved edits for this record. Resume editing to save them, or discard the draft before changing status."
-                    : "You have an unsaved correction draft for this record. Resume correction to save it, or discard the draft before changing status."}
+                    : showCorrections
+                      ? "You have an unsaved correction draft for this record. Resume correction to save it, or discard the draft before changing status."
+                      : "Your correction draft is kept. Status actions are paused until you save or discard it."}
             </span>{" "}
             {canEdit && editDirty ? (
               <Button
@@ -1549,6 +1536,7 @@ export function RecordDetailDialog({
           loading={correctPending}
           disabled={
             correctPending ||
+            allowCorrections !== true ||
             (correctStage === "edit" && correctionChanges.length === 0) ||
             (correctStage === "review" && (correctHasNewerVersion || correctMissingVersion))
           }
@@ -1745,7 +1733,12 @@ export function RecordDetailDialog({
       id: "detail",
       title: "Record details",
       help: "records.detail",
-      body: detailBody,
+      body: (
+        <>
+          {activeId === "detail" ? settingsNotice : null}
+          {detailBody}
+        </>
+      ),
       footer: detailFooter,
       history: (
         <>
@@ -1833,7 +1826,12 @@ export function RecordDetailDialog({
             id: "correct",
             title: "Correct record",
             help: "records.action-correct",
-            body: correctBody,
+            body: (
+              <>
+                {settingsNotice}
+                {correctBody}
+              </>
+            ),
             footer: correctFooter,
           },
         }

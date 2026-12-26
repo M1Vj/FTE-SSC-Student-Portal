@@ -79,8 +79,14 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
       : filteredStagedRows;
 
   if (!boot) return null;
-  const state = roster && (states[roster.status] ?? states.unconfirmed);
   const review = roster?.status === "review";
+  const canConfirm =
+    review && roster?.confirmationAllowed && !!roster.digest && !!roster.rows?.length;
+  const state =
+    roster &&
+    (review && (uncertain || !canConfirm)
+      ? states.unconfirmed
+      : (states[roster.status] ?? states.unconfirmed));
   const closed = roster?.status === "expired" || roster?.status === "unknown";
   const added = appliedReceipt?.receipt?.insertedMemberships ?? 0;
   return (
@@ -118,6 +124,9 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
                 />
               )}
               <ul className="rg-staged" tabIndex={0} aria-label="Students in this save">
+                {!visibleStagedRows.length && stagedSearch && (
+                  <li role="status">No students match. Clear the search to show everyone.</li>
+                )}
                 {visibleStagedRows.map((r) => (
                   <li key={r.sourceRow}>
                     Row {r.sourceRow}: {r.profile?.name ?? r.name} · {r.studentId}
@@ -142,7 +151,14 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
               )}
             </>
           )}
-          {roster.confirmationAllowed && (
+          {save.separateDraft && review && (
+            <p>
+              You have a separate draft in this tab. It will stay here while you check this save.
+              Only save these students if you recognize the list. Otherwise, check again after the
+              review expires.
+            </p>
+          )}
+          {canConfirm && (
             <CheckboxField
               label="I checked these students and want to save them"
               disabled={busy || uncertain || !storageReady}
@@ -151,7 +167,7 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
             />
           )}
           <div className="rg-actions">
-            {roster.confirmationAllowed && (
+            {canConfirm && (
               <Button
                 variant="primary"
                 disabled={busy || uncertain || !storageReady || !confirmRoster}
@@ -160,7 +176,7 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
                 Save these changes
               </Button>
             )}
-            {review && roster.confirmationAllowed && !uncertain && !!roster.rows?.length && (
+            {canConfirm && !uncertain && !save.separateDraft && (
               <Button disabled={busy || !storageReady} onClick={() => void save.editAgain()}>
                 Go back to editing
               </Button>
@@ -207,6 +223,12 @@ export function Confirmation({ save }: { save: ReturnType<typeof useRosterSave> 
               Changes saved
             </h3>
             {added > 0 && <p>{count(added, "student")} added</p>}
+            {!!appliedReceipt.excludedCount && (
+              <p>
+                {count(appliedReceipt.excludedCount, "row")} excluded. Use Undo to return them to
+                your draft before leaving this page.
+              </p>
+            )}
             {appliedReceipt.fileBatch && <p>From file: {appliedReceipt.fileBatch}</p>}
             <Button disabled={busy} onClick={startAgain}>
               Done

@@ -31,6 +31,7 @@ async function invite() {
   if (!result.ok) throw new Error("Fixture invite failed");
   return {
     id: result.data.account.id,
+    expectedVersion: result.data.account.version,
     token: new URL(result.data.setupUrl, "http://localhost:3002").searchParams.get("token")!,
   };
 }
@@ -65,17 +66,13 @@ describe("sandbox setup claims", () => {
       const second = accounts.inviteAdmin({ email: alias, sections: ["dashboard"] }, ctx);
       audit.resolve();
       const results = await Promise.all([first, second]);
-      expect(results.every((result) => result.ok)).toBe(true);
-      const rows = await accounts.listAdminAccounts();
-      expect(rows).toHaveLength(1);
-      expect(new Set(results.map((result) => (result.ok ? result.data.account.id : null)))).toEqual(
-        new Set([rows[0].id]),
-      );
-      if (!results[0].ok || !results[1].ok) throw new Error("Invite failed");
-      const token = (url: string) =>
-        new URL(url, "http://localhost:3002").searchParams.get("token")!;
-      expect((await accounts.peekSetupToken(token(results[0].data.setupUrl))).valid).toBe(false);
-      expect((await accounts.peekSetupToken(token(results[1].data.setupUrl))).valid).toBe(true);
+      expect(results[1]).toMatchObject({ ok: false, error: { code: "conflict" } });
+      if (!results[0].ok) throw new Error("First invite failed");
+      expect(await accounts.listAdminAccounts()).toEqual([results[0].data.account]);
+      const token = new URL(results[0].data.setupUrl, "http://localhost:3002").searchParams.get(
+        "token",
+      )!;
+      expect((await accounts.peekSetupToken(token)).valid).toBe(true);
       expect(accounts.__pendingSetupClaimsForTests()).toBe(0);
     },
   );
@@ -103,16 +100,23 @@ describe("sandbox setup claims", () => {
         ),
       ),
     );
-    expect(results.every((result) => result.ok)).toBe(true);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.filter((result) => !result.ok && result.error.code === "conflict")).toHaveLength(
+      5,
+    );
     const rows = await accounts.listAdminAccounts();
     expect(rows).toHaveLength(1);
-    expect(rows[0].sessionEpoch).toBe(6);
+    expect(rows[0].sessionEpoch).toBe(1);
     expect(
       (
         await accounts.updateAdminAccess(
           rows[0].id,
           { active: false },
-          { ...ctx, reason: "Turn off the synthetic account access" },
+          {
+            ...ctx,
+            expectedVersion: rows[0].version,
+            reason: "Turn off the synthetic account access",
+          },
         )
       ).ok,
     ).toBe(true);
@@ -143,7 +147,7 @@ describe("sandbox setup claims", () => {
   });
 
   it("cannot reactivate access revoked while password hashing is pending", async () => {
-    const { id, token } = await invite();
+    const { id, token, expectedVersion } = await invite();
     const started = Promise.withResolvers<void>();
     const hash = Promise.withResolvers<string>();
     state.hash.mockImplementationOnce(() => {
@@ -157,7 +161,7 @@ describe("sandbox setup claims", () => {
         await accounts.updateAdminAccess(
           id,
           { active: false },
-          { ...ctx, reason: "Access revoked during setup" },
+          { ...ctx, expectedVersion, reason: "Access revoked during setup" },
         )
       ).ok,
     ).toBe(true);
@@ -169,7 +173,7 @@ describe("sandbox setup claims", () => {
 });
 
 describe("live setup RPC boundary (mocked transport)", () => {
-  function liveResponse(status: number, rows: unknown, claim?: { council_id: string | undefined }) {
+  function liveResponse(status: number, rows: unknown, claim?: Record<string, unknown>) {
     state.live = true;
     const token = "disposable-setup-token";
     const row = {
@@ -193,11 +197,11 @@ describe("live setup RPC boundary (mocked transport)", () => {
             ? [
                 {
                   ...row,
-                  ...claim,
                   password_hash: passwordHash,
                   setup_token_hash: null,
                   setup_expires_at: null,
                   session_epoch: 2,
+                  ...claim,
                 },
               ]
             : rows,
@@ -220,20 +224,38 @@ describe("live setup RPC boundary (mocked transport)", () => {
     expect(state.audit).not.toHaveBeenCalled();
   });
 
-  it.each(["other-council", undefined])(
-    "rejects a setup claim returned with council %s",
-    async (council_id) => {
-      const { token, fetch } = liveResponse(200, "claimed", { council_id });
-      const result = await accounts.completeSetup(token, "a-long-test-password");
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch.mock.calls[1]?.[0]).toBe(
-        "https://db.example.invalid/rest/v1/rpc/admin_complete_setup",
-      );
-      expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-      expect(result).not.toHaveProperty("data");
-      expect(state.audit).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    { council_id: "other-council" },
+    { council_id: undefined },
+    { id: "another-id" },
+    { officer_id: "another-profile" },
+    { email: "different@example.invalid" },
+    { active: undefined },
+    { active: "true" },
+    { active: false },
+    { session_epoch: undefined },
+    { session_epoch: "2" },
+    { session_epoch: 1 },
+    { session_epoch: 0 },
+    { session_epoch: 2.5 },
+    { session_epoch: 3 },
+    { password_hash: null },
+    { password_hash: passwordHash.replaceAll("b", "c") },
+    { setup_token_hash: "still-present" },
+    { setup_expires_at: "2099-01-01T00:00:00Z" },
+    { setup_token_hash: undefined },
+    { setup_expires_at: undefined },
+  ])("withholds the session for an unconfirmed setup claim (%#)", async (change) => {
+    const { token, fetch } = liveResponse(200, "claimed", change);
+    const result = await accounts.completeSetup(token, "a-long-test-password");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]?.[0]).toBe(
+      "https://db.example.invalid/rest/v1/rpc/admin_complete_setup",
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "upstream_error" } });
+    expect(result).not.toHaveProperty("data");
+    expect(state.audit).not.toHaveBeenCalled();
+  });
 
   it("reports database failure as unavailable rather than an expired link", async () => {
     const { token } = liveResponse(500, { message: "disposable failure" });

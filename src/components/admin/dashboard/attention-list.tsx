@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { Surface } from "@/components/admin/ui/surface";
-import { FundsIcon, InboxIcon, RecordsIcon } from "@/components/ui/icons";
+import {
+  AttendanceIcon,
+  FundsIcon,
+  InboxIcon,
+  ReceiptIcon,
+  RecordsIcon,
+} from "@/components/ui/icons";
 import { ScrollRegion } from "./scroll-region";
 import type { AttentionItem, AttentionKind } from "./dashboard-data";
 
@@ -8,13 +14,19 @@ const KIND_ICON: Record<AttentionKind, (props: { className?: string }) => React.
   message: (props) => <InboxIcon {...props} />,
   record: (props) => <RecordsIcon {...props} />,
   expense: (props) => <FundsIcon {...props} />,
+  payment: (props) => <ReceiptIcon {...props} />,
+  excuse: (props) => <AttendanceIcon {...props} />,
 };
 
 function AttentionRow({ item }: { item: AttentionItem }) {
   const Icon = KIND_ICON[item.kind];
   return (
     <li>
-      <Link className="dash-todo-row" href={item.href}>
+      <Link
+        className="dash-todo-row"
+        href={item.href}
+        prefetch={item.kind === "payment" || item.kind === "excuse" ? false : null}
+      >
         <span className="dash-todo-icon" aria-hidden="true">
           <Icon className="icon" />
         </span>
@@ -40,9 +52,17 @@ function AttentionRow({ item }: { item: AttentionItem }) {
 export function AttentionList({
   items,
   dashboardOnly = false,
+  showPayments = false,
+  showExcuses = false,
+  signingDesk,
+  missing = [],
 }: {
   items: readonly AttentionItem[];
   dashboardOnly?: boolean;
+  showPayments?: boolean;
+  showExcuses?: boolean;
+  signingDesk?: boolean;
+  missing?: readonly string[];
 }) {
   return (
     <Surface
@@ -50,12 +70,52 @@ export function AttentionList({
       tourTarget="dashboard-todo"
       label="To do"
     >
-      {items.length === 0 ? (
+      {missing.length > 0 ? (
         <p className="dash-quiet" role="status">
-          {dashboardOnly
-            ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."
-            : "Nothing needs your attention."}
+          Could not check {missing.join(", ")}. The task list may be incomplete.
         </p>
+      ) : null}
+      {signingDesk !== undefined ? (
+        <p className="dash-quiet">
+          {signingDesk ? (
+            <>
+              Your office and term determine which students you can sign for.{" "}
+              <Link href="/admin/clearance?view=desk" prefetch={false}>
+                Check desk access
+              </Link>
+            </>
+          ) : (
+            "The signing desk is not enabled. Ask the council administrator to check your office and term before signing."
+          )}
+        </p>
+      ) : null}
+      {items.length === 0 ? (
+        missing.length === 0 &&
+        signingDesk === undefined && (
+          <p className="dash-quiet" role="status">
+            {dashboardOnly
+              ? "Your account only has access to the Dashboard. Ask a council administrator if you need another section."
+              : "No tasks to show on your dashboard."}
+            {showPayments || showExcuses ? (
+              <>
+                {" "}
+                Check other dates in{" "}
+                {showPayments ? (
+                  <Link href="/admin/payments" prefetch={false}>
+                    Payments
+                  </Link>
+                ) : null}
+                {showPayments && showExcuses ? " or " : null}
+                {showExcuses ? (
+                  <Link href="/admin/event-attendance" prefetch={false}>
+                    Event attendance
+                  </Link>
+                ) : null}
+                .
+              </>
+            ) : null}
+          </p>
+        )
       ) : (
         <ScrollRegion label="To do items">
           <ul className="dash-todo-list">

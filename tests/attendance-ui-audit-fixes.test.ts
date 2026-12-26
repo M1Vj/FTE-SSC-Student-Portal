@@ -162,6 +162,16 @@ describe("F-11 / F-12 fines tab", () => {
     onEditSettings: () => {},
     onManageDevices: () => {},
   };
+  it("explains why a closed session can still have provisional fines", () => {
+    const html = renderToStaticMarkup(
+      createElement(FinesTab, {
+        ...props,
+        preparedDevices: 0,
+        fines: { ...props.fines, reasons: ["Students can still submit excuses."] },
+      }),
+    );
+    expect(html).toContain("Students can still submit excuses.");
+  });
   it("points the device blocker at Manage devices with tightened copy", () => {
     const html = renderToStaticMarkup(createElement(FinesTab, props));
     expect(html).toContain("Devices prepared for offline scanning that aren&#x27;t reconciled: 2");

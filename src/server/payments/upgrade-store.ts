@@ -131,13 +131,30 @@ export async function collectionReport(id: string) {
   };
 }
 const AFTER_CLOSE_ACTIONS = new Set(["remittance", "correct_remittance"]);
+function closeReview(input: Record<string, unknown>) {
+  const { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents } = input;
+  demand(
+    typeof expectedPayableVersion === "number" &&
+      Number.isSafeInteger(expectedPayableVersion) &&
+      expectedPayableVersion >= 1 &&
+      typeof expectedVerifiedCents === "number" &&
+      Number.isSafeInteger(expectedVerifiedCents) &&
+      expectedVerifiedCents >= 0 &&
+      typeof expectedRemittedCents === "number" &&
+      Number.isSafeInteger(expectedRemittedCents) &&
+      expectedRemittedCents >= 0,
+    "Reload this page to review the current totals before closing out.",
+  );
+  return { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents };
+}
 export async function changeCollection(
   id: string,
-  action: string,
+  requestedAction: string,
   input: Record<string, unknown>,
   actor: string,
   settingsRoster?: RosterStudent[],
 ) {
+  const action = requestedAction === "close_checked" ? "close" : requestedAction;
   const expectedVersion = input.version;
   demand(
     Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 1,
@@ -174,8 +191,24 @@ export async function changeCollection(
   if (paymentBackend().mode !== "sandbox") {
     // Clear copy for the common case; the RPC repeats this gate under the payable lock.
     if (action === "close") {
+      const review = closeReview(input);
       const pending = (await paymentSummaries(id))[0]?.pendingCount ?? 0;
       demand(pending === 0, pendingCloseMessage(pending));
+      return paymentRemote<{ payable: Payable; records: CollectionRecords }>(
+        "rpc/council_payment_close_checked",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            p_id: id,
+            p_version: expectedVersion,
+            p_reason: value,
+            p_actor: actor,
+            p_expected_payable_version: review.expectedPayableVersion,
+            p_expected_verified_cents: review.expectedVerifiedCents,
+            p_expected_remitted_cents: review.expectedRemittedCents,
+          }),
+        },
+      );
     }
     return paymentRemote<{ payable: Payable; records: CollectionRecords }>(
       "rpc/council_payment_collection_change",
@@ -215,6 +248,17 @@ export async function changeCollection(
     Object.assign(event, { reason: correction.reason, correctsId: correction.correctsId });
   }
   if (action === "close") {
+    // Only direct sandbox fixture calls retain the legacy signature. HTTP
+    // rejects "close" and the remote path above always requires a review.
+    const review =
+      requestedAction === "close" &&
+      !(
+        "expectedVerifiedCents" in input ||
+        "expectedRemittedCents" in input ||
+        "expectedPayableVersion" in input
+      )
+        ? null
+        : closeReview(input);
     const submissions = paymentSandbox().submissions.filter((s) => s.payableId === id);
     const totals = collectionTotals(
       submissions,
@@ -222,6 +266,13 @@ export async function changeCollection(
       records.remittanceCorrections,
     );
     demand(totals.pendingCount === 0, pendingCloseMessage(totals.pendingCount));
+    if (
+      review &&
+      (p.version !== review.expectedPayableVersion ||
+        totals.verifiedCents !== review.expectedVerifiedCents ||
+        totals.remittedCents !== review.expectedRemittedCents)
+    )
+      throw new PaymentError("The collection changed. Review the totals before closing out.", 409);
     const at = new Date().toISOString();
     p.closedOutAt = at;
     p.closedOutBy = actor;

@@ -3,17 +3,18 @@ import type { HelpEntry } from "../help-entry";
 export const content: Record<string, HelpEntry> = {
   "dashboard.todo": {
     title: "To do",
-    what: "Up to six things needing you: new messages, records awaiting review and expenses not public yet. Each row opens the relevant list or item.",
+    what: "Up to six links to messages, records, unpublished expenses, payments, excuses or appeals you can review.",
     changes: [
-      "Opening an item takes you to the page where you act on it.",
-      "Acting on it removes it from this list.",
+      "Unassigned payments appear by submission date. Excuses use the event date.",
+      "Return here after each review. If a check fails, choose Reload dashboard.",
     ],
-    publicSees: "Students never see this list, only the results after you act.",
-    example: "“3 new messages” opens Messages filtered to new mail.",
+    publicSees:
+      "Only authorized officers see these links. Payment details and excuse reasons stay private.",
+    example: "“Review pending payments” opens one collection with Pending selected.",
   },
   "dashboard.meetings": {
     title: "Next meetings",
-    what: "Your next three upcoming meetings, each with its date, time and venue. The badge shows the month over the day.",
+    what: "Up to three meetings from today onward by Manila date. Today’s meetings stay listed after they end. Check each meeting for its time and venue.",
     changes: [
       "“All meetings” opens the Meetings page with the full schedule.",
       "Rescheduling a meeting on the Meetings page updates this block.",
@@ -42,7 +43,7 @@ export const content: Record<string, HelpEntry> = {
   },
   "dashboard.activity": {
     title: "Recent activity",
-    what: "We check the last 200 actions and show only those you can view. Repeated actions appear together. Select View all to see up to 50.",
+    what: "Up to 50 actions you can view across terms, drawn from the latest 200. Repeated actions are grouped.",
     changes: [
       "To confirm a save, check the item itself. A change may not appear in this list.",
       "You only see activity for sections you have access to.",

@@ -1,5 +1,5 @@
 const handoffLifetime = 5 * 60 * 1000;
-const referencePattern = /^FTEEX1:[A-Za-z0-9_-]{43}$/;
+export const referencePattern = /^FTEEX1:[A-Za-z0-9_-]{43}$/;
 const key = (code: string) => `fte-excuse-status:${code}`;
 
 export function handOffExcuseReference(code: string, reference: string) {

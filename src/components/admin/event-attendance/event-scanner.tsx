@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type QrScanner from "qr-scanner";
 import type { PublicAttendanceEvent, AttendanceRecord } from "@/domain/event-attendance";
 import {
@@ -24,7 +24,8 @@ import {
   queuedAttempts,
   readOfflineScope,
   readSnapshot,
-  reserveOfflineScope,
+  confirmAttendance,
+  reserveOfflinePreparation,
   resolveAttempt,
   saveSnapshot,
   type OfflineScopeState,
@@ -36,6 +37,7 @@ import {
   ButtonLink,
   Card,
   Dialog,
+  type DialogProps,
   Sheet,
   SelectField,
   TextField,
@@ -59,8 +61,11 @@ import {
   type ScanAck,
 } from "./scanner-feedback";
 import { createScannerPause } from "./scanner-pause";
-import { FIELD_LABELS, WALKIN_REASONS } from "@/domain/event-attendance";
+import { formatManila } from "@/components/event-attendance/format";
+import { FIELD_LABELS, sessionOpen, WALKIN_REASONS } from "@/domain/event-attendance";
 const endpoint = "/api/admin/event-attendance/scanner";
+const clearReadError =
+  "Offline data was cleared, but current local status could not be re-checked. Reopen or check pending scans before leaving this device.";
 type Result = {
   kind: "recorded" | "duplicate" | "pending" | "error";
   message: string;
@@ -70,6 +75,7 @@ type Result = {
   undoUntil?: number;
 };
 type ScannerAck = ScanAck<Registration["student"]> & {
+  registrationId?: string;
   expiresAt?: number;
   scopeDeviceId?: string;
   preparedAt?: string;
@@ -145,6 +151,18 @@ function summarizeQueue(attempts: readonly QueuedAttempt[]) {
   const pending = attempts.filter((attempt) => !attempt.ack).length;
   return { pending, review: attempts.length - pending };
 }
+// Do not settle any part of a batch until every submitted attempt has one known outcome.
+function matchesBatch(acks: unknown, batch: readonly QueuedAttempt[]): acks is SyncAck[] {
+  if (!Array.isArray(acks) || acks.length !== batch.length) return false;
+  const remaining = new Set(batch.map((attempt) => attempt.attemptId));
+  return acks.every(
+    (ack) =>
+      ack &&
+      remaining.delete(ack.attemptId) &&
+      ["accepted", "already recorded", "rejected", "needs review"].includes(ack.status) &&
+      (ack.message === undefined || typeof ack.message === "string"),
+  );
+}
 const maxAdmissionIdLength = 256;
 function boundAdmissionHeader(value: unknown): string | undefined {
   return typeof value === "string" &&
@@ -195,6 +213,9 @@ async function scannerRequest<T>(url: string, body?: unknown, admissionId?: stri
     }
     throw new RequestError(authErrorMessage(response.status, data), response.status);
   }
+  if (!response.redirected && response.status === 429 && !isJson) {
+    throw new RequestError("Too many scans. Wait a moment.", 429);
+  }
   if (!response.redirected && response.status >= 500 && !isJson) {
     throw new RequestError("Attendance request failed.", response.status);
   }
@@ -202,6 +223,12 @@ async function scannerRequest<T>(url: string, body?: unknown, admissionId?: stri
     throw new RequestError(AUTH_SIGNIN_MESSAGE, 401);
   }
   const data = await response.json().catch(() => {
+    // A truncated rejection is still a rejection, even if the error message was lost.
+    if (!response.ok)
+      throw new RequestError(
+        response.status === 429 ? "Too many scans. Wait a moment." : "Attendance request failed.",
+        response.status,
+      );
     throw new TransportError(
       "Response interrupted. Your prepared queue will be used when possible.",
     );
@@ -218,30 +245,37 @@ function FindHost({
   desk,
   open,
   onOpenChange,
+  switchDialog,
   children,
 }: {
   desk: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  switchDialog: Omit<DialogProps, "children">;
   children: React.ReactNode;
 }) {
-  if (desk)
-    return (
-      <section className="ea-desk-panel" aria-label="Help desk">
-        <h2 className="ea-desk-panel__title">Help desk</h2>
-        <p className="ea-hint">Check the physical school ID before recording.</p>
-        {children}
-      </section>
-    );
+  const description = "Check the physical school ID before recording.";
+  // Reuse the lookup dialog for confirmation. Keep the search and any walk-in
+  // fields mounted without opening a second modal over the first.
+  const switching = switchDialog.open;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Find student"
-      description="Check the physical school ID before recording."
-    >
-      {children}
-    </Dialog>
+    <>
+      {desk && (
+        <section className="ea-desk-panel" aria-label="Help desk">
+          <h2 className="ea-desk-panel__title">Help desk</h2>
+          <p className="ea-hint">{description}</p>
+          {children}
+        </section>
+      )}
+      <Dialog
+        {...(switching || desk
+          ? switchDialog
+          : { open, onOpenChange, title: "Find student", description })}
+        focusView={switching ? "switch" : "find"}
+      >
+        {!desk && <div hidden={switching}>{children}</div>}
+      </Dialog>
+    </>
   );
 }
 async function deviceHasCamera(): Promise<boolean> {
@@ -272,6 +306,31 @@ function attemptLabel(a: QueuedAttempt, snapshot: OfflineSnapshot | undefined) {
     }),
   };
 }
+// The device clock suggests a line. Only the server and the existing offline
+// capture checks decide whether an attempt can count.
+function scheduledSessions(event: PublicAttendanceEvent, now: number) {
+  const full = { ...event, roster: [] };
+  return event.sessions.filter((s) => sessionOpen(full, s, now));
+}
+
+function sessionAdvice(event: PublicAttendanceEvent, sessionId: string, now: number | null) {
+  if (now === null) return "";
+  const open = scheduledSessions(event, now);
+  if (open.some((s) => s.id === sessionId)) return "";
+  const selected = event.sessions.find((s) => s.id === sessionId);
+  const status = selected
+    ? event.status === "open" && Date.parse(selected.opensAt) > now
+      ? `${selected.title} opens ${formatManila(selected.opensAt)}.`
+      : `${selected.title} appears closed.`
+    : "";
+  if (selected && open.length === 1)
+    return `${status} ${open[0]!.title} appears open. Only continue here if the device clock is wrong.`;
+  const action = open.length
+    ? `Choose and confirm ${open.length === 1 ? open[0]!.title : "your line"} under Scanner session.`
+    : "No session appears open. Check the schedule or ask the event lead for a correction.";
+  return [status, action].filter(Boolean).join(" ");
+}
+
 export function EventScanner({
   event: initialEvent,
   actor,
@@ -285,14 +344,18 @@ export function EventScanner({
   const [event, setEvent] = useState(initialEvent);
   // Camera callbacks outlive renders; keep their revision check current too.
   const eventRevision = useRef(event.revision);
-  const [sessionId, setSessionId] = useState(event.sessions[0]!.id);
+  const [sessionId, setSessionId] = useState(
+    event.sessions.length === 1 ? event.sessions[0]!.id : "",
+  );
+  const [scheduleTime, setScheduleTime] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const resultPanel = useRef<HTMLElement>(null);
   const [camera, setCamera] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [cameraError, setCameraError] = useState<"" | "blocked" | "missing">("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<QueuedAttempt[]>([]);
-  const [queueCounts, setQueueCounts] = useState({ pending: 0, review: 0 });
+  const [queueCounts, setQueueCounts] = useState<ReturnType<typeof summarizeQueue> | null>(null);
   const [pendingReleaseCount, setPendingReleaseCount] = useState(0);
   const [sessionClosed, setSessionClosed] = useState(false);
   const [snapshot, setSnapshot] = useState<OfflineSnapshot>();
@@ -303,6 +366,8 @@ export function EventScanner({
   const searching = lookupStatus === "Searching…";
   const [notice, setNotice] = useState<string | Error>("");
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const countRevision = useRef(0);
+  const [countsStale, setCountsStale] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [online, setOnline] = useState(true);
@@ -310,16 +375,49 @@ export function EventScanner({
   const feedbackRef = useRef(true);
   const [mode, setMode] = useState<"door" | "desk">("door");
   const [pendingSession, setPendingSession] = useState("");
+  const [resumeRequired, setResumeRequired] = useState(false);
+  const sessionSummary = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    // Start and Resume disappear on success. Preserve focus if the operator
+    // moved elsewhere while waiting for camera permission.
+    if (camera && !resumeRequired && document.activeElement === document.body)
+      sessionSummary.current?.focus();
+  }, [camera, resumeRequired]);
   const [discardPrompt, setDiscardPrompt] = useState<{
     error: PendingOfflineEvidenceError;
     renewed: boolean;
   } | null>(null);
   const [clearingBusy, setClearingBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const prepareInFlight = useRef(false);
+  const undoInFlight = useRef(false);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const walkinInFlight = useRef(false);
   const [resolving, setResolving] = useState<QueuedAttempt | null>(null);
   const [walkin, setWalkin] = useState(false);
   const [walkinBusy, setWalkinBusy] = useState(false);
   const [walkinError, setWalkinError] = useState("");
+  const cameraPaused = Boolean(
+    !sessionId ||
+    resumeRequired ||
+    findOpen ||
+    pendingSession ||
+    walkin ||
+    walkinBusy ||
+    resolving ||
+    discardPrompt ||
+    clearingBusy ||
+    undoBusy ||
+    mode === "desk",
+  );
+  // A running decoder keeps its original callback. Dispatch only to the latest
+  // committed session so both the submission and its feedback use that session.
+  const scanFrame = useRef<((token: string) => Promise<void>) | null>(null);
+  useLayoutEffect(() => {
+    scanFrame.current = cameraPaused ? null : scan;
+  });
   const [lastUndo, setLastUndo] = useState<{
+    attendance: Parameters<typeof confirmAttendance>[2];
     recordId: string;
     until: number;
     name: string;
@@ -331,6 +429,11 @@ export function EventScanner({
     }, 0);
     return () => clearTimeout(timer);
   }, []);
+  // A wrapped session name can push the short-lived ID check below the camera viewport.
+  useLayoutEffect(() => {
+    if (camera && result && !cameraPaused)
+      resultPanel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [camera, cameraPaused, result]);
   // Successful results fade back to "Ready for next pass" so the next student never
   // mistakes the previous name for their own. Errors stay until the next scan.
   useEffect(() => {
@@ -343,7 +446,8 @@ export function EventScanner({
     const timer = setTimeout(() => setLastUndo(null), Math.max(0, lastUndo.until - Date.now()));
     return () => clearTimeout(timer);
   }, [lastUndo]);
-  const sessionTitle = event.sessions.find((s) => s.id === sessionId)?.title ?? "This session";
+  const selectedSession = event.sessions.find((s) => s.id === sessionId);
+  const sessionTitle = selectedSession?.title ?? "No session selected";
   const video = useRef<HTMLVideoElement>(null);
   const scanner = useRef<QrScanner | null>(null);
   const cameraEpoch = useRef(0);
@@ -376,6 +480,20 @@ export function EventScanner({
   });
   const expiryWriteGuard = expiryGuard.guard;
   const [settlementWriteGuard] = useState(() => session.writeGuard());
+  const offlineFailure = useRef(0);
+  const offlineWarning = "Saved online. Stay online and prepare again before scanning offline.";
+  async function mirrorAttendance(
+    attendance: Parameters<typeof confirmAttendance>[2],
+    state: "recorded" | "undone",
+  ) {
+    try {
+      await confirmAttendance(actor, event.code, attendance, state, settlementWriteGuard);
+    } catch {
+      // The server has already confirmed this action. A local write failure
+      // must never enqueue it again or let a stale roster take over.
+      if (session.isCurrent()) offlineFailure.current++;
+    }
+  }
   const denied = useRef(false);
   const canUseRoster = () => live.current && rosterWriteGuard.canWrite();
   const verifySession = () => session.verify().then((current) => current && canUseRoster());
@@ -567,6 +685,13 @@ export function EventScanner({
       applyScopeState(scope);
       return scope;
     } catch {
+      if (
+        live.current &&
+        session.isCurrent() &&
+        scopeEpoch.current === epoch &&
+        seq > scopeAppliedSeq.current
+      )
+        setQueueCounts(null);
       return null;
     }
   }, [actor, applyScopeState, event.code, session, settlementWriteGuard]);
@@ -605,6 +730,7 @@ export function EventScanner({
     if (stream instanceof MediaStream) stream.getTracks().forEach((t) => t.stop());
     if (video.current) video.current.srcObject = null;
     setCamera(false);
+    setResumeRequired(false);
   }, []);
   const denyAccess = useCallback(() => {
     const wasDenied = denied.current;
@@ -693,11 +819,12 @@ export function EventScanner({
         if (!navigator.onLine || !canUseRoster() || !(await verifySession())) break;
         attempted += 1;
         try {
-          await request(endpoint, {
+          const result = await request<{ ok: boolean }>(endpoint, {
             action: "clear-device",
             code: event.code,
             deviceId: release.deviceId,
           });
+          if (result?.ok !== true) throw new Error("Device release was not confirmed.");
         } catch (e) {
           if (isAuthDenial(e)) {
             if (live.current && (await session.verify())) {
@@ -764,9 +891,19 @@ export function EventScanner({
     }
   }
   async function sync(options?: { manual?: boolean }) {
-    if (syncing.current || !canUseRoster()) return;
+    if (!canUseRoster()) return;
+    if (syncing.current) {
+      if (options?.manual) setNotice("Sync is already in progress.");
+      return;
+    }
     if (!navigator.onLine) {
-      await reconcileScope();
+      const scope = await reconcileScope();
+      if (options?.manual && canUseRoster())
+        setNotice(
+          scope
+            ? "Reconnect to sync. Keep this scanner open."
+            : "Could not check saved scans. Reopen this scanner before clearing data.",
+        );
       return;
     }
     if (!options?.manual && Date.now() < retryAt.current) {
@@ -819,10 +956,18 @@ export function EventScanner({
           if (options?.manual && live.current && session.isCurrent() && !denied.current) {
             setNotice("Cleared offline list released on the server.");
           }
+        } else if (options?.manual && canUseRoster()) {
+          setNotice((current) =>
+            typeof current === "string" && current.startsWith("Synced:")
+              ? current
+              : all.length
+                ? "No scans waiting to upload. Check the scans marked for review."
+                : "No scans waiting to upload.",
+          );
         }
         return;
       }
-      const data = await request<{ acks: SyncAck[] }>(endpoint, {
+      const data = await request<{ acks: unknown }>(endpoint, {
         action: "sync",
         code: event.code,
         attempts: batch.map(({ actor: _actor, code: _code, ack: _ack, ...attempt }) => {
@@ -833,13 +978,19 @@ export function EventScanner({
         }),
       });
       if (!session.isCurrent()) return;
+      if (!matchesBatch(data?.acks, batch)) throw new Error("Incomplete sync response.");
       await acknowledge(actor, event.code, data.acks, settlementWriteGuard);
       retry.current = 0;
       retryAt.current = 0;
       if (!live.current || !session.isCurrent()) return;
       await reconcileScope();
-      if (live.current && session.isCurrent() && !denied.current)
+      if (live.current && session.isCurrent() && !denied.current) {
+        if (data.acks.some((ack) => ack.status === "accepted")) {
+          countRevision.current++;
+          setCountsStale(true);
+        }
         setNotice(scannerSyncStatus(data.acks));
+      }
     } catch (e) {
       if (isAuthDenial(e)) {
         if (!live.current || !(await session.verify())) return;
@@ -909,6 +1060,15 @@ export function EventScanner({
           if (active && !current) invalidate();
           return;
         }
+        // Choose once after hydration. Neither a later clock tick nor a revision
+        // that removes the selection may silently move a running scanner.
+        const mountedAt = Date.now();
+        setScheduleTime(mountedAt);
+        const open = scheduledSessions(event, mountedAt);
+        if (!selection.current && eventRevision.current === event.revision && open.length === 1) {
+          selection.current = open[0]!.id;
+          setSessionId(selection.current);
+        }
         const epoch = scopeEpoch.current;
         const seq = ++scopeReadSeq.current;
         const scope = await readOfflineScope(actor, event.code, settlementWriteGuard);
@@ -953,6 +1113,7 @@ export function EventScanner({
     const visibility = () => {
       if (document.hidden) stopCamera();
       else {
+        setScheduleTime(Date.now());
         checkGeneration();
         handleSnapshotExpiry();
         if (!signingOut.current) void reconcileScope();
@@ -979,6 +1140,7 @@ export function EventScanner({
     window.addEventListener("fte-attendance-signout-start", onSigningOut);
     window.addEventListener("fte-attendance-signout-cancel", cancelledSignOut);
     const timer = setInterval(() => {
+      setScheduleTime(Date.now());
       checkGeneration();
       handleSnapshotExpiry();
       if (!signingOut.current) {
@@ -1008,10 +1170,23 @@ export function EventScanner({
     async function poll() {
       try {
         if (navigator.onLine && !document.hidden && rosterWriteGuard.canWrite()) {
+          // A poll started before a batch was accepted cannot confirm the new total.
+          const revision = countRevision.current;
           const data = await request<{ counts: Record<string, number> }>(
             `${endpoint}?code=${event.code}&counts=1`,
           );
-          if (active && rosterWriteGuard.canWrite()) setCounts(data.counts);
+          if (
+            active &&
+            rosterWriteGuard.canWrite() &&
+            revision === countRevision.current &&
+            data?.counts &&
+            typeof data.counts === "object" &&
+            !Array.isArray(data.counts) &&
+            Object.values(data.counts).every((n) => Number.isSafeInteger(n) && n >= 0)
+          ) {
+            setCounts(data.counts);
+            setCountsStale(false);
+          }
         }
       } catch (e) {
         if (isAuthDenial(e)) {
@@ -1037,6 +1212,7 @@ export function EventScanner({
     registrationId?: string,
   ) {
     if (!canUseRoster() || !(await verifySession())) return;
+    if (offlineFailure.current) throw new Error(offlineWarning);
     const s = snap.current;
     const expiresAtMs = s ? Date.parse(s.expiresAt) : Number.NaN;
     if (
@@ -1072,8 +1248,12 @@ export function EventScanner({
     );
     if (!registration) throw new Error("Not registered / revoked / wrong event in prepared list.");
     const session = s.sessions.find((s) => s.id === attemptSessionId);
-    const now = Date.now();
-    if (!session || now < Date.parse(session.opensAt) || now >= Date.parse(session.closesAt))
+    // A gateway timeout may have crossed the close boundary after the pass was scanned.
+    const captured = Date.parse(capturedAt);
+    if (
+      !session ||
+      !(captured >= Date.parse(session.opensAt) && captured < Date.parse(session.closesAt))
+    )
       throw new Error("Session is closed. Use a reasoned manual correction.");
     if (!snapshotStillValid()) {
       if (Date.now() >= expiresAtMs) handleSnapshotExpiry();
@@ -1122,14 +1302,31 @@ export function EventScanner({
       hint:
         saved === "recorded"
           ? "This student is in the last synced list."
-          : "Reconnect to sync this scan.",
+          : navigator.onLine
+            ? "Waiting for sync. Attendance is not confirmed yet."
+            : "Reconnect to sync this scan.",
       ...(student ? { student } : {}),
     });
     const validBeforePending = snapshotStillValid();
     if (!validBeforePending && Date.now() >= expiresAtMs) handleSnapshotExpiry();
     setResult(offlineResult(validBeforePending ? registration.student : undefined));
-    await refreshPending().catch(() => {});
+    const refreshed = await refreshPending().catch(() => null);
+    if (!refreshed && canUseRoster()) setQueueCounts(null);
     if (!validBeforePending || !canUseRoster() || !(await verifySession())) return undefined;
+    if (
+      saved === "queued" &&
+      refreshed?.some(
+        (row) =>
+          row.sessionId === attemptSessionId && row.registrationId === registration.id && row.ack,
+      )
+    ) {
+      setResult({
+        kind: "error",
+        message: "This scan needs review.",
+        hint: "Ask the event lead to check this scan before recording a correction.",
+      });
+      return;
+    }
     if (!snapshotStillValid()) {
       if (Date.now() >= expiresAtMs) handleSnapshotExpiry();
       setResult((current) =>
@@ -1143,10 +1340,11 @@ export function EventScanner({
       );
       return undefined;
     }
-    return registration.student;
+    return registration;
   }
   async function scan(token?: string, registrationId?: string) {
     if (inFlight.current || !canUseRoster()) return;
+    const capturedAt = new Date().toISOString();
     inFlight.current = true;
     let busyActive = false;
     let outcome: FeedbackKind | null = null;
@@ -1190,10 +1388,14 @@ export function EventScanner({
         }
         let ack = recentScanAck(scanAck.current, token, selection.current, now);
         if (ack && ack.scopeDeviceId) {
+          const replay = ack.registrationId
+            ? { sessionId: ack.sessionId, registrationId: ack.registrationId }
+            : undefined;
           const durable = await readOfflineScope(
             actor,
             event.code,
             typeof session.writeGuard === "function" ? session.writeGuard() : undefined,
+            replay,
           ).catch(() => null);
           if (!canUseRoster() || !(await verifySession())) return;
           const postNow = Date.now();
@@ -1213,6 +1415,30 @@ export function EventScanner({
             ack = undefined;
           } else {
             ack = recentScanAck(scanAck.current, token, selection.current, postNow);
+            const queued = durable.attempts.find(
+              (a) =>
+                a.sessionId === selection.current && a.registrationId === replay?.registrationId,
+            );
+            if (ack && queued) {
+              setResult({
+                kind: queued.ack ? "error" : "pending",
+                message: queued.ack ? "This scan needs review." : "Already scanned just now",
+                hint: queued.ack
+                  ? "Ask the event lead to check this scan before recording a correction."
+                  : "Waiting for sync. Attendance is not confirmed yet.",
+                student: ack.student,
+              });
+              return;
+            }
+            if (ack && (!replay || !durable.replayRecorded)) {
+              applyScopeState(durable);
+              setResult({
+                kind: "error",
+                message: "Attendance is not confirmed.",
+                hint: "Ask the event lead to check attendance before scanning again.",
+              });
+              return;
+            }
           }
         }
         if (ack) {
@@ -1233,12 +1459,16 @@ export function EventScanner({
       setBusy(true);
       setFindOpen(false);
       const attemptId = crypto.randomUUID();
-      const capturedAt = new Date().toISOString();
       outcome = "error";
       const attemptSessionId = selection.current;
       const acknowledge = (
         student?: Registration["student"],
-        offlineScope?: { expiresAt: number; scopeDeviceId?: string; preparedAt?: string },
+        offlineScope?: {
+          registrationId: string;
+          expiresAt: number;
+          scopeDeviceId?: string;
+          preparedAt?: string;
+        },
       ) => {
         if (!canUseRoster()) return;
         if (offlineScope) {
@@ -1264,6 +1494,7 @@ export function EventScanner({
             student,
             ...(offlineScope
               ? {
+                  registrationId: offlineScope.registrationId,
                   expiresAt: offlineScope.expiresAt,
                   scopeDeviceId: offlineScope.scopeDeviceId,
                   preparedAt: offlineScope.preparedAt,
@@ -1273,7 +1504,7 @@ export function EventScanner({
       };
       const runOffline = async () => {
         const beforeSnap = snap.current;
-        const student = await offline(
+        const registration = await offline(
           attemptId,
           capturedAt,
           attemptSessionId,
@@ -1281,14 +1512,15 @@ export function EventScanner({
           registrationId,
         );
         if (!canUseRoster()) return;
-        if (student) {
+        if (registration) {
           const afterSnap = snap.current;
           if (
             beforeSnap &&
             afterSnap === beforeSnap &&
             Date.now() < Date.parse(afterSnap.expiresAt)
           ) {
-            acknowledge(student, {
+            acknowledge(registration.student, {
+              registrationId: registration.id,
               expiresAt: Date.parse(afterSnap.expiresAt),
               scopeDeviceId: afterSnap.deviceId,
               preparedAt: afterSnap.preparedAt,
@@ -1297,13 +1529,14 @@ export function EventScanner({
             scanAck.current = undefined;
           }
         }
-        outcome = student ? "pending" : null;
+        outcome = registration ? "pending" : null;
       };
       try {
         if (!navigator.onLine) {
           await runOffline();
           return;
         }
+        const deviceId = snap.current?.deviceId;
         const data = await request<ScanResult>(endpoint, {
           action: "scan",
           code: event.code,
@@ -1311,7 +1544,16 @@ export function EventScanner({
           attemptId,
           ...(token ? { token } : { registrationId }),
         });
+        const until = Date.now() + 10000;
+        const attendance = {
+          eventId: data.record.eventId,
+          sessionId: data.record.sessionId,
+          studentId: data.record.student.studentId,
+          deviceId,
+        };
+        await mirrorAttendance(attendance, "recorded");
         if (!canUseRoster() || !(await verifySession())) return;
+        if (offlineFailure.current) setNotice(offlineWarning);
         acknowledge(data.record.student);
         outcome = data.duplicate ? "duplicate" : "recorded";
         setResult({
@@ -1326,7 +1568,8 @@ export function EventScanner({
         if (!data.duplicate)
           setLastUndo({
             recordId: data.record.id,
-            until: Date.now() + 10000,
+            attendance,
+            until,
             name: data.record.student.name ?? data.record.student.studentId,
           });
         if (!data.duplicate)
@@ -1347,7 +1590,10 @@ export function EventScanner({
         }
         if (!canUseRoster() || !(await verifySession())) return;
         let failure = e;
-        if (e instanceof TransportError) {
+        if (
+          e instanceof TransportError ||
+          (e instanceof RequestError && [502, 503, 504].includes(e.status))
+        ) {
           try {
             await runOffline();
             return;
@@ -1377,7 +1623,8 @@ export function EventScanner({
     }
   }
   async function startCamera() {
-    if (starting.current || scanner.current || !canUseRoster()) return;
+    if (mode !== "door") return;
+    if (!selection.current || starting.current || scanner.current || !canUseRoster()) return;
     const epoch = cameraEpoch.current;
     const isCurrent = () => canUseRoster() && cameraEpoch.current === epoch;
     starting.current = true;
@@ -1387,12 +1634,18 @@ export function EventScanner({
       if (!(await verifySession())) return;
       const { default: Scanner } = await import("qr-scanner");
       if (!isCurrent() || !(await verifySession()) || !video.current) return;
-      const instance = new Scanner(video.current, (r) => void scan(r.data), {
-        preferredCamera: "environment",
-        maxScansPerSecond: 10,
-        returnDetailedScanResult: true,
-        highlightScanRegion: true,
-      });
+      const instance = new Scanner(
+        video.current,
+        (r) => {
+          if (isCurrent()) return scanFrame.current?.(r.data);
+        },
+        {
+          preferredCamera: "environment",
+          maxScansPerSecond: 10,
+          returnDetailedScanResult: true,
+          highlightScanRegion: true,
+        },
+      );
       scanner.current = instance;
       await instance.start();
       if (!isCurrent() || !(await verifySession()) || scanner.current !== instance) {
@@ -1416,12 +1669,14 @@ export function EventScanner({
     if (clearing.current) return;
     clearing.current = true;
     setClearingBusy(true);
+    let cleared = false;
     try {
       if (!canUseRoster() || !(await verifySession())) {
         if (live.current) setDiscardPrompt(null);
         return;
       }
       await clearOffline(actor, event.code, confirmedDiscard, rosterWriteGuard);
+      cleared = true;
       if (!canUseRoster()) {
         if (live.current) setDiscardPrompt(null);
         return;
@@ -1429,6 +1684,9 @@ export function EventScanner({
       bumpScopeEpoch();
       setTrackedSnapshotExpiry();
       setDiscardPrompt(null);
+      setQueueCounts(null);
+      setPending([]);
+      setResolving(null);
       pendingSnapshotExpiry.current = false;
       snap.current = undefined;
       scanAck.current = undefined;
@@ -1495,17 +1753,19 @@ export function EventScanner({
       } else if (remaining.length > 0) {
         setNotice(
           attemptedOnlineDrain
-            ? "Offline data cleared locally, but the server could not release this device yet. Keep this page online or clear again later so the absentee list stops waiting for this phone."
-            : "Offline data cleared. Reconnect and clear again so the absentee list stops waiting for this phone.",
+            ? "Offline data cleared locally. Keep this page online or use Sync now to finish releasing the device."
+            : "Offline data cleared. Use Sync now when online to finish releasing the device. Reconnect and clear again only if you also want to remove newer data.",
         );
       } else if (attemptedOnlineDrain && !finalScope) {
-        setNotice(
-          "Offline data was cleared, but current local status could not be re-checked. Reopen or check pending scans before leaving this device.",
-        );
+        setNotice(clearReadError);
       } else {
         setNotice("Offline data cleared from this phone.");
       }
     } catch (e) {
+      if (cleared) {
+        if (canUseRoster()) setNotice(clearReadError);
+        return;
+      }
       if (e instanceof PendingOfflineEvidenceError && canUseRoster()) {
         await reconcileScope().catch(() => {});
         if (canUseRoster()) {
@@ -1609,8 +1869,11 @@ export function EventScanner({
     }
   }
   async function prepareOffline() {
+    if (prepareInFlight.current || !canUseRoster()) return;
+    const failureAtStart = offlineFailure.current;
     setMoreOpen(false);
-    if (!canUseRoster() || !(await verifySession())) return;
+    prepareInFlight.current = true;
+    setPreparing(true);
     const drainStalePrepare = async (): Promise<boolean> => {
       await reconcileScope();
       if (navigator.onLine && canUseRoster()) {
@@ -1695,6 +1958,7 @@ export function EventScanner({
       return { authHandled: false, capacityFull: false, compensated: true };
     };
     try {
+      if (!(await verifySession())) return;
       if (navigator.onLine && pendingReleasesRef.current.length > 0) {
         const preDrain = await drainPendingReleases({ waitIfBusy: true });
         if (!live.current || !(await session.verify())) return;
@@ -1704,9 +1968,9 @@ export function EventScanner({
         }
         if (!canUseRoster()) return;
       }
-      let scopeToken: string;
+      let preparation: Awaited<ReturnType<typeof reserveOfflinePreparation>>;
       try {
-        scopeToken = await reserveOfflineScope(actor, event.code, rosterWriteGuard);
+        preparation = await reserveOfflinePreparation(actor, event.code, rosterWriteGuard);
       } catch (reserveError) {
         if (reserveError instanceof OfflineReleaseQueueFullError && navigator.onLine) {
           const drained = await drainPendingReleases({ waitIfBusy: true });
@@ -1717,7 +1981,7 @@ export function EventScanner({
           }
           if (!canUseRoster()) return;
           if (drained && drained.confirmed > 0) {
-            scopeToken = await reserveOfflineScope(actor, event.code, rosterWriteGuard);
+            preparation = await reserveOfflinePreparation(actor, event.code, rosterWriteGuard);
           } else {
             throw reserveError;
           }
@@ -1726,6 +1990,7 @@ export function EventScanner({
         }
       }
       if (!canUseRoster() || !(await verifySession())) return;
+      const scopeToken = preparation.deviceId;
       let s: OfflineSnapshot;
       try {
         s = await request<OfflineSnapshot>(endpoint, {
@@ -1754,7 +2019,7 @@ export function EventScanner({
         return;
       }
       try {
-        await saveSnapshot(s, rosterWriteGuard, scopeToken);
+        await saveSnapshot(s, rosterWriteGuard, preparation);
       } catch (saveError) {
         if (saveError instanceof StaleOfflineScopeError) {
           if (await drainStalePrepare()) return;
@@ -1828,6 +2093,11 @@ export function EventScanner({
         if (isExpiredAt(restored.expiresAt)) handleSnapshotExpiry();
         return;
       }
+      if (failureAtStart !== offlineFailure.current) {
+        setNotice(offlineWarning);
+        return;
+      }
+      offlineFailure.current = 0;
       setNotice(
         "Offline list saved until " +
           new Date(restored.expiresAt).toLocaleString("en-PH") +
@@ -1846,20 +2116,24 @@ export function EventScanner({
         return;
       }
       if (canUseRoster()) setNotice(e as Error);
+    } finally {
+      prepareInFlight.current = false;
+      if (live.current) setPreparing(false);
     }
   }
   async function recordWalkin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (walkinBusy || !canUseRoster()) return;
+    if (walkinInFlight.current || !canUseRoster()) return;
     const data = new FormData(e.currentTarget);
     if (data.get("idChecked") !== "on") {
       setWalkinError("Check the student's physical school ID first.");
       return;
     }
+    walkinInFlight.current = true;
     setWalkinBusy(true);
     setWalkinError("");
     try {
-      if (!(await verifySession())) return;
+      if (!(await verifySession()) || !selection.current || selection.current !== sessionId) return;
       const result = await request<ScanResult>(endpoint, {
         action: "walkin",
         code: event.code,
@@ -1897,13 +2171,17 @@ export function EventScanner({
         return;
       }
       if (!canUseRoster() || !(await verifySession())) return;
+      const message = (error as Error).message;
       setWalkinError(
-        /roster/i.test((error as Error).message)
+        /roster/i.test(message)
           ? "Not on this event's list. Check the ID or ask the event lead."
-          : (error as Error).message,
+          : /outside the session window|session is closed|session is now closed/i.test(message)
+            ? `${sessionTitle} is closed. Switch session or ask the event lead for a correction.`
+            : message,
       );
       giveFeedback("error", feedbackRef.current);
     } finally {
+      walkinInFlight.current = false;
       if (live.current) setWalkinBusy(false);
     }
   }
@@ -1931,9 +2209,61 @@ export function EventScanner({
       </div>
     );
 
+  const advice = sessionAdvice(event, sessionId, scheduleTime);
   const nextSessionTitle = event.sessions.find((s) => s.id === pendingSession)?.title;
-  const pendingCount = queueCounts.pending;
-  const reviewCount = queueCounts.review;
+  const switchAdvice = pendingSession ? sessionAdvice(event, pendingSession, scheduleTime) : "";
+  const openSessions = scheduleTime === null ? [] : scheduledSessions(event, scheduleTime);
+  const alternative =
+    selectedSession && advice && openSessions.length === 1 ? openSessions[0] : undefined;
+  const reviewSwitch = alternative && (
+    <Button
+      className="ea-review-switch"
+      disabled={busy || walkinBusy || undoBusy || accessDenied}
+      aria-haspopup="dialog"
+      onClick={() => {
+        if (inFlight.current || walkinInFlight.current || denied.current) return;
+        setPendingSession(alternative.id);
+      }}
+    >
+      Review switch to {alternative.title}
+    </Button>
+  );
+  const switchDialog: Omit<DialogProps, "children"> = {
+    open: !!pendingSession,
+    onOpenChange: (open) => {
+      if (!open) setPendingSession("");
+    },
+    title: `Switch to ${nextSessionTitle ?? "this session"}?`,
+    description: `${switchAdvice || `Scans after this count for ${nextSessionTitle ?? "the new session"}.`} ${camera ? "Remove the current pass before you resume scanning." : "Check that your line is for that session."}`,
+    initialFocus: "cancel",
+    footer: (
+      <>
+        <Button data-dialog-cancel="" onClick={() => setPendingSession("")}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!nextSessionTitle || busy || walkinBusy}
+          onClick={() => {
+            if (inFlight.current || walkinInFlight.current || !nextSessionTitle) return;
+            setResumeRequired(Boolean(scanner.current || starting.current));
+            selection.current = pendingSession;
+            setSessionId(pendingSession);
+            setWalkinError("");
+            setResult(null);
+            setLastUndo(null);
+            scanAck.current = undefined;
+            failedScan.current = undefined;
+            setPendingSession("");
+          }}
+        >
+          Switch to {nextSessionTitle ?? "session"}
+        </Button>
+      </>
+    ),
+  };
+  const pendingCount = queueCounts?.pending;
+  const reviewCount = queueCounts?.review;
   const offlineReady = Boolean(
     snapshot &&
     snapshot.actor === actor &&
@@ -1947,14 +2277,17 @@ export function EventScanner({
   const queueStatus = (
     <div className="ea-scanner-queue" aria-live="polite">
       <p className="ea-scanner-pending">
-        Saved on this phone: {pendingCount} · Needs review: {reviewCount}
+        {queueCounts
+          ? `Saved on this phone: ${pendingCount} · Needs review: ${reviewCount}`
+          : "Saved scan counts unavailable. Check again before clearing data."}
       </p>
+      {preparing && <p>Preparing offline list…</p>}
       {!online && camera && <p className="ea-scanner-offline">{offlineNote}</p>}
-      {reviewCount > 0 && <p>Ask the event lead to review flagged scans.</p>}
+      {!!reviewCount && <p>Ask the event lead to review flagged scans.</p>}
       {pendingReleaseCount > 0 && (
         <p className="ea-scanner-release-pending">
           {online
-            ? "Cleared offline list is still waiting for server release. Stay online or use Clear offline data again."
+            ? "Cleared offline list is still waiting for server release. Stay online or use Sync now."
             : "Cleared offline list will finish releasing on the server when you reconnect."}
         </p>
       )}
@@ -1973,8 +2306,9 @@ export function EventScanner({
         </span>
         <SelectField
           label="Scanner session"
+          aria-describedby="ea-session-summary"
           value={sessionId}
-          disabled={busy || accessDenied}
+          disabled={scheduleTime === null || busy || walkinBusy || accessDenied}
           onChange={(e) => {
             if (inFlight.current || denied.current) return;
             setPendingSession(e.target.value);
@@ -1987,16 +2321,30 @@ export function EventScanner({
             </option>
           ))}
         </SelectField>
-        <p className="ea-scanner-session">
-          {camera ? "Scanning" : "Session:"} <strong>{sessionTitle}</strong>
-          {(() => {
-            const closes = event.sessions.find((s) => s.id === sessionId)?.closesAt;
-            return closes
-              ? ` · closes ${new Date(closes).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}`
-              : "";
-          })()}{" "}
-          · {counts[sessionId] ?? 0} recorded
+        <p
+          id="ea-session-summary"
+          className="ea-scanner-session"
+          ref={sessionSummary}
+          tabIndex={-1}
+        >
+          {camera ? (cameraPaused ? "Scanning paused ·" : "Scanning") : "Session:"}{" "}
+          <strong>{sessionTitle}</strong>
+          {selectedSession && (
+            <>
+              {!advice &&
+                scheduleTime !== null &&
+                ` · closes ${formatManila(selectedSession.closesAt)}`}
+              {" · "}
+              {countsStale ? (
+                <span role="status">Count may be out of date</span>
+              ) : (
+                `${counts[sessionId] ?? 0} recorded`
+              )}
+            </>
+          )}
+          {advice && <span aria-live="polite"> · {advice}</span>}
         </p>
+        {mode === "door" && !findOpen && reviewSwitch}
         {camera && <span className="ea-camera-on">Camera on</span>}
         <RadioGroupField
           id="ea-scanner-station"
@@ -2010,6 +2358,11 @@ export function EventScanner({
           ]}
           onChange={(e) => {
             const next = e.target.value as "door" | "desk";
+            if (next === "desk") {
+              scanFrame.current = null;
+              stopCamera();
+              setCameraError("");
+            }
             setMode(next);
             setWalkin(false);
             setWalkinError("");
@@ -2043,13 +2396,15 @@ export function EventScanner({
               </div>
             )}
             <div className="ea-admin-actions">
-              <Button
-                variant={cameraError || (!online && !offlineReady) ? "secondary" : "primary"}
-                onClick={startCamera}
-                disabled={busy || accessDenied}
-              >
-                {cameraError ? "Retry camera" : "Start camera"}
-              </Button>
+              {mode === "door" && (
+                <Button
+                  variant={cameraError || (!online && !offlineReady) ? "secondary" : "primary"}
+                  onClick={startCamera}
+                  disabled={!sessionId || busy || accessDenied}
+                >
+                  {cameraError ? "Retry camera" : "Start camera"}
+                </Button>
+              )}
               <Button
                 variant={cameraError ? "primary" : "secondary"}
                 onClick={findStudent}
@@ -2068,11 +2423,12 @@ export function EventScanner({
         )}
         {!result && camera && (
           <p className="ea-scan-ready" aria-hidden="true">
-            Ready for next pass
+            {cameraPaused ? "Scanning paused" : advice || "Ready for next pass"}
           </p>
         )}
         {result && (
           <section
+            ref={resultPanel}
             className={`ea-scan-result ea-scan-${result.kind}`}
             role={result.kind === "error" ? "alert" : "status"}
           >
@@ -2098,32 +2454,62 @@ export function EventScanner({
         )}
       </div>
       {!camera && queueStatus}
+      {camera && resumeRequired && (
+        <p id="ea-resume-frame-check" className="ea-hint">
+          Remove the previous pass from the camera view. Choose Resume scanning to confirm the frame
+          is clear, then present the next pass.
+        </p>
+      )}
       <div className="ea-admin-actions ea-scanner-quick">
+        {camera && resumeRequired && (
+          <Button
+            variant="primary"
+            aria-describedby="ea-resume-frame-check"
+            onClick={() => setResumeRequired(false)}
+          >
+            Resume scanning
+          </Button>
+        )}
         <Button onClick={() => setMoreOpen(true)} aria-haspopup="dialog">
           More
         </Button>
         {lastUndo && (
           <Button
             className="ea-scanner-undo"
+            disabled={undoBusy || busy || walkinBusy}
             onClick={async () => {
-              if (!canUseRoster() || !(await verifySession())) return;
+              if (
+                undoInFlight.current ||
+                inFlight.current ||
+                !canUseRoster() ||
+                Date.now() >= lastUndo.until
+              )
+                return;
+              undoInFlight.current = true;
+              setUndoBusy(true);
               const target = lastUndo;
               try {
-                await request(endpoint, {
+                if (!(await verifySession())) return;
+                const reply = await request<{ ok: boolean }>(endpoint, {
                   action: "undo",
                   code: event.code,
                   recordId: target.recordId,
                 });
+                if (reply?.ok !== true)
+                  throw new Error("Undo was not confirmed. Check attendance before retrying.");
+                await mirrorAttendance(target.attendance, "undone");
                 if (!canUseRoster() || !(await verifySession())) return;
+                setCounts((c) => ({ ...c, [sessionId]: Math.max(0, (c[sessionId] ?? 1) - 1) }));
+                if (selection.current !== sessionId) return;
                 scanAck.current = undefined;
                 failedScan.current = undefined;
-                setLastUndo(null);
+                setNotice(offlineFailure.current ? offlineWarning : "");
+                setLastUndo((latest) => (latest === target ? null : latest));
                 setResult({
                   kind: "pending",
                   message: `Undone: ${target.name}`,
                   hint: "The undo is saved in the history.",
                 });
-                setCounts((c) => ({ ...c, [sessionId]: Math.max(0, (c[sessionId] ?? 1) - 1) }));
               } catch (e) {
                 if (isAuthDenial(e)) {
                   if (live.current && (await session.verify())) {
@@ -2132,7 +2518,15 @@ export function EventScanner({
                   }
                   return;
                 }
-                if (canUseRoster()) setNotice(e as Error);
+                if (canUseRoster())
+                  setNotice(
+                    e instanceof TransportError
+                      ? "Undo was not confirmed. Check attendance before retrying."
+                      : (e as Error),
+                  );
+              } finally {
+                undoInFlight.current = false;
+                if (live.current) setUndoBusy(false);
               }
             }}
           >
@@ -2190,7 +2584,9 @@ export function EventScanner({
           >
             Stop camera
           </Button>
-          <Button onClick={() => void prepareOffline()}>Prepare offline</Button>
+          <Button disabled={preparing || accessDenied} onClick={() => void prepareOffline()}>
+            Prepare offline
+          </Button>
           <Button
             onClick={() => {
               setMoreOpen(false);
@@ -2213,6 +2609,7 @@ export function EventScanner({
         </div>
       </Sheet>
       <FindHost
+        switchDialog={switchDialog}
         desk={mode === "desk"}
         open={findOpen}
         onOpenChange={(open) => {
@@ -2222,6 +2619,12 @@ export function EventScanner({
         }}
       >
         <div className="ea-find">
+          <p id="ea-lookup-session" aria-live="polite">
+            Session: <strong>{sessionTitle}</strong>
+            {advice &&
+              ` · ${advice}${mode === "door" && !alternative ? " Close Find student to change sessions." : ""}`}
+          </p>
+          {reviewSwitch}
           <form className="ea-admin-form" onSubmit={search}>
             <TextField
               id="ea-student-search"
@@ -2231,12 +2634,23 @@ export function EventScanner({
               required
               maxLength={120}
               onChange={(e) => {
-                if (!denied.current) setQuery(e.target.value);
+                if (denied.current) return;
+                searchSeq.current += 1;
+                setQuery(e.target.value);
+                setMatches([]);
+                setLookupStatus("");
+                setWalkin(false);
+                setWalkinError("");
               }}
             />
             <Button type="submit" disabled={searching || walkinBusy || accessDenied}>
               Search registrations
             </Button>
+            {mode === "desk" && (
+              <p className="ea-hint">
+                To scan a QR pass, switch to Door scanning and start the camera.
+              </p>
+            )}
           </form>
           <p role="status">
             {lookupStatus === "complete"
@@ -2251,7 +2665,11 @@ export function EventScanner({
                 <span>
                   {r.student.studentId} · {r.student.name} · {r.student.program}
                 </span>
-                <Button disabled={busy || accessDenied} onClick={() => void scan(undefined, r.id)}>
+                <Button
+                  aria-describedby="ea-lookup-session"
+                  disabled={!sessionId || busy || undoBusy || walkinBusy || accessDenied}
+                  onClick={() => void scan(undefined, r.id)}
+                >
                   Record {r.student.studentId}
                 </Button>
               </div>
@@ -2262,7 +2680,8 @@ export function EventScanner({
                 setWalkin(true);
                 setWalkinError("");
               }}
-              disabled={!online || accessDenied}
+              aria-describedby="ea-lookup-session"
+              disabled={!sessionId || !online || accessDenied}
             >
               {matches.length ? "Not in this list? Record a walk-in" : "Record walk-in"}
             </Button>
@@ -2273,6 +2692,7 @@ export function EventScanner({
           {walkin && (
             <form className="ea-admin-form ea-walkin" onSubmit={recordWalkin}>
               <h3>Record a walk-in for {sessionTitle}</h3>
+              {advice && <p>{advice}</p>}
               <p>
                 For students with no pass, for example no phone or a dead battery. Walk-ins are
                 marked as lower assurance in reports.
@@ -2300,45 +2720,18 @@ export function EventScanner({
                   {walkinError}
                 </p>
               )}
-              <PendingButton type="submit" pending={walkinBusy} pendingLabel="Recording">
+              <PendingButton
+                type="submit"
+                disabled={!sessionId || !online || accessDenied || busy || undoBusy}
+                pending={walkinBusy}
+                pendingLabel="Recording"
+              >
                 Record walk-in for {sessionTitle}
               </PendingButton>
             </form>
           )}
         </div>
       </FindHost>
-      <Dialog
-        open={!!pendingSession}
-        onOpenChange={(open) => {
-          if (!open) setPendingSession("");
-        }}
-        title={`Switch to ${nextSessionTitle ?? "this session"}?`}
-        description={`Scans after this count for ${nextSessionTitle ?? "the new session"}. Check that your line is for that session.`}
-        initialFocus="cancel"
-        footer={
-          <>
-            <Button data-dialog-cancel="" onClick={() => setPendingSession("")}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                selection.current = pendingSession;
-                setSessionId(pendingSession);
-                setResult(null);
-                setLastUndo(null);
-                scanAck.current = undefined;
-                failedScan.current = undefined;
-                setPendingSession("");
-              }}
-            >
-              Switch to {nextSessionTitle ?? "session"}
-            </Button>
-          </>
-        }
-      >
-        {null}
-      </Dialog>
       {!accessDenied && (
         <ConfirmDialog
           open={!!discardPrompt}
@@ -2352,7 +2745,7 @@ export function EventScanner({
           description={
             discardPrompt?.renewed
               ? "New unsynced or needs-review scans were saved on this phone before clearing finished. Cancel to sync first, or discard all remaining scans from this phone for good."
-              : `${discardPrompt?.error.message ?? ""} Discarding removes them from this phone for good.`
+              : `${queueCounts ? `${queueCounts.pending} waiting to upload · ${queueCounts.review} needing review. ` : ""}${discardPrompt?.error.message ?? ""} Discarding removes them from this phone for good.`
           }
           confirmLabel="Discard and clear"
           busy={clearingBusy}
@@ -2398,14 +2791,19 @@ export function EventScanner({
               };
             }
             try {
-              await request(endpoint, {
+              const reply = await request<{ ok: boolean }>(endpoint, {
                 action: "reconcile",
                 code: event.code,
                 attempt: target,
                 reason,
               });
               if (!session.isCurrent()) return;
+              if (reply?.ok !== true)
+                throw new Error(
+                  "Resolution was not confirmed. The scan is still saved for review.",
+                );
               await resolveAttempt(actor, event.code, target.attemptId, settlementWriteGuard);
+              scanAck.current = undefined;
               if (!live.current || !session.isCurrent()) return;
               await reconcileScope();
               if (!live.current || !session.isCurrent()) return;

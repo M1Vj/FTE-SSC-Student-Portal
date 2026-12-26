@@ -18,16 +18,14 @@ import Link from "./intent-link";
 import { ActionArrow } from "./action-arrow";
 import { ProjectImage } from "@/design-system/project-image";
 import type { AcademicTerm } from "@/domain/public-board";
-import type {
-  PublicProjectCard as TermProjectPublication,
-  PublicPublication as TermPublication,
-} from "@/domain/amount-masking";
+import type { PublicProjectCard } from "@/domain/amount-masking";
 import { PublicMoney } from "./public-money";
 import { usePublicCopy } from "@/components/public/public-copy";
 import { parseSdgGoalNumbers, SdgGoalIcon } from "./sdg-goal-icon";
-import { createProjectCarouselMotion } from "./project-carousel-motion";
+import { createProjectCarouselMotion, projectDragClickSuppressed } from "./project-carousel-motion";
 import "../../../styles/reference-projects-carousel.css";
 
+export type TermProjectPublication = PublicProjectCard & { coverSrc?: string };
 type Filter = "All" | TermProjectPublication["status"];
 const filters: readonly Filter[] = ["All", "Completed", "Ongoing", "Proposed"];
 export function carouselProjects(
@@ -121,7 +119,7 @@ export function infiniteCarouselSlots<T>(items: readonly T[]) {
 type ProjectCarouselCardProps = {
   project: TermProjectPublication;
   index: number;
-  term: Pick<AcademicTerm, "slug">;
+  term: Pick<AcademicTerm, "id" | "slug">;
   active: boolean;
   expanded: boolean;
   duplicate: boolean;
@@ -198,7 +196,7 @@ const ProjectCarouselCard = memo(function ProjectCarouselCard({
       {!sizing && (
         <div className="project-showcase-image card-image">
           <ProjectImage
-            slug={project.slug}
+            src={project.published && project.termId === term.id ? project.coverSrc : undefined}
             title={title}
             fill
             sizes="(max-width: 620px) 84vw, (max-width: 1200px) 55vw, 700px"
@@ -279,7 +277,7 @@ export function ReferenceProjectsCarousel({
   publication,
   term,
 }: {
-  publication: Pick<TermPublication, "projects">;
+  publication: { projects: readonly TermProjectPublication[] };
   term: AcademicTerm;
 }) {
   const settings = usePublicCopy();
@@ -292,10 +290,7 @@ export function ReferenceProjectsCarousel({
     [publication.projects, filter, query],
   );
   const windowKey = JSON.stringify([term.slug, visible.map((project) => project.id)]);
-  const resetIndex = Math.max(
-    0,
-    visible.findIndex((project) => project.id === resetSelection),
-  );
+  const resetIndex = carouselSelectionIndex(visible, resetSelection);
   const [step, setStep] = useState(0);
   const initialSlot = visible.length + resetIndex;
   const [previousWindow, setPreviousWindow] = useState(windowKey);
@@ -343,28 +338,31 @@ export function ReferenceProjectsCarousel({
     if (!rail) return;
     const wheel = (event: WheelEvent) => {
       const delta = carouselWheelDelta(event, window.innerWidth);
-      if (delta === null) return;
+      if (delta === null || visible.length < 2) return;
       event.preventDefault();
-      if (performance.now() - wheelTime.current < 180 || visible.length < 2) return;
+      if (performance.now() - wheelTime.current < 180) return;
       wheelTime.current = performance.now();
       move(Math.sign(delta));
     };
     rail.addEventListener("wheel", wheel, { passive: false });
     return () => rail.removeEventListener("wheel", wheel);
   }, [move, visible.length]);
+  function currentProjectId() {
+    return visible[projectModulo(motionRef.current?.step() ?? resetIndex, visible.length)]?.id;
+  }
   function selectFilter(value: Filter) {
-    setResetSelection(undefined);
+    if (value === filter) return;
+    setResetSelection(currentProjectId());
     setFilter(value);
     setDetailsOpen(false);
   }
   function changeQuery(value: string) {
-    setResetSelection(undefined);
+    setResetSelection(currentProjectId());
     setQuery(value);
     setDetailsOpen(false);
   }
   function resetFilters() {
-    const selectedProjectId =
-      visible[projectModulo(motionRef.current?.step() ?? resetIndex, visible.length)]?.id;
+    const selectedProjectId = currentProjectId();
     const resetState = carouselResetState(publication.projects, selectedProjectId);
     setResetSelection(selectedProjectId);
     setFilter(resetState.filter);
@@ -476,7 +474,16 @@ export function ReferenceProjectsCarousel({
       aria-labelledby="projects-heading"
       data-term={term.slug}
       onKeyDown={(event) => {
-        if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+        if (
+          visible.length < 2 ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          (event.target as HTMLElement).closest("input, textarea, select")
+        )
+          return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           move(event.key === "ArrowLeft" ? -1 : 1);
@@ -594,9 +601,12 @@ export function ReferenceProjectsCarousel({
           role="region"
           aria-roledescription="carousel"
           aria-label="Projects carousel"
+          aria-keyshortcuts={visible.length > 1 ? "ArrowLeft ArrowRight" : undefined}
           data-step={step}
           onPointerDown={(event) => {
-            if (event.button === 0)
+            // A new pointer sequence cannot be the release click from the last drag.
+            suppressClickRef.current = 0;
+            if (event.button === 0 && visible.length > 1)
               drag.current = {
                 id: event.pointerId,
                 x: event.clientX,
@@ -609,7 +619,10 @@ export function ReferenceProjectsCarousel({
           }}
           onDragStart={(event) => event.preventDefault()}
           onClickCapture={(event) => {
-            if (performance.now() < suppressClickRef.current) {
+            if (
+              projectDragClickSuppressed(event.detail, performance.now(), suppressClickRef.current)
+            ) {
+              suppressClickRef.current = 0;
               event.preventDefault();
               event.stopPropagation();
               return;

@@ -20,6 +20,7 @@ import {
   resendInvite,
   updateAdminAccess,
   OFFICER_SETUP_EXPIRED_MESSAGE,
+  OFFICER_SETUP_UNAVAILABLE_MESSAGE,
   type OfficerAccountPublic,
 } from "@/server/admin/admin-accounts";
 import { getAdminAccess } from "@/server/admin/permissions";
@@ -30,6 +31,12 @@ import {
   parseOfficerSections,
   parseReasonText,
 } from "@/server/admin/validation";
+
+function reviewedVersion(raw: string | undefined) {
+  if (!raw || !/^[1-9]\d{0,15}$/.test(raw)) return null;
+  const version = Number(raw);
+  return Number.isSafeInteger(version) ? version : null;
+}
 
 async function requireSuperAdminAction(): Promise<AdminResult<never> | null> {
   const access = await getAdminAccess();
@@ -81,7 +88,7 @@ export async function updateAdminAccessAction(
 ): Promise<AdminResult<OfficerAccountPublic>> {
   const denied = await requireSuperAdminAction();
   if (denied) return denied;
-  const fields = parseFormData(formData, ["id", "sections", "active", "reason"]);
+  const fields = parseFormData(formData, ["id", "sections", "active", "reason", "expectedVersion"]);
   if (!fields.ok) return fail("invalid_input", "Access input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id ?? "", 64);
   if (!id.ok) return fail("invalid_input", "Account ID is invalid.", id.fieldErrors);
@@ -110,10 +117,13 @@ export async function updateAdminAccessAction(
     fields.value.reason === undefined ? undefined : parseReasonText(fields.value.reason);
   if (reason && !reason.ok)
     return fail("invalid_input", "Access input is invalid.", reason.fieldErrors);
+  const expectedVersion = reviewedVersion(fields.value.expectedVersion);
+  if (!expectedVersion) return fail("conflict", "Reload and review this account before saving.");
   const guarded = await guardMutation("admin-access");
   if (!guarded.ok) return guarded;
   return updateAdminAccess(id.value, patch, {
     ...guarded.data,
+    expectedVersion,
     ...(reason?.ok ? { reason: reason.value } : {}),
   });
 }
@@ -128,13 +138,15 @@ export async function resendInviteAction(
 ): Promise<AdminResult<{ account: OfficerAccountPublic; setupUrl: string }>> {
   const denied = await requireSuperAdminAction();
   if (denied) return denied;
-  const fields = parseFormData(formData, ["id"]);
+  const fields = parseFormData(formData, ["id", "expectedVersion"]);
   if (!fields.ok) return fail("invalid_input", "Invite input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id ?? "", 64);
   if (!id.ok) return fail("invalid_input", "Account ID is invalid.", id.fieldErrors);
+  const expectedVersion = reviewedVersion(fields.value.expectedVersion);
+  if (!expectedVersion) return fail("conflict", "Reload and review this account before resending.");
   const guarded = await guardMutation("admin-access");
   if (!guarded.ok) return guarded;
-  return resendInvite(id.value, guarded.data);
+  return resendInvite(id.value, { ...guarded.data, expectedVersion });
 }
 
 /**
@@ -144,7 +156,20 @@ export async function resendInviteAction(
 export async function completeSetupAction(_previous: string, formData: FormData): Promise<string> {
   const fields = parseFormData(formData, ["token", "newPassword", "confirmPassword"]);
   if (!fields.ok) return "This link is invalid. Ask a council admin for a new one.";
+  const token = fields.value.token ?? "";
+  const password = fields.value.newPassword ?? "";
+  const confirm = fields.value.confirmPassword ?? "";
+  if (!token) return OFFICER_SETUP_EXPIRED_MESSAGE;
+  if (password !== confirm) return "The passwords do not match. Try again.";
+  // Per-domain gate applied BEFORE consuming the token, so a cross-origin
+  // setup POST can never burn a legitimate invite link.
   const requestHeaders = await headers();
+  const origin = requestHeaders.get("origin");
+  const host = requestHeaders.get("host");
+  const { isAllowedRequestOrigin } = await import("@/lib/auth/request-origin");
+  const { isLoopbackSameOrigin } = await import("@/lib/auth/local-auth");
+  const originOk = isAllowedRequestOrigin(origin, host) || isLoopbackSameOrigin(origin, host);
+  if (!originOk) return OFFICER_SETUP_EXPIRED_MESSAGE;
   if (
     !consumeLoginAttempt(
       Date.now(),
@@ -156,24 +181,11 @@ export async function completeSetupAction(_previous: string, formData: FormData)
   ) {
     return "Too many attempts. Wait a minute and try again.";
   }
-  const token = fields.value.token ?? "";
-  const password = fields.value.newPassword ?? "";
-  const confirm = fields.value.confirmPassword ?? "";
-  if (!token) return OFFICER_SETUP_EXPIRED_MESSAGE;
-  if (password !== confirm) return "The passwords do not match. Try again.";
-  // Per-domain gate applied BEFORE consuming the token, so a cross-origin
-  // setup POST can never burn a legitimate invite link.
-  const origin = requestHeaders.get("origin");
-  const host = requestHeaders.get("host");
-  const { isAllowedRequestOrigin } = await import("@/lib/auth/request-origin");
-  const { isLoopbackSameOrigin } = await import("@/lib/auth/local-auth");
-  const originOk = isAllowedRequestOrigin(origin, host) || isLoopbackSameOrigin(origin, host);
-  if (!originOk) return OFFICER_SETUP_EXPIRED_MESSAGE;
   let result;
   try {
     result = await completeSetup(token, password);
   } catch {
-    return "Setup is unavailable. Try again later.";
+    return OFFICER_SETUP_UNAVAILABLE_MESSAGE;
   }
   if (!result.ok) return result.error.message;
   const cookieStore = await cookies();

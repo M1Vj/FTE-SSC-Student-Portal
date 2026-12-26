@@ -554,8 +554,11 @@ test.describe.serial("admin finances", () => {
     for (const width of [768, 834, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/admin/finances");
-      const scroller = page.locator(".fin-surface .adm-scroll-table");
-      await expect(scroller).toBeVisible();
+      // The loading skeleton has the same scroller class but no column headers.
+      const scroller = page
+        .getByRole("region", { name: "Expenses", exact: true })
+        .locator(".adm-scroll-table");
+      await expect(scroller.getByRole("columnheader", { name: "Description" })).toBeVisible();
       const fit = await scroller.evaluate((el) => {
         const cells = [...el.querySelectorAll("th")].filter((cell) => cell.getClientRects().length);
         const description = cells.find((cell) => (cell.textContent ?? "").trim() === "Description");

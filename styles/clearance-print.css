@@ -270,6 +270,11 @@
   color: #b42318;
   font-weight: 600;
 }
+.clearance-print-controls nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
 .clearance-print-controls a {
   display: inline-flex;
   align-items: center;

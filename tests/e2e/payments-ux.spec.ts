@@ -517,7 +517,12 @@ for (const scenario of [
     const result = page.getByRole("region", { name: "Payment status" });
     await expect(result).toBeVisible();
     await expect(result.getByRole("heading", { name: scenario.heading })).toBeFocused();
-    const contact = result.getByRole("link", { name: "Contact the council about clearance" });
+    const contact = result.getByRole("link", {
+      name:
+        scenario.plan === "half"
+          ? "Contact the council about your balance"
+          : "Contact the council about clearance",
+    });
     const receipt = result.getByRole("link", { name: "View receipt" });
     if (scenario.status !== "Verified") {
       await expect(contact).toHaveCount(0);

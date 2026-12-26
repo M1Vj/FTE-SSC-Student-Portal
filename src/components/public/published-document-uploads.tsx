@@ -1,4 +1,5 @@
 import {
+  documentLabels,
   documentMetadata,
   type DocumentSection,
   type PublishedDocument,
@@ -13,12 +14,13 @@ export function PublishedDocumentRows({
   section: DocumentSection;
 }) {
   if (!documents.length) return null;
+  const labels = documentLabels(documents.map(({ name }) => name));
   return (
     <ul className={styles.list} aria-label="Documents">
-      {documents.map((document) => (
+      {documents.map((document, index) => (
         <li key={document.id} className={styles.row}>
           <div>
-            <strong>{document.name}</strong>
+            <strong>{labels[index]}</strong>
             <p>
               {[document.parentTitle, documentMetadata(document.type, document.bytes)]
                 .filter(Boolean)
@@ -28,7 +30,7 @@ export function PublishedDocumentRows({
           <a
             className="ds-button ds-button--quiet"
             href={`/api/documents/${section}/${document.id}`}
-            aria-label={`Download ${document.name}`}
+            aria-label={`Download ${labels[index]}`}
           >
             Download
           </a>

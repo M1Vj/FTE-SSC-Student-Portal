@@ -29,7 +29,7 @@ export function useRosterSave({
   operatorAuthorized: boolean;
   endpoint: string;
   client?: ReturnType<typeof createOperatorClient>;
-  resetDraft: () => void;
+  resetDraft: () => number;
   hideReview: () => void;
   recoverRows: (rows: NonNullable<RosterView["rows"]>, roster: RosterBootstrap["roster"]) => void;
   resetReview: () => void;
@@ -44,17 +44,19 @@ export function useRosterSave({
   const [previewDirty, setPreviewDirty] = useState(false);
   const [roster, setRoster] = useState<RosterView | null>(null);
   const [appliedReceipt, setAppliedReceipt] = useState<
-    (RosterView & { fileBatch?: string }) | null
+    (RosterView & { fileBatch?: string; excludedCount?: number }) | null
   >(null);
   const [confirmRoster, setConfirmRoster] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [loadedBatch, setLoadedBatch] = useState<string | null>(null);
   const [stagedSearch, setStagedSearch] = useState("");
   const [stagedPage, setStagedPage] = useState(1);
 
   const recovery = useRef<RosterSetupRecovery>({});
-  const ownDraft = useRef<string | null>(null);
+  const [ownDraft, setOwnDraft] = useState<string | null>(null);
+  const separateDraft = !!roster && rowCount > 0 && ownDraft !== roster.handle;
   const stagedBatchRef = useRef<{ handle: string; label: string } | null>(null);
   const recoveryKey = useRef("");
   const lock = useRef(false);
@@ -179,7 +181,7 @@ export function useRosterSave({
     setUncertain(Boolean(next.pending));
   }
 
-  async function finishAppliedRoster(next: RosterView, epoch: number) {
+  async function finishAppliedRoster(next: RosterView, epoch: number, draftHandle = ownDraft) {
     if (recovery.current.rosterHandle || recovery.current.pending) {
       saveRecovery(recoveryWithDismissed(recovery.current));
     }
@@ -187,21 +189,28 @@ export function useRosterSave({
     setRoster(null);
     setPreview(null);
     setPreviewDirty(false);
-    if (ownDraft.current === next.handle) {
-      resetDraft();
+    let excludedCount = 0;
+    if (draftHandle === next.handle) {
+      excludedCount = resetDraft();
       setSourceNote("");
       setLoadedBatch(null);
-      ownDraft.current = null;
+      setOwnDraft(null);
     }
     setConfirmRoster(false);
     const batch = stagedBatchRef.current;
     stagedBatchRef.current = null;
-    setAppliedReceipt(batch?.handle === next.handle ? { ...next, fileBatch: batch.label } : next);
+    setAppliedReceipt({
+      ...next,
+      excludedCount,
+      fileBatch: batch?.handle === next.handle ? batch.label : undefined,
+    });
+    setRefreshRequired(true);
     try {
       const refreshed = await api("reload", boot!.sessionKey);
       if (mountEpoch.current !== epoch) return;
       const nextBoot = refreshed.result as RosterBootstrapResult;
       setBoot({ ...nextBoot, sessionKey: boot!.sessionKey });
+      setRefreshRequired(false);
       const dismissedSet = new Set(recovery.current.dismissedHandles ?? []);
       const nextPending = Array.isArray(nextBoot.pendingHandles)
         ? nextBoot.pendingHandles.find((h) => validId(h) && !dismissedSet.has(h))
@@ -248,10 +257,9 @@ export function useRosterSave({
           }),
         );
         if (action === "stage_roster") {
-          ownDraft.current = payload.handle as string;
-          stagedBatchRef.current = loadedBatch
-            ? { handle: ownDraft.current, label: loadedBatch }
-            : null;
+          const handle = payload.handle as string;
+          setOwnDraft(handle);
+          stagedBatchRef.current = loadedBatch ? { handle, label: loadedBatch } : null;
           setRoster({ handle: payload.handle as string, status: "pending" });
         }
       }
@@ -276,6 +284,7 @@ export function useRosterSave({
         ) {
           saveRecovery(recoveryWithDismissed(recovery.current));
           stagedBatchRef.current = null;
+          setOwnDraft(null);
           setUncertain(false);
           setRoster(null);
           setConfirmRoster(false);
@@ -328,6 +337,8 @@ export function useRosterSave({
     const targetHandle = roster.handle;
     const epoch = mountEpoch.current;
     lock.current = true;
+    setConfirmRoster(false);
+    setUncertain(true);
     setBusy(true);
     if (storageReady) setError("");
     setMessage("");
@@ -345,8 +356,15 @@ export function useRosterSave({
         setRoster(next);
         setStagedSearch("");
         setStagedPage(1);
-        if (next.status === "review" && next.confirmationAllowed) {
+        if (
+          next.status === "review" &&
+          next.confirmationAllowed &&
+          next.digest &&
+          next.rows?.length
+        ) {
           setMessage("Your changes are ready. Check them below, then save them.");
+        } else if (next.status === "review") {
+          setMessage("The review is incomplete. Check the save result again before continuing.");
         } else if (next.status === "expired") {
           setMessage("This review expired and nothing was saved. Dismiss it to continue.");
         } else if (next.status === "unknown") {
@@ -367,7 +385,8 @@ export function useRosterSave({
     }
   }
 
-  async function confirmRosterImport(target = roster) {
+  async function confirmRosterImport(staged?: RosterView) {
+    const target = staged ?? roster;
     if (
       lock.current ||
       !boot ||
@@ -376,11 +395,13 @@ export function useRosterSave({
       uncertain ||
       target.status !== "review" ||
       !target.confirmationAllowed ||
-      !target.digest
+      !target.digest ||
+      !target.rows?.length
     )
       return;
     const targetHandle = target.handle;
     const targetDigest = target.digest;
+    setConfirmRoster(false);
     const epoch = mountEpoch.current;
     lock.current = true;
     setBusy(true);
@@ -403,7 +424,8 @@ export function useRosterSave({
       const next = { ...(v.result as RosterView), handle: targetHandle };
       setConfirmRoster(false);
       if (next.status === "applied") {
-        await finishAppliedRoster(next, epoch);
+        // Immediate confirmation runs in the same callback that staged this draft.
+        await finishAppliedRoster(next, epoch, staged?.handle ?? ownDraft);
       } else {
         if (rosterRecoveryResolved(next)) {
           resolveRecovery("roster");
@@ -440,6 +462,7 @@ export function useRosterSave({
     try {
       const v = (await call("reload")) as RosterBootstrapResult;
       setBoot({ ...v, sessionKey: boot!.sessionKey });
+      setRefreshRequired(false);
       if (!storageReady) {
         setError(STORAGE_UNAVAILABLE_MSG);
         setMessage("Saved roster loaded (read-only).");
@@ -475,6 +498,7 @@ export function useRosterSave({
 
   async function editAgain() {
     if (
+      separateDraft ||
       !boot ||
       !roster ||
       busy ||
@@ -508,7 +532,7 @@ export function useRosterSave({
       if (!rowCount) recoverRows(roster.rows, boot.roster);
       setPreview(null);
       setPreviewDirty(false);
-      ownDraft.current = null;
+      setOwnDraft(null);
       stagedBatchRef.current = null;
       dismissCurrentHandle(
         boot.roster.profiles
@@ -567,7 +591,6 @@ export function useRosterSave({
     pendingReceiptCloseFocusRef.current = true;
     setAppliedReceipt(null);
     if (!recovery.current.rosterHandle && !rowCount) {
-      resetDraft();
       setLoadedBatch(null);
       setSourceNote("");
       setPreview(null);
@@ -592,11 +615,17 @@ export function useRosterSave({
     setPreviewDirty,
     roster,
     setRoster,
+    disownDraft: () => {
+      setOwnDraft(null);
+      stagedBatchRef.current = null;
+    },
     appliedReceipt,
     setAppliedReceipt,
     confirmRoster,
     setConfirmRoster,
     uncertain,
+    separateDraft,
+    refreshRequired,
     storageReady,
     loadedBatch,
     setLoadedBatch,

@@ -289,7 +289,7 @@ export function buildRecordsHref({
 }): string {
   const params = new URLSearchParams();
   if (q?.trim()) params.set("q", q);
-  if (types.length > 0) params.set("type", types.join(","));
+  writeRecordTypes(params, types);
   if (status !== "All") params.set("status", status);
   if (sort !== "newest") params.set("sort", sort);
   if (page > 1) params.set("page", String(page));
@@ -298,26 +298,41 @@ export function buildRecordsHref({
   return query ? `/admin/records?${query}` : "/admin/records";
 }
 
-/**
- * Parses the multi-select `type` URL value. A single known type keeps working
- * (old bookmarks), comma-joined values select their union, and unknown values
- * are dropped. An empty array means "All types".
- */
-export function parseRecordTypes(value: string | null, known: readonly string[]): string[] {
+function writeRecordTypes(params: URLSearchParams, types: readonly string[]) {
+  const value = serializeRecordTypes(types);
+  if (value) params.set("type", value);
+  else params.delete("type");
+  // Only unions and escaped values could also be literal legacy bookmarks.
+  if (value && /[%,]/.test(value)) params.set("typeEncoding", "list");
+  else params.delete("typeEncoding");
+}
+
+export function parseRecordTypes(
+  value: string | null,
+  known: readonly string[],
+  encoding?: string | null,
+): string[] {
   if (!value) return [];
   const allowed = new Set(known);
-  const seen = new Set<string>();
-  for (const part of value.split(",")) {
-    const type = part.trim();
-    if (type && allowed.has(type) && !seen.has(type)) seen.add(type);
-  }
+  // URLSearchParams decoded the outer query. Resolve the inner list before
+  // trying an old literal bookmark: "A%2CB,C" can mean ["A,B", "C"].
+  const parts = value
+    .split(",")
+    .map((part) => part.trim().replaceAll("%2C", ",").replaceAll("%25", "%"));
+  // A marked selection keeps its identities even if every type disappears.
+  // Unknown members match no rows and remain visible so the officer can clear them.
+  if (encoding === "list") return [...new Set(parts.filter(Boolean))];
+  if (allowed.has(value) && parts.some((type) => !allowed.has(type))) return [value];
+  const seen = new Set(parts.filter((type) => type && allowed.has(type)));
   // Canonical order follows the known type list, so shared and bookmarked
   // URLs stay stable no matter which order the types were clicked in.
   return [...seen].sort((left, right) => known.indexOf(left) - known.indexOf(right));
 }
 
 export function serializeRecordTypes(types: readonly string[]): string | null {
-  return types.length > 0 ? types.join(",") : null;
+  return types.length
+    ? types.map((type) => type.replaceAll("%", "%25").replaceAll(",", "%2C")).join(",")
+    : null;
 }
 
 export type RecordViewState = {
@@ -340,11 +355,7 @@ export function recordsPageHref(current: URLSearchParams, next: Partial<RecordVi
     if (next.q.trim()) params.set("q", next.q);
     else params.delete("q");
   }
-  if (next.types !== undefined) {
-    const serialized = serializeRecordTypes(next.types);
-    if (serialized) params.set("type", serialized);
-    else params.delete("type");
-  }
+  if (next.types !== undefined) writeRecordTypes(params, next.types);
   if (next.status !== undefined) {
     if (next.status !== "All") params.set("status", next.status);
     else params.delete("status");
@@ -381,7 +392,7 @@ export function canDeleteRecord(status: AdminRecordStatus): boolean {
  * reader supplied a version to send back.
  */
 export function correctionVisibility(options: {
-  allowCorrections: boolean;
+  allowCorrections: boolean | null;
   updatedAt?: string | null;
 }): boolean {
   // Lesson 17: the server treats "" as a missing version, so the gate does too.
@@ -654,38 +665,35 @@ export function buildRecordDeletePayload(
 }
 
 /**
- * Page the authorized history snapshot without repeating events on Retry.
- *
- * The kit's history view calls this loader with no cursor, so paging has to be
- * sequential. It also runs mount effects twice in development (StrictMode) and
- * discards the first result, so a second call while the first is still in
- * flight must repeat the same page instead of skipping ten events.
+ * Legacy snapshot adapter for cursorless callers. The record dialog now
+ * passes the server cursor directly to HistoryView.
  */
 export function createRecordHistoryPager<T>(load: () => Promise<readonly T[]>) {
+  let generation = 0;
   let snapshot: readonly T[] | null = null;
   let offset = 0;
   let inflight: Promise<{ events: T[]; nextCursor: string | null }> | null = null;
   const next = (): Promise<{ events: T[]; nextCursor: string | null }> => {
     if (inflight) return inflight;
+    const started = generation;
     const page = (async () => {
-      snapshot ??= await load();
+      const eventsForView = snapshot ?? (await load());
+      if (generation !== started) return { events: [], nextCursor: null };
+      snapshot = eventsForView;
       const events = snapshot.slice(offset, offset + 10);
       offset += events.length;
       return { events, nextCursor: offset < snapshot.length ? String(offset) : null };
     })();
     inflight = page;
-    void page.then(
-      () => {
-        inflight = null;
-      },
-      () => {
-        inflight = null;
-      },
-    );
+    const release = () => {
+      if (inflight === page) inflight = null;
+    };
+    void page.then(release, release);
     return page;
   };
   return Object.assign(next, {
     reset: () => {
+      generation += 1;
       snapshot = null;
       offset = 0;
       inflight = null;

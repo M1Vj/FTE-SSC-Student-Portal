@@ -69,7 +69,7 @@ export function scopedReader(access: AdminAccess) {
     },
     getMessageCorrectionSettings: async () => {
       needs(access, "messages");
-      const settings = await getAdminStore().getAdminSettings();
+      const settings = await getAdminStore().getAdminSettings({ requireCorrectionsFlag: true });
       return { allowCorrections: settings.allowCorrections === true };
     },
     listProjects: () => {
@@ -109,9 +109,11 @@ export function scopedReader(access: AdminAccess) {
       needs(access, section);
       return listLegacyDocumentCatalog(section, termId);
     },
-    listRecords: () => {
+    listRecords: (termId?: string) => {
       needs(access, "records");
-      return getAdminStore().listRecords();
+      return termId === undefined
+        ? getAdminStore().listRecords()
+        : getAdminStore().listRecords(termId);
     },
     listMeetings: () => {
       needs(access, "meetings");
@@ -168,9 +170,9 @@ export function scopedReader(access: AdminAccess) {
       needsSuper(access, "account list");
       return listAdminAccounts();
     },
-    getEmailSettings: () => {
+    getEmailSettings: (options?: { requireReplyFlag?: boolean }) => {
       needsSuper(access, "email settings");
-      return getEmailSettings();
+      return getEmailSettings(options);
     },
     getTermFinance: (termId?: string) => {
       needs(access, "finances");

@@ -65,11 +65,14 @@ export function OfficerSheet({
   const [editOfficer, setEditOfficer] = useState<AdminOfficer | null>(null);
   const [editDirty, setEditDirty] = useState(false);
   const [editPending, setEditPending] = useState(false);
+  const [editNeedsReview, setEditNeedsReview] = useState(false);
   const [statusReason, setStatusReason] = useState("");
   const [statusPending, setStatusPending] = useState(false);
+  const [quickPending, setQuickPending] = useState(false);
+  const hasReason = statusReason.trim().length > 0;
   const focusStatusRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusStatusRef.current || statusPending) return;
+    if (!focusStatusRef.current || statusPending || quickPending) return;
     const label = focusStatusRef.current;
     const frame = requestAnimationFrame(() => {
       const action = document.querySelector<HTMLButtonElement>(
@@ -81,8 +84,8 @@ export function OfficerSheet({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [lastStatusChange, statusPending]);
-  useUnsavedChangesGuard(editDirty || statusReason.trim().length > 0);
+  }, [lastStatusChange, statusPending, quickPending]);
+  useUnsavedChangesGuard(editDirty || hasReason);
   const officerId = officer?.id;
   const loadHistory = useCallback(
     async (cursor?: string | null): Promise<HistoryPage> => {
@@ -117,12 +120,12 @@ export function OfficerSheet({
     stack.reset({ id: "detail", title: current!.name, body: null });
   }
   function requestClose() {
-    if (editPending || statusPending) return;
+    if (editPending || statusPending || quickPending) return;
     if (stack.current?.id === "discard") {
       stack.pop();
       return;
     }
-    if (viewIsDirty(stack.current?.id)) {
+    if (viewIsDirty(stack.current?.id) || hasReason) {
       push("discard", "Discard unsaved changes?");
     } else onClose();
   }
@@ -156,6 +159,7 @@ export function OfficerSheet({
             positions={positions}
             onDirtyChange={setEditDirty}
             onPendingChange={setEditPending}
+            onReviewChange={setEditNeedsReview}
             onSaved={(updated) => {
               setSavedOfficer(updated);
               setEditDirty(false);
@@ -185,6 +189,7 @@ export function OfficerSheet({
               form="officer-editor-form"
               variant="primary"
               loading={editPending}
+              disabled={editNeedsReview}
               aria-label="Save changes"
             >
               Save changes
@@ -254,11 +259,16 @@ export function OfficerSheet({
         title: item.name + " history",
         body: <HistoryView entityKind="Officer" entityId={item.id} load={loadHistory} />,
       };
-    if (id === "discard")
+    if (id === "discard") {
+      // Back preserves the reason in the sheet. Discarding a separate edit
+      // must leave that parked reason intact.
+      const discardEdit = editDirty && stack.stack.at(-2)?.id === "edit";
       return {
         id,
         title: "Discard unsaved changes?",
-        body: "The officer details you changed will be lost.",
+        body: discardEdit
+          ? "The officer details you changed will be lost."
+          : "Your reason for marking this officer as former will be lost. Their status will stay the same.",
         footer: (
           <div className="admin-kit-form-actions__buttons">
             <Button
@@ -273,8 +283,8 @@ export function OfficerSheet({
               type="button"
               variant="danger"
               onClick={() => {
-                setEditDirty(false);
-                setStatusReason("");
+                if (discardEdit) setEditDirty(false);
+                else setStatusReason("");
                 showDetail();
               }}
             >
@@ -283,6 +293,7 @@ export function OfficerSheet({
           </div>
         ),
       };
+    }
     return {
       id: "detail",
       title: item.name,
@@ -292,9 +303,12 @@ export function OfficerSheet({
             entityKind="Officer"
             entityId={item.id}
             load={loadHistory}
-            onOpenHistory={() => push("history", item.name + " history")}
+            onOpenHistory={() => {
+              if (!quickPending) push("history", item.name + " history");
+            }}
           />
           <PermanentDeleteButton
+            disabled={hasReason || quickPending}
             target={{ kind: "officer", id: item.id, label: item.name, version: item.updatedAt }}
             onDeleted={onClose}
           />
@@ -306,6 +320,7 @@ export function OfficerSheet({
           meetings={meetings}
           canViewMeetings={canViewMeetings}
           onPhotoSaved={setSavedOfficer}
+          hasReason={hasReason}
         />
       ),
       footer: (
@@ -313,8 +328,9 @@ export function OfficerSheet({
           <OfficerStatusButtons
             officer={item}
             lastChange={lastStatusChange}
+            onPendingChange={setQuickPending}
             onStatusChange={(change, updated) => {
-              focusStatusRef.current = change?.canUndo ? "undo" : "mark-former";
+              focusStatusRef.current = updated?.active ? "mark-former" : "undo";
               onStatusChange(change, updated);
               if (updated) setSavedOfficer(updated);
             }}
@@ -323,6 +339,7 @@ export function OfficerSheet({
           <Button
             type="button"
             variant="primary"
+            disabled={quickPending}
             onClick={() => {
               setEditOfficer(item);
               push("edit", "Edit " + item.name);
@@ -361,11 +378,13 @@ function OfficerDetailBody({
   meetings,
   canViewMeetings,
   onPhotoSaved,
+  hasReason,
 }: {
   officer: AdminOfficer;
   meetings: readonly AdminMeeting[];
   canViewMeetings: boolean;
   onPhotoSaved: (officer: AdminOfficer) => void;
+  hasReason: boolean;
 }) {
   const sortedMeetings = [...meetings].sort((left, right) => right.date.localeCompare(left.date));
   const attendanceRows = sortedMeetings.filter((meeting) =>
@@ -377,6 +396,12 @@ function OfficerDetailBody({
 
   return (
     <div className="admin-officers-sheet-content">
+      {hasReason ? (
+        <p role="status" className="admin-officers-status-lede">
+          You have an unsaved reason. Open “Mark as former officer” to finish or discard it before
+          deleting this profile.
+        </p>
+      ) : null}
       <OfficerPhoto officer={officer} onSaved={onPhotoSaved} />
       <section aria-labelledby="officer-details-heading">
         <h3 id="officer-details-heading">Officer details</h3>

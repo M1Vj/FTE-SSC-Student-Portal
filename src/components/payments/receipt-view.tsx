@@ -1,11 +1,13 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
 import type { paymentReceipt } from "@/domain/payments-up1";
 import { formatManila } from "./format";
-import { PAYMENT_CONNECTION_ERROR } from "./form-helpers";
+import { installmentGuidance, installmentLabel } from "./installment";
+import { isPublicConfirmation, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
+import { readPaymentJson } from "./read-payment-json";
 import { PaymentErrorNotice } from "./payment-error";
 
 export type Receipt = ReturnType<typeof paymentReceipt>;
@@ -20,6 +22,49 @@ type ReceiptError = {
 const NOT_FOUND =
   "We couldn't find a receipt for that code and student ID. Check both and try again.";
 const RECEIPT_UNAVAILABLE = "The receipt is unavailable right now. Try again in a moment.";
+
+const maskedIdentity = /^.?\*{3}$/u;
+
+function isReceiptFor(value: unknown, code: string | null): value is Receipt {
+  if (!isPublicConfirmation(value) || value.reference !== code) return false;
+  const verified =
+    value.paymentStatus === "Verified" &&
+    typeof value.verifiedAt === "string" &&
+    Number.isFinite(Date.parse(value.verifiedAt));
+  if (!(
+    value.validity === (verified ? "VALID" : "NOT VALID") &&
+    typeof value.checkedAt === "string" &&
+    Number.isFinite(Date.parse(value.checkedAt)) &&
+    typeof value.method === "string" &&
+    typeof value.studentId === "string" &&
+    maskedIdentity.test(value.studentId) &&
+    typeof value.name === "string" &&
+    maskedIdentity.test(value.name) &&
+    typeof value.councilContact === "string" &&
+    Array.isArray(value.lines) &&
+    value.lines.length > 0 &&
+    value.lines.every(
+      (line) =>
+        typeof line?.label === "string" &&
+        Number.isSafeInteger(line.quantity) &&
+        line.quantity > 0 &&
+        Number.isSafeInteger(line.unitCents) &&
+        line.unitCents >= 0 &&
+        Number.isSafeInteger(line.totalCents) &&
+        line.totalCents === line.quantity * line.unitCents,
+    )
+  ))
+    return false;
+
+  // Check the full order before either view offers a printable copy.
+  const gross = value.lines.reduce((sum, line) => sum + line.totalCents, 0);
+  const half = value.paymentPlan === "half";
+  return (
+    Number.isSafeInteger(gross) &&
+    value.totalCents === (half ? Math.ceil(gross / 2) : gross) &&
+    (!half || value.fullTotalCents == null || value.fullTotalCents === gross)
+  );
+}
 
 function validityOf(receipt: Receipt): Validity {
   if (receipt.validity === "VALID") return "valid";
@@ -52,18 +97,21 @@ const BAND: Record<Validity, { word: string; line: (r: Receipt) => string }> = {
 export function ReceiptSheet({
   receipt,
   officer = false,
+  focusOnLoad = true,
 }: {
   receipt: Receipt;
   officer?: boolean;
+  focusOnLoad?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   useEffect(() => {
-    heading.current?.focus();
-  }, [receipt]);
+    if (focusOnLoad) heading.current?.focus();
+  }, [receipt, focusOnLoad]);
   const validity = validityOf(receipt);
   const band = BAND[validity];
   const valid = validity === "valid";
+  const installment = installmentGuidance(receipt);
   const goods = receipt.fulfilmentStatus !== null;
   return (
     <article className="pay-receipt" data-validity={validity} aria-labelledby="pay-receipt-title">
@@ -94,11 +142,7 @@ export function ReceiptSheet({
         {receipt.paymentPlan === "half" && (
           <>
             <dt>Payment option</dt>
-            <dd>
-              {receipt.fullTotalCents
-                ? `Half payment (50% of ${money(receipt.fullTotalCents)})`
-                : "Half payment (50%)"}
-            </dd>
+            <dd>{installmentLabel(receipt)}</dd>
           </>
         )}
         <dt>Verified on</dt>
@@ -139,8 +183,8 @@ export function ReceiptSheet({
             <th scope="row" colSpan={2}>
               {receipt.paymentPlan === "half"
                 ? valid
-                  ? "Verified half payment (50%)"
-                  : "Half payment (50%, not verified)"
+                  ? "Verified half payment"
+                  : "Half payment (not verified)"
                 : valid
                   ? "Verified order value"
                   : "Order value (not verified)"}
@@ -158,10 +202,10 @@ export function ReceiptSheet({
           </tr>
         </tfoot>
       </table>
+      {installment && <p className="pay-receipt__note">{installment}</p>}
       <p className="pay-receipt__note">
-        This is the value of the items or contribution recorded for this payment. It is not a bank
-        statement. If you paid more, or need a correction, contact the council:{" "}
-        {receipt.councilContact}
+        This record is not a bank statement. If you paid more or need a correction, contact the
+        council: {receipt.councilContact}
       </p>
       <p className="pay-receipt__note">
         To check this receipt, go to {origin}/pay/status and enter the PAY code with the
@@ -228,6 +272,7 @@ export function ReceiptView({ reference }: { reference: string }) {
     try {
       const response = await fetch("/api/pay/receipt", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reference: code,
@@ -251,7 +296,7 @@ export function ReceiptView({ reference }: { reference: string }) {
         return;
       }
       const result = await response.json().catch(() => ({}));
-      if (!result?.receipt) {
+      if (!isReceiptFor(result?.receipt, code)) {
         const failure = classifyLookupHttpFailure(
           response.status,
           { unavailable: RECEIPT_UNAVAILABLE, notFound: NOT_FOUND },
@@ -299,6 +344,7 @@ export function ReceiptView({ reference }: { reference: string }) {
             Student ID
             <input
               ref={input}
+              readOnly={busy}
               name="studentId"
               required
               maxLength={40}
@@ -349,41 +395,96 @@ export function ReceiptView({ reference }: { reference: string }) {
   );
 }
 
-export function OfficerReceipt({ submissionId }: { submissionId: string }) {
-  const [receipt, setReceipt] = useState<Receipt | null>(null),
-    [error, setError] = useState("");
-  const load = useCallback(async () => {
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
-        { cache: "no-store" },
-      );
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setReceipt(data.receipt);
-    } catch {
-      setError("We couldn't load this receipt. Reload the page to try again.");
-    }
-  }, [submissionId]);
+export async function readOfficerReceipt(
+  submissionId: string,
+  expectedReference: string,
+  request: AbortController,
+): Promise<Receipt> {
+  const code = parsePaymentReference(expectedReference);
+  if (!code) throw new Error(RECEIPT_UNAVAILABLE);
+  try {
+    const body: { receipt?: unknown } | null = await readPaymentJson(
+      `/api/admin/payments/upgrade?submissionId=${encodeURIComponent(submissionId)}`,
+      request,
+    );
+    const receipt = body?.receipt;
+    if (!isReceiptFor(receipt, code)) throw new Error(RECEIPT_UNAVAILABLE);
+    return receipt;
+  } catch {
+    throw new Error(RECEIPT_UNAVAILABLE);
+  }
+}
+
+type OfficerReceiptProps = { submissionId: string; expectedReference: string };
+
+export function OfficerReceipt(props: OfficerReceiptProps) {
+  return (
+    <OfficerReceiptRead
+      key={JSON.stringify([props.submissionId, props.expectedReference])}
+      {...props}
+    />
+  );
+}
+
+function OfficerReceiptRead({ submissionId, expectedReference }: OfficerReceiptProps) {
+  const [receipt, setReceipt] = useState<{ value: Receipt; focus: boolean } | null>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state updates after the response
-    void load();
-  }, [load]);
+    const request = new AbortController();
+    let current = true;
+    void readOfficerReceipt(submissionId, expectedReference, request).then(
+      (receipt) => {
+        if (current)
+          setReceipt({
+            value: receipt,
+            focus: attempt === 0 || document.activeElement === retryButton.current,
+          });
+      },
+      () => {
+        if (current) setUnavailable(true);
+      },
+    );
+    return () => {
+      current = false;
+      request.abort();
+    };
+  }, [submissionId, expectedReference, attempt]);
+
+  function retry() {
+    if (!unavailable) return;
+    setUnavailable(false);
+    setAttempt((value) => value + 1);
+  }
   return (
     <>
       <p className="pay-receipt-officer">
         Officer view. The printed copy shows the same masked details the payer sees.
       </p>
-      {error && (
-        <p role="alert" className="pay-error">
-          {error}
-        </p>
+      {!receipt && (unavailable || attempt > 0) && (
+        <div>
+          {unavailable && (
+            <p role="alert" className="pay-error">
+              We couldn&apos;t confirm this receipt. No copy is available to print.
+            </p>
+          )}
+          <button
+            ref={retryButton}
+            aria-disabled={!unavailable}
+            type="button"
+            className="adm-btn adm-btn--primary"
+            onClick={retry}
+          >
+            Retry loading receipt
+          </button>
+        </div>
       )}
       {receipt ? (
-        <ReceiptSheet receipt={receipt} officer />
+        <ReceiptSheet receipt={receipt.value} officer focusOnLoad={receipt.focus} />
       ) : (
-        !error && <p role="status">Loading…</p>
+        !unavailable && <p role="status">Loading receipt…</p>
       )}
     </>
   );

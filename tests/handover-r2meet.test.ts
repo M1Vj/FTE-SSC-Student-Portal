@@ -1,0 +1,194 @@
+import { act, createElement } from "react";
+import type { Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { meetingsPageHref, parseMeetingWhen } from "@/components/admin/meetings/meeting-helpers";
+
+const create = vi.hoisted(() => vi.fn());
+vi.mock("@/server/admin/actions/meetings", () => ({ createMeetingAction: create }));
+vi.mock("server-only", () => ({}));
+
+describe("legacy Past links", () => {
+  const current = new URLSearchParams("status=past&q=hall&page=3");
+  it.each([
+    { when: "upcoming", page: 1 },
+    { when: "upcoming", q: "", types: [], date: null, page: 1, meeting: null },
+  ] as const)("resets to Upcoming after %o", (next) => {
+    const params = new URL(meetingsPageHref(current, next), "https://example.test").searchParams;
+    expect(parseMeetingWhen(params.get("when") ?? params.get("status"))).toBe("upcoming");
+    expect(params.has("status")).toBe(false);
+    expect(params.get("q")).toBe("q" in next ? null : "hall");
+  });
+
+  it("preserves the legacy filter through unrelated navigation", () => {
+    const href = meetingsPageHref(current, { page: 2 });
+    expect(href).toContain("status=past");
+  });
+});
+
+const jsdomModule = process.env.FTE_JSDOM_MODULE;
+describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
+  let dom: { window: Window & typeof globalThis };
+  let root: Root;
+  const onCreated = vi.fn();
+  const today = "2026-12-24";
+  beforeAll(async () => {
+    const { JSDOM } = (await import(/* @vite-ignore */ jsdomModule!)) as {
+      JSDOM: new (html: string, options: { url: string }) => typeof dom;
+    };
+    dom = new JSDOM("<!doctype html><body></body>", { url: "https://example.test/admin/meetings" });
+    for (const key of [
+      "window",
+      "document",
+      "navigator",
+      "FormData",
+      "HTMLElement",
+      "HTMLInputElement",
+      "HTMLFormElement",
+      "Event",
+      "Node",
+      "Element",
+    ] as const)
+      vi.stubGlobal(key, dom.window[key]);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => run(0));
+    dom.window.HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    dom.window.HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    dom.window.HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+  beforeEach(async () => {
+    create.mockReset();
+    onCreated.mockReset();
+    const { createRoot } = await import("react-dom/client");
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+  });
+  afterAll(() => {
+    dom.window.close();
+    vi.unstubAllGlobals();
+  });
+
+  async function enterTitle(value: string) {
+    const title = document.querySelector<HTMLInputElement>("#meeting-title")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, value);
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  async function draft(mode: "past" | "schedule") {
+    const { MeetingScheduleDialog } =
+      await import("@/components/admin/meetings/meeting-schedule-dialog");
+    await act(async () =>
+      root.render(
+        createElement(MeetingScheduleDialog, {
+          open: true,
+          today,
+          mode,
+          initialDate: mode === "past" ? "2026-12-20" : today,
+          onOpenChange: vi.fn(),
+          onCreated,
+        }),
+      ),
+    );
+    await enterTitle("Council");
+    return document.querySelector<HTMLFormElement>("#meeting-form")!;
+  }
+
+  it.each(["applied", "upstream", "lost", "malformed"] as const)(
+    "stops queued resubmission and offers review on %s",
+    async (outcome) => {
+      if (outcome === "lost") create.mockRejectedValue(new Error("connection lost"));
+      else if (outcome === "malformed") create.mockResolvedValue(undefined);
+      else
+        create.mockResolvedValue({
+          ok: false,
+          error: {
+            code: outcome === "applied" ? "conflict" : "upstream_error",
+            mutationApplied: outcome === "applied",
+            message: "Unclear",
+          },
+        });
+      const form = await draft(outcome === "applied" ? "past" : "schedule");
+      await act(async () => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(document.querySelector("#meeting-form")).toBeNull();
+      expect(document.activeElement?.textContent).toBe(
+        outcome === "applied" ? "Meeting saved" : "Meeting save unconfirmed",
+      );
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Council");
+      expect(document.body.textContent).toContain("Review meetings");
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+      const replace = vi.fn();
+      vi.stubGlobal("window", Object.create(dom.window, { location: { value: { replace } } }));
+      try {
+        if (outcome === "lost") {
+          document
+            .querySelector("dialog")!
+            .dispatchEvent(new Event("cancel", { cancelable: true }));
+        } else {
+          document.querySelector<HTMLButtonElement>("dialog footer button")!.click();
+        }
+      } finally {
+        vi.stubGlobal("window", dom.window);
+      }
+      expect(replace).toHaveBeenCalledWith(
+        "/admin/meetings?when=all&date=" + (outcome === "applied" ? "2026-12-20" : today),
+      );
+      expect(create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps a slow submission busy until its outcome is known", async () => {
+    let finish!: () => void;
+    create.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const form = await draft("schedule");
+    await act(async () => form.requestSubmit());
+    try {
+      expect(form.getAttribute("aria-busy")).toBe("true");
+      expect(form.hasAttribute("inert")).toBe(true);
+      expect(
+        document.querySelector<HTMLButtonElement>('button[form="meeting-form"]')!.disabled,
+      ).toBe(true);
+      expect(create).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => finish());
+    }
+    expect(document.querySelector("#meeting-form")).toBeNull();
+    expect(document.body.textContent).toContain("Meeting save unconfirmed");
+  });
+
+  it("allows a rejected draft to be corrected and submitted once", async () => {
+    create
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "invalid_input", message: "Check the title" },
+      })
+      .mockResolvedValue({ ok: true, mode: "sandbox", data: { id: "MEET-1", date: today } });
+    const form = await draft("schedule");
+    await act(async () => form.requestSubmit());
+    expect(document.body.textContent).toContain("Check the title");
+    await enterTitle("Revised");
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1][1].get("title")).toBe("Revised");
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+});

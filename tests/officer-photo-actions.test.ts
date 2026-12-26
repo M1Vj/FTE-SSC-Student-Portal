@@ -26,6 +26,7 @@ function form(
 ) {
   const data = new FormData();
   data.set("id", "A");
+  data.set("expectedUpdatedAt", "2026-01-01T00:00:00.000Z");
   data.set("photo", new File([bytes], name, { type }));
   return data;
 }

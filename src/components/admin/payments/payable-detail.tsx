@@ -15,7 +15,7 @@ import {
   type SubmissionFilters,
   type PaymentSummary,
 } from "@/domain/payments";
-import { PaymentForm } from "@/components/payments/payment-form";
+import { Cash } from "./cash";
 import {
   Button,
   ButtonLink,
@@ -39,7 +39,6 @@ import {
   usePageTitle,
   useAnnounce,
 } from "@/components/admin/ui";
-import { ClassCash } from "./class-cash";
 import { ReviewShortcuts, type ShortcutTargets } from "./review-shortcuts";
 import { paymentAction, paymentRead } from "./api";
 import { StaleHolds } from "./stale-holds";
@@ -139,7 +138,6 @@ export function PayableDetail({
   }, [filterKey, serverKey, router, p.id, view]);
   const [selected, setSelected] = useState<PaymentSubmission | null>(null),
     [receiptReloadNonce, setReceiptReloadNonce] = useState(0),
-    [cash, setCash] = useState(false),
     [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -153,6 +151,12 @@ export function PayableDetail({
     filters.email
   );
   const [reviewNotice, setReviewNotice] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const interruptedReceipts = useRef(new Set<string>());
+  function refreshPayments() {
+    setRefresh((value) => value + 1);
+    router.refresh();
+  }
   const reviewStatus = useRef<HTMLParagraphElement>(null);
   const visited = useRef(new Set<string>());
   const [stale, setStale] = useState(false);
@@ -171,12 +175,20 @@ export function PayableDetail({
       if (needsHistoryCheck) document.getElementById("pay-history-checked")?.focus();
       else verifyButton.current?.focus();
     },
-    reject: () => openReason("rejected"),
+    reject: () => {
+      if (!stale && selected?.paymentStatus === "pending") openReason("rejected");
+    },
     next: () => void nextPending(),
     proof: () =>
       document.querySelector<HTMLElement>(".pay-review-proof [data-proof-toggle]")?.focus(),
   };
   function openReason(action: Decision) {
+    if (reasonFor !== action) {
+      setReason("");
+      setCorrectionReason("");
+      setCorrectionError("");
+      setError("");
+    }
     setReasonFor(action);
     const field = PAYER_REASON.has(action) ? "pay-reason-field" : "pay-correction-reason";
     requestAnimationFrame(() => document.getElementById(field)?.focus());
@@ -192,6 +204,7 @@ export function PayableDetail({
     if (selected) visited.current.add(selected.id);
     setBusy(true);
     setError("");
+    setReviewNotice("");
     try {
       // Decisions shrink pending pages. Always restart the bounded scan at page 1.
       for (let page = 1; ; page++) {
@@ -241,9 +254,14 @@ export function PayableDetail({
       const data = await paymentRead(new URLSearchParams({ id: selected.id }));
       setSelected(data.submission);
       setReceiptReloadNonce((n) => n + 1);
+      setReasonFor("");
+      setReason("");
+      setCorrectionReason("");
+      setCorrectionError("");
       setMatched(false);
       setStale(false);
       setError("");
+      if (stale || selected.version !== data.submission.version) refreshPayments();
       setReviewNotice("Current record loaded. Review its status and audit before deciding.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reload submission.");
@@ -271,10 +289,15 @@ export function PayableDetail({
     visited.current.clear();
   }
   async function openSubmission(id: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
     try {
       openReview((await paymentRead(new URLSearchParams({ id }))).submission);
     } catch (e) {
-      announce(e instanceof Error ? e.message : "Couldn't open that payment. Try again.");
+      setError(e instanceof Error ? e.message : "Couldn't open that payment. Try again.");
+    } finally {
+      setBusy(false);
     }
   }
   function close() {
@@ -290,7 +313,7 @@ export function PayableDetail({
       setReviewNotice("");
     }
   }
-  async function update(action: string) {
+  async function update(action: Decision) {
     if (!selected || busy || stale || (action === "verified" && !matched)) return;
     if (p.closedOutAt && Array.from(correctionReason.trim()).length < CORRECTION_MIN) {
       setCorrectionError(
@@ -313,7 +336,7 @@ export function PayableDetail({
         change: {
           version: selected.version,
           action,
-          reason,
+          reason: PAYER_REASON.has(action) ? reason : "",
           ...(action === "verified" ? { historyChecked: matched } : {}),
           ...(p.closedOutAt ? { correctionReason: correctionReason.trim() } : {}),
         },
@@ -324,8 +347,10 @@ export function PayableDetail({
       setCorrectionError("");
       setReasonFor("");
       const label =
-        PAYMENT_LABELS[data.submission.paymentStatus as PaymentSubmission["paymentStatus"]];
-      router.refresh();
+        action === "ready" || action === "claimed"
+          ? FULFILMENT_LABELS[action]
+          : PAYMENT_LABELS[data.submission.paymentStatus as PaymentSubmission["paymentStatus"]];
+      refreshPayments();
       if (queueMode && (action === "verified" || action === "rejected")) {
         announce(`${label}: ${data.submission.reference}. Loading the next one.`);
         await nextPending(true);
@@ -335,12 +360,14 @@ export function PayableDetail({
         action !== "verified"
           ? ""
           : data.submission.receiptEmailConsent && data.submission.identity.email
-            ? " Receipt email: sending, status below."
+            ? " Check receipt email status below."
             : " Receipt email: not requested.";
       setReviewNotice(`Submission updated: ${label}.${emailNote}`);
       requestAnimationFrame(() => reviewStatus.current?.focus());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update submission.");
+      setReviewNotice("");
+      setMatched(false);
       setStale(true);
     } finally {
       setBusy(false);
@@ -394,6 +421,13 @@ export function PayableDetail({
         {closed && <StatusChip tone="muted">Closed out</StatusChip>}
       </header>
       <PaymentsSeparationNote />
+      {notice && <p role="status">{notice}</p>}
+      {!selected && error && (
+        <p role="alert" className="pay-error">
+          {error}
+        </p>
+      )}
+      {!selected && reviewNotice && <p role="status">{reviewNotice}</p>}
       {closed && (
         <p
           className="pay-admin-note pay-admin-note--locked"
@@ -406,8 +440,8 @@ export function PayableDetail({
           a correction with a reason.
         </p>
       )}
-      {!closed && (
-        <div className="pay-admin-actions pay-detail-actions">
+      <div className="pay-admin-actions pay-detail-actions">
+        {!closed && (
           <div className="pay-review-action">
             <Button
               variant="primary"
@@ -426,14 +460,13 @@ export function PayableDetail({
               </span>
             )}
           </div>
-          <Button onClick={() => setCash(true)}>Record cash</Button>
-          <ClassCash payable={p} onRecorded={() => router.refresh()} />
-          <ButtonLink href={`/admin/payments/${p.id}/edit`}>Edit payable</ButtonLink>
-        </div>
-      )}
+        )}
+        <Cash key={p.id} payable={p} onRecorded={refreshPayments} />
+        {!closed && <ButtonLink href={`/admin/payments/${p.id}/edit`}>Edit payable</ButtonLink>}
+      </div>
       <StaleHolds
         payableId={p.id}
-        onReleased={() => router.refresh()}
+        onReleased={refreshPayments}
         open={holdsOpen}
         onOpenChange={setHoldsOpen}
       />
@@ -486,7 +519,6 @@ export function PayableDetail({
                       }
                     </p>
                   </details>
-                  {notice && <p role="status">{notice}</p>}
                   {inventory !== null && (
                     <Card title="Private proof inventory">
                       <p>
@@ -742,7 +774,11 @@ export function PayableDetail({
               id: "report",
               label: "Program & year report",
               content: view === "report" && (
-                <SectionReport payableId={p.id} onReview={(id) => void openSubmission(id)} />
+                <SectionReport
+                  payableId={p.id}
+                  refresh={refresh}
+                  onReview={(id) => void openSubmission(id)}
+                />
               ),
             },
             {
@@ -751,6 +787,7 @@ export function PayableDetail({
               content: view === "closeout" && (
                 <Closeout
                   payableId={p.id}
+                  refresh={refresh}
                   title={p.title}
                   closedOut={closed}
                   onClosed={() => {
@@ -880,7 +917,9 @@ export function PayableDetail({
                             },
                           ]
                         : []),
-                      { label: "Reload submission", onSelect: () => void reload() },
+                      ...(!stale
+                        ? [{ label: "Reload submission", onSelect: () => void reload() }]
+                        : []),
                     ]}
                   />
                 </Popover>
@@ -891,10 +930,19 @@ export function PayableDetail({
       >
         {selected && (
           <div className="pay-admin-stack pay-admin-detail">
-            <ReviewShortcuts enabled={shortcuts} busy={busy || !!reasonFor} targets={targets} />
+            <ReviewShortcuts
+              enabled={shortcuts}
+              busy={busy || stale || !!reasonFor}
+              targets={targets}
+            />
             <p role="status" tabIndex={-1} ref={reviewStatus} className="pay-review-status">
               {reviewNotice}
             </p>
+            {stale && (
+              <Button loading={busy} onClick={() => void reload()}>
+                Reload submission
+              </Button>
+            )}
             <div className="pay-review-head">
               <p className="pay-reference">{selected.reference}</p>
               <p className="pay-review-chips">
@@ -926,6 +974,7 @@ export function PayableDetail({
                       id="pay-reason-field"
                       label="Reason (at least 5 characters)"
                       value={reason}
+                      disabled={busy}
                       onChange={(e) => setReason(e.target.value)}
                       maxLength={1000}
                       hint="Say what's wrong and what the payer should do. Keep passwords and unrelated personal details out."
@@ -935,6 +984,7 @@ export function PayableDetail({
                 {closed && (
                   <TextareaField
                     id="pay-correction-reason"
+                    disabled={busy}
                     label="Why are you changing a closed collection?"
                     hint={`At least ${CORRECTION_MIN} characters. Saved in the audit history.`}
                     required
@@ -959,7 +1009,7 @@ export function PayableDetail({
                   <Card title="Check this payment">
                     <p>
                       Amount due <strong>{money(due)}</strong> ·{" "}
-                      {selected.method.kind === "cash" ? "Cash recorded" : "Payer says they sent"}{" "}
+                      {selected.method.kind === "cash" ? "Cash recorded" : "Amount set by the form"}{" "}
                       <strong>{money(reported)}</strong>
                     </p>
                     {selected.paymentPlan === "half" && (
@@ -1023,7 +1073,11 @@ export function PayableDetail({
                         </a>
                       </>
                     ) : (
-                      <p>No proof file. Check the cash receipt number and amount.</p>
+                      <p>
+                        {selected.method.kind === "cash"
+                          ? "No proof file. Check the cash receipt number and amount."
+                          : "No proof file. Check the transfer in the council’s account history."}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1065,7 +1119,13 @@ export function PayableDetail({
                     </p>
                   )}
                 </Card>
-                <ReceiptEmailCard submission={selected} reloadNonce={receiptReloadNonce} />
+                {!stale && (
+                  <ReceiptEmailCard
+                    submission={selected}
+                    reloadNonce={receiptReloadNonce}
+                    interruptedReceipts={interruptedReceipts}
+                  />
+                )}
                 {selected.paymentStatus !== "pending" && (
                   <ButtonLink
                     href={`/admin/payments/receipts/${selected.id}`}
@@ -1114,21 +1174,6 @@ export function PayableDetail({
               </>
             )}
           </div>
-        )}
-      </Dialog>
-      <Dialog open={cash} onOpenChange={setCash} title="Record cash payment" size="lg">
-        {cash && (
-          <PaymentForm
-            payable={p}
-            cash
-            onSaved={(submission) => {
-              setCash(false);
-              setNotice(
-                `Cash payment recorded as Verified. Council reference code: ${submission.reference}. Write this PAY code on the payer's receipt.`,
-              );
-              router.refresh();
-            }}
-          />
         )}
       </Dialog>
     </div>

@@ -33,6 +33,7 @@ export default async function ClearancePage({
       setupAvailable={setupAvailable}
       deskAvailable={deskAvailable}
       canSign={canSign}
+      canManageAccounts={access.isSuperAdmin}
     />
   );
 }

@@ -3,6 +3,7 @@ import { PublicServiceFrame } from "@/components/public/public-service-frame";
 import { resolveEventBoard } from "@/components/public/event-context";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import type { CouncilEvent } from "@/domain/events";
+import { publicCanonical } from "@/domain/public-metadata";
 import { cachedPublicAttendanceLinks } from "@/server/event-attendance/public-metadata";
 import { discoverAttendanceHref } from "../../attend/public-data";
 import "../../../../styles/event-attendance.css";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Attendance" };
 
 type AttendanceIndex = {
+  homeHref: string;
   events: { event: CouncilEvent; href: string }[];
   notice?: string;
   unavailable: boolean;
@@ -21,13 +23,17 @@ type AttendancePageProps = {
 };
 
 async function attendanceIndex({ searchParams }: AttendancePageProps): Promise<AttendanceIndex> {
+  let homeHref = "/";
   try {
     const [settings, { board, notice }] = await Promise.all([
       getRenderedSiteSettings(),
       searchParams ? searchParams.then((query) => resolveEventBoard(query)) : resolveEventBoard({}),
     ]);
+    if (board.state === "ready" && board.requestedTermFound && !notice) {
+      homeHref = publicCanonical("/", board.term);
+    }
     if (!settings.showAttendance || board.state !== "ready") {
-      return { events: [], unavailable: true };
+      return { events: [], homeHref, unavailable: true };
     } else {
       const links = await cachedPublicAttendanceLinks();
       const results = await Promise.all(
@@ -39,20 +45,29 @@ async function attendanceIndex({ searchParams }: AttendancePageProps): Promise<A
           }),
       );
       const events = results.filter((result) => result !== null);
-      return { events, notice, unavailable: false };
+      return { events, homeHref, notice, unavailable: false };
     }
   } catch {
-    return { events: [], unavailable: true };
+    return { events: [], homeHref, unavailable: true };
   }
 }
 
 export default async function AttendancePage(props: AttendancePageProps) {
-  const { events, notice, unavailable } = await attendanceIndex(props);
+  const { events, homeHref, notice, unavailable } = await attendanceIndex(props);
+  const recordsOnly =
+    events.length > 0 && events.every(({ href }) => href.endsWith("?mode=registration"));
   return (
-    <PublicServiceFrame service="attendance">
+    <PublicServiceFrame service="attendance" homeHref={homeHref}>
       <header className="event-index-heading">
         <h1>Attendance</h1>
-        <p>Get your event pass, check in with a PIN or submit an excuse. No account needed.</p>
+        {recordsOnly ? (
+          <>
+            <h2>No attendance or excuse forms open</h2>
+            <p>Choose a past event to check your attendance or an excuse decision.</p>
+          </>
+        ) : (
+          <p>Get your event pass, check in with a PIN or submit an excuse. No account needed.</p>
+        )}
       </header>
       {notice ? (
         <p className="public-term-status" role="status">
@@ -75,7 +90,9 @@ export default async function AttendancePage(props: AttendancePageProps) {
               </h2>
               <p>{event.summary}</p>
               <Link className="ds-button ds-button--primary" href={href}>
-                Attendance and excuses
+                {href.endsWith("?mode=registration")
+                  ? "Check attendance or excuse status"
+                  : "Attendance and excuses"}
               </Link>
             </li>
           ))}
@@ -84,6 +101,10 @@ export default async function AttendancePage(props: AttendancePageProps) {
         <section className="public-service-empty" role="status">
           <h2>No attendance or excuse forms open</h2>
           <p>Check back when your event opens, or ask the council for help.</p>
+          <p>
+            Already registered or sent an excuse? Reopen the original event link in the browser you
+            used. Have your excuse code and student ID ready to check a decision.
+          </p>
         </section>
       )}
     </PublicServiceFrame>

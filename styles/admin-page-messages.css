@@ -33,6 +33,8 @@
 .admin-shell .msg-from {
   display: inline-flex;
   min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 0.5rem;
 }
@@ -69,11 +71,6 @@
 
 .admin-shell .msg-detail h3 {
   color: var(--adm-ink);
-}
-
-.msg-note-form[data-show-count="false"] .admin-kit-field__counter,
-.msg-reason[data-show-count="false"] .admin-kit-field__counter {
-  display: none;
 }
 
 .admin-shell .msg-detail > * + * {
@@ -264,6 +261,7 @@
 /* Notes are one reading column, so they are separated by rules, not boxes. */
 .admin-shell .msg-note {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
   padding-block: 8px;
   color: var(--adm-ink-2);
 }
