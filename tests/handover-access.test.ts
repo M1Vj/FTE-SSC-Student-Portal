@@ -140,7 +140,13 @@ it("Given a rejected write, then only a reviewed revocation retries and it prese
       .mockResolvedValueOnce(Response.json([winner]))
       .mockResolvedValueOnce(
         Response.json([
-          { ...winner, version: 6, active: false, updated_at: "2026-09-01T00:00:02Z" },
+          {
+            ...winner,
+            version: 6,
+            session_epoch: 3,
+            active: false,
+            updated_at: "2026-09-01T00:00:02Z",
+          },
         ]),
       );
     const result = await accounts.updateAdminAccess(
@@ -236,7 +242,9 @@ it.each(["https://portal.example.invalid", "https://other.invalid"])(
     fetchMock
       .mockResolvedValueOnce(Response.json([row]))
       .mockResolvedValueOnce(
-        Response.json([{ ...row, version: 5, updated_at: "2026-09-01T00:00:01Z" }]),
+        Response.json([
+          { ...row, version: 5, session_epoch: 3, updated_at: "2026-09-01T00:00:01Z" },
+        ]),
       );
     const result = await accounts.resendInvite(row.id, {
       ...fixture.ctx,
@@ -252,3 +260,16 @@ it.each(["https://portal.example.invalid", "https://other.invalid"])(
     }
   },
 );
+
+it("requires the requested officer profile on a linked-account lookup", async () => {
+  fixture.live = true;
+  fetchMock
+    .mockResolvedValueOnce(Response.json([{ ...row, officer_id: "other" }]))
+    .mockResolvedValueOnce(Response.json([{ ...row, officer_id: "requested", active: false }]));
+  await expect(accounts.findAccountByOfficerId("requested")).rejects.toThrow(/unavailable/i);
+  expect(await accounts.findAccountByOfficerId("requested")).toMatchObject({
+    id: row.id,
+    active: false,
+    state: "off",
+  });
+});

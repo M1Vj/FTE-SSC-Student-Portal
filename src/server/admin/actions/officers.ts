@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { createHash } from "node:crypto";
 import { MAX_OFFICER_PHOTO_BYTES, photoType } from "@/domain/officer-portrait";
 import { officerWithPortrait, saveOfficerPhoto } from "@/server/admin/officer-portraits";
 
@@ -65,6 +66,8 @@ export async function uploadOfficerPhotoAction(
   if (!guarded.ok) return guarded;
   const id = parseId(formData.get("id"));
   if (!id.ok) return fail("invalid_input", "Officer ID is invalid.");
+  const expectedUpdatedAt = formData.get("expectedUpdatedAt");
+  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
   const file = formData.get("photo");
   if (!(file instanceof File) || file.size === 0)
     return fail("invalid_input", "Choose a photo.", { photo: "Choose a photo." });
@@ -77,7 +80,7 @@ export async function uploadOfficerPhotoAction(
     return fail("invalid_input", "Choose a JPG, PNG or WebP photo.", {
       photo: "Choose a JPG, PNG or WebP photo.",
     });
-  const result = await saveOfficerPhoto(getAdminStore(), id.value, bytes, guarded.data);
+  const result = await saveOfficerPhoto(getAdminStore(), id.value, bytes, { ...guarded.data, expectedUpdatedAt });
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return result;
 }
@@ -89,7 +92,9 @@ export async function removeOfficerPhotoAction(
   if (!guarded.ok) return guarded;
   const id = parseId(formData.get("id"));
   if (!id.ok) return fail("invalid_input", "Officer ID is invalid.");
-  const result = await saveOfficerPhoto(getAdminStore(), id.value, null, guarded.data);
+  const expectedUpdatedAt = formData.get("expectedUpdatedAt");
+  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
+  const result = await saveOfficerPhoto(getAdminStore(), id.value, null, { ...guarded.data, expectedUpdatedAt });
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return result;
 }
@@ -100,6 +105,7 @@ export async function createOfficerAction(
 ): Promise<AdminResult<AdminOfficer>> {
   const fields = parseFormData(formData, [
     "createKey",
+    "expectedTermId",
     "name",
     "position",
     "committee",
@@ -107,7 +113,7 @@ export async function createOfficerAction(
     "officeHours",
   ]);
   if (!fields.ok) return fail("invalid_input", "Officer input is invalid.", fields.fieldErrors);
-  const { createKey, ...input } = fields.value;
+  const { createKey, expectedTermId, ...input } = fields.value;
   const checked = parseCreateOfficer(input);
   if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
   if (
@@ -117,7 +123,8 @@ export async function createOfficerAction(
     return fail("invalid_input", "Copy your draft and reopen the officer form before saving.");
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
-  const ctx = { ...guarded.data, officerCreateKey: createKey };
+  const fingerprint = createHash("sha256").update(JSON.stringify([guarded.data.actor, expectedTermId ?? "", checked.value])).digest("hex");
+  const ctx = { ...guarded.data, ...(expectedTermId ? { expectedTermId } : {}), creationKey: createKey, requestId: `officer:${createKey}:${fingerprint}`, officerCreateKey: createKey };
   const result = await getAdminStore().createOfficer(checked.value, ctx);
   if (result.ok || result.error.mutationApplied) revalidateOfficers();
   return portraitResult(result);
@@ -167,7 +174,7 @@ export async function setOfficerActiveAction(
   _previous: AdminResult<AdminOfficer> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminOfficer>> {
-  const fields = parseFormData(formData, ["id", "active", "reason"]);
+  const fields = parseFormData(formData, ["id", "active", "reason", "expectedUpdatedAt"]);
   if (!fields.ok)
     return fail("invalid_input", "Officer status input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id);
@@ -180,8 +187,11 @@ export async function setOfficerActiveAction(
     return fail("invalid_input", "Officer status input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-officers");
   if (!guarded.ok) return guarded;
+  const expectedUpdatedAt = fields.value.expectedUpdatedAt;
+  if (!isValidTimestamp(expectedUpdatedAt)) return fail("invalid_input", "Copy your draft, then reload the officer before saving.");
   const result = await getAdminStore().setOfficerActive(id.value, checked.value, {
     ...guarded.data,
+    expectedUpdatedAt,
     ...(typeof fields.value.reason === "string" && fields.value.reason
       ? { reason: fields.value.reason }
       : {}),

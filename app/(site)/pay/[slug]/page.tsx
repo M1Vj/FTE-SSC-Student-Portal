@@ -4,7 +4,7 @@ import { getPayable, remainingVariantStock } from "@/server/payments/store";
 import { cachedPublicPayables } from "@/server/payments/public-cache";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { payableAvailability, payablePrice } from "@/components/payments/format";
-import { PaymentForm } from "@/components/payments/payment-form";
+import { ClosedPaymentRecovery, PaymentForm } from "@/components/payments/payment-form";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +90,14 @@ export default async function PayablePage({ params }: { params: Promise<{ slug: 
           </h2>
           {p.privacyContact && <p>For payment questions or corrections: {p.privacyContact}</p>}
           <PaymentFollowUp />
+          {availability.state === "closed" && (
+            <ClosedPaymentRecovery
+              key={JSON.stringify([p.id, p.slug])}
+              slug={p.slug}
+              payableId={p.id}
+              goods={p.goods}
+            />
+          )}
         </section>
       )}
       {(((!open || !online) && p.instructions) || p.coverUrl) && (

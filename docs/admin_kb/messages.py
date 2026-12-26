@@ -62,7 +62,7 @@ PAGE = Page(
     file=PAGE_SOURCE,
     purpose="Read feedback and keep track of what the council did about it.",
     notes=[
-        "Match the topic and time before acting. Clear search and filters if needed. Reopening Resolved requires corrections to be available and a reason.",
+        "Match the topic and time before acting. Clear search and filters if needed. Reopening a Resolved message requires corrections and a 10–500 character reason.",
         "Reply by email requires a primary admin, enabled replies and a supplied address. Match the recipient and keep private notes out of Send reply.",
         "The shared viewport frame extends the message surface to the bottom padding. The table or phone list owns scrolling; short viewports allow the page to scroll and keep at least 240 px of rows.",
         "Messages are read through adminReader.listMessages, so test-mode saves appear after revalidation and reload.",
@@ -249,8 +249,8 @@ PAGE = Page(
                 Element(
                     id="MS-114",
                     kind=Kind.ERROR_MESSAGE,
-                    label="Status could not be saved",
-                    does="A save error stays in the dialog. A conflict offers Reload; unsaved status and note drafts remain available.",
+                    label="Status save error",
+                    does="Choose Reload on conflict. A newer version can replace your selection with the saved status. Check that status and your note drafts before deciding whether to select a change again.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                 ),
@@ -307,8 +307,8 @@ PAGE = Page(
                 Element(
                     id="MS-120",
                     kind=Kind.TOAST,
-                    label="Save confirmation",
-                    does="Saved appears only after every requested change succeeds. Save errors remain in the dialog.",
+                    label="Saved",
+                    does="Confirms the submitted status and notes in the current mode. Check Test mode and any unconfirmed notes separately. A reply still needs Send reply.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                     options=["Saved"],

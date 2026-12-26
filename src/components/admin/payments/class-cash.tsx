@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   classCashOrder,
   MAX_CLASS_ROWS,
@@ -8,7 +8,7 @@ import {
 } from "@/domain/payments-csv";
 import { STUDENT_CSV_COLUMNS, STUDENT_CSV_TEMPLATE } from "@/domain/student-roster-csv";
 import { CsvImportGuide } from "../shared/csv-import-guide";
-import { paymentAction, UnconfirmedPayment } from "./api";
+import { paymentAction, UnconfirmedPayment, type CashOrder } from "./api";
 import {
   IDENTITY_FIELDS,
   paymentCsvCell,
@@ -45,9 +45,15 @@ const LIST_KEYS: readonly IdentityKey[] = STUDENT_CSV_COLUMNS;
 export function ClassCash({
   payable: p,
   onRecorded,
+  disabled = false,
+  onUnconfirmed,
+  onReceiptPending,
 }: {
   payable: Payable;
   onRecorded: () => void;
+  disabled?: boolean;
+  onReceiptPending?: (pending: boolean) => void;
+  onUnconfirmed?: (order: CashOrder, resolveRow: (reference?: string) => boolean) => void;
 }) {
   const announce = useAnnounce();
   const cashMethods = p.methods.filter((m) => m.kind === "cash");
@@ -65,6 +71,13 @@ export function ClassCash({
   const [attested, setAttested] = useState(false);
   const [busy, setBusy] = useState(false);
   const recording = useRef(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [progress, setProgress] = useState("");
   const summaryRef = useRef<HTMLParagraphElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -126,7 +139,7 @@ export function ClassCash({
   }
 
   async function record() {
-    if (recording.current || !rows || !pending.length) return;
+    if (disabled || recording.current || !rows || !pending.length) return;
     const missingOr = pending.filter((row) => !row.or.trim());
     const badAmount = pending.filter((row) => "error" in classCashOrder(p, row));
     if (!attested || missingOr.length || badAmount.length) {
@@ -155,6 +168,7 @@ export function ClassCash({
     let done = 0;
     let errors = 0;
     let interrupted = false;
+    const codes = new Set(recorded.map((row) => row.reference));
     const work = rows
       .map((row, index) => ({ row, index }))
       .filter(({ row }) => row.paid && !row.reference && !row.unconfirmed);
@@ -168,23 +182,26 @@ export function ClassCash({
           .filter((f) => LIST_KEYS.includes(f.key))
           .map((f) => [f.key, String(row[f.key as keyof Student] ?? "")]),
       );
+      const details: CashOrder = {
+        payableId: p.id,
+        payableVersion: p.version,
+        identity,
+        extras: {},
+        lines: [{ variantId, quantity: row.quantity, unitCents }],
+        methodId,
+        paidCents,
+        transactionReference: row.or.trim(),
+        consent: true,
+        website: "",
+      };
       try {
-        const payload = await paymentAction({
-          action: "cash",
-          payableId: p.id,
-          details: {
-            payableId: p.id,
-            payableVersion: p.version,
-            identity,
-            extras: {},
-            lines: [{ variantId, quantity: row.quantity, unitCents }],
-            methodId,
-            paidCents,
-            transactionReference: row.or.trim(),
-            consent: true,
-            website: "",
-          },
-        });
+        onReceiptPending?.(true);
+        const payload = await paymentAction({ action: "cash", payableId: p.id, details });
+        // Leaving this collection must also stop the remaining batch.
+        if (!active.current) return;
+        if (codes.has(payload.submission.reference)) throw new UnconfirmedPayment();
+        codes.add(payload.submission.reference);
+        onReceiptPending?.(false);
         done++;
         setRows((old) =>
           old
@@ -194,7 +211,9 @@ export function ClassCash({
             : old,
         );
       } catch (e) {
+        if (!active.current) return;
         const uncertain = e instanceof UnconfirmedPayment;
+        if (!uncertain) onReceiptPending?.(false);
         const message = uncertain
           ? "Unconfirmed. Check this OR / receipt number in Submissions before recording it again."
           : e instanceof Error
@@ -208,6 +227,12 @@ export function ClassCash({
             : old,
         );
         if (uncertain) {
+          onUnconfirmed?.(details, (reference) => {
+            if (reference && codes.has(reference)) return false;
+            patch(index, { reference, unconfirmed: false });
+            setProgress("");
+            return true;
+          });
           interrupted = true;
           break;
         }
@@ -267,7 +292,9 @@ export function ClassCash({
   if (!cashMethods.length) return null;
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Class cash list</Button>
+      <Button disabled={disabled} onClick={() => setOpen(true)}>
+        Class cash list
+      </Button>
       <Dialog
         open={open}
         onOpenChange={(value) => {
@@ -282,7 +309,7 @@ export function ClassCash({
         footer={
           rows ? (
             <div className="pay-admin-actions">
-              <Button disabled={busy} onClick={reset}>
+              <Button disabled={busy || disabled} onClick={reset}>
                 Use another list
               </Button>
               {recorded.length > 0 && (
@@ -294,7 +321,7 @@ export function ClassCash({
                 pending={busy}
                 pendingLabel="Recording"
                 onClick={record}
-                disabled={!pending.length}
+                disabled={disabled || !pending.length}
               >
                 {failed.length && pending.length === failed.length
                   ? `Retry ${failed.length} failed`

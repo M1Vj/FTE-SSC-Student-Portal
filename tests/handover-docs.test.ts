@@ -23,6 +23,11 @@ const actions = vi.hoisted(() => ({
   notify: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
+const identity = vi.hoisted(() => ({ accountId: "officer:synthetic@example.test" }));
+vi.mock("@/components/admin/ui/admin-identity", async (original) => ({
+  ...(await original<object>()),
+  useAdminIdentity: () => identity,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: actions.refresh }) }));
 vi.mock("@/server/admin/actions/records", () => ({
   createRecordAction: actions.createRecord,
@@ -215,6 +220,9 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
         }),
       ),
     );
+    await vi.waitFor(() =>
+      expect(document.body.textContent).not.toContain("Checking for a previous save"),
+    );
     return saved;
   }
 
@@ -248,10 +256,12 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       });
       expect(first.get("creationKey")).toMatch(/^[0-9a-f-]{36}$/);
       expect(window.sessionStorage.length).toBe(1);
-      expect(window.sessionStorage.getItem(window.sessionStorage.key(0)!)).toBe(
-        first.get("creationKey"),
-      );
-      const saved = await recordDraft(1, "term-b");
+      expect(JSON.parse(window.sessionStorage.getItem(window.sessionStorage.key(0)!)!)).toEqual({
+        key: first.get("creationKey"),
+        termId: "term-a",
+      });
+      expect(JSON.stringify(window.sessionStorage)).not.toMatch(/Committee|Minutes|@/);
+      const saved = await recordDraft(1, "term-a");
       expect(document.querySelector<HTMLInputElement>("#record-title")!.disabled).toBe(true);
       expect(document.body.textContent).toMatch(/could not confirm|could not be confirmed/i);
       await doubleClick("Check save");
@@ -323,32 +333,52 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       storage.mockRestore();
     }
   });
-  it("can explicitly discard another officer's pending token without confirming or reusing it", async () => {
+  it("keeps a record attempt through a valid typo, discard and term rollover", async () => {
     actions.createRecord.mockRejectedValueOnce(new Error("lost"));
     mount();
     await recordDraft();
     await fill("#record-title", "Original draft");
     await doubleClick("Save record");
-    const oldKey = actions.createRecord.mock.calls[0]![1].get("creationKey");
+    const original = actions.createRecord.mock.calls[0]![1] as FormData;
     const saved = await recordDraft(2);
     expect(document.body.textContent).not.toContain("Original draft");
-    await fill("#record-title", "New draft");
+    await fill("#record-title", "Original drat");
     actions.checkRecord.mockResolvedValueOnce({
       ok: false,
       error: { code: "conflict", message: "Review Records." },
     });
-    await act(async () => button("Check save").click());
+    await doubleClick("Check save");
     expect(saved).not.toHaveBeenCalled();
-    expect(actions.createRecord).toHaveBeenCalledOnce();
+    expect(document.querySelector<HTMLInputElement>("#record-title")!.disabled).toBe(false);
     await act(async () => button("Cancel").click());
     expect(document.body.textContent).toContain("may already be saved");
     await act(async () => button("Discard").click());
+    expect(window.sessionStorage.length).toBe(1);
+    const confirmed = await recordDraft(3, "term-b");
+    expect(document.body.textContent).toContain("term-a");
+    expect(button("Save record")).toBeUndefined();
+    await fill("#record-title", "Original drat");
+    actions.checkRecord.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "conflict", message: "Review Records." },
+    });
+    await doubleClick("Check save");
+    await fill("#record-title", "Original draft");
+    actions.checkRecord.mockResolvedValueOnce({
+      ok: true,
+      mode: "live",
+      data: { id: "REC-found" },
+    });
+    await doubleClick("Check save");
+    expect(actions.checkRecord).toHaveBeenCalledTimes(3);
+    for (const [data] of actions.checkRecord.mock.calls) {
+      expect(data.get("creationKey")).toBe(original.get("creationKey"));
+      expect(data.get("expectedTermId")).toBe("term-a");
+    }
+    expect([...actions.checkRecord.mock.calls[2]![0]]).toEqual([...original]);
+    expect(confirmed).toHaveBeenCalledOnce();
+    expect(actions.createRecord).toHaveBeenCalledOnce();
     expect(window.sessionStorage.length).toBe(0);
-    await recordDraft(3);
-    await fill("#record-title", "New draft");
-    actions.createRecord.mockResolvedValueOnce({ ok: true, mode: "live", data: { id: "REC-new" } });
-    await doubleClick("Save record");
-    expect(actions.createRecord.mock.calls[1]![1].get("creationKey")).not.toBe(oldKey);
   });
 
   const purchase = {
@@ -505,6 +535,9 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       const original = { id: "term-a", label: "First semester" };
       const next = { id: "term-b", label: "Second semester" };
       await render(original);
+      await vi.waitFor(() =>
+        expect(document.body.textContent).not.toContain("Checking for a previous save"),
+      );
       const field = kind === "expense" ? "#fin-expense-description" : "#record-title";
       await fill(field, "Committee supplies");
       if (kind === "expense") {
@@ -523,6 +556,9 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
       expect(saved).not.toHaveBeenCalled();
       expect(actions.publish).not.toHaveBeenCalled();
       await render(next, 2);
+      await vi.waitFor(() =>
+        expect(document.body.textContent).not.toContain("Checking for a previous save"),
+      );
       expect(document.body.textContent).toContain(next.label);
       expect(document.querySelector<HTMLInputElement>(field)!.value).toBe("");
     },
@@ -642,6 +678,9 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
             onOpenChange: close,
           }),
         ),
+      );
+      await vi.waitFor(() =>
+        expect(document.body.textContent).not.toContain("Checking for a previous save"),
       );
       await fill("#fin-expense-description", "Paper supplies");
       await fill("#fin-expense-category", "Operations");

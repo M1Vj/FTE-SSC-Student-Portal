@@ -18,18 +18,21 @@ export default async function AdminOfficersPage() {
   let data: {
     officers: readonly AdminOfficer[];
     meetings: readonly AdminMeeting[];
+    termId: string;
   } | null = null;
   try {
     // H3: meetings are a separate section; Officers-only readers get none.
-    const [officers, meetings] = await Promise.all([
+    const [officers, meetings, term] = await Promise.all([
       scoped.listOfficers(),
       access.sections.includes("meetings") ? scoped.listMeetings() : Promise.resolve([]),
+      scoped.getCurrentTerm(),
     ]);
     data = {
       officers: officers.map((officer) =>
         officerWithPortrait(officer, getWriteCapability().mode === "sandbox"),
       ),
       meetings,
+      termId: term.id,
     };
   } catch (error) {
     // Server side only: the officer still sees the shared retry state, but the
@@ -46,6 +49,7 @@ export default async function AdminOfficersPage() {
         officers={structuredClone(data.officers)}
         meetings={structuredClone(data.meetings)}
         canViewMeetings={access.sections.includes("meetings")}
+        expectedTermId={data.termId}
       />
     </Suspense>
   );

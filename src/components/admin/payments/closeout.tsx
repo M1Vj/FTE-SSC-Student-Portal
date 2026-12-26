@@ -5,6 +5,7 @@ import {
   effectiveRemittances,
   pendingCloseMessage,
   type EffectiveRemittance,
+  type CollectionAuditEvent,
 } from "@/domain/payments-up1";
 import {
   Button,
@@ -28,6 +29,27 @@ import {
 } from "@/components/admin/ui";
 import { formatManila } from "@/components/payments/format";
 import { collectionAction, useCollection } from "./collection-data";
+
+function closeSnapshot(audit: CollectionAuditEvent[]) {
+  const event = audit.find((entry) => entry?.action === "close");
+  if (!event) return null;
+  const { verifiedCents, remittedCents, varianceCents, reason } = event;
+  if (
+    verifiedCents === undefined ||
+    remittedCents === undefined ||
+    ![verifiedCents, remittedCents, varianceCents].every(Number.isSafeInteger) ||
+    verifiedCents < 0 ||
+    remittedCents < 0 ||
+    verifiedCents - remittedCents !== varianceCents
+  )
+    return null;
+  return {
+    verifiedCents,
+    remittedCents,
+    varianceCents,
+    reason: typeof reason === "string" ? reason : "",
+  };
+}
 
 function manilaNow() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -117,6 +139,7 @@ export function Closeout({
     pendingCount: pending,
   } = data;
   const closed = closedOut || !!data.payable.closedOutAt;
+  const snapshot = closeSnapshot(data.audit);
   const rows = effectiveRemittances(data.remittances, data.remittanceCorrections);
   const viewing = rows.find((r) => r.id === viewingId) ?? null;
   function openCorrection(r: EffectiveRemittance) {
@@ -201,6 +224,25 @@ export function Closeout({
             Retry
           </Button>
         </div>
+      )}
+      {closed && (
+        <>
+          <section aria-label="Close-out snapshot" className="pay-admin-note">
+            <h3>Close-out snapshot</h3>
+            {snapshot ? (
+              <>
+                <p>
+                  Verified order value {money(snapshot.verifiedCents)} · Recorded as turned over{" "}
+                  {money(snapshot.remittedCents)} · Difference {money(snapshot.varianceCents)}
+                </p>
+                {snapshot.reason && <p>Reason: {snapshot.reason}</p>}
+              </>
+            ) : (
+              <p>Close-out totals unavailable. Check the audit record.</p>
+            )}
+          </section>
+          <h3>Current totals including later remittances and corrections</h3>
+        </>
       )}
       <KeyFigures
         items={[

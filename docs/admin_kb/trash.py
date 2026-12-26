@@ -15,7 +15,7 @@ PAGE = Page(
     file=PAGE_SOURCE,
     purpose="Restore deleted items or remove them for good. Check the exact seven-day restore deadline.",
     notes=[
-        "Only super admins can open Trash and see its link under Setup on desktop and More on phones. The navigation count can be incomplete.",
+        "Only super admins can open Trash and see its link under Setup on desktop and More on phones. The navigation count can be incomplete. Load more items extends the search. Filters never limit an Empty Trash batch.",
         "Restore eligible items before the displayed Manila deadline. Expired items can await cleanup even after restoration closes.",
         "After restoring a term, check its dependent items and files. Restore stops with a message when a newer item now uses the same name or code, or when the item's term is gone.",
     ],
@@ -25,10 +25,10 @@ PAGE = Page(
             source=CLIENT,
             children=[
                 Element("TRS-101", Kind.LOADING_STATE, "Loading Trash", "Shows while the page loads deleted items.", source=PAGE_SOURCE),
-                Element("TRS-102", Kind.ERROR_MESSAGE, "Could not load Trash", "Shows when deleted items cannot be read.", source=CLIENT),
-                Element("TRS-103", Kind.INPUT_SEARCH, "Search Trash", "Filters by name, reason, the person who deleted it, term or type.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
+                Element("TRS-102", Kind.ERROR_MESSAGE, "Could not load Trash", "Choose Retry to reload the list. A failed read tells you nothing about whether a restore or permanent deletion finished.", source=CLIENT),
+                Element("TRS-103", Kind.INPUT_SEARCH, "Search Trash", "Searches loaded items by name, reason, the person who deleted it, term or type. Use Load more items before treating a missing match as absent.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
                 Element("TRS-104", Kind.BUTTON, "Filter", "Filters by item type and term.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
-                Element("TRS-105", Kind.BUTTON, "Empty Trash", "Opens a batch confirmation that includes items hidden by search or filters across all terms.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
+                Element("TRS-105", Kind.BUTTON, "Empty Trash", "Opens a review of up to 200 of the newest eligible items across all terms, including filtered and unloaded items. Expand Review items in this batch before confirming.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
                 Element("TRS-106", Kind.LIST_ITEM, "Deleted item", "Shows the name, type, term, who deleted it, when, and the reason.", source=CLIENT),
                 Element("TRS-107", Kind.TEXT, "Restore before", "Check the Manila date and time for this item.", source=CLIENT),
                 Element("TRS-108", Kind.BUTTON, "Restore", "Opens the restore confirmation for this item.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
@@ -59,13 +59,13 @@ PAGE = Page(
         ),
         Dialog(
             "TRS-D3", "Empty Trash", "dialog", "TRS-105",
-            "Review every item in this batch across all terms, including unloaded and filtered items. If the review changed or expired, review again.",
+            "Emptying the batch permanently deletes its items. If the list changed or expired, choose Review updated list and check every item again before typing EMPTY.",
             source=CLIENT,
             children=[
                 Element("TRS-115", Kind.INPUT_TEXT, "Type EMPTY to confirm", "Enables Empty Trash when the input is EMPTY.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
                 Element("TRS-116", Kind.BUTTON, "Empty Trash", "Removes the confirmed batch. Files still used by live items are kept.", saves=Saves.SAVES_TO_SITE, source=CLIENT, evidence=[f"{ACTIONS}#emptyTrashAction"]),
                 Element("TRS-120", Kind.FEATURE, "prepareEmptyTrashAction", "Prepares up to 200 items for the current operator. The confirmation ID identifies which batch to check again if cleanup is incomplete.", source=ACTIONS),
-                Element("TRS-review", Kind.BUTTON, "Review last batch", "After an interruption inspect the original batch. Never start a fresh batch to check the last one.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
+                Element("TRS-review", Kind.BUTTON, "Review last batch", "When offered, inspect the original batch in this tab. If that option is missing after an interruption, stop and check the original outcome with an administrator. Never start another batch to check the last one.", saves=Saves.ON_SCREEN_ONLY, source=CLIENT),
                 Element("TRS-retry", Kind.BUTTON, "Retry this batch", "Can finish irreversible deletion and cleanup on that original batch. Use only for an authorized removal.", saves=Saves.SAVES_TO_SITE, source=CLIENT, evidence=[f"{ACTIONS}#emptyTrashAction"]),
             ],
         ),

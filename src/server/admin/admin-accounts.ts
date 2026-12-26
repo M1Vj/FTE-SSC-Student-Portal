@@ -45,7 +45,7 @@ const OFFICER_SECURE_SESSION_COOKIE = "__Host-fte-local-admin";
 export const OFFICER_SETUP_EXPIRED_MESSAGE =
   "This link has expired. Ask a council admin for a new one.";
 export const OFFICER_SETUP_UNAVAILABLE_MESSAGE =
-  "Setup is unavailable. Try again later using the same link.";
+  "Setup is unavailable. If you still need to set a password, try again later using the same link.";
 const OFFICER_GENERIC_CONFLICT = "An admin account with this email already exists.";
 
 export type OfficerAccountPublic = {
@@ -260,21 +260,27 @@ function parseStoredRow(value: unknown): StoredOfficerAccount | null {
   if (
     row.council_id !== COUNCIL_ID ||
     typeof row.id !== "string" ||
+    !row.id.trim() ||
+    row.id.length > 128 ||
     typeof row.email !== "string" ||
+    !row.email.trim() ||
+    typeof row.active !== "boolean" ||
+    typeof row.session_epoch !== "number" ||
+    !Number.isSafeInteger(row.session_epoch) ||
+    row.session_epoch < 1 ||
     typeof row.created_at !== "string" ||
     typeof row.updated_at !== "string"
   ) {
     return null;
   }
-  const epoch = typeof row.session_epoch === "number" ? row.session_epoch : 1;
   const version = typeof row.version === "number" ? row.version : 0;
   return {
     id: row.id,
     email: row.email,
     officerId: typeof row.officer_id === "string" ? row.officer_id : null,
     sections: normalizeSections(row.sections),
-    active: row.active !== false,
-    sessionEpoch: Number.isSafeInteger(epoch) && epoch >= 1 ? epoch : 1,
+    active: row.active,
+    sessionEpoch: row.session_epoch,
     passwordHash: typeof row.password_hash === "string" ? row.password_hash : null,
     setupTokenHash: typeof row.setup_token_hash === "string" ? row.setup_token_hash : null,
     setupExpiresAt: typeof row.setup_expires_at === "string" ? row.setup_expires_at : null,
@@ -327,9 +333,6 @@ async function findStoredByEmail(email: string): Promise<StoredOfficerAccount | 
   if (
     !stored ||
     stored.email !== normalized ||
-    typeof row.active !== "boolean" ||
-    !Number.isSafeInteger(row.session_epoch) ||
-    row.session_epoch < 1 ||
     (row.password_hash !== null &&
       (!stored.passwordHash || !/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(stored.passwordHash)))
   )
@@ -359,11 +362,9 @@ async function findStoredBySetupHash(
   );
   if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return undefined;
   if (result.data.length === 0) return null;
-  const row = result.data[0];
-  const stored = parseStoredRow(row);
+  const stored = parseStoredRow(result.data[0]);
   if (
     !stored ||
-    typeof row.active !== "boolean" ||
     stored.setupTokenHash !== hash ||
     !stored.setupExpiresAt ||
     !Number.isFinite(Date.parse(stored.setupExpiresAt))
@@ -461,6 +462,10 @@ async function rpcSaveAccount(
   if (
     !saved ||
     saved.id !== stored.id ||
+    saved.email !== stored.email ||
+    saved.officerId !== stored.officerId ||
+    saved.active !== stored.active ||
+    saved.sessionEpoch !== stored.sessionEpoch ||
     !saved.updatedAt.trim() ||
     saved.version !== (expectedVersion ?? 0) + 1
   )
@@ -646,9 +651,12 @@ export async function findAccountByOfficerId(
     `admin_accounts?officer_id=eq.${encodeURIComponent(officerId)}&council_id=eq.${COUNCIL_ID}&select=*&limit=1`,
     "GET",
   );
-  if (!result.ok || !Array.isArray(result.data) || result.data.length !== 1) return null;
-  const stored = parseStoredRow(result.data[0]);
-  return stored ? toPublic(stored) : null;
+  if (result.ok && Array.isArray(result.data)) {
+    if (result.data.length === 0) return null;
+    const stored = result.data.length === 1 ? parseStoredRow(result.data[0]) : null;
+    if (stored?.officerId === officerId) return toPublic(stored);
+  }
+  throw new Error("Officer account lookup is unavailable.");
 }
 
 export async function loadOfficerAccount(id: string): Promise<OfficerSessionAccount | null> {
@@ -674,7 +682,7 @@ async function readOfficerAccountState(
   if (!result.ok || !Array.isArray(result.data) || result.data.length > 1) return { ok: false };
   if (result.data.length === 0) return { ok: true, account: null };
   const stored = parseStoredRow(result.data[0]);
-  return stored ? { ok: true, account: toSessionAccount(stored) } : { ok: false };
+  return stored?.id === id ? { ok: true, account: toSessionAccount(stored) } : { ok: false };
 }
 
 export async function inviteAdmin(
@@ -968,24 +976,35 @@ export async function completeSetup(
       p_password_hash: passwordHash,
     });
     if (!rpc.ok || !Array.isArray(rpc.data) || rpc.data.length > 1) {
-      return fail("upstream_error", "Sign-in is unavailable. Try again later.");
+      return fail("upstream_error", OFFICER_SETUP_UNAVAILABLE_MESSAGE);
     }
     if (rpc.data.length === 0) {
       return fail("invalid_input", OFFICER_SETUP_EXPIRED_MESSAGE, {
         token: OFFICER_SETUP_EXPIRED_MESSAGE,
       });
     }
-    const claimed = parseStoredRow(rpc.data[0] as Record<string, unknown>);
-    if (!claimed || !claimed.active) {
-      return fail("invalid_input", OFFICER_SETUP_EXPIRED_MESSAGE, {
-        token: OFFICER_SETUP_EXPIRED_MESSAGE,
-      });
+    const row = rpc.data[0];
+    const claimed = parseStoredRow(row);
+    // Only explicit nulls confirm consumption. The general row parser also
+    // normalizes missing or malformed optional fields to null.
+    if (
+      !claimed ||
+      claimed.id !== stored.id ||
+      claimed.email !== stored.email ||
+      claimed.officerId !== stored.officerId ||
+      !claimed.active ||
+      claimed.sessionEpoch !== stored.sessionEpoch + 1 ||
+      claimed.passwordHash !== passwordHash ||
+      row.setup_token_hash !== null ||
+      row.setup_expires_at !== null
+    ) {
+      return fail("upstream_error", OFFICER_SETUP_UNAVAILABLE_MESSAGE);
     }
     // The RPC commits the sanitized audit together with the credential change.
     const { issueOfficerSession } = await import("@/lib/auth/officer-session");
     const sessionToken = issueOfficerSession(claimed.id, claimed.sessionEpoch);
     if (!sessionToken) {
-      return fail("upstream_error", "Sign-in is unavailable. Try again later.");
+      return fail("upstream_error", OFFICER_SETUP_UNAVAILABLE_MESSAGE);
     }
     return ok(getWriteCapability().mode, {
       email: claimed.email,

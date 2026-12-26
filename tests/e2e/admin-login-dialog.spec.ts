@@ -1,12 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { adminLogin, installLoginPacing } from "./helpers/admin-login.mjs";
 
+const partialSignout =
+  "You’re signed out of this browser. Other sessions may still be active. Sign in again, then sign out again to end those sessions, or contact a council admin for help.";
+
 test("access preserves term and partial sign-out in the one homepage dialog", async ({ page }) => {
   await page.goto("/access?term=ay-2026-2027-first-semester&signout=partial");
   const dialog = page.getByRole("dialog", { name: "Admin sign in" });
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/\?term=ay-2026-2027-first-semester&signout=partial$/);
-  await expect(dialog.getByText("Couldn't sign out everywhere. Try again.")).toBeVisible();
+  await expect(dialog.getByRole("status").filter({ hasText: partialSignout })).toBeVisible();
   await expect(page.locator("dialog.public-admin-login-dialog")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -60,7 +63,7 @@ test("no-JavaScript access retains its server-action form and partial notice", a
     await test.step("render the no-JavaScript access form and partial notice", async () => {
       await page.goto("http://localhost:3002/access?signout=partial");
       await expect(page).toHaveURL(/\/access\?signout=partial$/);
-      await expect(page.getByText("Couldn't sign out everywhere. Try again.")).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: partialSignout })).toBeVisible();
       await expect(form).toBeVisible();
     });
     const username = process.env.LOCAL_AUTH_TEST_USERNAME;

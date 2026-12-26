@@ -44,6 +44,8 @@ import { settingsRosterFingerprint, type SettingsRoster } from "@/domain/setting
 type Row = ReportGroup & { key: string; offRoster: boolean };
 type Show = ReportStatus | "all";
 type Facet = "program" | "year";
+const VERIFIED_NOTE =
+  "Verified share counts students with at least one verified payment, including a half payment. Check the remaining balance before treating an order as paid in full.";
 const PAGE = 50;
 const dash = "—";
 const share = (g: ReportGroup) => {
@@ -274,6 +276,7 @@ export function SectionReport({
           </Button>
         </div>
       )}
+      {data && <p className="pay-admin-hint">{VERIFIED_NOTE}</p>}
       <KeyFigures
         items={[
           ...(hasRoster ? [{ label: "Expected payers", value: String(data.roster.length) }] : []),
@@ -394,7 +397,7 @@ export function SectionReport({
                 options={[
                   ...(hasRoster
                     ? [
-                        { value: "share", label: "Lowest paid share first" },
+                        { value: "share", label: "Lowest verified share first" },
                         { value: "unpaid", label: "Most not yet paid" },
                       ]
                     : []),
@@ -448,7 +451,7 @@ export function SectionReport({
                 },
                 {
                   key: "share",
-                  header: "Paid share",
+                  header: "Verified share",
                   align: "end",
                   render: (r) => (hasRoster && !r.offRoster ? `${share(r)}%` : dash),
                 },
@@ -465,7 +468,7 @@ export function SectionReport({
                   `${r.paid} verified · ${r.pending} pending${hasRoster && !r.offRoster ? ` · ${r.notPaid} not yet paid` : ""}`,
                 trailing: (r) =>
                   hasRoster && !r.offRoster
-                    ? `${share(r)}% paid`
+                    ? `${share(r)}% verified`
                     : `Verified ${money(r.verifiedCents)}`,
               }}
               emptyState={
@@ -515,6 +518,7 @@ export function SectionReport({
           }
         >
           <div className="pay-admin-stack">
+            <p className="pay-admin-hint">{VERIFIED_NOTE}</p>
             <RadioGroupField
               name="pay-section-show"
               label="Show"

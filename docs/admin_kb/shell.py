@@ -104,13 +104,13 @@ _test_chip = _element(
 _breadcrumb = _element(
     Kind.LINK,
     "Breadcrumb",
-    "Shows path labels such as Dashboard, Projects, Finances, Records, Meetings, Officers, Settings, Messages, and Edit; parent crumbs link to their route.",
+    "The old path trail is retired. The current top bar shows a parent link and title on nested pages. List pages show the title alone.",
     _BREADCRUMB,
     saves=Saves.NAVIGATES,
-    options=["Dashboard", "Projects", "Finances", "Records", "Meetings", "Officers", "Settings", "Messages", "Edit"],
+    evidence=["src/components/admin/admin-shell.tsx#TopBarTitle"],
 )
-_page_title = _element(Kind.HEADING, "Page title", "Shows the current page name as the single top-bar heading; nested pages show a muted parent link first.", "src/components/admin/ui/page-title.tsx#usePageTitle")
-_page_parent = _element(Kind.LINK, "Parent page link", "Use the parent name or the arrow labelled Back to followed by the parent name. A top-level page has no parent link.", _SHELL)
+_page_title = _element(Kind.HEADING, "Page title", "Shows the current page name as the single top-bar heading. Nested pages show the parent first.", "src/components/admin/admin-shell.tsx#TopBarTitle", evidence=["src/components/admin/ui/page-title.tsx#usePageTitle"])
+_page_parent = _element(Kind.LINK, "Back to {parent}", "Use the parent name or back arrow to return to the parent page. Top-level pages have no parent link.", "src/components/admin/admin-shell.tsx#TopBarTitle", saves=Saves.NAVIGATES)
 _help_button = _element(Kind.BUTTON, "Account menu", "Open the menu at your initial for help. Look for question marks beside fields.", _SHELL)
 _help_tour = _element(Kind.MENU_ITEM, "Take a tour", "Starts the current page tour where offered.", _SHELL)
 _help_purpose = _element(Kind.TEXT, "Page help", "The former page-purpose dialog is retired. Use the tour and field help.", _SHELL)
@@ -338,7 +338,7 @@ _error_heading = _element(Kind.HEADING, "This page couldn’t load", "Error-stat
 _error_copy = _element(Kind.TEXT, "Reloading may discard unsaved changes.", "Error-state explanation.", "app/(admin)/admin/error.tsx#AdminError")
 _retry = _element(Kind.BUTTON, "Try again", "Calls the route reset handler.", "app/(admin)/admin/error.tsx#AdminError")
 _back_dashboard = _element(Kind.LINK, "Back to dashboard", "Opens /admin from other sections. On Dashboard use Go to the public board.", "app/(admin)/admin/error.tsx#AdminError", saves=Saves.NAVIGATES, options=["/admin"])
-_support_code = _element(Kind.TEXT, "Support code: {error.digest}", "Appears only when the error has a digest.", "app/(admin)/admin/error.tsx#AdminError")
+_support_code = _element(Kind.TEXT, "Support code: {supportCode}", "Appears only when the error has a digest.", "app/(admin)/admin/error.tsx#AdminError")
 _admin_not_found_label = _element(Kind.TEXT, "Page not found", "Admin not-found state label.", "app/(admin)/admin/not-found.tsx#AdminNotFound")
 _admin_not_found_heading = _element(Kind.HEADING, "This admin page isn’t here", "Admin not-found heading.", "app/(admin)/admin/not-found.tsx#AdminNotFound")
 _admin_not_found_copy = _element(Kind.TEXT, "Page not found", "Use the menu after returning to Dashboard. If a section is missing, ask the primary admin to check access.", "app/(admin)/admin/not-found.tsx#AdminNotFound")
@@ -644,39 +644,39 @@ _kit_root.children.append(
     Region(
         id="G-R10",
         title="Filters and pagination",
-        does="Search and Filter narrow 80 sample projects. Previous and Next move through 25 per page. The old chip and numbered-link rows below describe the former toolbar.",
+        does="Search and Status narrow 80 sample projects. Updated after shows a filter without changing the matches. Previous and Next move through 25 per page. The chip and numbered-link rows describe the former toolbar.",
         source="src/components/admin/ui/toolbar.tsx#Toolbar",
         children=[
             _kit_element(269, Kind.HEADING, "Filters and pagination", "The former heading is absent. Look for the toolbar above Showcase projects and the page controls below it.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-            _kit_element(270, Kind.BUTTON, "All filter chip", "The former All chip showed every status.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=all"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
-            _kit_element(271, Kind.BUTTON, "Published filter chip", "The former chip filtered to Published. Use the Published checkbox now.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=published"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
-            _kit_element(272, Kind.BUTTON, "Draft filter chip", "The former Draft chip has no current equivalent.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=draft"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
+            _kit_element(270, Kind.BUTTON, "All filter chip", "The former All chip showed every status.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=all"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
+            _kit_element(271, Kind.BUTTON, "Published filter chip", "The former chip filtered to Published. Use the Published checkbox now.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=published"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
+            _kit_element(272, Kind.BUTTON, "Draft filter chip", "Draft is absent from the current Status choices.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=draft"], notes=["Former chip. In Filter, select Published, Ongoing or Proposed under Status. Clear all status checkboxes to include every status."]),
             _kit_element(273, Kind.INPUT_SEARCH, "Search projects", "Searches the paged list and tall table by project name. The separate Data table keeps its sample rows.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["placeholder=Search projects"]),
             _kit_element(274, Kind.BUTTON, "Clear search", "Delete the text in Search projects to clear only the search.", "src/components/admin/ui/page-toolbar.tsx#PageToolbar", saves=Saves.ON_SCREEN_ONLY, notes=["The current toolbar uses a search input. A browser may supply a clear control."]),
             _kit_element(275, Kind.BUTTON, "Filter", "Opens a popover on wider screens or a dialog on phones. Choose Done to close.", "src/components/admin/ui/filter-menu.tsx#FilterMenu", saves=Saves.ON_SCREEN_ONLY, notes=["The badge appears once a filter group is active."]),
-            _kit_element(276, Kind.CHIP, "Active filter count", "Counts active groups beside Filter. Multiple status selections count as one group.", "src/components/admin/ui/filter-menu.tsx#FilterMenu", notes=["Initially absent because activeFilterCount is 0."]),
+            _kit_element(276, Kind.CHIP, "Active filter count", "Counts active groups beside Filter. Multiple status selections count as one group.", "src/components/admin/ui/filter-menu.tsx#FilterMenu", notes=["Hidden until a filter group differs from its default."]),
             _kit_element(277, Kind.BUTTON, "Add project", "Opens the Add project example. Save project only closes the dialog.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
             _kit_element(278, Kind.NOTICE, "Project count", "The header starts at 80 projects and counts matches. Page numbers appear below the table without an item range.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-            _kit_element(279, Kind.LINK, "Previous", "Moves back one page in the demo without changing the address.", "src/components/admin/ui/pagination-bar.tsx#PaginationBar", saves=Saves.NAVIGATES, options=["aria-label=Go to previous page"]),
-            _kit_element(280, Kind.LINK, "1", "Former page-one link. Use Previous to return to the first page.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NAVIGATES, options=["aria-label=Page 1", "href=?page=1"]),
+            _kit_element(279, Kind.BUTTON, "Previous", "Moves back one page in the demo without changing the address.", "src/components/admin/ui/pagination-bar.tsx#PaginationBar", saves=Saves.ON_SCREEN_ONLY, options=["aria-label=Go to previous page"]),
+            _kit_element(280, Kind.LINK, "1", "Former page-one link. Use Previous to return to the first page.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NONE, options=["aria-label=Page 1", "href=?page=1"]),
             _kit_element(281, Kind.TEXT, "2", "Former page-two marker. The current bar shows Page n of m.", "src/components/admin/ui/toolbar.tsx#Pagination", options=["aria-current=page"]),
-            _kit_element(282, Kind.LINK, "3", "Former page-three link. Use Next to advance from page two.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NAVIGATES, options=["aria-label=Page 3", "href=?page=3"]),
-            _kit_element(283, Kind.LINK, "4", "Former page-four link. The unfiltered example ends on page four.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NAVIGATES, options=["aria-label=Page 4", "href=?page=4"]),
-            _kit_element(284, Kind.LINK, "Next", "Moves forward one page in the demo without changing the address.", "src/components/admin/ui/pagination-bar.tsx#PaginationBar", saves=Saves.NAVIGATES, options=["aria-label=Go to next page"]),
+            _kit_element(282, Kind.LINK, "3", "Former page-three link. Use Next to advance from page two.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NONE, options=["aria-label=Page 3", "href=?page=3"]),
+            _kit_element(283, Kind.LINK, "4", "Former page-four link. The unfiltered example ends on page four.", "src/components/admin/ui/toolbar.tsx#Pagination", saves=Saves.NONE, options=["aria-label=Page 4", "href=?page=4"]),
+            _kit_element(284, Kind.BUTTON, "Next", "Moves forward one page in the demo without changing the address.", "src/components/admin/ui/pagination-bar.tsx#PaginationBar", saves=Saves.ON_SCREEN_ONLY, options=["aria-label=Go to next page"]),
             Dialog(
                 id="G-D4",
                 title="Filter",
-                kind="sheet",
+                kind="dialog",
                 opened_by="G-275",
-                does="The old sheet has been replaced by a phone dialog. Search stays in the toolbar. Select Status checkboxes or try Updated after, then choose Done.",
-                source="src/components/admin/ui/toolbar.tsx#Toolbar",
+                does="On phones, open Filter to choose Status and Updated after. Only Status narrows the demo list. Choose Done to close. Search stays in the toolbar.",
+                source="src/components/admin/ui/filter-menu.tsx#FilterMenu",
                 children=[
                     _kit_element(285, Kind.ICON_BUTTON, "Close", "Closes the phone Filter dialog. Done closes the panel at any width.", "src/components/admin/ui/dialogs.tsx#Dialog"),
                     _kit_element(286, Kind.TEXT, "Refine the results shown below.", "Former sheet description. The current Filter panel groups Status and Updated after.", "src/components/admin/ui/toolbar.tsx#Toolbar"),
-                    _kit_element(287, Kind.SELECT, "Project category", "Former category selector. The current example offers Status and Updated after. The listed categories belong to the old example.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["All categories", "Community service"]),
-                    _kit_element(289, Kind.BUTTON, "All filter chip", "Former sheet chip. Leave Status unchecked for all projects.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=all"]),
-                    _kit_element(290, Kind.BUTTON, "Published filter chip", "Former sheet chip. Use the Published checkbox in Filter.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=published"]),
-                    _kit_element(291, Kind.BUTTON, "Draft filter chip", "Former sheet chip. Draft is absent from the current choices.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.ON_SCREEN_ONLY, options=["aria-pressed", "value=draft"]),
+                    _kit_element(287, Kind.SELECT, "Project category", "Former category selector. The current example offers Status and Updated after. The listed categories belong to the old example.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.NONE, options=["All categories", "Community service"]),
+                    _kit_element(289, Kind.BUTTON, "All filter chip", "Former sheet chip. Leave Status unchecked for all projects.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=all"]),
+                    _kit_element(290, Kind.BUTTON, "Published filter chip", "Former sheet chip. Use the Published checkbox in Filter.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=published"]),
+                    _kit_element(291, Kind.BUTTON, "Draft filter chip", "Former sheet chip. Draft is absent from the current choices.", "src/components/admin/ui/toolbar.tsx#FilterChips", saves=Saves.NONE, options=["aria-pressed", "value=draft"]),
                     _kit_element(292, Kind.BUTTON, "Reset", "Clears Status and Updated after, keeping the search. Clear all on the toolbar also clears the search.", "src/components/admin/ui/filter-menu.tsx#FilterMenu", saves=Saves.ON_SCREEN_ONLY),
                 ],
             ),
@@ -703,7 +703,7 @@ _kit_root.children.extend(
                 _kit_element(314, Kind.LINK, "Contact email", "Moves to the invalid Contact email field.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.NAVIGATES, options=["href=#kit-error-email"]),
                 _kit_element(345, Kind.LINK, "Visibility", "Moves focus to the invalid Visibility radio group.", "src/components/admin/ui/core.tsx#ErrorSummary", saves=Saves.NAVIGATES, options=["href=#kit-radio"]),
                 _kit_element(315, Kind.ERROR_MESSAGE, "Enter a valid email address.", "Shows the email validation message in the error summary.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-                _kit_element(316, Kind.NOTICE, "Notifications", "Provides the polite live region that contains toast messages.", "src/components/admin/ui/toast.tsx#ToastProvider", options=["role=region", "position=bottom-right at 640px and wider", "position=bottom-center below 640px"], evidence=["tests/e2e/admin-kit.spec.ts: tablet toast and dirty form actions stay above the fixed navigation"], notes=["At 640–1023px, the bottom-right toast is offset above the fixed bottom navigation."]),
+                _kit_element(316, Kind.NOTICE, "Notifications", "Groups notifications. Each message announces itself politely, except danger alerts, which interrupt.", "src/components/admin/ui/toast.tsx#ToastProvider", options=["role=region", "position=bottom-right at 640px and wider", "position=bottom-center below 640px"], evidence=["tests/e2e/admin-kit.spec.ts: tablet toast and dirty form actions stay above the fixed navigation"], notes=["At 640–1023px, the bottom-right toast is offset above the fixed bottom navigation."]),
                 _kit_element(317, Kind.TOAST, "Saved", "Shows a timed example notification. No project was saved.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", options=["role=status", "aria-live=polite", "default duration=5000ms"], notes=["In dark theme, uses the raised admin surface with ink text."]),
                 _kit_element(318, Kind.TOAST, "Kit notification", "Announces the sample hook notification and dismisses it after its timeout.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", options=["role=status", "aria-live=polite", "default duration=5000ms"], notes=["In dark theme, uses the raised admin surface with ink text."]),
                 _kit_element(319, Kind.BUTTON, "Dismiss notification", "Dismisses an active toast.", "src/components/admin/ui/toast.tsx#Toast", saves=Saves.ON_SCREEN_ONLY, options=["aria-label=Dismiss notification"], notes=["One dismiss button appears for each active toast; the default timer pauses while its region is hovered or focused."]),
@@ -718,7 +718,7 @@ _kit_root.children.extend(
                 _kit_element(320, Kind.HEADING, "Guarded navigation", "Names the navigation and form-action examples.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
                 _kit_element(321, Kind.TEXT, "This example has unsaved changes.", "Shows the dirty-form message after Mark dirty is activated.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
                 _kit_element(322, Kind.TEXT, "This example is saved.", "Shows the initial message and returns to it after Save example or Mark saved.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-                _kit_element(323, Kind.BUTTON, "Mark saved / Mark dirty", "Toggles the sample dirty state and changes its button label.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["Mark saved", "Mark dirty"]),
+                _kit_element(323, Kind.BUTTON, "Mark dirty", "Turns on the leave warning. Choose Mark saved to clear it without saving data.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["Mark saved", "Mark dirty"]),
                 _kit_element(324, Kind.LINK, "Leave this page", "Navigates to the sample destination after confirmation when the form is dirty.", "src/components/admin/ui/guarded-link.tsx#GuardedLink", saves=Saves.NAVIGATES, options=["href=/admin/ui-kit?destination=example"], notes=["Choose Mark dirty first. Check the warning on the sample link, shell links, Button link, Data table links and browser navigation. The sample page buttons update only the list."]),
                 _kit_element(325, Kind.NOTICE, "Unsaved changes", "Shows the FormActions status while the form is dirty.", "src/components/admin/ui/form-actions.tsx#FormActions", evidence=["tests/e2e/admin-kit.spec.ts: tablet toast and dirty form actions stay above the fixed navigation"], notes=["Hidden after the Save example action clears the dirty state.", "The sticky action bar sits above fixed bottom navigation through 767px."]),
                 _kit_element(326, Kind.BUTTON, "Cancel", "Calls the sample cancel handler or opens a discard confirmation while dirty.", "src/components/admin/ui/form-actions.tsx#FormActions", saves=Saves.ON_SCREEN_ONLY),
@@ -786,7 +786,7 @@ _kit_root.children.append(
                 notes=["Escape and backdrop clicks close the modal; focus returns to the trigger when it closes."],
             ),
             _kit_element(299, Kind.HEADING, "Sheet", "Former sheet example, absent from the current showcase.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-            _kit_element(300, Kind.BUTTON, "Open sheet", "Retired trigger. On phones, use Filter to try a dialog.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY),
+            _kit_element(300, Kind.BUTTON, "Open sheet", "Retired trigger. On phones, use Filter to try a dialog.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.NONE),
             Dialog(
                 id="G-D6",
                 title="Example sheet",
@@ -795,9 +795,9 @@ _kit_root.children.append(
                 does="This former sheet had a close control, explanatory copy and Apply. It is no longer mounted.",
                 children=[
                     _kit_element(301, Kind.TEXT, "A mobile-friendly panel for secondary controls.", "Described the former sheet.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-                    _kit_element(302, Kind.ICON_BUTTON, "Close dialog", "Closed the former sheet and returned focus to its trigger.", "src/components/admin/ui/dialogs.tsx#Sheet", saves=Saves.ON_SCREEN_ONLY),
+                    _kit_element(302, Kind.ICON_BUTTON, "Close dialog", "Closed the former sheet and returned focus to its trigger.", "src/components/admin/ui/dialogs.tsx#Sheet", saves=Saves.NONE),
                     _kit_element(303, Kind.TEXT, "Sheets retain a close control and a sticky action area.", "Described the former sheet’s close control and action area.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-                    _kit_element(304, Kind.BUTTON, "Apply", "Closed the former sheet. The current Filter panel uses Done.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY),
+                    _kit_element(304, Kind.BUTTON, "Apply", "Closed the former sheet. The current Filter panel uses Done.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.NONE),
                 ],
                 source="src/components/admin/ui/dialogs.tsx#Sheet",
                 notes=["Historical behavior included Escape, backdrop dismissal, focus restoration and automatic closure above 639px."],
@@ -827,18 +827,18 @@ _kit_root.children.append(
             _kit_element(226, Kind.ERROR_MESSAGE, "Choose a status.", "Shows the status select's supplied error message.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
             _kit_element(227, Kind.INPUT_NUMBER, "Participant count", "Edits a non-negative participant count.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["min=0", "placeholder=0"]),
             _kit_element(228, Kind.INPUT_NUMBER, "Budget", "Edits a peso amount and converts the displayed decimal amount to whole cents.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["valueCents=8450000", "step=0.01"], notes=["The initial displayed amount is ₱84,500.00; the example tracks whole cents. Controlled values refresh while idle and the displayed value is copied into the draft when editing starts."]),
-            _kit_element(348, Kind.BUTTON, "Set budget to ₱75,000", "Updates the controlled money field value while it is idle.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/admin-kit.spec.ts: controlled money fields keep an updated cents value on focus"], notes=["The control demonstrates an external value update; its browser test could not complete after the sandbox health endpoint returned HTTP 500."]),
+            _kit_element(348, Kind.BUTTON, "Set budget to ₱75,000.00", "Updates the controlled money field value while it is idle.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/admin-kit.spec.ts: controlled money fields keep an updated cents value on focus"], notes=["The control demonstrates an external value update; its browser test could not complete after the sandbox health endpoint returned HTTP 500."]),
             _kit_element(229, Kind.INPUT_DATE, "Review date", "Edits a sample review date.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["defaultValue=2026-10-15"]),
             _kit_element(230, Kind.INPUT_FILE, "Supporting document", "Selects a PDF or image file for the preview form and rejects other types or files over 1024 bytes.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["accept=application/pdf,image/*", "maxBytes=1024", "input cleared on rejection", "drop files are validated"]),
             _kit_element(231, Kind.TEXT, "Drop a file here or choose from this device.", "Explains the file drop area and file picker.", "src/components/admin/ui/fields.tsx#FileField"),
             _kit_element(232, Kind.BUTTON, "Choose file", "Opens the native file picker for the supporting document field.", "src/components/admin/ui/fields.tsx#FileField", saves=Saves.ON_SCREEN_ONLY),
             _kit_element(233, Kind.LIST_ITEM, "Selected file name — formatted size", "Shows the attempted file name and formatted size after a file is chosen or dropped.", "src/components/admin/ui/fields.tsx#FileField", notes=["No item appears before selection. Rejected files remain visible for feedback but are removed from the native input and are not passed to the accepted-files callback."]),
-            _kit_element(344, Kind.NOTICE, "File acceptance status", "Announces how many selected files passed both the type and size checks.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", notes=["The initial status is No file selected; a matching file within the limit changes it to 1 accepted, while rejected selections report 0 accepted."]),
+            _kit_element(344, Kind.NOTICE, "No file selected.", "After selection, announces 1 accepted or 0 accepted based on file type and size.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", notes=["Supporting document accepts one PDF or image up to 1,024 bytes."]),
             _kit_element(347, Kind.ERROR_MESSAGE, "File size or type error", "Explains why the selected or dropped file was rejected.", "src/components/admin/ui/fields.tsx#FileField"),
             _kit_element(234, Kind.CHECKBOX, "Keep as draft", "Toggles the sample draft checkbox.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["hint=Only admins can see drafts."]),
             _kit_element(235, Kind.SWITCH, "Show on the Student Portal", "Shows the sample public-visibility switch in its checked state.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["checked=true"]),
             _kit_element(236, Kind.RADIO, "Visibility", "Shows the two sample visibility choices with descriptions.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent", saves=Saves.ON_SCREEN_ONLY, options=["Public — Visible to visitors.", "Admin only — Visible to board officers.", "tabIndex=-1 on the group error target"], notes=["Public is selected initially.", "Rendered with src/components/admin/ui/fields.tsx#RadioGroupField."]),
-            _kit_element(349, Kind.LOADING_STATE, "Custom form submit controls disabled while saving", "Marks the form actions as busy and disables a supplied submit control while a save is pending.", "src/components/admin/ui/form-actions.tsx#FormActions", options=["aria-busy=true", "disabled fieldset"], evidence=["tests/admin-kit-foundation.test.ts: disables custom submit controls while a form action is saving"]),
+            _kit_element(349, Kind.LOADING_STATE, "Form submit actions", "While a save is pending the action bar is busy and the group containing custom submit controls is inert.", "src/components/admin/ui/form-actions.tsx#FormActions", options=["aria-busy=true", "inert"], evidence=["tests/admin-kit-foundation.test.ts: disables custom submit controls while a form action is saving"]),
         ],
     )
 )
@@ -852,7 +852,7 @@ _kit_root.children.extend(
             children=[
                 _kit_element(237, Kind.HEADING, "Stat strips", "Names the stat-strip examples.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
                 _kit_element(238, Kind.HEADING, "One item", "Names the one-item stat strip.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
-                _kit_element(239, Kind.TILE, "Projects: 12", "Shows the project count and the detail Current semester.", "src/components/admin/ui/core.tsx#StatStrip", saves=Saves.NAVIGATES, options=["href=/admin/projects"], notes=["One tile in the one-item strip.", "Uses GuardedLink when a page has registered unsaved changes."]),
+                _kit_element(239, Kind.TILE, "Projects: 12", "This former link showed a count for the current semester. It is absent from the showcase.", "src/components/admin/ui/core.tsx#StatStrip", saves=Saves.NONE, options=["href=/admin/projects"], notes=["The old example linked to Projects."]),
                 _kit_element(240, Kind.HEADING, "Two items", "Names the two-item stat strip.", "src/components/admin/ui/kit-showcase.tsx#KitShowcaseContent"),
                 _kit_element(241, Kind.TILE, "Published: 8", "Shows the published count with a positive tone.", "src/components/admin/ui/core.tsx#StatStrip", options=["tone=positive"]),
                 _kit_element(242, Kind.TILE, "Draft: 4", "Shows the draft count.", "src/components/admin/ui/core.tsx#StatStrip"),

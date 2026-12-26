@@ -154,6 +154,11 @@ describe.skipIf(!jsdomModule)("settings handover", () => {
     await click("Set password");
     expect(mocks.setup).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("unavailable");
+    const recovery = document.querySelector('form a[href="/access"]');
+    expect(recovery?.getAttribute("rel")).toBe("noreferrer");
+    expect(recovery?.parentElement?.textContent).toContain(
+      "First, sign in with the password you chose",
+    );
     await fill("#setup-confirm", "changed");
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });

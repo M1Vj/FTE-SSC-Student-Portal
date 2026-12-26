@@ -17,6 +17,7 @@ import {
 } from "@/components/admin/ui";
 import { MeetingIcon } from "./meeting-icons";
 import { createMeetingAction } from "@/server/admin/actions/meetings";
+import { useCreationAttempt } from "@/components/admin/creation-attempt";
 import type { AdminResult } from "@/server/admin/result";
 import {
   focusMeetingError,
@@ -71,6 +72,7 @@ export function MeetingScheduleDialog({
   today,
   initialDate = today,
   mode = "schedule",
+  expectedTermId,
   onCreated,
 }: {
   open: boolean;
@@ -78,6 +80,7 @@ export function MeetingScheduleDialog({
   today: string;
   initialDate?: string;
   mode?: "schedule" | "past";
+  expectedTermId?: string;
   onCreated: (meeting: AdminMeeting) => void;
 }) {
   const recordingPast = mode === "past";
@@ -101,6 +104,12 @@ export function MeetingScheduleDialog({
   const [editedAfterResult, setEditedAfterResult] = useState(false);
   const firstError = useRef<string | null>(null);
   const handledMeetingId = useRef<string | null>(null);
+  const [initialCreationKey] = useState(() => crypto.randomUUID());
+  const attempt = useCreationAttempt("meeting", open);
+  const creationKey = attempt.restored?.key ?? initialCreationKey;
+  useEffect(() => {
+    if (state && (state.ok || (state.ok === false && state.error.mutationApplied))) attempt.resolve(creationKey);
+  }, [attempt, creationKey, state]);
   const notify = useToast();
   const serverErrors =
     state?.ok === false && !editedAfterResult && !pending ? state.error.fieldErrors : undefined;
@@ -167,6 +176,7 @@ export function MeetingScheduleDialog({
   }
 
   function validate(event: FormEvent<HTMLFormElement>) {
+    attempt.remember({ termId: expectedTermId ?? "", key: creationKey });
     const next: Partial<Record<ScheduleField, string>> = {};
     if (!values.title.trim()) next.title = "Title is required";
     const dateError = validateMeetingCreationDate(values.date, today, mode);
@@ -338,6 +348,8 @@ export function MeetingScheduleDialog({
             value={values.type}
             onChange={(event) => change("type", event.currentTarget.value)}
           >
+            <input type="hidden" name="expectedTermId" value={expectedTermId ?? ""} />
+            <input type="hidden" name="creationKey" value={creationKey} />
             {options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

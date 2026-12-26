@@ -3,6 +3,18 @@
 import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { completeSetupAction } from "@/server/admin/actions/access";
 
+export function SetupRecovery() {
+  return (
+    <p className="public-access-form-notice">
+      Already submitted a password but didn’t get confirmation? First,{" "}
+      <a className="public-access-help-link" href="/access" rel="noreferrer">
+        sign in
+      </a>{" "}
+      with the password you chose.
+    </p>
+  );
+}
+
 export function AccessSetupForm({ token }: { token: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
@@ -140,6 +152,7 @@ export function AccessSetupForm({ token }: { token: string }) {
         ) : null}
       </div>
 
+      <SetupRecovery />
       {showMessage ? (
         <p className="public-access-form-error" role="alert">
           {message}

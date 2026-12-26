@@ -31,6 +31,25 @@ it("retains native links and menu geometry before hydration at 390 and 820px", (
   );
 });
 
+it("returns semester changes from event and project articles to their indexes", () => {
+  expect(termChangeHref(new URL("/events/civic-forum", "https://synthetic.invalid"), "next")).toBe(
+    "/events?term=next",
+  );
+  expect(
+    termChangeHref(new URL("/projects/project-basa", "https://synthetic.invalid"), "next"),
+  ).toBe("/projects?term=next");
+});
+
+it("keeps hydrated phone navigation native until the menu is ready", () => {
+  const css = readFileSync("app/(site)/(public)/static-navigation.css", "utf8");
+  expect(css).toMatch(/@media \(max-width: 1120px\) and \(scripting: enabled\)/);
+  expect(css).toContain(':not([data-public-shell-ready="true"])');
+  expect(css).toContain(".public-nav");
+  expect(css).toContain("display: flex;");
+  expect(css).toContain(".public-menu-trigger, .public-menu-placeholder");
+  expect(css).toContain("display: none;");
+});
+
 const jsdomModule = process.env.FTE_JSDOM_MODULE;
 describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () => {
   let win: Window & typeof globalThis;

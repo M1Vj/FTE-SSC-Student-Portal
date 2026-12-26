@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { AccessSetupForm } from "@/components/public/access-setup-form";
+import { AccessSetupForm, SetupRecovery } from "@/components/public/access-setup-form";
 import {
   OFFICER_SETUP_EXPIRED_MESSAGE,
   OFFICER_SETUP_UNAVAILABLE_MESSAGE,
@@ -36,9 +36,14 @@ export default async function AccessSetupPage({
           {peek.valid ? (
             <AccessSetupForm token={token} />
           ) : (
-            <p className="public-access-field-error" role="alert">
-              {peek.unavailable ? OFFICER_SETUP_UNAVAILABLE_MESSAGE : OFFICER_SETUP_EXPIRED_MESSAGE}
-            </p>
+            <>
+              <SetupRecovery />
+              <p className="public-access-field-error" role="alert">
+                {peek.unavailable
+                  ? OFFICER_SETUP_UNAVAILABLE_MESSAGE
+                  : OFFICER_SETUP_EXPIRED_MESSAGE}
+              </p>
+            </>
           )}
         </div>
       </section>

@@ -154,6 +154,11 @@ export function createProjectCarouselMotion(
   let dragRAF = 0;
   let pendingDragDelta = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const canAnimate = () =>
+    !reduced.matches &&
+    typeof track.animate === "function" &&
+    cards.every(({ node }) => typeof node.animate === "function") &&
+    typeof DOMMatrixReadOnly === "function";
   const translateTrack = (x: number) => `translate3d(${x}px,0,0)`;
   const isUniformCardWidth = () => collapsed === expanded || Math.abs(collapsed - expanded) < 0.5;
   const offsetAt = (slot: number) =>
@@ -321,12 +326,10 @@ export function createProjectCarouselMotion(
     };
   };
   const retarget = () => {
-    if (
-      reduced.matches ||
-      typeof track.animate !== "function" ||
-      cards.some(({ node }) => typeof node.animate !== "function") ||
-      typeof DOMMatrixReadOnly !== "function"
-    ) {
+    // Selection still changes when WAAPI is unavailable, but the capability
+    // check must happen before snapshotting animated geometry or starting a
+    // segment. This keeps reduced-motion and older browsers deterministic.
+    if (!canAnimate()) {
       dragX = null;
       dragSnapshot = null;
       rail.scrollLeft = 0;

@@ -9,6 +9,7 @@ import { CURRENT_EVENTS } from "@/domain/events-fixture";
 
 const source = readFileSync("src/components/public/event-hero.tsx", "utf8");
 const styles = readFileSync("src/design-system/events.css", "utf8");
+const cardStyles = readFileSync("styles/event-hero-card.css", "utf8");
 
 describe("event hero motion contract", () => {
   const playable = {
@@ -97,6 +98,12 @@ describe("event hero motion contract", () => {
     expect(markup).toContain("event-hero-progress");
     expect(markup).toContain("event-hero-title-arrow");
     expect(markup).toContain("All events");
+  });
+
+  it("keeps the slide count visible when motion is reduced", () => {
+    expect(cardStyles).not.toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.event-hero-position\s*\{\s*display:\s*none/,
+    );
   });
 
   it("preserves supplied copy and the photo readability wash", () => {

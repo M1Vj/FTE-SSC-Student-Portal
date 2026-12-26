@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     if (details.website) throw new PaymentError("Submission could not be accepted.");
     const p = await getPayable(details.payableId);
     if (!p || p.status === "draft" || p.status === "archived")
-      throw new PaymentError("Payable not found.", 404);
+      throw new PaymentError("Payable not found.", 404, "payment_details_unavailable");
     // A retry after a lost response returns the original record instead of a
     // duplicate-reference error, so the payer gets their PAY code back.
     const identity = details.identity as Record<string, unknown> | undefined;
@@ -73,6 +73,7 @@ export async function POST(request: Request) {
       throw new PaymentError(
         "This payable or privacy notice changed. Reload and review it before submitting.",
         409,
+        "payment_details_unavailable",
       );
     if (!(proof instanceof File))
       throw new PaymentError("Upload a PNG, JPEG, WebP or PDF payment proof.");

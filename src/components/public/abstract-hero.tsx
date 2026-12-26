@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { AcademicTerm, TermPublication } from "@/domain/public-board";
 import { publicCanonical } from "@/domain/public-metadata";
-import type { StudentServicesState } from "@/domain/student-services";
+import { paymentCtaLabel, type StudentServicesState } from "@/domain/student-services";
 import { BrandMark } from "./brand-mark";
 import { EventHero } from "./event-hero";
 
@@ -87,7 +87,7 @@ export function AbstractHero({
         <nav className="home-hero-actions" aria-label="Quick links">
           {services?.showPayments && (
             <Link className="home-hero-cta" href="/pay" prefetch={false}>
-              {services.paymentOpen ? "Pay fees" : "Fee collections"}
+              {paymentCtaLabel(services)}
             </Link>
           )}
           {services?.showPayments && (

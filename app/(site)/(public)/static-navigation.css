@@ -1,18 +1,48 @@
-@media (max-width: 767px) and (scripting: enabled) {
-  :root .reference-shell .public-site-header[data-public-shell-ready="false"] .public-nav {
-    /* Match the compact menu while it hydrates. An extra row covers the title. */
-    display: none;
-  }
-
-  :root .reference-shell .public-site-header[data-public-shell-ready="false"] .term-selector {
-    display: block;
+@media (max-width: 1120px) and (scripting: enabled) {
+  /* Keep the server-rendered links usable until hydration has enabled the
+     actual menu trigger. The trigger is hidden while it is disabled. */
+  :root
+    .reference-shell
+    .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
+    .public-nav {
+    display: flex;
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    max-width: 100%;
+    margin: 0;
+    gap: 4px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    background: var(--ds-surface-base);
+    border-bottom: 1px solid var(--ds-border-subtle);
   }
 
   :root
     .reference-shell
-    .public-site-header[data-public-shell-ready="false"]
+    .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
+    .public-nav
+    a {
+    flex: none;
+    min-height: 44px;
+    padding: 8px 12px;
+    white-space: nowrap;
+    color: var(--ds-ink-strong);
+    outline-offset: -3px;
+  }
+
+  :root
+    .reference-shell
+    .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
+    .term-selector {
+    display: none;
+  }
+
+  :root
+    .reference-shell
+    .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
     :is(.public-menu-trigger, .public-menu-placeholder) {
-    display: inline-flex;
+    display: none;
   }
 }
 

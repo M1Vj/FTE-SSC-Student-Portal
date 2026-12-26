@@ -48,10 +48,21 @@ export type MutationCtx = {
   expectedUpdatedAt?: string;
   /** Required by the expense and record create actions, absent on internal writes. */
   expectedTermId?: string;
+  /** Stable create attempt key used to recover a committed insert. */
+  creationKey?: string;
 };
 
 /** Only the guarded record action derives these identifiers. */
 export type RecordCreationCtx = MutationCtx & { creationId: string; expectedTermId: string };
+
+export type ExpenseCreationCtx = MutationCtx & { expectedTermId: string };
+
+export function expenseCreationConflict() {
+  return fail(
+    "conflict",
+    "This attempt could not be matched to the original expense. Review Finances before logging it again.",
+  );
+}
 
 export function recordCreationConflict() {
   return fail(
@@ -237,6 +248,7 @@ export interface AdminStore {
   getOptionListUsage(): Promise<OptionListUsage>;
   saveSiteSettings(input: SiteSettings, ctx: MutationCtx): Promise<AdminResult<SiteSettings>>;
   listExpenses(includeVoided?: boolean, termId?: string): Promise<readonly AdminExpense[]>;
+  checkExpenseCreation(ctx: ExpenseCreationCtx): Promise<AdminResult<{ receipt: string } | null>>;
   getExpenseByReceipt(termId: string, receipt: string): Promise<AdminExpense | null>;
   getFundsSummary(termId?: string): Promise<AdminFundsSummary>;
   getPublicFunds(termId: string): Promise<PublicFundsEditor>;

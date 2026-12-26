@@ -188,6 +188,7 @@ export function OfficerStatusButtons({
           <StatusErrors state={state} anchorId={formId} />
           <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
             <input type="hidden" name="id" value={officer.id} />
+            <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
             <input type="hidden" name="active" value={String(targetActive)} />
             <input type="hidden" name="reason" value="" />
             <Button
@@ -227,6 +228,7 @@ export function OfficerStatusButtons({
         <StatusErrors state={state} anchorId={formId} />
         <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
           <input type="hidden" name="id" value={officer.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
           <input type="hidden" name="active" value="true" />
           <input type="hidden" name="reason" value="" />
           <Button type="submit" variant="secondary" loading={pending} data-status-action="restore">
@@ -318,6 +320,7 @@ export function OfficerStatusReasonForm({
       <StatusErrors state={state} anchorId={formId} hasReasonField />
       <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
         <input type="hidden" name="id" value={officer.id} />
+        <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
         <input type="hidden" name="active" value="false" />
         <input type="hidden" name="reason" value={reason} />
         <TextareaField

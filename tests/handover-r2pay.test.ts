@@ -3,17 +3,26 @@ import type { Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { paymentFixtures } from "@/domain/payments-fixture";
 import type { Payable } from "@/domain/payments";
+import PayablePage from "../app/(site)/pay/[slug]/page";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { draftKey, readDraft } from "@/components/payments/form-helpers";
+
+const collections = vi.hoisted(() => vi.fn());
+vi.mock("@/server/payments/public-cache", () => ({ cachedPublicPayables: collections }));
+vi.mock("@/server/payments/store", () => ({ remainingVariantStock: async () => ({}) }));
+vi.mock("@/components/public/public-site-settings", () => ({
+  getRenderedSiteSettings: async () => ({}),
+}));
 
 const post = vi.hoisted(() => vi.fn());
 vi.mock("@/components/payments/form-helpers", async (original) => ({
   ...(await original<typeof import("@/components/payments/form-helpers")>()),
   postWithProgress: post,
 }));
+const compress = vi.hoisted(() => vi.fn(async (file: File) => ({ file, compressed: false })));
 vi.mock("@/lib/files/compress-upload", () => ({
   MAX_RAW_UPLOAD_BYTES: 25 * 1024 * 1024,
-  compressUploadFile: async (file: File) => ({ file, compressed: false }),
+  compressUploadFile: compress,
 }));
 
 const shirt = paymentFixtures()[0];
@@ -102,6 +111,437 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
+  const submission = {
+    reference: "PAY-AAAA-BBBB",
+    payableTitle: shirt.title,
+    paymentStatus: "Pending verification",
+    totalCents: 45000,
+  };
+  function delayReply() {
+    let finish!: (reply: { status: number; payload: object }) => void;
+    post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    return finish;
+  }
+  async function checkOriginal(clientKey: string) {
+    expect(recovery()).toBeTruthy();
+    post.mockResolvedValueOnce({ status: 200, payload: { recovered: true, submission } });
+    await act(async () => recovery()!.click());
+    const body = post.mock.calls.at(-1)![1] as FormData;
+    expect([...body.keys()]).toEqual(["details"]);
+    expect(JSON.parse(String(body.get("details")))).toEqual({
+      payableId: shirt.id,
+      clientKey,
+      identity: { studentId: "SYN-1" },
+      transactionReference: "OR-123",
+    });
+    expect(host.textContent).toContain(submission.reference);
+    expect(readDraft(shirt.slug)).toBeNull();
+  }
+
+  const changedPayable = {
+    status: 409,
+    payload: {
+      error: "This payable or privacy notice changed. Reload and review it before submitting.",
+    },
+  };
+
+  it.each([400, 404, 409])(
+    "withdraws the old receiver on a coded %s independent of translated copy",
+    async (status) => {
+      await render();
+      await fill();
+      post.mockResolvedValueOnce({
+        status,
+        payload: {
+          error: "Hindi na magagamit ang koleksiyong ito.",
+          code: "payment_details_unavailable",
+        },
+      });
+      await submit();
+      expect(
+        host.querySelector(".pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
+      ).toBeNull();
+      expect(recovery()).toBeDefined();
+      await submit();
+      expect(post).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("withdraws a stale receiver on the first 409 without discarding the selected proof", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+    const payable = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/synthetic-qr.png" }] };
+    await render(payable);
+    expect(host.querySelector(".pay-copy")).toBeTruthy();
+    expect(host.querySelector(".pay-qr img")).toBeTruthy();
+    await fill();
+    const proof = field("proof");
+    const file = new File(["synthetic"], "proof.png", { type: "image/png" });
+    Object.defineProperty(proof, "files", { value: [file] });
+    post.mockResolvedValueOnce(changedPayable);
+    await submit();
+    expect(
+      host.querySelector(".pay-transfer, .pay-copy, .pay-qr, [type=submit]:enabled"),
+    ).toBeNull();
+    expect(host.textContent).not.toContain(shirt.methods[0].accountNumber);
+    expect(host.textContent).toMatch(/don.t (pay|send money) again/i);
+    expect(host.textContent).toMatch(/keep your proof/i);
+    expect(field("proof").files?.[0]).toBe(file);
+    expect(field("transactionReference").value).toBe("OR-123");
+    await submit();
+    expect(post).toHaveBeenCalledTimes(1);
+    await render(payable, false, "reload");
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+  });
+
+  it.each(["before", "after"])(
+    "withdraws the receiver when a first 409 arrives %s reopening the same attempt",
+    async (when) => {
+      const finish = delayReply();
+      await render();
+      await fill();
+      await submit();
+      const key = readDraft(shirt.slug)!.clientKey;
+      expect(key).toBeTruthy();
+      await act(async () => root.render(null));
+      if (when === "after") await render();
+      await act(async () => finish(changedPayable));
+      if (when === "before") await render();
+      expect(readDraft(shirt.slug)?.clientKey).toBe(key);
+      expect(recovery()).toBeTruthy();
+      expect(host.querySelector(".pay-transfer, .pay-copy, [type=submit]:enabled")).toBeNull();
+    },
+  );
+
+  function fillRemainingQuota() {
+    const key = draftKey(shirt.slug);
+    const draft = sessionStorage.getItem(key)!;
+    expect(draft).toContain("OR-123");
+    // JSDOM's default quota counts UTF-16 code units in both keys and values.
+    const remaining = 5_000_000 - key.length - draft.length - "other".length;
+    sessionStorage.setItem("other", "x".repeat(remaining));
+    expect(() => sessionStorage.setItem("probe", "x")).toThrow(/quota/i);
+  }
+
+  it.each(["confirmed", "unconfirmed"])(
+    "does not revive an unsent draft when quota blocks the pending key and upload is %s",
+    async (outcome) => {
+      await render();
+      await fill();
+      await act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+      fillRemainingQuota();
+      if (outcome === "confirmed")
+        post.mockResolvedValueOnce({ status: 201, payload: { submission } });
+      else post.mockRejectedValueOnce(new TypeError("offline"));
+      await submit();
+      expect(post).toHaveBeenCalledTimes(1);
+      if (outcome === "confirmed") {
+        expect(host.textContent).toContain(submission.reference);
+        expect(sessionStorage.getItem(draftKey(shirt.slug))).toBeNull();
+      } else {
+        expect(recovery()).toBeTruthy();
+        await render(shirt, false, "return");
+        if (recovery()) {
+          const body = post.mock.calls[0][1] as FormData;
+          await checkOriginal(JSON.parse(String(body.get("details"))).clientKey);
+        } else {
+          expect(field("identity-studentId")?.value).not.toBe("SYN-1");
+          expect(field("transactionReference")?.value).not.toBe("OR-123");
+        }
+      }
+    },
+  );
+
+  it("keeps the receiver withdrawn when storage fills between upload and first 409", async () => {
+    const finish = delayReply();
+    await render();
+    await fill();
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey;
+    expect(key).toBeTruthy();
+    fillRemainingQuota();
+    await act(async () => finish(changedPayable));
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    await render(shirt, false, "return");
+    expect(readDraft(shirt.slug)?.clientKey).toBe(key);
+    expect(recovery()).toBeTruthy();
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+  });
+
+  it("keeps only lookup fields when even the first text snapshot cannot fit", async () => {
+    // Leave room for a compact record, but not a receiver, name or order.
+    sessionStorage.setItem("other", "x".repeat(5_000_000 - "other".length - 360));
+    await render();
+    await fill();
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(readDraft(shirt.slug)).toBeNull();
+    await submit();
+    const key = JSON.parse(post.mock.calls[0][1].get("details")).clientKey;
+    const compact = readDraft(shirt.slug)!;
+    expect(compact.clientKey).toBe(key);
+    expect(compact.fields).toEqual({
+      "identity-studentId": "SYN-1",
+      transactionReference: "OR-123",
+    });
+    expect(compact.totalCents).toBe(submission.totalCents);
+    expect(compact.receiverKey).toBeUndefined();
+    expect(compact.orderKey).toBeUndefined();
+    await render(shirt, false, "return");
+    expect(host.querySelector("form, .pay-transfer, .pay-copy, .pay-qr")).toBeNull();
+    post.mockResolvedValueOnce({
+      status: 200,
+      payload: { recovered: true, submission: { ...submission, totalCents: 1 } },
+    });
+    await act(async () => recovery()!.click());
+    expect(host.textContent).not.toContain(submission.reference);
+    expect(readDraft(shirt.slug)).toEqual(compact);
+    collections.mockResolvedValueOnce([{ ...shirt, status: "closed" }]);
+    const page = await PayablePage({ params: Promise.resolve({ slug: shirt.slug }) });
+    await act(async () => root.render(page));
+    expect(host.querySelector("form, .pay-transfer")).toBeNull();
+    await checkOriginal(key);
+  });
+
+  it("promotes the last saved snapshot with the latest reference even if a longer edit cannot fit", async () => {
+    await render();
+    await fill();
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    fillRemainingQuota();
+    field("transactionReference").value = "OR-123-UPDATED";
+    await submit();
+    const details = JSON.parse(post.mock.calls[0][1].get("details"));
+    expect(readDraft(shirt.slug)).toMatchObject({
+      clientKey: details.clientKey,
+      fields: { transactionReference: "OR-123-UPDATED" },
+    });
+    await render(shirt, false, "return");
+    expect(host.querySelector("form, .pay-transfer")).toBeNull();
+    await act(async () => recovery()!.click());
+    expect(JSON.parse(post.mock.calls[1][1].get("details")).transactionReference).toBe(
+      "OR-123-UPDATED",
+    );
+  });
+
+  it("removes only the owned text when all writes fail after typing and keeps a mounted lookup", async () => {
+    await render();
+    await fill();
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(readDraft(shirt.slug)?.fields.transactionReference).toBe("OR-123");
+    const denied = vi.spyOn(window.Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Unavailable", "QuotaExceededError");
+    });
+    try {
+      await submit();
+      expect(readDraft(shirt.slug)).toBeNull();
+      expect(host.textContent).toMatch(/before leaving/i);
+      await checkOriginal(JSON.parse(post.mock.calls[0][1].get("details")).clientKey);
+    } finally {
+      denied.mockRestore();
+    }
+  });
+
+  it.each([201, 409])(
+    "preserves newer keyless edits when an older form submits and receives %i",
+    async (status) => {
+      await render();
+      await fill();
+      await act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+      const original = readDraft(shirt.slug)!;
+      const updated = { ...original, fields: { ...original.fields, "identity-name": "Updated" } };
+      sessionStorage.setItem(draftKey(shirt.slug), JSON.stringify(updated));
+      post.mockResolvedValueOnce(
+        status === 409 ? changedPayable : { status, payload: { submission } },
+      );
+      await submit();
+      expect(post).toHaveBeenCalledOnce();
+      expect(readDraft(shirt.slug)).toEqual(updated);
+    },
+  );
+
+  it.each(["slug", "payable", "student", "reference"])(
+    "does not withdraw another %s even if the client key is copied",
+    async (change) => {
+      const finish = delayReply();
+      await render();
+      await fill();
+      await submit();
+      const original = readDraft(shirt.slug)!;
+      const payable = { ...shirt };
+      if (change === "slug") payable.slug = "another-collection";
+      if (change === "payable") payable.id = paymentFixtures()[1].id;
+      const other = { ...original, payableId: payable.id };
+      if (change === "student") other.fields["identity-studentId"] = "SYN-2";
+      if (change === "reference") other.fields.transactionReference = "OR-OTHER";
+      sessionStorage.setItem(draftKey(payable.slug), JSON.stringify(other));
+      await render(payable, false, "different");
+      expect(host.querySelector(".pay-transfer")).toBeTruthy();
+      await act(async () => finish(changedPayable));
+      expect(host.querySelector(".pay-transfer")).toBeTruthy();
+      expect(readDraft(payable.slug, payable.id)).toEqual(other);
+    },
+  );
+
+  it("withdraws a reopened receiver even when the detached 409 arrives at quota", async () => {
+    const finish = delayReply();
+    await render();
+    await fill();
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey!;
+    fillRemainingQuota();
+    await render(shirt, false, "reopen");
+    expect(host.querySelector(".pay-transfer")).toBeTruthy();
+    await act(async () => finish(changedPayable));
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    await render(shirt, false, "return");
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(host.textContent).not.toContain("Start over");
+    await checkOriginal(key);
+  });
+
+  it("allows correction with a new key when the rejected attempt only fit as a lookup", async () => {
+    sessionStorage.setItem("other", "x".repeat(5_000_000 - "other".length - 360));
+    await render();
+    await fill();
+    post.mockResolvedValueOnce({ status: 400, payload: { error: "Check your reference." } });
+    await submit();
+    expect(field("transactionReference").readOnly).toBe(false);
+    expect(recovery()).toBeUndefined();
+    field("transactionReference").value = "OR-FIXED";
+    await submit();
+    const original = JSON.parse(post.mock.calls[0][1].get("details"));
+    const corrected = JSON.parse(post.mock.calls[1][1].get("details"));
+    expect(corrected.clientKey).not.toBe(original.clientKey);
+    expect(readDraft(shirt.slug)).toMatchObject({
+      clientKey: corrected.clientKey,
+      fields: { transactionReference: "OR-FIXED" },
+    });
+  });
+
+  it("cancels a reopened retry still preparing proof when the first 409 arrives", async () => {
+    const finish = delayReply();
+    await render();
+    await fill();
+    await submit();
+    await render(shirt, false, "retry");
+    field("proof").required = false;
+    await act(async () => field("consent").click());
+    let resume!: () => void;
+    compress.mockImplementationOnce(async (file: File) => {
+      await new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      return { file, compressed: false };
+    });
+    await submit();
+    expect(resume).toBeTypeOf("function");
+    await act(async () => finish(changedPayable));
+    await act(async () => resume());
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(post).toHaveBeenCalledOnce();
+    expect(recovery()).toBeTruthy();
+  });
+
+  it("keeps a rejected receiver withdrawn across same-document visits if even smaller writes are denied", async () => {
+    const finish = delayReply();
+    await render();
+    await fill();
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey!;
+    await act(async () => root.render(null));
+    const denied = vi.spyOn(window.Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Unavailable", "SecurityError");
+    });
+    try {
+      await act(async () => finish(changedPayable));
+      await render();
+      expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+      expect(recovery()).toBeTruthy();
+    } finally {
+      denied.mockRestore();
+    }
+    await render(shirt, false, "return");
+    expect(host.querySelector(".pay-transfer, [type=submit]:enabled")).toBeNull();
+    expect(JSON.parse(sessionStorage.getItem(draftKey(shirt.slug))!).receiverStale).toBe(true);
+    await checkOriginal(key);
+  });
+
+  it.each([400, 409, 201])(
+    "a delayed %i cannot replace a newer attempt after reopening the same slug",
+    async (status) => {
+      const finish = delayReply();
+      await render();
+      await fill();
+      await submit();
+      const first = readDraft(shirt.slug)!;
+      await render(shirt, false, "reopened");
+      const reset = Array.from(host.querySelectorAll("button")).find(
+        (b) => b.textContent === "Start over",
+      )!;
+      await act(async () => reset.click());
+      await fill();
+      field("transactionReference").value = "OR-NEW";
+      await submit();
+      const newer = readDraft(shirt.slug)!;
+      expect(newer.clientKey).toBeTruthy();
+      expect(newer.clientKey).not.toBe(first.clientKey);
+      await act(async () =>
+        finish({
+          status,
+          payload: status === 201 ? { submission } : { error: "Details changed." },
+        }),
+      );
+      expect(readDraft(shirt.slug)).toEqual(newer);
+      await render(shirt, false, "reload");
+      expect(field("transactionReference").value).toBe("OR-NEW");
+    },
+  );
+
+  it("keeps the original lookup when success arrives after leaving without seeing the code", async () => {
+    const finish = delayReply();
+    await render();
+    await fill();
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey!;
+    await render(paymentFixtures()[1]);
+    await act(async () => finish({ status: 201, payload: { submission } }));
+    await render();
+    await checkOriginal(key);
+  });
+
+  it("offers only lookup after a lost reply, closure and full page remount", async () => {
+    await render();
+    await fill();
+    post.mockRejectedValueOnce(new TypeError("offline"));
+    await submit();
+    const key = readDraft(shirt.slug)!.clientKey!;
+    collections.mockResolvedValueOnce([{ ...shirt, status: "closed", version: shirt.version + 1 }]);
+    const page = await PayablePage({ params: Promise.resolve({ slug: shirt.slug }) });
+    await act(async () => root.render(page));
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(host.textContent).toContain("Submissions are closed");
+    expect(host.querySelector("form, .pay-transfer, [type=submit]")).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+    await checkOriginal(key);
+  });
+
   it("rejects a legacy draft without a payable identity before restoring any student data", async () => {
     sessionStorage.setItem(
       draftKey(shirt.slug),
@@ -274,7 +714,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     paidCents: 45000,
     totalCents: 45000,
     paymentPlan: "full",
-    identity: { studentId: "SYN-1" },
+    identity: { studentId: "SYN-1", name: "Synthetic", program: "BSIT", year: "3" },
     method: { kind: "cash", id: "cash" },
     quantity: 1,
     lines: [{ variantId: "S-Polo", quantity: 1, unitCents: 45000 }],

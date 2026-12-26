@@ -7,8 +7,6 @@ import {
   halfPaymentCents,
   isOpen,
   money,
-  normalizeStudentId,
-  parsePaymentReference,
   pesosToCents,
   paymentPrivacyNotice,
   privacySummary,
@@ -26,8 +24,13 @@ import {
   type StudentDetailPlaceholders,
 } from "@/domain/student-detail-placeholders";
 import { PrivacyDisclosure } from "@/components/public/privacy-disclosure";
-import { paymentAction, UnconfirmedPayment } from "@/components/admin/payments/api";
+import {
+  paymentAction,
+  UnconfirmedPayment,
+  type CashObserver,
+} from "@/components/admin/payments/api";
 import { installmentGuidance, installmentLabel, installmentPreview } from "./installment";
+import { usePaymentRecovery } from "./payment-recovery";
 import { PaymentErrorNotice } from "./payment-error";
 import { PayTo, paymentReferenceLabel } from "./pay-to";
 import {
@@ -54,6 +57,7 @@ import {
   removeCartItem,
   restoreCartFromDraft,
   restoredMethodId,
+  sameAttempt,
   stepCartItemQuantity,
   validateCart,
   variantRemainingStock,
@@ -218,10 +222,42 @@ function proofPrecheckError(file: File | null | undefined) {
   return "";
 }
 
+export function ClosedPaymentRecovery({
+  slug,
+  payableId,
+  goods,
+}: {
+  slug: string;
+  payableId: string;
+  goods: boolean;
+}) {
+  const [draft, setDraft] = useState<PaymentDraft | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setDraft(readDraft(slug, payableId));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, payableId]);
+  const { result, recoveryOption } = usePaymentRecovery(slug, payableId, draft);
+  return result ? (
+    <PaymentResult submission={result.submission} recovered goods={goods} />
+  ) : (
+    recoveryOption
+  );
+}
+
+// A same-document navigation does not fire a storage event. Notify mounted
+// forms as well as updating the saved attempt for subsequent visits.
+const receiverConflicts = new Set<(slug: string, attempt: PaymentDraft, saved: boolean) => void>();
+
 type PaymentFormProps = {
   payable: Payable;
   cash?: boolean;
   onSaved?: (submission: PublicPaymentResult) => void;
+  onCashRequest?: CashObserver;
   stock?: Record<string, number>;
   studentPlaceholders?: Partial<StudentDetailPlaceholders>;
 };
@@ -239,6 +275,7 @@ function PaymentEntry({
   payable: p,
   cash = false,
   onSaved,
+  onCashRequest,
   stock,
   studentPlaceholders,
 }: PaymentFormProps) {
@@ -262,7 +299,6 @@ function PaymentEntry({
   }
   const [draftChecked, setDraftChecked] = useState(cash);
   const [closed, setClosed] = useState(false);
-  const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [options, setOptions] = useState(p.optionGroups.map((g) => g.values[0]));
   const limit = orderLimit(p);
   const showQuantity = p.maxQuantity > 1;
@@ -275,13 +311,8 @@ function PaymentEntry({
   const [cartTouched, setCartTouched] = useState(false);
   const [contribution, setContribution] = useState((p.minimumCents / 100).toFixed(2));
   const [paymentPlan, setPaymentPlan] = useState<PaymentPlan>("full");
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  // `busy` only updates on re-render, so a second submit in the same tick needs a ref.
-  const sending = useRef(false);
+  const [error, setError] = useState("");
   const [cashLocked, setCashLocked] = useState(false);
-  const [result, setResult] = useState<PublicPaymentResult | null>(null);
-  const [recovered, setRecovered] = useState(false);
   const [amountErrors, setAmountErrors] = useState({ contribution: "", paid: "" });
   const [emailError, setEmailError] = useState("");
   const emailInput = useRef<HTMLInputElement>(null);
@@ -292,7 +323,17 @@ function PaymentEntry({
   const [compressing, setCompressing] = useState(false);
   const [shrinkNotice, setShrinkNotice] = useState("");
   const [draft, setDraft] = useState<PaymentDraft | null>(null);
+  // Track the last saved text separately from edits that did not fit. Once
+  // submitted, the client key identifies the attempt even in private mode.
+  const ownedDraft = useRef<PaymentDraft | null>(null);
+  const [lookupSaved, setLookupSaved] = useState(true);
   const attempt = draft?.clientKey ? draft : null;
+  const { busy, setBusy, isSending, result, setResult, recoveryOption } = usePaymentRecovery(
+    p.slug,
+    p.id,
+    draft,
+    lookupSaved,
+  );
   const [formKey, setFormKey] = useState(0);
   const [restored, setRestored] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -407,6 +448,7 @@ function PaymentEntry({
       attempt.orderKey !== orderKey ||
       !attempt.fields["identity-studentId"]?.trim() ||
       !attempt.fields.transactionReference?.trim());
+  const receiverStale = attempt?.receiverStale === true && attempt.payableVersion === p.version;
   const invalidContribution = !contributionValid;
   const paymentCorrection = invalidContribution
     ? `Minimum contribution is ${money(p.minimumCents)} per item. Enter a valid contribution before paying.`
@@ -441,10 +483,19 @@ function PaymentEntry({
   // Restore a draft kept from before an app switch (online payers only).
   useEffect(() => {
     if (cash) return;
-    const saved = readDraft(p.slug);
+    function withdraw(slug: string, rejected: PaymentDraft, saved: boolean) {
+      const current = ownedDraft.current;
+      if (slug !== p.slug || !current || !sameAttempt(current, rejected)) return;
+      ownedDraft.current = { ...current, receiverStale: true };
+      setDraft(ownedDraft.current);
+      setLookupSaved(saved);
+    }
+    receiverConflicts.add(withdraw);
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
+      const saved = readDraft(p.slug, p.id);
+      ownedDraft.current = saved;
       setDraftChecked(true);
       if (!saved || saved.payableId !== p.id) return;
       if (saved.options?.length === p.optionGroups.length)
@@ -480,6 +531,7 @@ function PaymentEntry({
     });
     return () => {
       cancelled = true;
+      receiverConflicts.delete(withdraw);
     };
     // Restore once per payable; methods derive from the same payable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -507,13 +559,13 @@ function PaymentEntry({
       totalCents: dueCents,
       fullTotalCents: fullDueCents,
     };
-    writeDraft(p.slug, next);
+    if (writeDraft(p.slug, next, ownedDraft.current)) ownedDraft.current = next;
     setDraft(next);
     return next;
   }
 
   function saveDraftSoon() {
-    if (cash || sending.current || attempt || !draftChecked) return;
+    if (cash || isSending() || attempt || !draftChecked) return;
     cancelDraftSave();
     const save = () => {
       cancelDraftSave();
@@ -522,12 +574,25 @@ function PaymentEntry({
     pendingSave.current = { timer: setTimeout(save, 400), save };
   }
   useEffect(() => {
-    if (pendingSave.current || draft || restored || cartTouched) saveDraftSoon();
+    // Persist the first controlled edit too. The initial async storage check
+    // can finish after that edit, so waiting for an existing draft would lose
+    // the first selection.
+    if (!cash && draftChecked) saveDraftSoon();
     // A client-side navigation can unmount the form without a pagehide event.
     if (emptyOrder) pendingSave.current?.save();
     // Refresh pending saves after controlled choices update, including the first edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options, quantity, contribution, paymentPlan, methodId, cart, cartTouched, emptyOrder]);
+  }, [
+    options,
+    quantity,
+    contribution,
+    paymentPlan,
+    methodId,
+    cart,
+    cartTouched,
+    emptyOrder,
+    draftChecked,
+  ]);
   useEffect(() => {
     if (cash) return;
     // A switch to the banking app may suspend the tab before the debounce expires.
@@ -598,13 +663,14 @@ function PaymentEntry({
   }
 
   function startOver() {
-    if (sending.current) return;
+    if (isSending()) return;
     cancelDraftSave();
-    clearDraft(p.slug);
+    if (ownedDraft.current) clearDraft(p.slug, ownedDraft.current);
+    ownedDraft.current = null;
+    setLookupSaved(true);
     setCartTouched(false);
     setDraft(null);
     setRestored(false);
-    setRecoveryFailed(false);
     setOptions(p.optionGroups.map((g) => g.values[0]));
     setQuantity("1");
     setQuantityEdited(false);
@@ -674,68 +740,6 @@ function PaymentEntry({
     };
   }
 
-  // The submit route checks for a previous record before requiring a version
-  // and proof. Omit both so a missed lookup cannot create another submission.
-  async function recoverCode() {
-    if (sending.current || !draft?.clientKey || draft.payableId !== p.id) return;
-    cancelDraftSave();
-    sending.current = true;
-    setBusy(true);
-    setRecoveryFailed(false);
-    try {
-      const body = new FormData();
-      body.set(
-        "details",
-        JSON.stringify({
-          payableId: p.id,
-          clientKey: draft.clientKey,
-          identity: { studentId: draft.fields["identity-studentId"] },
-          transactionReference: draft.fields.transactionReference,
-        }),
-      );
-      const { status, payload } = await postWithProgress("/api/pay/submit", body, () => {});
-      if (
-        status !== 200 ||
-        payload.recovered !== true ||
-        !isPublicConfirmation(payload.submission) ||
-        (draft.totalCents != null &&
-          (payload.submission.totalCents !== draft.totalCents ||
-            (payload.submission.paymentPlan ?? "full") !== draft.paymentPlan ||
-            (draft.paymentPlan === "half" &&
-              payload.submission.fullTotalCents !== draft.fullTotalCents)))
-      ) {
-        setRecoveryFailed(true);
-        return;
-      }
-      clearDraft(p.slug);
-      setRecovered(true);
-      setResult(payload.submission as PublicPaymentResult);
-    } catch {
-      setRecoveryFailed(true);
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  }
-  const recoveryOption = !cash && draft?.clientKey && (
-    <>
-      <button
-        type="button"
-        className="pay-button pay-button--secondary"
-        disabled={busy}
-        onClick={recoverCode}
-      >
-        Check for my original PAY code
-      </button>
-      {recoveryFailed && (
-        <p role="alert">
-          We couldn’t confirm your earlier submission. Keep your proof and contact the council
-          before paying again.
-        </p>
-      )}
-    </>
-  );
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!isOpen(p)) {
@@ -747,8 +751,9 @@ function PaymentEntry({
       !draftChecked ||
       cashLocked ||
       changedAttempt ||
+      receiverStale ||
       hasSelectionBlocked ||
-      sending.current
+      isSending()
     )
       return;
     const source = event.currentTarget;
@@ -814,7 +819,6 @@ function PaymentEntry({
         ).current?.focus();
       return;
     }
-    sending.current = true;
     setBusy(true);
     try {
       const identity = Object.fromEntries(
@@ -847,25 +851,11 @@ function PaymentEntry({
         ...(clientKey ? { clientKey } : {}),
       };
       if (cash) {
-        const { submission } = await paymentAction({ action: "cash", payableId: p.id, details });
-        if (
-          typeof submission.id !== "string" ||
-          !submission.id.trim() ||
-          parsePaymentReference(submission.reference) !== submission.reference ||
-          submission.payableVersion !== p.version ||
-          submission.method.id !== methodId ||
-          submission.identity?.studentId !== normalizeStudentId(identity.studentId ?? "") ||
-          submission.totalCents !== dueCents ||
-          (effectivePlan === "half" && submission.fullTotalCents !== fullDueCents) ||
-          (submission.paymentPlan ?? "full") !== effectivePlan ||
-          submission.quantity !== quantity ||
-          !Array.isArray(submission.lines) ||
-          submission.lines.length !== 1 ||
-          submission.lines[0]?.variantId !== lines[0].variantId ||
-          submission.lines[0]?.quantity !== quantity ||
-          submission.lines[0]?.unitCents !== unitCents
-        )
-          throw new UnconfirmedPayment();
+        const request = paymentAction({ action: "cash", payableId: p.id, details });
+        onCashRequest?.(details, request);
+        // The shared action checks the exact payer, lines, method and amount
+        // for both single receipts and the class list before it resolves.
+        const { submission } = await request;
         setCashLocked(true);
         onSaved?.(submission);
         return;
@@ -904,7 +894,12 @@ function PaymentEntry({
         }
       }
       // A new receiver or order remounts the report fields while compression is pending.
-      if (formRef.current !== source || source.elements.namedItem("proof") !== proofInput) return;
+      if (
+        formRef.current !== source ||
+        source.elements.namedItem("proof") !== proofInput ||
+        ownedDraft.current?.receiverStale
+      )
+        return;
       if (!isOpen(p)) {
         setClosed(true);
         return;
@@ -913,9 +908,11 @@ function PaymentEntry({
       form.set("details", JSON.stringify(details));
       if (proof instanceof File) form.set("proof", proof);
       // Freeze only when a write can actually reach the server, after compression.
-      if (snapshot && !attempt) {
-        const pending = { ...snapshot, clientKey };
-        writeDraft(p.slug, pending);
+      if (!snapshot || !clientKey) return;
+      const pending = { ...snapshot, clientKey };
+      if (!attempt) {
+        setLookupSaved(writeDraft(p.slug, pending, ownedDraft.current));
+        ownedDraft.current = pending;
         setDraft(pending);
       }
       setUpload(0);
@@ -930,9 +927,24 @@ function PaymentEntry({
           );
           return;
         }
-        if (snapshot && !attempt && status >= 400 && status < 500 && message) {
+        if (
+          payload.code === "payment_details_unavailable" ||
+          // Older servers only returned a human-readable conflict.
+          (status === 409 &&
+            /changed|stale|reload|refresh|out of date|outdated|receiving account/i.test(message)) ||
+          (status === 400 &&
+            /This payable (?:or privacy notice )?(?:changed|is not open)/i.test(message))
+        ) {
+          // Keep the original evidence mounted, but never offer this receiver again.
+          const saved = writeDraft(p.slug, { ...pending, receiverStale: true }, pending);
+          for (const withdraw of receiverConflicts) withdraw(p.slug, pending, saved);
+          return;
+        }
+        if (formRef.current !== source || ownedDraft.current?.receiverStale) return;
+        if (!attempt && status >= 400 && status < 500 && message) {
           // A definite first rejection may be corrected. A retry could still have committed earlier.
-          writeDraft(p.slug, snapshot);
+          ownedDraft.current = writeDraft(p.slug, snapshot, pending) ? snapshot : null;
+          setLookupSaved(true);
           setDraft(snapshot);
         }
         if (
@@ -953,9 +965,11 @@ function PaymentEntry({
         (effectivePlan === "half" && confirmation.fullTotalCents !== fullDueCents)
       )
         throw new UploadNetworkError("unconfirmed");
-      clearDraft(p.slug);
-      setRecovered(payload.recovered === true);
-      setResult(payload.submission as PublicPaymentResult);
+      setResult({
+        submission: confirmation as PublicPaymentResult,
+        recovered: payload.recovered === true,
+        attempt: pending,
+      });
     } catch (e) {
       if (cash && e instanceof UnconfirmedPayment) {
         setCashLocked(true);
@@ -974,13 +988,15 @@ function PaymentEntry({
           `${e instanceof Error ? e.message : "Could not submit payment. Please try again."}`,
         );
     } finally {
-      sending.current = false;
       setBusy(false);
       setCompressing(false);
       setUpload(null);
     }
   }
-  if (result) return <PaymentResult submission={result} recovered={recovered} goods={p.goods} />;
+  if (result)
+    return (
+      <PaymentResult submission={result.submission} recovered={result.recovered} goods={p.goods} />
+    );
   if (closed)
     return (
       <section className="pay-panel" role="status">
@@ -1007,18 +1023,22 @@ function PaymentEntry({
         {p.privacyContact && <p>{p.privacyContact}</p>}
         {recoveryOption}
         <Link href="/pay/status">Check payment status with your PAY code</Link>
-        <p>
-          Start over only if the council confirms the payment was not recorded. This clears your
-          saved details and recovery key.
-        </p>
-        <button
-          type="button"
-          className="pay-button pay-button--secondary"
-          disabled={busy}
-          onClick={startOver}
-        >
-          Start over
-        </button>
+        {!receiverStale && (
+          <>
+            <p>
+              Start over only if the council confirms the payment was not recorded. This clears your
+              saved details and recovery key.
+            </p>
+            <button
+              type="button"
+              className="pay-button pay-button--secondary"
+              disabled={busy}
+              onClick={startOver}
+            >
+              Start over
+            </button>
+          </>
+        )}
       </section>
     );
   if (!methods.length)
@@ -1514,24 +1534,38 @@ function PaymentEntry({
       ref={formRef}
       key={formKey}
     >
-      {(restored || attempt) && !cash && (
-        <div className="pay-panel pay-restored" role="status">
-          <p>
-            {draft?.clientKey
-              ? "If you already sent money, don't pay again. Check for your original PAY code first. To retry the same submission, attach your proof and review the privacy notice. Start over only if the council confirms nothing was recorded. This clears your recovery key."
-              : "We kept what you typed before you left this page. Check it, then continue."}
-          </p>
+      {receiverStale ? (
+        <div className="pay-panel pay-restored">
+          <PaymentErrorNotice>
+            The receiving account or collection details may have changed. Don’t send money again.
+            Keep your proof and contact the council before continuing. Reload to check the latest
+            details.
+          </PaymentErrorNotice>
+          {p.privacyContact && <p>{p.privacyContact}</p>}
           {recoveryOption}
           <Link href="/pay/status">Check payment status with your PAY code</Link>
-          <button
-            type="button"
-            className="pay-button pay-button--secondary"
-            disabled={busy}
-            onClick={startOver}
-          >
-            Start over
-          </button>
         </div>
+      ) : (
+        (restored || attempt) &&
+        !cash && (
+          <div className="pay-panel pay-restored" role="status">
+            <p>
+              {draft?.clientKey
+                ? "If you already sent money, don't pay again. Check for your original PAY code first. To retry the same submission, attach your proof and review the privacy notice. Start over only if the council confirms nothing was recorded. This clears your recovery key."
+                : "We kept what you typed before you left this page. Check it, then continue."}
+            </p>
+            {recoveryOption}
+            <Link href="/pay/status">Check payment status with your PAY code</Link>
+            <button
+              type="button"
+              className="pay-button pay-button--secondary"
+              disabled={busy}
+              onClick={startOver}
+            >
+              Start over
+            </button>
+          </div>
+        )
       )}
       {cash ? (
         <>
@@ -1547,7 +1581,10 @@ function PaymentEntry({
       <fieldset
         className="pay-panel"
         disabled={busy || cashLocked}
-        aria-describedby={!cash && p.allowHalfPayment === true ? "pay-balance-note" : undefined}
+        hidden={receiverStale}
+        aria-describedby={
+          !cash && !receiverStale && p.allowHalfPayment === true ? "pay-balance-note" : undefined
+        }
       >
         <legend>
           {cash
@@ -1556,7 +1593,7 @@ function PaymentEntry({
               ? "Payment details"
               : "Send your payment"}
         </legend>
-        {cash ? (
+        {receiverStale ? null : cash ? (
           <>
             <label>
               Payment method
@@ -1634,7 +1671,7 @@ function PaymentEntry({
       </fieldset>
       <fieldset
         className="pay-panel"
-        disabled={busy || cashLocked}
+        disabled={busy || cashLocked || receiverStale}
         key={cash ? "cash" : JSON.stringify([methodId, orderKey])}
       >
         {!cash && <legend>Report your payment</legend>}
@@ -1788,7 +1825,7 @@ function PaymentEntry({
             describedById="pay-privacy-description"
             checked={consent}
             onChange={setConsent}
-            disabled={busy}
+            disabled={busy || receiverStale}
             invalid={fieldError?.id === "pay-consent"}
             errorId={fieldError?.id === "pay-consent" ? "pay-field-error" : undefined}
           >
@@ -1805,7 +1842,7 @@ function PaymentEntry({
         Website
         <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
-      {!cash && (
+      {!cash && !receiverStale && (
         <p className="pay-draft-note" id="pay-submit-note">
           An officer will check your proof. Use your PAY code to track the review. Submitting won’t
           charge you.
@@ -1839,8 +1876,10 @@ function PaymentEntry({
       <button
         className="pay-button"
         type="submit"
-        aria-describedby={!cash ? "pay-submit-note" : undefined}
-        disabled={busy || cashLocked || !draftChecked || !method || hasSelectionBlocked}
+        aria-describedby={!cash && !receiverStale ? "pay-submit-note" : undefined}
+        disabled={
+          busy || cashLocked || !draftChecked || !method || receiverStale || hasSelectionBlocked
+        }
       >
         {busy ? "Submitting…" : cash ? "Record cash payment" : "Submit payment"}
       </button>

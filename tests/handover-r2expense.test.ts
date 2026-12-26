@@ -11,6 +11,7 @@ const store = vi.hoisted(() => ({
   publishExpense: vi.fn(),
   getCurrentTerm: vi.fn(async () => ({ id: "term-a" })),
   getExpenseByReceipt: vi.fn(),
+  checkExpenseCreation: vi.fn(async () => ({ ok: true, data: null as null | { receipt: string } })),
 }));
 const guard = vi.hoisted(() => vi.fn());
 const access = vi.hoisted(() => vi.fn(async () => ({ sections: ["finances"] })));
@@ -18,6 +19,11 @@ vi.mock("@/server/admin/permissions", () => ({ getAdminAccess: access }));
 const refresh = vi.hoisted(() => vi.fn());
 const notify = vi.hoisted(() => vi.fn());
 vi.mock("server-only", () => ({}));
+const identity = vi.hoisted(() => ({ accountId: "officer:synthetic@example.test" }));
+vi.mock("@/components/admin/ui/admin-identity", async (original) => ({
+  ...(await original<object>()),
+  useAdminIdentity: () => identity,
+}));
 vi.mock("@/server/admin/get-store", () => ({ getAdminStore: () => store }));
 vi.mock("@/server/admin/guard", () => ({ guardMutation: guard }));
 vi.mock("@/server/admin/revalidate", () => ({ revalidateAfterAdminChange: vi.fn() }));
@@ -102,6 +108,7 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     document.body.replaceChildren();
+    window.sessionStorage.clear();
     store.createExpense.mockReset();
     store.getExpenseByReceipt.mockReset();
     store.publishExpense.mockReset();
@@ -152,6 +159,9 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
         }),
       ),
     );
+    await vi.waitFor(() =>
+      expect(document.body.textContent).not.toContain("Checking for a previous save"),
+    );
   }
   async function draft() {
     mount();
@@ -160,6 +170,105 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
     await fill("#fin-expense-category", expense.category);
     await fill("#fin-expense-amount", "10");
   }
+
+  it("retains only an opaque expense attempt after closure and reload across terms", async () => {
+    store.createExpense.mockRejectedValueOnce(new Error("lost"));
+    await draft();
+    await act(async () => field("publish").click());
+    await submit();
+    const click = (name: string) =>
+      act(async () =>
+        Array.from(document.querySelectorAll("button"))
+          .find((b) => b.textContent === name)!
+          .click(),
+      );
+    await click("Cancel");
+    await click("Discard");
+    await act(async () => root.unmount());
+    mount();
+    await render(next, "term-b");
+    expect(document.body.textContent).toContain("Check receipt");
+    expect(document.body.textContent).toContain("term-a");
+    expect(document.body.textContent).not.toContain(next);
+    expect(window.sessionStorage.length).toBe(1);
+    expect(JSON.stringify(window.sessionStorage)).not.toMatch(
+      /OR-|Paper|Operations|@|description|amount/,
+    );
+    store.checkExpenseCreation.mockRejectedValueOnce(new Error("offline"));
+    await check();
+    expect(document.body.textContent).toContain("Connection lost");
+    expect(window.sessionStorage.length).toBe(1);
+    store.checkExpenseCreation.mockResolvedValueOnce({ ok: true, data: { receipt } });
+    await check();
+    expect(store.checkExpenseCreation).toHaveBeenLastCalledWith(
+      store.createExpense.mock.calls[0]![1],
+    );
+    expect(document.body.textContent).toContain(receipt);
+    expect(document.body.textContent).toContain("Do not log it again");
+    expect(window.sessionStorage.length).toBe(0);
+    expect(store.getExpenseByReceipt).not.toHaveBeenCalled();
+    expect(store.createExpense).toHaveBeenCalledOnce();
+    expect(store.publishExpense).not.toHaveBeenCalled();
+  });
+
+  it("keeps recovery scoped to one account with unavailable storage and a pending read", async () => {
+    const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const owner = identity.accountId;
+    try {
+      store.createExpense.mockRejectedValueOnce(new Error("lost"));
+      await draft();
+      await submit();
+      expect(document.body.textContent).toContain("storage is unavailable");
+      await act(async () => root.unmount());
+      identity.accountId = "officer:other";
+      mount();
+      await render(next);
+      expect(document.body.textContent).not.toContain("Check receipt");
+      await act(async () => root.unmount());
+      identity.accountId = owner;
+      mount();
+      await render(next);
+      let finish!: () => void;
+      store.checkExpenseCreation.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, data: { receipt } });
+        }),
+      );
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (b) => b.textContent === "Check receipt",
+      )!;
+      await act(async () => {
+        button.click();
+        button.click();
+      });
+      expect(button.disabled).toBe(true);
+      expect(store.checkExpenseCreation).toHaveBeenCalledTimes(2); // preflight, then one read
+      expect(document.querySelector("#fin-expense-form")).toBeNull();
+      await act(async () => finish());
+      expect(document.body.textContent).toContain(receipt);
+      expect(store.createExpense).toHaveBeenCalledOnce();
+      expect(store.publishExpense).not.toHaveBeenCalled();
+    } finally {
+      identity.accountId = owner;
+      storage.mockRestore();
+    }
+  });
+
+  it("compares a same-term collision without confirming another attempt or enabling retries", async () => {
+    store.createExpense.mockRejectedValueOnce(new Error("lost"));
+    await draft();
+    await submit();
+    store.getExpenseByReceipt.mockResolvedValueOnce({ ...expense, description: "Other purchase" });
+    await check();
+    expect(store.getExpenseByReceipt).toHaveBeenCalledWith("term-a", receipt);
+    expect(document.body.textContent).toContain("Other purchase");
+    expect(field("description").value).toBe(expense.description);
+    expect(window.sessionStorage.length).toBe(1);
+    await submit();
+    expect(store.createExpense).toHaveBeenCalledOnce();
+  });
 
   it.each(["lost", "upstream"])(
     "pins the submitted receipt through refresh and blocks repeat submit after %s acknowledgement",
@@ -180,13 +289,12 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
       expect(document.body.textContent).toContain(receipt);
       await submit();
       expect(store.createExpense).toHaveBeenCalledOnce();
-      store.getExpenseByReceipt.mockResolvedValueOnce({
-        ...expense,
-        description: "Other purchase",
-      });
       await check();
-      expect(store.getExpenseByReceipt).toHaveBeenCalledWith("term-a", receipt);
-      expect(document.body.textContent).toContain("Other purchase");
+      expect(store.getExpenseByReceipt).not.toHaveBeenCalled();
+      expect(store.checkExpenseCreation).toHaveBeenCalledWith(
+        store.createExpense.mock.calls[0]![1],
+      );
+      expect(document.body.textContent).toContain("original term");
       expect(field("description").value).toBe(expense.description);
       await submit();
       expect(store.createExpense).toHaveBeenCalledOnce();
@@ -223,14 +331,14 @@ describe.skipIf(!jsdomModule)("expense creation recovery", () => {
 
   it("never publishes or retries a recovered entry, even with identical details", async () => {
     store.createExpense.mockRejectedValueOnce(new Error("offline"));
-    store.getExpenseByReceipt.mockResolvedValueOnce(expense);
     await draft();
     await act(async () => field("publish").click());
     await submit();
+    store.checkExpenseCreation.mockResolvedValueOnce({ ok: true, data: { receipt } });
     await check();
     expect(document.body.textContent).toContain("Do not log it again");
     expect(document.body.textContent).not.toContain("Check receipt");
-    await submit();
+    expect(document.querySelector("#fin-expense-form")).toBeNull();
     expect(store.createExpense).toHaveBeenCalledOnce();
     expect(store.publishExpense).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();

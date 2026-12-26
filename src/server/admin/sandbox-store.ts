@@ -96,10 +96,16 @@ import type {
   HistoryPage,
   HistoryPageOptions,
   MutationCtx,
+  ExpenseCreationCtx,
   RecordCreationCtx,
   VersionedAdminOfficer as AdminOfficer,
 } from "./store";
-import { creationTermConflict, meetingStatus, recordCreationConflict } from "./store";
+import {
+  creationTermConflict,
+  expenseCreationConflict,
+  meetingStatus,
+  recordCreationConflict,
+} from "./store";
 import {
   captureFeedbackContacts,
   recordFeedbackContact,
@@ -1700,6 +1706,32 @@ export class SandboxAdminStore implements AdminStore {
     });
   }
 
+  async checkExpenseCreation(ctx: ExpenseCreationCtx) {
+    const state = getCurrentTermState();
+    const entries = state.audit.filter(
+      (entry) => entry.action === "expense.create" && entry.requestId === ctx.requestId,
+    );
+    if (!entries.length) return ok(this.mode, null);
+    const [entry] = entries;
+    const original = entry?.after;
+    if (
+      entries.length !== 1 ||
+      !entry ||
+      entry.actor !== ctx.actor ||
+      entry.termId !== ctx.expectedTermId ||
+      !original ||
+      typeof original !== "object" ||
+      !("receipt" in original) ||
+      typeof original.receipt !== "string" ||
+      entry.entityId !== original.receipt ||
+      !sandboxTermEntities(state, ctx.expectedTermId)?.expenses.some(
+        (row) => row.receipt === original.receipt && isDeepStrictEqual(row, original),
+      )
+    )
+      return expenseCreationConflict();
+    return ok(this.mode, { receipt: original.receipt });
+  }
+
   async getExpenseByReceipt(termId: string, receipt: string) {
     const rows = await this.listExpenses(true, termId);
     return rows.find((row) => row.receipt === receipt) ?? null;
@@ -1932,7 +1964,9 @@ export class SandboxAdminStore implements AdminStore {
     const entries = state.audit.filter(
       (entry) => entry.action === "record.create" && entry.entityId === ctx.creationId,
     );
-    const current = state.records.find((row) => row.id === ctx.creationId);
+    const current = sandboxTermEntities(state, ctx.expectedTermId)?.records.find(
+      (row) => row.id === ctx.creationId,
+    );
     if (!entries.length && !current) {
       const deleted = state.tombstones?.some(
         (row) => row.entityType === "official_record" && row.entityId === ctx.creationId,
@@ -1952,14 +1986,21 @@ export class SandboxAdminStore implements AdminStore {
       !isDeepStrictEqual(current, expected)
     )
       return recordCreationConflict();
-    return ok(this.mode, stampRecord(current));
+    return ok(
+      this.mode,
+      state.termData?.activeTermId === ctx.expectedTermId
+        ? stampRecord(current)
+        : structuredClone(current),
+    );
   }
 
   async checkRecordCreation(input: CreateRecordInput, ctx: RecordCreationCtx) {
     const state = getCurrentTermState();
+    const match = this.recordAttempt(state, input, ctx);
+    if (match) return match;
     if (state.termData?.activeTermId !== ctx.expectedTermId)
       return fail("conflict", "The academic term changed. Check Records in the original term.");
-    return this.recordAttempt(state, input, ctx) ?? ok(this.mode, null);
+    return ok(this.mode, null);
   }
 
   async createRecord(input: CreateRecordInput, ctx: MutationCtx | RecordCreationCtx) {
@@ -2094,8 +2135,21 @@ export class SandboxAdminStore implements AdminStore {
     const checked = parseCreateMeeting(input, sandboxOptionValues("meetingTypes", undefined));
     if (!checked.ok) return validationFailure("Meeting input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
+    const termId = state.termData?.activeTermId ?? CURRENT_TERM_ID;
+    const conflict = creationTermConflict(ctx, termId);
+    if (conflict) return conflict;
+    const prefix = /^meeting:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    if (prefix) {
+      const prior = state.audit.find((entry) => entry.action === "meeting.create" && entry.requestId.startsWith(prefix));
+      if (prior) {
+        const current = state.meetings.find((entry) => entry.id === prior.entityId);
+        if (current && prior.requestId === ctx.requestId && prior.actor === ctx.actor && prior.termId === termId)
+          return ok(this.mode, makeMeetingView(state, current));
+        return fail("conflict", "This request already created a meeting. Check Meetings before adding another.");
+      }
+    }
     const meeting: MeetingState = {
-      id: nextId(allTermItems(state, "meetings"), "MEET"),
+      id: ctx.creationKey ? `MEET-${ctx.creationKey}` : nextId(allTermItems(state, "meetings"), "MEET"),
       ...checked.value,
       agenda: [],
     };
@@ -2260,6 +2314,8 @@ export class SandboxAdminStore implements AdminStore {
     if (!officer) return fail("not_found", "Officer was not found.");
     if ((officer.portraitPath ?? null) !== expectedPath)
       return fail("conflict", "Officer photo changed. Refresh before retrying.");
+    const versionConflict = checkExpectedVersion("officer", id, ctx);
+    if (versionConflict) return versionConflict;
     const before = structuredClone(officer);
     if (path === null) delete officer.portraitPath;
     else officer.portraitPath = path;
@@ -2277,7 +2333,20 @@ export class SandboxAdminStore implements AdminStore {
     const checked = parseCreateOfficer(input);
     if (!checked.ok) return validationFailure("Officer input is invalid.", checked.fieldErrors);
     const state = getCurrentTermState();
-    const id = nextId(allTermItems(state, "officers"), "OFFICER");
+    const termId = state.termData?.activeTermId ?? CURRENT_TERM_ID;
+    const termConflict = creationTermConflict(ctx, termId);
+    if (termConflict) return termConflict;
+    const prefix = /^officer:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    if (prefix) {
+      const prior = state.audit.find((entry) => entry.action === "officer.create" && entry.requestId.startsWith(prefix));
+      if (prior) {
+        const current = state.officers.find((entry) => entry.id === prior.entityId);
+        if (current && prior.requestId === ctx.requestId && prior.actor === ctx.actor && prior.termId === termId)
+          return ok(this.mode, stampOfficer(structuredClone(current)));
+        return fail("conflict", "This request already created an officer. Check Officers before adding another.");
+      }
+    }
+    const id = ctx.creationKey ? `OFF-${ctx.creationKey}` : nextId(allTermItems(state, "officers"), "OFFICER");
     const officer: AdminOfficer = {
       id,
       ...checked.value,
@@ -2339,6 +2408,8 @@ export class SandboxAdminStore implements AdminStore {
     if (index < 0) return fail("not_found", "Officer was not found.");
     const current = state.officers[index];
     if (!current) return fail("not_found", "Officer was not found.");
+    const versionConflict = checkExpectedVersion("officer", id, ctx);
+    if (versionConflict) return versionConflict;
     if (checkedActive.value === false && current.active === true) {
       const reason = parseReasonText(ctx.reason);
       if (!reason.ok)

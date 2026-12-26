@@ -17,6 +17,8 @@ export type StudentServicesState = {
   showPayments: boolean;
   showAttendance: boolean;
   paymentOpen: boolean;
+  /** Whether payment discovery completed. Optional for callers using the legacy state shape. */
+  paymentAvailability?: "open" | "closed" | "unknown";
   attendanceHref: string | null;
 };
 type Visibility = Pick<SiteSettings, "showPayments" | "showAttendance">;
@@ -73,6 +75,23 @@ export function eventAttendanceHref(
   return past ? `/attend/${past.code}?mode=registration` : null;
 }
 
+export function paymentAvailability(
+  state: Pick<StudentServicesState, "paymentOpen" | "paymentAvailability">,
+) {
+  return state.paymentAvailability ?? (state.paymentOpen ? "open" : "closed");
+}
+
+export function paymentCtaLabel(
+  state: Pick<StudentServicesState, "paymentOpen" | "paymentAvailability">,
+) {
+  const availability = paymentAvailability(state);
+  return availability === "open"
+    ? "Pay fees"
+    : availability === "unknown"
+      ? "Payment status unavailable"
+      : "Fee collections";
+}
+
 export async function loadStudentServices(
   settings: Visibility,
   publicEventIds: readonly string[],
@@ -82,8 +101,13 @@ export async function loadStudentServices(
   },
   now = Date.now(),
 ): Promise<StudentServicesState> {
-  const [paymentOpen, events] = await Promise.all([
-    settings.showPayments ? stores.payments().catch(() => false) : false,
+  const [paymentResult, events] = await Promise.all([
+    settings.showPayments
+      ? stores.payments().then(
+          (open) => ({ open, availability: open ? ("open" as const) : ("closed" as const) }),
+          () => ({ open: false, availability: "unknown" as const }),
+        )
+      : { open: false, availability: "closed" as const },
     settings.showAttendance ? stores.attendance().catch(() => []) : [],
   ]);
   const published = new Set(publicEventIds);
@@ -94,7 +118,8 @@ export async function loadStudentServices(
   return {
     showPayments: settings.showPayments,
     showAttendance: settings.showAttendance,
-    paymentOpen,
+    paymentOpen: paymentResult.open,
+    paymentAvailability: paymentResult.availability,
     attendanceHref:
       open.length === 1 ? `/attend/${open[0]!.code}` : open.length > 1 ? "/events" : null,
   };

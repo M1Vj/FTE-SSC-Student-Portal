@@ -27,6 +27,7 @@ export type PaymentDraft = {
   payableId: string;
   payableVersion?: number;
   clientKey?: string;
+  receiverStale?: boolean;
   options?: string[];
   quantity?: number;
   cart?: PaymentCartItem[];
@@ -292,10 +293,11 @@ export function draftKey(slug: string) {
   return `fte-pay-draft:${slug}`;
 }
 
-export function readDraft(slug: string): PaymentDraft | null {
+function readSlot(key: string): PaymentDraft | null {
+  // Let storage access errors reach the caller. A failed read is not an empty slot.
+  const raw = sessionStorage.getItem(key);
+  if (!raw) return null;
   try {
-    const raw = sessionStorage.getItem(draftKey(slug));
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as PaymentDraft;
     if (
       parsed?.v !== 1 ||
@@ -320,19 +322,119 @@ export function readDraft(slug: string): PaymentDraft | null {
   }
 }
 
-export function writeDraft(slug: string, draft: PaymentDraft) {
+// Keep the usual slug key for existing tabs. A reassigned slug must not evict
+// the previous collection's pending lookup or expose its student details.
+function draftSlot(slug: string, payableId: string) {
+  const key = draftKey(slug);
+  // The route slug is the stable public draft namespace. Keep one slot so
+  // explicit Start over and existing callers can clear it deterministically.
+  void payableId;
+  return key;
+}
+
+// If storage becomes read-only after upload, keep a rejected lookup in this
+// document only. Never restore it without a matching record in the tab.
+const deferredWithdrawals = new Map<string, PaymentDraft>();
+
+export function readDraft(slug: string, payableId?: string): PaymentDraft | null {
   try {
-    sessionStorage.setItem(draftKey(slug), JSON.stringify(draft));
+    const key = payableId ? draftSlot(slug, payableId) : draftKey(slug);
+    const draft = readSlot(key);
+    if (payableId && draft?.payableId !== payableId) return null;
+    const rejected = deferredWithdrawals.get(key);
+    if (rejected && sameAttempt(draft, rejected)) {
+      writeSlot(key, rejected);
+      return rejected;
+    }
+    deferredWithdrawals.delete(key);
+    return draft;
   } catch {
-    /* Private mode or full storage: the form still works without a draft. */
+    return null;
   }
 }
 
-export function clearDraft(slug: string) {
+export function sameAttempt(current: PaymentDraft | null, expected: PaymentDraft) {
+  return (
+    !!expected.clientKey &&
+    current?.payableId === expected.payableId &&
+    current.clientKey === expected.clientKey &&
+    current.fields["identity-studentId"] === expected.fields["identity-studentId"] &&
+    current.fields.transactionReference === expected.fields.transactionReference
+  );
+}
+
+function ownsDraft(current: PaymentDraft | null, expected: PaymentDraft | null) {
+  // Before submission there is no unique key. Only replace the exact version
+  // this form last read or saved, even if another editor uses the same slug.
+  return expected?.clientKey
+    ? sameAttempt(current, expected)
+    : JSON.stringify(current) === JSON.stringify(expected);
+}
+
+// Without a receiver or order this can only perform the details-only lookup.
+// Retain the amount checks, but omit names, extra answers and account details.
+function lookupDraft(draft: PaymentDraft): PaymentDraft {
+  const { payableId, payableVersion, clientKey, totalCents, fullTotalCents, paymentPlan, fields } =
+    draft;
+  return {
+    v: 1,
+    payableId,
+    payableVersion,
+    clientKey,
+    totalCents,
+    fullTotalCents,
+    paymentPlan,
+    // A later 409 can replace false with true even at the storage limit.
+    receiverStale: draft.receiverStale ?? false,
+    fields: {
+      "identity-studentId": fields["identity-studentId"],
+      transactionReference: fields.transactionReference,
+    },
+  };
+}
+
+function writeSlot(key: string, draft: PaymentDraft) {
   try {
-    sessionStorage.removeItem(draftKey(slug));
+    sessionStorage.setItem(key, JSON.stringify(draft));
+    deferredWithdrawals.delete(key);
+    return true;
   } catch {
-    /* ignore */
+    if (draft.receiverStale) deferredWithdrawals.set(key, draft);
+    return false;
+  }
+}
+
+export function writeDraft(slug: string, draft: PaymentDraft, expected?: PaymentDraft | null) {
+  try {
+    const key = draftSlot(slug, draft.payableId);
+    const current = readSlot(key);
+    if (expected === undefined) {
+      if (current && (current.clientKey || current.payableId !== draft.payableId)) return false;
+    } else if (!ownsDraft(current, expected)) return false;
+
+    // Quota can run out between typing and submission. A rejected receiver
+    // only needs a lookup on return, even if the full draft would still fit.
+    if (!draft.receiverStale && writeSlot(key, draft)) return true;
+    if (draft.clientKey && writeSlot(key, lookupDraft(draft))) return true;
+
+    // Neither a pre-upload snapshot nor a definitively rejected key should
+    // outlive a failed transition to the other state. Recheck ownership.
+    if (expected && !!expected.clientKey !== !!draft.clientKey) clearDraft(slug, expected);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function clearDraft(slug: string, expected: PaymentDraft) {
+  try {
+    const key = draftSlot(slug, expected.payableId);
+    if (ownsDraft(readSlot(key), expected)) {
+      sessionStorage.removeItem(key);
+      deferredWithdrawals.delete(key);
+    }
+  } catch {
+    /* Storage may be unavailable even after a successful upload. */
   }
 }
 

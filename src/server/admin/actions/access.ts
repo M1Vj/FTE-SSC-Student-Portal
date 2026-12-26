@@ -20,6 +20,7 @@ import {
   resendInvite,
   updateAdminAccess,
   OFFICER_SETUP_EXPIRED_MESSAGE,
+  OFFICER_SETUP_UNAVAILABLE_MESSAGE,
   type OfficerAccountPublic,
 } from "@/server/admin/admin-accounts";
 import { getAdminAccess } from "@/server/admin/permissions";
@@ -155,7 +156,20 @@ export async function resendInviteAction(
 export async function completeSetupAction(_previous: string, formData: FormData): Promise<string> {
   const fields = parseFormData(formData, ["token", "newPassword", "confirmPassword"]);
   if (!fields.ok) return "This link is invalid. Ask a council admin for a new one.";
+  const token = fields.value.token ?? "";
+  const password = fields.value.newPassword ?? "";
+  const confirm = fields.value.confirmPassword ?? "";
+  if (!token) return OFFICER_SETUP_EXPIRED_MESSAGE;
+  if (password !== confirm) return "The passwords do not match. Try again.";
+  // Per-domain gate applied BEFORE consuming the token, so a cross-origin
+  // setup POST can never burn a legitimate invite link.
   const requestHeaders = await headers();
+  const origin = requestHeaders.get("origin");
+  const host = requestHeaders.get("host");
+  const { isAllowedRequestOrigin } = await import("@/lib/auth/request-origin");
+  const { isLoopbackSameOrigin } = await import("@/lib/auth/local-auth");
+  const originOk = isAllowedRequestOrigin(origin, host) || isLoopbackSameOrigin(origin, host);
+  if (!originOk) return OFFICER_SETUP_EXPIRED_MESSAGE;
   if (
     !consumeLoginAttempt(
       Date.now(),
@@ -167,24 +181,11 @@ export async function completeSetupAction(_previous: string, formData: FormData)
   ) {
     return "Too many attempts. Wait a minute and try again.";
   }
-  const token = fields.value.token ?? "";
-  const password = fields.value.newPassword ?? "";
-  const confirm = fields.value.confirmPassword ?? "";
-  if (!token) return OFFICER_SETUP_EXPIRED_MESSAGE;
-  if (password !== confirm) return "The passwords do not match. Try again.";
-  // Per-domain gate applied BEFORE consuming the token, so a cross-origin
-  // setup POST can never burn a legitimate invite link.
-  const origin = requestHeaders.get("origin");
-  const host = requestHeaders.get("host");
-  const { isAllowedRequestOrigin } = await import("@/lib/auth/request-origin");
-  const { isLoopbackSameOrigin } = await import("@/lib/auth/local-auth");
-  const originOk = isAllowedRequestOrigin(origin, host) || isLoopbackSameOrigin(origin, host);
-  if (!originOk) return OFFICER_SETUP_EXPIRED_MESSAGE;
   let result;
   try {
     result = await completeSetup(token, password);
   } catch {
-    return "Setup is unavailable. Try again later.";
+    return OFFICER_SETUP_UNAVAILABLE_MESSAGE;
   }
   if (!result.ok) return result.error.message;
   const cookieStore = await cookies();

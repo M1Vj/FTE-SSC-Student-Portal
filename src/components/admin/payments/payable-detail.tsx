@@ -15,7 +15,7 @@ import {
   type SubmissionFilters,
   type PaymentSummary,
 } from "@/domain/payments";
-import { PaymentForm } from "@/components/payments/payment-form";
+import { Cash } from "./cash";
 import {
   Button,
   ButtonLink,
@@ -39,7 +39,6 @@ import {
   usePageTitle,
   useAnnounce,
 } from "@/components/admin/ui";
-import { ClassCash } from "./class-cash";
 import { ReviewShortcuts, type ShortcutTargets } from "./review-shortcuts";
 import { paymentAction, paymentRead } from "./api";
 import { StaleHolds } from "./stale-holds";
@@ -139,7 +138,6 @@ export function PayableDetail({
   }, [filterKey, serverKey, router, p.id, view]);
   const [selected, setSelected] = useState<PaymentSubmission | null>(null),
     [receiptReloadNonce, setReceiptReloadNonce] = useState(0),
-    [cash, setCash] = useState(false),
     [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -442,8 +440,8 @@ export function PayableDetail({
           a correction with a reason.
         </p>
       )}
-      {!closed && (
-        <div className="pay-admin-actions pay-detail-actions">
+      <div className="pay-admin-actions pay-detail-actions">
+        {!closed && (
           <div className="pay-review-action">
             <Button
               variant="primary"
@@ -462,11 +460,10 @@ export function PayableDetail({
               </span>
             )}
           </div>
-          <Button onClick={() => setCash(true)}>Record cash</Button>
-          <ClassCash payable={p} onRecorded={refreshPayments} />
-          <ButtonLink href={`/admin/payments/${p.id}/edit`}>Edit payable</ButtonLink>
-        </div>
-      )}
+        )}
+        <Cash key={p.id} payable={p} onRecorded={refreshPayments} />
+        {!closed && <ButtonLink href={`/admin/payments/${p.id}/edit`}>Edit payable</ButtonLink>}
+      </div>
       <StaleHolds
         payableId={p.id}
         onReleased={refreshPayments}
@@ -1012,7 +1009,7 @@ export function PayableDetail({
                   <Card title="Check this payment">
                     <p>
                       Amount due <strong>{money(due)}</strong> ·{" "}
-                      {selected.method.kind === "cash" ? "Cash recorded" : "Payer says they sent"}{" "}
+                      {selected.method.kind === "cash" ? "Cash recorded" : "Amount set by the form"}{" "}
                       <strong>{money(reported)}</strong>
                     </p>
                     {selected.paymentPlan === "half" && (
@@ -1076,7 +1073,11 @@ export function PayableDetail({
                         </a>
                       </>
                     ) : (
-                      <p>No proof file. Check the cash receipt number and amount.</p>
+                      <p>
+                        {selected.method.kind === "cash"
+                          ? "No proof file. Check the cash receipt number and amount."
+                          : "No proof file. Check the transfer in the council’s account history."}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1173,21 +1174,6 @@ export function PayableDetail({
               </>
             )}
           </div>
-        )}
-      </Dialog>
-      <Dialog open={cash} onOpenChange={setCash} title="Record cash payment" size="lg">
-        {cash && (
-          <PaymentForm
-            payable={p}
-            cash
-            onSaved={(submission) => {
-              setCash(false);
-              setNotice(
-                `Cash payment recorded as Verified. Council reference code: ${submission.reference}. Write this PAY code on the payer's receipt.`,
-              );
-              refreshPayments();
-            }}
-          />
         )}
       </Dialog>
     </div>

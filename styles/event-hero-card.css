@@ -29,12 +29,6 @@
   box-shadow: 0 0 0 7px #08245c;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .reference-shell .home-hero .event-hero-position {
-    display: none;
-  }
-}
-
 .reference-shell .home-hero .event-hero-story,
 .reference-shell.reference-shell .project-card-title-link > span:first-child,
 .reference-shell.reference-shell .all-projects-card:not([data-details-public="false"]) h2 {

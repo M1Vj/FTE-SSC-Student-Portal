@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, type FormEvent, type React
 import type { AdminOfficer } from "@/domain/admin-data";
 import { Button, ErrorSummary, SelectField, TextField, useToast } from "@/components/admin/ui";
 import { createOfficerAction, updateOfficerAction } from "@/server/admin/actions/officers";
+import { useCreationAttempt } from "@/components/admin/creation-attempt";
 import type { AdminResult } from "@/server/admin/result";
 import { officersHref } from "./officers-helpers";
 
@@ -71,6 +72,7 @@ export function OfficerEditorForm({
   onReviewChange,
   onClose,
   onSaved,
+  expectedTermId = "",
 }: {
   officer: AdminOfficer | null;
   committees: readonly string[];
@@ -80,16 +82,22 @@ export function OfficerEditorForm({
   onReviewChange?: (required: boolean) => void;
   onClose: () => void;
   onSaved?: (officer: AdminOfficer) => void;
+  expectedTermId?: string;
 }) {
   // Revalidation can replace props while the user is typing. The draft and
   // its comparison stamp must always refer to the same rendered snapshot.
   const [officer] = useState(initialOfficer);
   const createKey = useRef<string | null>(null);
+  const attempt = useCreationAttempt("officer", !officer);
+  useEffect(() => {
+    if (!officer && attempt.restored?.key) createKey.current = attempt.restored.key;
+  }, [attempt.restored, officer]);
   const action: OfficerAction = async (previous, data) => {
     try {
       if (officer) return await updateOfficerAction(previous, data);
       createKey.current ??= crypto.randomUUID();
       data.set("createKey", createKey.current);
+      if (!officer) data.set("expectedTermId", expectedTermId);
       return await createOfficerAction(previous, data);
     } catch {
       return {
@@ -102,6 +110,10 @@ export function OfficerEditorForm({
     action,
     null,
   );
+  useEffect(() => {
+    if (!officer && state && (state.ok || (state.ok === false && state.error.mutationApplied)) && createKey.current)
+      attempt.resolve(createKey.current);
+  }, [attempt, officer, state]);
   const submitQueuedRef = useRef(false);
   const handledStateRef = useRef<AdminResult<AdminOfficer> | null>(null);
   const focusFrameRef = useRef<number | null>(null);
@@ -183,6 +195,10 @@ export function OfficerEditorForm({
       return;
     }
     submitQueuedRef.current = true;
+    if (!officer) {
+      createKey.current ??= crypto.randomUUID();
+      attempt.remember({ termId: expectedTermId ?? "", key: createKey.current });
+    }
     onPendingChange(true);
   }
 
@@ -195,6 +211,7 @@ export function OfficerEditorForm({
       onChange={() => onDirtyChange(true)}
       aria-busy={pending || undefined}
     >
+      {!officer ? <input type="hidden" name="expectedTermId" value={expectedTermId} /> : null}
       {officer ? (
         <>
           <input type="hidden" name="id" value={officer.id} />

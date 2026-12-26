@@ -21,6 +21,8 @@ vi.mock("next/headers", () => ({
       expect(value).toBe("");
       expect(options.maxAge).toBe(0);
       state.sets.push(name);
+      if (name === "fte-local-admin") state.token = undefined;
+      if (name === "__Host-fte-local-admin") state.secureToken = undefined;
     },
   }),
 }));
@@ -106,6 +108,7 @@ function backend(
 it.each(["http", "network", "json", "schema"] as const)(
   "clears cookies and reports partial signout after initial %s lookup failure",
   async (failure) => {
+    const original = state.token;
     const calls = backend(failure);
     const { logout } = await import("../app/(site)/(public)/access/actions");
     await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
@@ -113,9 +116,11 @@ it.each(["http", "network", "json", "schema"] as const)(
     expect(calls).toEqual(["GET"]);
     expect(state.warn).toHaveBeenCalledWith("officer_logout_revoke_failed", { officerId: row.id });
     const { resolveOfficerSession } = await import("@/server/admin/admin-accounts");
-    expect(await resolveOfficerSession(state.token)).toBeNull();
+    expect(state.token).toBeUndefined();
+    expect(state.secureToken).toBeUndefined();
+    expect(await resolveOfficerSession(original)).toBeNull();
     backend();
-    expect(await resolveOfficerSession(state.token)).toMatchObject({ id: row.id, sessionEpoch: 7 });
+    expect(await resolveOfficerSession(original)).toMatchObject({ id: row.id, sessionEpoch: 7 });
   },
 );
 it.each(["missing", "inactive", "epoch"] as const)(
@@ -149,11 +154,13 @@ it("reports partial for failed revocation after a successful lookup", async () =
   await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
 });
 it("confirms global revocation and rejects the old token afterwards", async () => {
+  const original = state.token;
   backend();
   const { logout } = await import("../app/(site)/(public)/access/actions");
   await expect(logout()).rejects.toThrow("redirect:/");
   const { resolveOfficerSession } = await import("@/server/admin/admin-accounts");
-  expect(await resolveOfficerSession(state.token)).toBeNull();
+  expect(state.token).toBeUndefined();
+  expect(await resolveOfficerSession(original)).toBeNull();
   expect(state.warn).not.toHaveBeenCalled();
 });
 
@@ -215,7 +222,8 @@ it("preserves Officer B session and cookies when stale Officer A calls bound log
   const { deriveAdminAdmissionId } = await import("@/server/admin/admission");
   const tokenA = signOfficerSession("OFF-A", 1, secret);
   const admA = deriveAdminAdmissionId("officer", "OFF-A", tokenA, secret)!;
-  const admB = deriveAdminAdmissionId("officer", row.id, state.token!, secret)!;
+  const original = state.token!;
+  const admB = deriveAdminAdmissionId("officer", row.id, original, secret)!;
 
   for (const failure of [undefined, "http"] as const) {
     state.sets.length = 0;
@@ -241,18 +249,34 @@ it("preserves Officer B session and cookies when stale Officer A calls bound log
   expect(outageCalls).toEqual(["GET"]);
   expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
 
-  // Retry matching bound admissionId once DB recovers completes global revocation cleanly.
+  expect(state.token).toBeUndefined();
+  expect(state.secureToken).toBeUndefined();
+  // The cleared cookie cannot authorize a retry, even with the old admission.
   state.sets.length = 0;
-  backend();
+  const recovered = backend();
   const fd = new FormData();
   fd.set("admissionId", admB);
   await expect(logout(fd)).rejects.toThrow("redirect:/");
-  expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
+  expect(recovered).toEqual([]);
+  expect(state.sets).toEqual([]);
   const { resolveOfficerSession } = await import("@/server/admin/admin-accounts");
-  expect(await resolveOfficerSession(state.token)).toBeNull();
+  expect(await resolveOfficerSession(original)).toMatchObject({ id: row.id });
+
+  // The old admission cannot revoke a fresh session for the same officer.
+  state.token = signOfficerSession(row.id, 7, secret);
+  const fresh = state.token;
+  await expect(logout(fd)).rejects.toThrow("redirect:/");
+  expect(state.token).toBe(fresh);
+  expect(state.sets).toEqual([]);
+  expect(recovered).toEqual(["GET"]);
+
+  fd.set("admissionId", deriveAdminAdmissionId("officer", row.id, fresh, secret)!);
+  await expect(logout(fd)).rejects.toThrow("redirect:/");
+  expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
+  expect(state.token).toBeUndefined();
+  expect(await resolveOfficerSession(original)).toBeNull();
 
   // Already signed out (no active cookie): bound logout redirects cleanly without revoking or clearing.
-  state.token = undefined;
   state.sets.length = 0;
   const emptyCalls = backend("http");
   await expect(logout(admA)).rejects.toThrow("redirect:/");
@@ -269,3 +293,56 @@ it("clears cookies, warns, and reports partial sign-out when bound officer logou
   expect(state.sets).toEqual(["fte-local-admin", "__Host-fte-local-admin"]);
   expect(state.warn).toHaveBeenCalledWith("officer_logout_revoke_failed", { officerId: row.id });
 });
+
+it.each([
+  { id: "different-account" },
+  { active: undefined },
+  { active: "false" },
+  { active: null },
+  { session_epoch: undefined },
+  { session_epoch: "1" },
+  { session_epoch: 0 },
+  { session_epoch: -1 },
+  { session_epoch: 1.5 },
+  { session_epoch: Number.MAX_SAFE_INTEGER + 1 },
+])("treats an indeterminate officer lookup as unavailable (%#)", async (change) => {
+  const accounts = await import("@/server/admin/admin-accounts");
+  const { logout } = await import("../app/(site)/(public)/access/actions");
+  const lookup = vi.fn(async () => Response.json([{ ...row, session_epoch: 1, ...change }]));
+  vi.stubGlobal("fetch", lookup);
+  state.token = signOfficerSession(row.id, 1, secret);
+  expect(await accounts.resolveOfficerLogoutSession(state.token)).toEqual({
+    status: "unavailable",
+    accountId: row.id,
+  });
+  expect(await accounts.resolveOfficerSession(state.token)).toBeNull();
+  expect(await accounts.loadOfficerAccount(row.id)).toBeNull();
+  await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
+  expect(lookup).toHaveBeenCalledTimes(4);
+  expect(state.token).toBeUndefined();
+  expect(state.warn).toHaveBeenCalledWith("officer_logout_revoke_failed", { officerId: row.id });
+});
+
+it.each([
+  { id: "other" },
+  { email: "another@example.invalid" },
+  { officer_id: "different-profile" },
+  { active: false },
+  { active: 1 },
+  { session_epoch: 7 },
+  { session_epoch: undefined },
+])(
+  "reports partial sign-out if the save does not confirm the requested revocation (%#)",
+  async (change) => {
+    const { logout } = await import("../app/(site)/(public)/access/actions");
+    const lookup = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([row]))
+      .mockResolvedValueOnce(Response.json([{ ...row, version: 1 }]))
+      .mockResolvedValueOnce(Response.json([{ ...row, version: 2, session_epoch: 8, ...change }]));
+    vi.stubGlobal("fetch", lookup);
+    await expect(logout()).rejects.toThrow("redirect:/access?signout=partial");
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(state.token).toBeUndefined();
+  },
+);

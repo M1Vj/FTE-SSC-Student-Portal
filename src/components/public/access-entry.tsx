@@ -23,7 +23,8 @@ function displayLoginMessage(message: string, emailConfigured: boolean) {
 export function AccessSignoutNotice() {
   return (
     <p className="public-access-form-error" role="status">
-      Couldn&apos;t sign out everywhere. Try again.
+      You’re signed out of this browser. Other sessions may still be active. Sign in again, then
+      sign out again to end those sessions, or contact a council admin for help.
     </p>
   );
 }

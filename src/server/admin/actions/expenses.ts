@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { createHash } from "node:crypto";
 
 import { revalidateAfterAdminChange } from "@/server/admin/revalidate";
 import type { AdminExpense } from "@/domain/admin-data";
@@ -42,6 +43,33 @@ export async function checkExpenseReceiptAction(
   }
 }
 
+function expenseRequestId(key: unknown) {
+  if (
+    typeof key !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
+  )
+    return null;
+  return "expense:" + createHash("sha256").update(key).digest("hex");
+}
+
+// A receipt number alone never authorizes a historical lookup. Only the
+// original actor with the private attempt key can recover the receipt.
+export async function checkExpenseCreationAction(
+  creationKey: string,
+  expectedTermId: string,
+): Promise<AdminResult<{ receipt: string } | null>> {
+  const term = parseId(expectedTermId, 128);
+  const requestId = expenseRequestId(creationKey);
+  if (!term.ok || !requestId) return fail("invalid_input", "Review the expense attempt and term.");
+  const guarded = await guardMutation("admin-expenses");
+  if (!guarded.ok) return guarded;
+  return getAdminStore().checkExpenseCreation({
+    actor: guarded.data.actor,
+    requestId,
+    expectedTermId: term.value,
+  });
+}
+
 export async function createExpenseAction(
   _previous: AdminResult<AdminExpense> | null,
   formData: FormData,
@@ -53,11 +81,15 @@ export async function createExpenseAction(
     "transactedOn",
     "amount",
     "filePath",
+    "creationKey",
     "expectedTermId",
   ]);
   if (!fields.ok) return fail("invalid_input", "Expense input is invalid.", fields.fieldErrors);
   const term = parseId(fields.value.expectedTermId, 128);
   if (!term.ok) return fail("invalid_input", "Reload Finances and review the academic term.");
+  const requestId = expenseRequestId(fields.value.creationKey);
+  if (fields.value.creationKey !== undefined && !requestId)
+    return fail("invalid_input", "The expense attempt is invalid.");
   const amount = parseMoneyText(fields.value.amount, "amount");
   if (!amount.ok) return fail("invalid_input", "Expense amount is invalid.", amount.fieldErrors);
   const candidate = Object.create(null) as Record<string, unknown>;
@@ -72,8 +104,23 @@ export async function createExpenseAction(
   if (!checked.ok) return fail("invalid_input", "Expense input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-expenses");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().createExpense(checked.value, {
+  const store = getAdminStore();
+  if (requestId) {
+    const prior = await store.checkExpenseCreation({
+      actor: guarded.data.actor,
+      requestId,
+      expectedTermId: term.value,
+    });
+    if (!prior.ok) return prior;
+    if (prior.data)
+      return fail(
+        "conflict",
+        "This attempt already logged an expense. Check the receipt before continuing.",
+      );
+  }
+  const result = await store.createExpense(checked.value, {
     ...guarded.data,
+    ...(requestId ? { requestId } : {}),
     expectedTermId: term.value,
   });
   if (result.ok) revalidateExpenses();

@@ -173,7 +173,7 @@ describe("sandbox setup claims", () => {
 });
 
 describe("live setup RPC boundary (mocked transport)", () => {
-  function liveResponse(status: number, rows: unknown, claim?: { council_id: string | undefined }) {
+  function liveResponse(status: number, rows: unknown, claim?: Record<string, unknown>) {
     state.live = true;
     const token = "disposable-setup-token";
     const row = {
@@ -197,11 +197,11 @@ describe("live setup RPC boundary (mocked transport)", () => {
             ? [
                 {
                   ...row,
-                  ...claim,
                   password_hash: passwordHash,
                   setup_token_hash: null,
                   setup_expires_at: null,
                   session_epoch: 2,
+                  ...claim,
                 },
               ]
             : rows,
@@ -224,20 +224,38 @@ describe("live setup RPC boundary (mocked transport)", () => {
     expect(state.audit).not.toHaveBeenCalled();
   });
 
-  it.each(["other-council", undefined])(
-    "rejects a setup claim returned with council %s",
-    async (council_id) => {
-      const { token, fetch } = liveResponse(200, "claimed", { council_id });
-      const result = await accounts.completeSetup(token, "a-long-test-password");
-      expect(fetch).toHaveBeenCalledTimes(2);
-      expect(fetch.mock.calls[1]?.[0]).toBe(
-        "https://db.example.invalid/rest/v1/rpc/admin_complete_setup",
-      );
-      expect(result).toMatchObject({ ok: false, error: { code: "invalid_input" } });
-      expect(result).not.toHaveProperty("data");
-      expect(state.audit).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    { council_id: "other-council" },
+    { council_id: undefined },
+    { id: "another-id" },
+    { officer_id: "another-profile" },
+    { email: "different@example.invalid" },
+    { active: undefined },
+    { active: "true" },
+    { active: false },
+    { session_epoch: undefined },
+    { session_epoch: "2" },
+    { session_epoch: 1 },
+    { session_epoch: 0 },
+    { session_epoch: 2.5 },
+    { session_epoch: 3 },
+    { password_hash: null },
+    { password_hash: passwordHash.replaceAll("b", "c") },
+    { setup_token_hash: "still-present" },
+    { setup_expires_at: "2099-01-01T00:00:00Z" },
+    { setup_token_hash: undefined },
+    { setup_expires_at: undefined },
+  ])("withholds the session for an unconfirmed setup claim (%#)", async (change) => {
+    const { token, fetch } = liveResponse(200, "claimed", change);
+    const result = await accounts.completeSetup(token, "a-long-test-password");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]?.[0]).toBe(
+      "https://db.example.invalid/rest/v1/rpc/admin_complete_setup",
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "upstream_error" } });
+    expect(result).not.toHaveProperty("data");
+    expect(state.audit).not.toHaveBeenCalled();
+  });
 
   it("reports database failure as unavailable rather than an expired link", async () => {
     const { token } = liveResponse(500, { message: "disposable failure" });

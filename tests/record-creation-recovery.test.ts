@@ -136,7 +136,7 @@ it("does not treat an edited draft as a match, even when it now matches the chan
     filePath: "/documents/minutes.pdf",
   });
 });
-it("rejects the original attempt after sandbox rollover even if the client supplies the new term", async () => {
+it("confirms only the original term after sandbox rollover and rejects retargeted mutations", async () => {
   expect((await save()).ok).toBe(true);
   const next = (await store.listTerms()).find((term) => term.id === HISTORICAL_TERM_ID)!;
   expect(
@@ -151,8 +151,10 @@ it("rejects the original attempt after sandbox rollover even if the client suppl
   expect(await check({ creationKey: crypto.randomUUID() })).toMatchObject({
     error: { code: "conflict", message: expect.stringMatching(/term/i) },
   });
+  expect(await check()).toMatchObject({ ok: true, data: { title: "Committee minutes" } });
+  expect(await check({ title: "Committee minute" })).toMatchObject({ error: { code: "conflict" } });
+  expect(await check({ expectedTermId: next.id })).toMatchObject({ error: { code: "conflict" } });
   for (const changes of [{ expectedTermId: CURRENT_TERM_ID }, { expectedTermId: next.id }]) {
-    expect(await check(changes)).toMatchObject({ error: { code: "conflict" } });
     expect(await save(changes)).toMatchObject({ error: { code: "conflict" } });
   }
   expect(await store.listRecords()).toEqual([]);
@@ -337,7 +339,9 @@ it("recovers a lost Supabase response across stores and never writes on an unrea
   expect(await check({ creationKey: crypto.randomUUID() })).toMatchObject({
     error: { code: "conflict", message: expect.stringMatching(/term/i) },
   });
-  expect(await check()).toMatchObject({ error: { code: "conflict" } });
+  expect(await check({ title: "Committee minute" })).toMatchObject({ error: { code: "conflict" } });
+  expect(await check()).toEqual(found);
+  expect(await save()).toMatchObject({ error: { code: "conflict" } });
   expect(await save({ expectedTermId: db.term })).toMatchObject({ error: { code: "conflict" } });
   expect(db.posts).toHaveLength(1);
 });

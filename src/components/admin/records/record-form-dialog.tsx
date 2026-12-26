@@ -1,4 +1,5 @@
 "use client";
+import { useCreationAttempt } from "../creation-attempt";
 import { useOptionSettings } from "@/components/admin/settings/lists-context";
 import { optionList } from "@/domain/site-settings";
 
@@ -41,23 +42,6 @@ import {
 
 type SaveResult = AdminResult<AdminRecord | null> & { checkRequired?: boolean };
 
-function pendingKey(slot: string) {
-  try {
-    return window.sessionStorage.getItem(slot);
-  } catch {
-    return null;
-  }
-}
-
-function rememberKey(slot: string, key: string | null) {
-  try {
-    if (key) window.sessionStorage.setItem(slot, key);
-    else window.sessionStorage.removeItem(slot);
-  } catch {
-    // The mounted dialog still retains its original submission.
-  }
-}
-
 export function RecordFormDialog({
   open,
   onOpenChange,
@@ -81,31 +65,42 @@ export function RecordFormDialog({
   );
   const types = options.map((option) => option.value);
   // A fresh dialog key starts each draft. A background refresh must not retarget it.
-  const [reviewedTerm] = useState(term);
-  const slot = `admin:record-create:${reviewedTerm?.id}`;
-  const [restoredKey] = useState(() => (open && !record ? pendingKey(slot) : null));
-  // Only the UUID survives a reload. Keep the complete submitted form in
-  // memory so disabled fields and background refreshes cannot change a retry.
+  const [openedTerm] = useState(term);
+  const attempt = useCreationAttempt("record", open && !record);
+  const restored = attempt.restored;
+  const reviewedTerm =
+    restored && restored.termId !== openedTerm?.id
+      ? { id: restored.termId, label: `Original term ${restored.termId}` }
+      : openedTerm;
+  const termChanged = reviewedTerm?.id !== term?.id;
+  // Freeze only a draft actually sent for creation. Restored checks are
+  // editable guesses until the server verifies the original submission.
   const submitted = useRef<FormData | null>(null);
   const [result, formAction, pending] = useActionState(
     async (previous: SaveResult | null, formData: FormData): Promise<SaveResult> => {
       if (record) return runRecordWrite(() => updateRecordAction(null, formData));
-      const recovering = Boolean(submitted.current || restoredKey);
-      if (!submitted.current) {
-        const key = restoredKey ?? crypto.randomUUID();
-        rememberKey(slot, key);
-        formData.set("creationKey", key);
-        submitted.current = formData;
+      const recovering = Boolean(submitted.current || restored);
+      const checkOnly = Boolean(restored) || (recovering && (!previous?.ok || termChanged));
+      const original = submitted.current ?? formData;
+      const key = restored?.key ?? submitted.current?.get("creationKey") ?? crypto.randomUUID();
+      if (typeof key !== "string" || !reviewedTerm || !attempt.ready)
+        return {
+          ok: false,
+          error: { code: "invalid_input", message: "Reload Records and check the term." },
+        };
+      original.set("creationKey", key);
+      original.set("expectedTermId", reviewedTerm.id);
+      if (!checkOnly) {
+        attempt.remember({ key, termId: reviewedTerm.id });
+        submitted.current = original;
       }
-      const original = submitted.current;
-      const checkOnly = recovering && !previous?.ok;
       const outcome = await runRecordWrite(() =>
         checkOnly ? checkRecordCreationAction(original) : createRecordAction(null, original),
       );
       if (!outcome.ok && (recovering || outcome.error.code === "upstream_error")) {
         return {
           ok: false,
-          checkRequired: true,
+          checkRequired: Boolean(submitted.current),
           error:
             outcome.error.code === "upstream_error"
               ? {
@@ -123,16 +118,18 @@ export function RecordFormDialog({
         };
       }
       if (!outcome.ok || outcome.data) {
-        rememberKey(slot, null);
+        attempt.resolve(key);
         submitted.current = null;
       }
       return outcome;
     },
     null,
   );
-  const retryReady = result?.ok && result.data === null;
+  const noMatch = result?.ok && result.data === null;
+  const retryReady = noMatch && !termChanged && !restored;
+  const checkFrozenDraft = result?.checkRequired || (noMatch && termChanged && !restored);
   const saved = result?.ok && result.data !== null;
-  const locked = pending || saved || retryReady || result?.checkRequired;
+  const locked = !attempt.ready || pending || saved || retryReady || checkFrozenDraft;
   const submitBusyRef = useRef(false);
   const handledResultRef = useRef<SaveResult | null>(null);
   const notify = useToast();
@@ -176,7 +173,7 @@ export function RecordFormDialog({
     [activeServerError, clientErrors, fileError],
   );
   const dirty =
-    Boolean(restoredKey) ||
+    Boolean(restored) ||
     title !== initial.title ||
     type !== initial.type ||
     docDate !== initial.docDate ||
@@ -193,7 +190,7 @@ export function RecordFormDialog({
       >
         Cancel
       </Button>
-      {result?.checkRequired ? (
+      {checkFrozenDraft ? (
         <Button
           type="button"
           variant="primary"
@@ -212,9 +209,9 @@ export function RecordFormDialog({
           form="record-form"
           variant="primary"
           loading={pending}
-          disabled={pending || saved}
+          disabled={!attempt.ready || pending || saved}
         >
-          {retryReady ? "Retry save" : restoredKey ? "Check save" : "Save record"}
+          {retryReady ? "Retry save" : restored ? "Check save" : "Save record"}
         </Button>
       )}
     </div>
@@ -226,7 +223,14 @@ export function RecordFormDialog({
     submitBusyRef.current = false;
     if (result.ok) {
       if (!result.data) return;
-      notify(result.mode === "sandbox" ? "Saved in test mode" : "Saved", { tone: "success" });
+      notify(
+        termChanged && !record
+          ? `Save confirmed for ${reviewedTerm?.label}`
+          : result.mode === "sandbox"
+            ? "Saved in test mode"
+            : "Saved",
+        { tone: "success" },
+      );
       onSaved();
       return;
     }
@@ -238,7 +242,7 @@ export function RecordFormDialog({
       fieldPrefix: "record",
     })[0]?.fieldId;
     if (firstId) requestAnimationFrame(() => document.getElementById(firstId)?.focus());
-  }, [notify, onSaved, result]);
+  }, [notify, onSaved, result, reviewedTerm?.label, termChanged, record]);
 
   function clearErrorsForEdit(field: string) {
     setClientErrors((current) => {
@@ -264,7 +268,7 @@ export function RecordFormDialog({
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending || submitBusyRef.current || saved || result?.checkRequired) {
+    if (!attempt.ready || pending || submitBusyRef.current || saved || checkFrozenDraft) {
       event.preventDefault();
       return;
     }
@@ -294,6 +298,7 @@ export function RecordFormDialog({
       action={formAction}
       onSubmit={handleSubmit}
     >
+      {!attempt.ready ? <p role="status">Checking for a previous save…</p> : null}
       {record ? (
         <input type="hidden" name="id" value={record.id} />
       ) : reviewedTerm ? (
@@ -306,12 +311,20 @@ export function RecordFormDialog({
         <input type="hidden" name="expectedUpdatedAt" value={record.updatedAt} />
       ) : null}
       <ErrorSummary errors={errorItems} />
+      {attempt.temporary ? (
+        <p role="alert">Tab storage is unavailable. Check this save before reloading.</p>
+      ) : null}
       {retryReady ? (
         <p role="status">No matching record was found. Retry save to send this same draft again.</p>
-      ) : restoredKey && !result ? (
+      ) : noMatch ? (
         <p role="status">
-          A previous save is unconfirmed. Enter the original details to check it, or review Records
-          before discarding the attempt.
+          No matching save was found. Check the original details again before creating another
+          record.
+        </p>
+      ) : restored && !saved ? (
+        <p role="status">
+          A previous save is unconfirmed. Enter or correct the original details to check it.
+          Checking does not create a record.
         </p>
       ) : null}
       <TextField
@@ -405,8 +418,8 @@ export function RecordFormDialog({
     showBack: false,
     body: (
       <p>
-        {result?.checkRequired || retryReady || restoredKey
-          ? "This record may already be saved. Discard forgets this attempt. Check Records before starting another draft."
+        {result?.checkRequired || retryReady || restored
+          ? "This record may already be saved. Discard clears the form. Reopen Add record to check the same save."
           : "Your changes will be lost. Choose Keep editing to stay here, or Discard to close the form."}
       </p>
     ),
@@ -419,7 +432,6 @@ export function RecordFormDialog({
           type="button"
           variant="danger"
           onClick={() => {
-            if (!record) rememberKey(slot, null);
             stack.reset({ id: "form", title: "Add record", body: null });
             onOpenChange(false);
           }}

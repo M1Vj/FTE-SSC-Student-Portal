@@ -1,5 +1,6 @@
 "use client";
 
+import { useCreationAttempt } from "../creation-attempt";
 import { PermanentDeleteButton } from "@/components/admin/ui/permanent-delete-button";
 import { useOptionSettings, OptionLabel } from "@/components/admin/settings/lists-context";
 import { optionList } from "@/domain/site-settings";
@@ -8,6 +9,7 @@ import { startTransition, useActionState, useCallback, useEffect, useRef, useSta
 import { useRouter } from "next/navigation";
 import {
   checkExpenseReceiptAction,
+  checkExpenseCreationAction,
   createExpenseAction,
   publishExpenseAction,
   updateExpenseAction,
@@ -202,6 +204,10 @@ export function ExpenseFormDialog({
   const isEdit = mode.kind === "edit";
   // Pin the displayed term across background refreshes until a new draft opens.
   const [reviewedTerm] = useState(term);
+  const attempt = useCreationAttempt("expense", open && !isEdit);
+  const restored = attempt.restored;
+  const creationKey = useRef<string | null>(null);
+  const [confirmed, setConfirmed] = useState<string | null>(null);
   // A background refresh must never advance the CAS stamp for an unreviewed draft.
   const [openedSnapshot, setOpenedSnapshot] = useState(expense);
   const [receipt, setReceipt] = useState(() =>
@@ -253,6 +259,8 @@ export function ExpenseFormDialog({
         // A late conflict after an empty check can be our original insert.
         if (!result.ok && (previous?.needsReceiptCheck || result.error.code === "upstream_error"))
           return { ...result, needsReceiptCheck: true };
+        if (creationKey.current) attempt.resolve(creationKey.current);
+        creationKey.current = null;
         return result;
       } catch {
         return {
@@ -288,19 +296,43 @@ export function ExpenseFormDialog({
   // even between the two actions or if the publish response is lost.
   const logged = !isEdit && saveState?.ok && publishNow ? saveState.data : null;
   const publishFailed = logged && publishState?.ok === false ? publishState.error : null;
-  const busy = checking || savePending || publishPending || Boolean(logged && !publishState);
-  const reconciling = Boolean(saveState?.needsReceiptCheck);
+  const busy =
+    !attempt.ready || checking || savePending || publishPending || Boolean(logged && !publishState);
+  const reconciling = Boolean(restored || saveState?.needsReceiptCheck);
   const found = receiptCheck?.ok ? receiptCheck.data : null;
-  const retryReady = receiptCheck?.ok && receiptCheck.data === null;
+  const retryReady =
+    !termChanged && !restored && !confirmed && receiptCheck?.ok && receiptCheck.data === null;
   const locked = busy || reconciling;
   const [reviewedResult, setReviewedResult] = useState<SaveState>(null);
 
   async function checkReceipt() {
-    if (!reviewedTerm || busy || checkInflight.current || !reconciling || found) return;
+    const key = restored?.key ?? creationKey.current;
+    const termId = restored?.termId ?? reviewedTerm?.id;
+    if (!key || !termId || busy || checkInflight.current || !reconciling || found || confirmed)
+      return;
     checkInflight.current = true;
     setChecking(true);
     try {
-      setReceiptCheck(await checkExpenseReceiptAction(receipt, reviewedTerm.id));
+      const match = await checkExpenseCreationAction(key, termId);
+      if (!match.ok) setReceiptCheck(match);
+      else if (match.data && (restored || match.data.receipt === receipt)) {
+        attempt.resolve(key);
+        setConfirmed(match.data.receipt);
+        router.refresh();
+      } else if (match.data || restored || termChanged) {
+        setReceiptCheck({
+          ok: false,
+          error: {
+            code: "conflict",
+            message:
+              "No matching save could be confirmed in the original term. Check again or ask an administrator to review Finances.",
+          },
+        });
+      } else {
+        // Only an in-memory draft in the current term may compare a
+        // collision or retry after both the audit and receipt are absent.
+        setReceiptCheck(await checkExpenseReceiptAction(receipt, termId));
+      }
     } catch {
       setReceiptCheck({
         ok: false,
@@ -378,7 +410,7 @@ export function ExpenseFormDialog({
   useEffect(() => {
     if (reconciling && !busy) recoveryNote.current?.focus();
     else if (firstField) document.getElementById(firstField)?.focus();
-  }, [errorKey, firstField, reconciling, busy, receiptCheck]);
+  }, [errorKey, firstField, reconciling, busy, receiptCheck, confirmed]);
 
   useEffect(() => {
     // The in-flight guard resets on every settled outcome (ok or not) so a
@@ -422,6 +454,8 @@ export function ExpenseFormDialog({
 
   const dirty =
     !completed &&
+    !confirmed &&
+    !restored &&
     !logged &&
     (isEdit && openedSnapshot
       ? receipt !== openedSnapshot.receipt ||
@@ -508,7 +542,12 @@ export function ExpenseFormDialog({
       setReceipt(receiptShown.trim());
       setReceiptTouched(true);
       setReceiptCheck(null);
-      if (reviewedTerm) formData.set("expectedTermId", reviewedTerm.id);
+      if (reviewedTerm) {
+        creationKey.current ??= crypto.randomUUID();
+        attempt.remember({ key: creationKey.current, termId: reviewedTerm.id });
+        formData.set("creationKey", creationKey.current);
+        formData.set("expectedTermId", reviewedTerm.id);
+      }
     }
     startTransition(() => saveAction(formData));
   }
@@ -532,7 +571,7 @@ export function ExpenseFormDialog({
               Discard
             </Button>
           </>
-        ) : publishFailed || found ? (
+        ) : publishFailed || found || confirmed ? (
           <Button type="button" variant="primary" onClick={() => requestClose(false)}>
             Close
           </Button>
@@ -543,7 +582,7 @@ export function ExpenseFormDialog({
                 type="button"
                 variant="primary"
                 loading={checking}
-                disabled={busy || !reviewedTerm}
+                disabled={busy || (!restored && !reviewedTerm)}
                 onClick={checkReceipt}
               >
                 Check receipt
@@ -568,7 +607,26 @@ export function ExpenseFormDialog({
       }
     >
       {confirmLeave ? (
-        <p>Choose Stay to keep editing, or Discard to close this form.</p>
+        <p>
+          {reconciling
+            ? "Discard clears the draft. Reopen Log expense to check the original save."
+            : "Choose Stay to keep editing, or Discard to close this form."}
+        </p>
+      ) : confirmed ? (
+        <div role="status" tabIndex={-1} ref={recoveryNote}>
+          Receipt <strong>{confirmed}</strong> was logged for{" "}
+          {restored?.termId ?? reviewedTerm?.label}. Do not log it again. This check did not publish
+          it.
+        </div>
+      ) : restored ? (
+        <div role="alert" tabIndex={-1} ref={recoveryNote}>
+          <p>
+            An expense save is unconfirmed for the original term <strong>{restored.termId}</strong>.
+            Check the original receipt before logging another expense. This check cannot log or
+            publish an expense.
+          </p>
+          {receiptCheck && !receiptCheck.ok ? <p>{receiptCheck.error.message}</p> : null}
+        </div>
       ) : completed ? (
         <p role="status">Saved. You can close this dialog.</p>
       ) : publishFailed && logged ? (
@@ -587,6 +645,7 @@ export function ExpenseFormDialog({
           noValidate
           aria-label={isEdit ? "Edit expense" : "Log expense"}
         >
+          {!attempt.ready ? <p role="status">Checking for a previous save…</p> : null}
           {!isEdit && reviewedTerm ? (
             <p className="adm-t-body">
               This expense is for <strong>{reviewedTerm.label}</strong>.
@@ -594,6 +653,9 @@ export function ExpenseFormDialog({
                 ? " The current term has changed. This draft stays with its original term."
                 : null}
             </p>
+          ) : null}
+          {attempt.temporary ? (
+            <p role="alert">Tab storage is unavailable. Check this receipt before reloading.</p>
           ) : null}
           {reconciling && !savePending ? (
             <div className="fin-detail-note" role="alert" tabIndex={-1} ref={recoveryNote}>

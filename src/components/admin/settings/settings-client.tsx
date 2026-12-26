@@ -3,6 +3,7 @@ import { ListsSection } from "./lists-section";
 import { StudentPlaceholdersSection } from "./student-placeholders-section";
 import { PrivacyEditor } from "../event-attendance/privacy-editor";
 import { formatAdminDate } from "@/components/admin/shared/format-date";
+import { currentReviewVersion, useReviewVersion } from "./review-version";
 import { TermsSection } from "./terms-section";
 import { publicAmount } from "@/domain/amount-masking";
 import { PUBLIC_SETTING_FIELD_MAP } from "./public-field-map";
@@ -143,6 +144,13 @@ function resetPublicSettings(baseline: SiteSettings): SiteSettings {
   };
 }
 
+function comparisonValue(value: unknown, changed: boolean) {
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "string") return value || "Empty";
+  // Lists and notices are reviewed as a unit, never as raw storage data.
+  return changed ? "Changed" : "Unchanged";
+}
+
 // Carry only local changes onto a verified snapshot. A concurrent change to
 // the same field (including a list or notice) must never be overwritten silently.
 function compareDraft(
@@ -155,11 +163,18 @@ function compareDraft(
   const intended = reset ? resetPublicSettings(saved) : draft;
   const next = copySettings(saved);
   const conflicts: string[] = [];
+  const changes: { label: string; saved: string; local: string }[] = [];
   for (const key of Object.keys(FIELD_LABELS) as (keyof typeof FIELD_LABELS)[]) {
     const local = JSON.stringify(intended[key]);
     const remote = JSON.stringify(saved[key]);
     const original = JSON.stringify(baseline[key]);
-    if ((!reset && local === original) || local === remote) continue;
+    if (local === remote) continue;
+    changes.push({
+      label: FIELD_LABELS[key] ?? key,
+      saved: comparisonValue(saved[key], remote !== original),
+      local: comparisonValue(intended[key], local !== original),
+    });
+    if (!reset && local === original) continue;
     if (remote !== original) conflicts.push(FIELD_LABELS[key] ?? key);
     else Object.assign(next, { [key]: intended[key] });
   }
@@ -173,7 +188,15 @@ function compareDraft(
     : changed
       ? "Keep your edits for review or use the saved settings to discard them."
       : "No edits remain to save. Use the saved settings to continue.";
-  return { next, message, canKeep: changed && conflicts.length === 0 };
+  return { next, message, changes, canKeep: changed && conflicts.length === 0 };
+}
+
+function versionConflict(result: AdminResult<SiteSettings> | null) {
+  return (
+    !!result &&
+    !result.ok &&
+    (result.error.code === "conflict" || !!result.error.fieldErrors?.version)
+  );
 }
 
 export function SettingsClient(props: SettingsClientProps) {
@@ -355,6 +378,7 @@ function SettingsForm({
   const [review, setReview] = useState<"required" | "loading" | "failed" | SiteSettings | null>(
     null,
   );
+  const reading = useRef(false);
   const unconfirmed = useRef<AdminResult<SiteSettings> | null>(null);
   const [actionState, formAction, pending] = useActionState(
     async (
@@ -380,7 +404,11 @@ function SettingsForm({
         setSavedBaseline(ensureAnnouncementsSection(copySettings(result.data)));
         setDraft(ensureAnnouncementsSection(copySettings(result.data)));
         setResetAll(false);
-      } else if (result.error.code === "upstream_error" || result.error.mutationApplied) {
+      } else if (
+        result.error.code === "upstream_error" ||
+        result.error.mutationApplied ||
+        versionConflict(result)
+      ) {
         unconfirmed.current = result;
         setReview("required");
         revealField("settings-save-errors");
@@ -406,7 +434,15 @@ function SettingsForm({
   const notify = useToast();
   const baseline = savedBaseline;
   const dirty = hasUnsavedSettingsEdits(draft, baseline) || resetAll || review !== null;
-  const saved = review && typeof review === "object" ? review : null;
+  const conflict = versionConflict(actionState);
+  const floor = useReviewVersion(baseline.councilId, baseline.version, initial.version);
+  const snapshot = review && typeof review === "object" ? review : null;
+  const saved =
+    snapshot?.councilId === baseline.councilId &&
+    currentReviewVersion(snapshot.version, floor) &&
+    (!conflict || snapshot.version !== baseline.version)
+      ? snapshot
+      : null;
   const comparison = saved ? compareDraft(baseline, draft, saved, resetAll) : null;
   const announcementState = announcementVisibility(draft);
   const savedAnnouncementState = announcementVisibility(baseline);
@@ -511,6 +547,8 @@ function SettingsForm({
   }, []);
 
   async function reloadForReview() {
+    if (reading.current) return;
+    reading.current = true;
     setReview("loading");
     try {
       const fresh = await readSiteSettingsForReviewAction();
@@ -518,6 +556,8 @@ function SettingsForm({
     } catch (error) {
       unstable_rethrow(error);
       setReview("failed");
+    } finally {
+      reading.current = false;
     }
     revealField("settings-save-errors");
   }
@@ -666,27 +706,44 @@ function SettingsForm({
         <input type="hidden" name="resetAll" value={resetAll ? "true" : "false"} />
         {siteTabActive && review ? (
           <div id="settings-save-errors" tabIndex={-1} className="admin-settings-error-summary">
-            <p role="alert">The save could not be confirmed. Your edits are still here.</p>
+            <p role="alert">
+              {conflict
+                ? "The saved settings changed. Your edits are still here."
+                : "The save could not be confirmed. Your edits are still here."}
+            </p>
             {saved && comparison ? (
               <>
                 <p role="status">{comparison.message}</p>
-                {comparison.canKeep && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => finishReview(saved, comparison.next)}
-                  >
-                    Keep my edits
-                  </Button>
+                {comparison.changes.length > 0 && (
+                  <ul aria-label="Settings comparison" style={{ overflowWrap: "anywhere" }}>
+                    {comparison.changes.map(({ label, saved, local }) => (
+                      <li key={label}>
+                        <strong>{label}</strong>
+                        <div>Saved: {saved}</div>
+                        <div>Your form: {local}</div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                <Button type="button" variant="secondary" onClick={() => finishReview(saved)}>
-                  Use saved settings
-                </Button>
+                <div className="admin-settings-dialog-actions">
+                  {comparison.canKeep && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => finishReview(saved, comparison.next)}
+                    >
+                      Keep my edits
+                    </Button>
+                  )}
+                  <Button type="button" variant="secondary" onClick={() => finishReview(saved)}>
+                    Use saved settings
+                  </Button>
+                </div>
               </>
             ) : (
               <>
                 <p role="status">
-                  {review === "failed"
+                  {review === "failed" || snapshot
                     ? "Could not read the saved settings. Try reloading again."
                     : "Reload the saved settings to compare them with your edits before saving again."}
                 </p>
@@ -718,18 +775,6 @@ function SettingsForm({
             }}
           >
             <ErrorSummary errors={summaryErrors} />
-            {actionState &&
-            !actionState.ok &&
-            /changed|reload|version/i.test(actionState.error.message) ? (
-              <Button
-                id="settings-reload"
-                type="button"
-                variant="secondary"
-                onClick={() => window.location.reload()}
-              >
-                Reload
-              </Button>
-            ) : null}
           </div>
         ) : null}
 
@@ -751,7 +796,7 @@ function SettingsForm({
                   className="admin-settings-section-link"
                   onClick={() => revealField("settings-save-errors", true)}
                 >
-                  Review the unconfirmed save
+                  {conflict ? "Review changed settings" : "Review the unconfirmed save"}
                 </button>
               </p>
             ) : resetAll ? (

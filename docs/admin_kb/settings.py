@@ -5,6 +5,8 @@ PAGE_SOURCE = "app/(admin)/admin/settings/page.tsx"
 LOADING_SOURCE = "app/(admin)/admin/settings/loading.tsx"
 ERROR_SOURCE = "app/(admin)/admin/settings/error.tsx"
 CLIENT_SOURCE = "src/components/admin/settings/settings-client.tsx"
+TERMS_REVIEW_SOURCE = "src/components/admin/settings/read-terms-for-review.ts"
+VERSION_REVIEW_SOURCE = "src/components/admin/settings/review-version.ts"
 ACTION_SOURCE = "app/(admin)/admin/settings/actions.ts"
 HELPERS_SOURCE = "src/components/admin/settings/settings-helpers.ts"
 STYLE_SOURCE = "styles/admin-page-settings.css"
@@ -116,15 +118,23 @@ PAGE = Page(
         "The tabs read Homepage, Footer, Terms, Lists, Privacy, Accounts, Email and History. Screen readers use Attendance privacy, Officer accounts and Email (SMTP) for the shortened names. Only super admins see Terms, Accounts and Email. The student roster has its own page at /admin/roster.",
         "Officer accounts and SMTP email administration render inside Settings as tabs outside the public settings form; only the active administration panel mounts. The standalone /admin/settings/accounts and /admin/settings/email routes require super-admin access and redirect to ?tab=accounts and ?tab=email; /admin/settings/roster and ?tab=roster redirect to /admin/roster. The settings page server-fetches the account list when the Officer accounts tab is active and owns its refresh action; /api/admin/settings/roster and /api/admin/settings/smtp keep their existing request contracts.",
         "The old workspace administration cards are removed; the legacy #officer-accounts and #email-smtp anchors select the matching tab, and #student-roster opens /admin/roster.",
-        "The shell supplies the top bar, mobile navigation and Test mode notice; this page does not render them again.",
+        "The shell supplies the top bar, mobile navigation and Test mode indicator in the account menu; this page does not render them again.",
         "Save changes covers public settings, list options and attendance privacy. Terms, accounts and email have separate actions. Check the public result signed out, including amounts in attached files.",
-        "Only super admins can open Terms. Add term creates a hidden draft. Check dates and school year before Publish. Set as current changes the default and leaves the previous term published. Published metadata uses the corrections review flow. A council admin who types the name and gives a reason moves a non-current term to Trash for 7 days. Everything that belongs only to that term moves with it, including projects, finances, records, meetings, officers, messages and clearance setup. Students, accounts and settings shared with other terms stay. History retains a deletion note.",
+        "Only super admins can open Terms. Add term creates a hidden draft. Check dates and school year before Publish. Set as current changes the default and leaves the previous term published. Restore publishes even a term archived as a draft. Check all public content first. To change published metadata when allowed choose Correct, Review correction and Save correction with a reason. A council admin who types the name and gives a reason moves a non-current term to Trash for 7 days. Everything that belongs only to that term moves with it, including projects, finances, records, meetings, officers, messages and clearance setup. Students, accounts and settings shared with other terms stay. History retains a deletion note.",
         "primaryCta, secondaryCta, featuredInitiative, featuredEvent and announcementCount are not shown because the public site has no matching rendered control. The save action preserves those saved values.",
         "Show the announcement on the homepage is the only announcement control. Announcements always stays in sections, so its position is kept; visibility is only showAnnouncements. The public page hides the starting title and message on purpose.",
         "The public copy reader uses the sandbox admin store only in development when writes run in sandbox mode. Live public requests keep using the public settings reader.",
         "End-to-end checks run against the isolated local sandbox on http://localhost:3002.",
     ],
     children=[
+        Region(
+            id="S-R20", title="Recovery review helpers", does="Keeps term and settings recovery checks explicit before an administrator retries.",
+            source=CLIENT_SOURCE, status=_status(),
+            children=[
+                _el("S-420", Kind.FEATURE, "Read terms for review", "Loads the term snapshot used by review and correction flows.", TERMS_REVIEW_SOURCE),
+                _el("S-421", Kind.FEATURE, "Review settings version", "Checks the version before applying a settings recovery action.", VERSION_REVIEW_SOURCE),
+            ],
+        ),
         Region(
             id="S-R14", title="Amount privacy", does="Controls public peso amount masking from the Homepage tab after Homepage sections.",
             source=CLIENT_SOURCE, status=_status(),
@@ -219,7 +229,7 @@ PAGE = Page(
                 _el("S-383", Kind.TEXT, "Announcements visibility status", "Hidden means the switch is off. Awaiting text means the sample needs editing. Shown after saving still needs Save changes. Shown indicates that the saved announcement was already visible.", CLIENT_SOURCE, evidence=[E2E_SOURCE]),
                 _el("S-384", Kind.BUTTON, "Change in Announcements", "Scrolls to and focuses the announcement switch in the Announcements card.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY, evidence=[E2E_SOURCE]),
                 *[
-                    _el(f"S-{332 + index}", Kind.SWITCH, f"Show {label}", "The hero is always visible. Its switch is disabled." if section == "hero" else f"Includes or hides the {label.lower()} section on the public homepage.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY, notes=(["Hero switch is checked and disabled."] if section == "hero" else []), evidence=[E2E_SOURCE])
+                    _el(f"S-{332 + index}", Kind.SWITCH, f"Show {label}", "The hero is always visible. Its switch is disabled." if section == "hero" else f"Includes or hides the {label.lower()} section on the public homepage.", CLIENT_SOURCE, saves=Saves.NONE if section == "hero" else Saves.ON_SCREEN_ONLY, notes=(["Hero switch is checked and disabled."] if section == "hero" else []), evidence=[E2E_SOURCE])
                     for index, (section, label) in enumerate([
                         ("hero", "Homepage hero"),
                         ("projects", "Projects"),
@@ -229,11 +239,11 @@ PAGE = Page(
                     ])
                 ],
                 *[
-                    _el(f"S-{338 + index * 2}", Kind.ICON_BUTTON, f"Move {label} up", "There is no up arrow for Homepage hero. The row reads Fixed first." if label == "Homepage hero" else f"Moves {label} one place earlier in the order, below the fixed hero.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY, notes=[] if label == "Homepage hero" else ["Disabled at the first movable position or when the section is outside the current order."], evidence=[E2E_SOURCE])
+                    _el(f"S-{338 + index * 2}", Kind.ICON_BUTTON, f"Move {label} up", "There is no up arrow for Homepage hero. The row reads Fixed first." if label == "Homepage hero" else f"Moves {label} one place earlier in the order, below the fixed hero.", CLIENT_SOURCE, saves=Saves.NONE if label == "Homepage hero" else Saves.ON_SCREEN_ONLY, notes=[] if label == "Homepage hero" else ["Disabled at the first movable position or when the section is outside the current order."], evidence=[E2E_SOURCE])
                     for index, label in enumerate(["Homepage hero", "Projects", "Finances", "Documents", "Officers", "Announcements"])
                 ],
                 *[
-                    _el(f"S-{339 + index * 2}", Kind.ICON_BUTTON, f"Move {label} down", "There is no down arrow for Homepage hero. Move the other sections to change their order." if label == "Homepage hero" else f"Moves {label} one place later in the order.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY, notes=[] if label == "Homepage hero" else ["Disabled at the last position or when the section is outside the current order."], evidence=[E2E_SOURCE])
+                    _el(f"S-{339 + index * 2}", Kind.ICON_BUTTON, f"Move {label} down", "There is no down arrow for Homepage hero. Move the other sections to change their order." if label == "Homepage hero" else f"Moves {label} one place later in the order.", CLIENT_SOURCE, saves=Saves.NONE if label == "Homepage hero" else Saves.ON_SCREEN_ONLY, notes=[] if label == "Homepage hero" else ["Disabled at the last position or when the section is outside the current order."], evidence=[E2E_SOURCE])
                     for index, label in enumerate(["Homepage hero", "Projects", "Finances", "Documents", "Officers", "Announcements"])
                 ],
             ],
@@ -262,8 +272,8 @@ PAGE = Page(
             source=CLIENT_SOURCE,
             status=_status(),
             children=[
-                _el("S-356", Kind.BUTTON, "Add term", "Creates a draft with a label, school year, semester and dates. Versions protect edits and lifecycle changes; History pages the audit log.", "src/components/admin/settings/terms-section.tsx", notes=["Archive hides a non-current term and requires a reason. Restore publishes even an archived draft. After a lost reply use Reload term list and inspect Term history. Reopen dependent forms after rollover."]),
-                _el("S-357", Kind.TEXT, "Terms", "Lists each term with dates, publication status and the Current badge.", PAGE_SOURCE),
+                _el("S-356", Kind.BUTTON, "Add term", "Opens the term form. Check the label, school year, semester and dates, then choose Add term to save a hidden draft.", "src/components/admin/settings/terms-section.tsx", notes=["Archive hides a non-current term and requires a reason. Restore publishes even an archived draft. After a lost reply use Reload term list if offered. Preserve any edits privately, close the dialog and check the list and Term history before retrying. Reopen dependent forms after rollover."]),
+                _el("S-357", Kind.TEXT, "Terms", "Select a term and check its dates, publication status and Current badge before acting.", "src/components/admin/settings/terms-section.tsx"),
                 _el("S-TERMS-REVIEW", Kind.NOTICE, "No term fields changed.", "Identifies a review with no field changes. Closing a modified term offers Keep editing and Discard changes.", "src/components/admin/settings/terms-section.tsx"),
                 _el("S-TERMS-DISCARD-LAYOUT", Kind.FEATURE, ".admin-terms-discard-actions", "Keeps the unsaved-term discard controls inside the dialog footer on narrow screens.", "styles/admin-page-terms.css"),
                 _el("S-TERMS-MAP", Kind.TEXT, "Public field mapping", "Maps every exposed text field to its public route and element; the browser audit saves distinct values, verifies each output and restores the originals.", "src/components/admin/settings/public-field-map.ts"),
@@ -315,7 +325,7 @@ PAGE = Page(
             status=_status(),
             notes=["The displayed current term still comes from the published term list."],
             children=[
-                _el("S-366", Kind.TEXT, "Reset confirmation details", "Explains that the reset fills the form and must still be saved.", CLIENT_SOURCE),
+                _el("S-366", Kind.TEXT, "The reset replaces unsaved site edits. Select Save changes to apply it.", "Copy any draft text you need before confirming the reset.", CLIENT_SOURCE),
                 _el("S-367", Kind.BUTTON, "Cancel", "Closes the dialog and leaves the current form values unchanged.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
                 _el("S-368", Kind.BUTTON, "Reset public homepage & lists", "Replaces unsaved site edits. Choose Save changes to apply the reset or Discard to abandon it. Other fields stay locked until you decide.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
             ],
@@ -331,11 +341,11 @@ PAGE = Page(
                 _el("S-370", Kind.TEXT, "Unsaved changes", "Appears in the sticky form action bar while the draft differs from its last saved baseline.", UI_ACTIONS_SOURCE),
                 _el("S-371", Kind.BUTTON, "Discard", "Opens the kit confirmation when the form is dirty; confirmed discard restores the saved baseline.", UI_ACTIONS_SOURCE, saves=Saves.ON_SCREEN_ONLY),
                 _el("S-372", Kind.BUTTON, "Save changes", "Saves public settings, lists and attendance privacy together. After a lost reply choose Review the unconfirmed save, then Reload. Compare before saving again. Use saved settings discards your edits. Copy anything you need first.", CLIENT_SOURCE, saves=Saves.SAVES_TO_SITE, evidence=["server action: saveSiteSettingsAction", ACTION_SOURCE, E2E_SOURCE]),
-                _el("S-373", Kind.LOADING_STATE, "Saving settings", "Shows the Save changes button as busy and prevents a second submit while the action is pending.", UI_ACTIONS_SOURCE, evidence=[]),
+                _el("S-373", Kind.LOADING_STATE, "Save changes", "The button keeps its accessible name while busy. Wait for the result before leaving the page.", CLIENT_SOURCE, evidence=[UI_ACTIONS_SOURCE]),
                 _el("S-374", Kind.ERROR_MESSAGE, "Settings error summary", "Shows field errors at the start of the form and focuses the invalid field.", UI_CORE_SOURCE, evidence=[E2E_SOURCE]),
                 _el("S-375", Kind.TOAST, "Saved in test mode", "Confirms the sandbox store accepted the settings without claiming a live save.", CLIENT_SOURCE, evidence=[E2E_SOURCE]),
                 _el("S-376", Kind.TOAST, "Saved", "Confirms the live store accepted the settings.", CLIENT_SOURCE),
-                _el("S-377", Kind.ERROR_MESSAGE, "Settings save failure", "Fix indicated errors. If a save is uncertain, use Reload in the review notice and compare the saved settings before another action.", ACTION_SOURCE, evidence=[]),
+                _el("S-377", Kind.BUTTON, "Review the unconfirmed save", "Takes you to the review notice. Choose Reload there to compare the saved settings with your edits. A separate Reload on a version error reloads the whole page. Preserve edits privately before using it.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
             ],
         ),
         Region(
@@ -368,10 +378,10 @@ PAGE = Page(
                 _feature("S-04", "Homepage section controls", "Shows every allowed section, keeps Hero first and supports pointer and Alt+Arrow ordering. The Announcements row keeps its position with no switch: a visibility status and a link to the single announcement switch.", CLIENT_SOURCE, evidence=[E2E_SOURCE, UNIT_SOURCE]),
                 _feature("S-05", "Public footer copy", "Shows the configured statement, organization, address and tagline in the public footer.", PUBLIC_SETTINGS_SOURCE, evidence=[E2E_SOURCE]),
                 _feature("S-06", "Published current term", "Check the public default against the current term in Terms. The public semester selector cannot retarget an admin form or clearance release.", PAGE_SOURCE, evidence=[]),
-                _feature("S-07", "Recent settings changes", "Shows the newest five audit entries naming the changed field labels, with a Show all disclosure for the rest, plus an empty state and an unavailable state.", READER_SOURCE, evidence=[E2E_SOURCE, UNIT_SOURCE]),
+                _feature("S-07", "Recent settings changes", "History shows up to five recent changes visible to your account. Show all reveals the remaining loaded entries. An empty list cannot confirm that a change failed.", CLIENT_SOURCE, evidence=[E2E_SOURCE, UNIT_SOURCE]),
                 _feature("S-08", "Confirmed reset", "Applies the reviewed public defaults only after Save changes. Saved list choices and attendance privacy survive.", CLIENT_SOURCE, evidence=[E2E_SOURCE]),
                 _feature("S-09", "Settings validation", "Shows over-limit character counts, an error summary and focus on the first invalid field.", HELPERS_SOURCE, evidence=[UNIT_SOURCE, E2E_SOURCE]),
-                _feature("S-10", "Honest save result", "Shows Saved in test mode for sandbox writes and Saved for live writes.", UI_TOAST_SOURCE, evidence=[E2E_SOURCE]),
+                _feature("S-10", "Honest save result", "Shows Saved in test mode for sandbox writes and Saved for live writes.", CLIENT_SOURCE, evidence=[E2E_SOURCE]),
                 _feature("S-11", "Public copy behavior", "Shows saved headline, section titles, section order and footer copy while defaults keep the existing public appearance.", PUBLIC_SETTINGS_SOURCE, evidence=[E2E_SOURCE]),
             ],
         ),
@@ -390,10 +400,10 @@ PAGE = Page(
                 _el("S-405", Kind.FEATURE, "Officer account list server fetch", "Loads adminReader.for(access).listAdminAccounts() when a super admin opens the Officer accounts tab and passes initialAccounts plus the refreshAccounts server action to AccountSetupClient; an unavailable list stays null for the client refresh notice.", PAGE_SOURCE, notes=["The Settings page owns account loading and the guarded refresh action."], evidence=["server action: refreshAccounts"]),
                 _el("S-407", Kind.FEATURE, "Old student roster address", "Redirects /admin/settings/roster to /admin/roster, which checks access itself.", "app/(admin)/admin/settings/roster/page.tsx", notes=["Redirect target: /admin/roster."]),
                 _el("S-408", Kind.FEATURE, "Email (SMTP) tab", "Choose Email to configure payment receipt email as a primary admin. A host, port, security or username change requires the password again. Review saved settings after a conflict. Feedback replies use another service.", PAGE_SOURCE, notes=["Tab id: email. Hidden from Settings editors who are not super admins."]),
-                _el("S-409", Kind.FEATURE, "Officer accounts URL redirect", "Requires super-admin access, then redirects /admin/settings/accounts to /admin/settings?tab=accounts without rendering account controls.", "app/(admin)/admin/settings/accounts/page.tsx", notes=["Redirect target: /admin/settings?tab=accounts."]),
-                _el("S-410", Kind.FEATURE, "Email settings URL redirect", "Requires super-admin access, then redirects /admin/settings/email to /admin/settings?tab=email without rendering SMTP controls.", "app/(admin)/admin/settings/email/page.tsx", notes=["Redirect target: /admin/settings?tab=email."]),
+                _el("S-409", Kind.FEATURE, "AdminAccountsPage", "Requires super-admin access, then redirects /admin/settings/accounts to /admin/settings?tab=accounts without rendering account controls.", "app/(admin)/admin/settings/accounts/page.tsx", notes=["Redirect target: /admin/settings?tab=accounts."]),
+                _el("S-410", Kind.FEATURE, "EmailSettingsPage", "Requires super-admin access, then redirects /admin/settings/email to /admin/settings?tab=email without rendering SMTP controls.", "app/(admin)/admin/settings/email/page.tsx", notes=["Redirect target: /admin/settings?tab=email."]),
                 _el("S-411", Kind.FEATURE, "Legacy workspace anchors", "Selects the matching Settings tab from the old #officer-accounts and #email-smtp card anchors, then scrolls to the panel wrapper that now carries the anchor; an unavailable tab is ignored.", "src/components/admin/settings/settings-tab-state.ts", notes=["Anchors: #officer-accounts, #email-smtp. #student-roster opens /admin/roster."]),
-                _el("S-412", Kind.FEATURE, "Roster access helper", "getRosterAccess(access) returns canView for council admins, officers with Clearance and roster operators, plus the connected, operatorAuthorized and canManageAccounts props. Only operators receive student data.", "src/server/admin/settings-roster-access.ts", notes=["Used by /admin/roster."]),
+                _el("S-412", Kind.FEATURE, "getRosterAccess", "getRosterAccess(access) returns canView for council admins, officers with Clearance and roster operators, plus the connected, operatorAuthorized and canManageAccounts props. Only operators receive student data.", "src/server/admin/settings-roster-access.ts", notes=["Used by /admin/roster."]),
             ],
         ),
         Region(
@@ -403,7 +413,7 @@ PAGE = Page(
                 _el("S-payments", Kind.SWITCH, "Show Payments in Student services", "Controls the payment link in Student services.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
                 _el("S-attendance", Kind.SWITCH, "Show Attendance in Student services", "Controls the attendance link in Student services.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
                 _el("S-privacy", Kind.SECTION, "Attendance privacy", "Sets the starting notice for new attendance events. Check wording and version for each event.", CLIENT_SOURCE),
-                _el("S-review", Kind.BUTTON, "Keep my edits", "Keep reviewed edits only after resolving differences. Check the resulting draft before saving.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
+                _el("S-review", Kind.BUTTON, "Keep my edits", "Offered when edits remain and none conflict with the saved settings. Check the resulting draft before saving. If someone changed the same fields, copy your edits privately before choosing Use saved settings.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
                 _el("S-saved", Kind.BUTTON, "Use saved settings", "Discards local edits and adopts the saved version.", CLIENT_SOURCE, saves=Saves.ON_SCREEN_ONLY),
             ],
         ),

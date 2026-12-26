@@ -114,7 +114,7 @@ PAGE = Page(
                 _element("302", Kind.TEXT, "Opening funds, Published inflow, and Semestral Budget", "Enter peso amounts with up to two decimal places.", PUBLIC_FUNDS_FILE),
                 _element("303", Kind.TEXT, "Spent mode and public note", "Automatic adds up published expenses. Manual amount requires a note of up to 200 characters that visitors see next to Spent.", PUBLIC_FUNDS_FILE),
                 _element("304", Kind.TEXT, "Available balance preview", "Calculates Opening funds plus Published inflow minus Spent and Semestral Budget. A negative preview prevents saving.", PUBLIC_FUNDS_FILE),
-                _element("305", Kind.BUTTON, "Save public funds", "Check public figures after saving. If stale or uncertain preserve the draft before Reload Finances. A failed balance read can leave receipts available.", PUBLIC_FUNDS_FILE, saves=Saves.SAVES_TO_SITE, evidence=[PUBLIC_FUNDS_ACTION]),
+                _element("305", Kind.BUTTON, "Save public funds", "Check the public figures after saving. If stale or uncertain, preserve your edits privately before Reload Finances. Reload and discard changes clears them. Compare the saved amounts before another save. A failed balance read can leave receipts available.", PUBLIC_FUNDS_FILE, saves=Saves.SAVES_TO_SITE, evidence=[PUBLIC_FUNDS_ACTION]),
             ],
         ),
         Region(
@@ -296,7 +296,7 @@ PAGE = Page(
                 _element("223", Kind.TABLE_COLUMN, "Amount", "Shows the formatted peso amount right-aligned and tabular, struck through when the row is voided.", CLIENT_FILE),
                 _element("224", Kind.TABLE_COLUMN, "Status", "Shows Not yet public, Public, or Voided as a StatusChip.", CLIENT_FILE, options=["Not yet public", "Public", "Voided"], evidence=[LIB_FILE]),
                 _element("226", Kind.LIST_ITEM, "Mobile expense row template", "Phone rows show the description, receipt, date, category and any linked project alongside the amount and status.", CLIENT_FILE),
-                _element("227", Kind.EMPTY_STATE, "No results", "When there are no page rows, the scroll table embeds the route empty state inside the stable list region.", "src/components/admin/ui/scroll-table.tsx"),
+                _element("227", Kind.EMPTY_STATE, "No expenses yet", "This means the unfiltered list is empty. No matches means filters or search may be hiding expenses. Check the term and reset filters before logging another receipt.", CLIENT_FILE),
                 _element("228", Kind.EMPTY_STATE, "No matches", "Choose Reset filters to clear the search and filters.", "src/components/admin/ui/scroll-table.tsx", saves=Saves.NAVIGATES),
                 _element("229", Kind.EMPTY_STATE, "No expenses yet", "When the unfiltered list is empty, choose Log expense in the toolbar.", CLIENT_FILE),
                 _element(
@@ -574,10 +574,10 @@ PAGE = Page(
                     does="Requires a reason before submitting the void action, using the shared reason dialog.",
                     source=SHEETS_FILE,
                     status=Status(),
-                    notes=["Summary: Voiding removes {receipt} from the public ledger and the balance. Only officers can see the reason. Refused or unconfirmed voids preserve the entered reason and show an inline error with Reload; an uncertain outcome requires checking the expense status before another attempt."],
+                    notes=["Voiding excludes the expense from spending totals and removes any published entry from the ledger. A manual public Spent amount can differ. The reason stays in History with your name. If the result is uncertain, choose Reload and check the receipt status before another attempt."],
                     children=[
                         _element("265", Kind.ICON_BUTTON, "Close", "Closes the void dialog and clears its reason unless the void action is pending.", DIALOG_FILE, saves=Saves.ON_SCREEN_ONLY),
-                        _element("266", Kind.TEXTAREA, "Reason", "Requires 10 to 200 trimmed characters.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY, notes=["Required indicator: *. Client error: Write at least 10 characters."], evidence=[FIELDS_FILE]),
+                        _element("266", Kind.TEXTAREA, "Reason", "Requires 10 to 200 trimmed characters.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY, notes=["Required indicator: *. Client error: Write at least 10 characters."], evidence=["src/components/admin/ui/reason-dialog.tsx#ReasonDialog"]),
                         _element("267", Kind.ERROR_MESSAGE, "Void error summary", "Shows refused or unconfirmed void details in the error summary and next to the retained reason. Focus returns to the reason field; Reload is offered to check the expense status.", SHEETS_FILE, evidence=[CORE_FILE]),
                         _element("268", Kind.BUTTON, "Cancel", "Returns to the expense without voiding it. Cancel has no effect during submission.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY),
                         _element("269", Kind.BUTTON, "Void expense", "Submits voidExpenseAction; while pending, disables the button and shows a spinner; on confirmed success refreshes the route, shows the save toast and clears the reason. A refused or unconfirmed result does not refresh, call completion or clear the entered reason.", SHEETS_FILE, saves=Saves.SAVES_TO_SITE, evidence=[ACTION_FILE, BUTTONS_FILE]),
@@ -619,7 +619,7 @@ PAGE = Page(
                 _element("276", Kind.TOAST, "CSV download started for", "The message includes the matching expense count. Check your downloads for the file before reporting the export complete.", CLIENT_FILE, evidence=[TOAST_FILE]),
                 _element("277", Kind.TOAST, "Save result", "After a successful create, update, publish, void, or correction, shows Expense logged, Expense updated, Expense published, Expense voided, or Correction saved, each with ' in test mode' appended when the server action ran in sandbox mode. Void failures retain the entered reason and surface as inline errors rather than success notifications.", SHEETS_FILE, evidence=[TOAST_FILE, ACTION_FILE]),
                 _element("278", Kind.ICON_BUTTON, "Dismiss notification", "Dismisses the visible toast notification.", TOAST_FILE, saves=Saves.ON_SCREEN_ONLY),
-                _element("279", Kind.TEXT, "Notifications region", "Places visible toasts in the Notifications live region; success uses a status announcement.", TOAST_FILE),
+                _element("279", Kind.TEXT, "Notifications", "Groups the messages. Each success uses a polite status announcement and each danger message uses an alert.", TOAST_FILE),
             ],
         ),
         Region(
@@ -628,14 +628,14 @@ PAGE = Page(
             does="Provides responsive spacing and visual presentation for the finance workspace.",
             source="styles/admin-page-finances.css",
         ),
-        _element("legacy-document-catalog", Kind.FEATURE, "Legacy finance documents", "Lists the current term's legacy finance document entries. A council admin who confirms the exact title and gives a reason moves the entry to Trash for 7 days.", "src/components/admin/shared/legacy-document-list.tsx", saves=Saves.SAVES_TO_SITE, notes=["Deletion also removes project links that identify the same entry. The file URL is unchanged."], evidence=["src/server/admin/actions/legacy-documents.ts"]),
+        _element("legacy-document-catalog", Kind.FEATURE, "Legacy finance documents", "Choose Show entries and verify the term and entry ID. Primary admins use Delete entry and confirm Move to Trash with the exact title and a reason. Officers use Request deletion and wait for approval.", "src/components/admin/shared/legacy-document-list.tsx", saves=Saves.SAVES_TO_SITE, notes=["Deletion also removes project links that identify the same entry. The file URL is unchanged."], evidence=["src/server/admin/actions/legacy-documents.ts"]),
         Region(
             id="F-R11", title="Receipt checks", source=SHEETS_FILE,
             does="Keep the original form open. Never renumber a receipt because of a collision, outage or term change.",
             children=[
                 _element("306", Kind.BUTTON, "Check receipt", "After a lost create reply check the original receipt. If any row appears, even an exact match or void, compare it in Finances. Do not log or publish from recovery.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY),
-                _element("307", Kind.BUTTON, "Retry and publish", "Retry the same receipt only after a successful same-term check finds no entry. Retry and publish also requests publication.", SHEETS_FILE, saves=Saves.SAVES_TO_SITE, evidence=[ACTION_FILE]),
-                _element("308", Kind.BUTTON, "Use reviewed version", "Compare saved values with the stale edit before continuing.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY),
+                _element("307", Kind.BUTTON, "Retry and publish", "Only after Check receipt finds no entry in the original term, use Retry followed by the receipt number for a private entry or Retry and publish to request publication too. Check the two outcomes separately.", SHEETS_FILE, saves=Saves.SAVES_TO_SITE, evidence=[ACTION_FILE]),
+                _element("308", Kind.BUTTON, "Use reviewed version", "Compare the latest saved values with your draft. Use reviewed version accepts that version for editing. Review the draft again before Save changes.", SHEETS_FILE, saves=Saves.ON_SCREEN_ONLY),
             ],
         ),
     ],

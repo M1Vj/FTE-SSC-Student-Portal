@@ -501,7 +501,12 @@ export async function submitPayment(
   // The live RPC enforces concurrent limits under a payable row lock. The local
   // branch performs validation and mutation synchronously after the final await.
   const current = local ? sandbox().payables.find((payable) => payable.id === payableId) : p;
-  demand(current && current.version === p.version, "This payable changed. Refresh before paying.");
+  if (!current || current.version !== p.version)
+    throw new PaymentError(
+      "This payable changed. Refresh before paying.",
+      409,
+      "payment_details_unavailable",
+    );
   const data = prepareSubmission(current, input, local ? sandbox().submissions : [], !!actor);
   demand(actor || proofPath, "Upload your payment proof.");
   const s: PaymentSubmission = {

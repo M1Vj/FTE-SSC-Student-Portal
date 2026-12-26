@@ -10,14 +10,23 @@ import { AccountSetupClient } from "@/components/admin/settings/account-setup-cl
 
 const state = vi.hoisted(() => ({
   live: true,
+  origin: "http://localhost:3002",
+  attempt: vi.fn(),
+  cookie: vi.fn(),
   fetch: vi.fn(),
   password: vi.fn(),
   ctx: { actor: "admin@example.invalid", requestId: "synthetic" },
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`redirect:${path}`);
+  },
+}));
 vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ host: "localhost:3002", origin: "http://localhost:3002" }),
+  headers: async () => new Headers({ host: "localhost:3002", origin: state.origin }),
+  cookies: async () => ({ set: state.cookie, get: () => undefined }),
 }));
 vi.mock("@/server/admin/permissions", () => ({
   getAdminAccess: async () => ({ isSuperAdmin: true }),
@@ -32,7 +41,7 @@ vi.mock("@/server/admin/primary-accounts", () => ({
 }));
 vi.mock("@/lib/auth/local-auth", async (original) => ({
   ...(await original<typeof import("@/lib/auth/local-auth")>()),
-  consumeLoginAttempt: () => true,
+  consumeLoginAttempt: state.attempt,
   verifyAccountCredentials: async () => null,
   isAccountLoginLocked: () => false,
   recordFailedAccountLogin: vi.fn(),
@@ -60,17 +69,23 @@ const row = {
 };
 beforeEach(() => {
   state.live = true;
+  state.origin = "http://localhost:3002";
+  state.attempt.mockReset().mockReturnValue(true);
+  state.cookie.mockReset();
   state.password.mockReset().mockResolvedValue(false);
   vi.stubGlobal("fetch", state.fetch.mockReset());
   accounts.__resetOfficerAccountsForTests();
   accounts.__resetOfficerLocksForTests();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
-function signIn(identifier: string) {
+function signIn(identifier: string, password = "synthetic-password") {
   const form = new FormData();
   form.set("username", identifier);
-  form.set("password", "synthetic-password");
+  form.set("password", password);
   return login("", form);
 }
 
@@ -238,4 +253,98 @@ it("Given stale or malformed form versions, then no resend is attempted", async 
     expect((await resendInviteAction(null, form)).ok).toBe(false);
   }
   expect(state.fetch).not.toHaveBeenCalled();
+});
+
+const setupToken = "synthetic-setup-token";
+const setupPassword = "synthetic-chosen-password";
+const pending = {
+  ...row,
+  setup_token_hash: hashSetupToken(setupToken),
+  setup_expires_at: "2099-01-01T00:00:00Z",
+};
+
+function setupForm(confirm = setupPassword) {
+  const form = new FormData();
+  form.set("token", setupToken);
+  form.set("newPassword", setupPassword);
+  form.set("confirmPassword", confirm);
+  return form;
+}
+
+it("charges only matching, same-origin setup attempts and still limits before lookup", async () => {
+  state.attempt.mockReturnValue(false);
+  expect(await completeSetupAction("", setupForm("different"))).toMatch(/do not match/i);
+  state.origin = "https://elsewhere.invalid";
+  expect(await completeSetupAction("", setupForm())).toBe(accounts.OFFICER_SETUP_EXPIRED_MESSAGE);
+  expect(state.attempt).not.toHaveBeenCalled();
+  state.origin = "http://localhost:3002";
+  expect(await completeSetupAction("", setupForm())).toMatch(/too many attempts/i);
+  expect(state.attempt).toHaveBeenCalledTimes(1);
+  expect(state.fetch).not.toHaveBeenCalled();
+  expect(state.cookie).not.toHaveBeenCalled();
+});
+
+it.each([{ id: " " }, { active: 1 }, { session_epoch: undefined }, { session_epoch: 0 }])(
+  "does not submit an indeterminate setup lookup to the claim RPC (%#)",
+  async (change) => {
+    state.fetch.mockImplementation(async () => Response.json([{ ...pending, ...change }]));
+    expect(await accounts.peekSetupToken(setupToken)).toEqual({ valid: false, unavailable: true });
+    expect(await completeSetupAction("", setupForm())).toMatch(/unavailable/i);
+    expect(state.fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET"]);
+  },
+);
+
+it("keeps a valid inactive account ineligible for setup", async () => {
+  state.fetch.mockImplementation(async () => Response.json([{ ...pending, active: false }]));
+  expect(await accounts.peekSetupToken(setupToken)).toEqual({ valid: false });
+  expect(await completeSetupAction("", setupForm())).toBe(accounts.OFFICER_SETUP_EXPIRED_MESSAGE);
+  expect(state.fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET"]);
+});
+
+it("offers ordinary sign-in first after a lost setup response, even on a consumed link", async () => {
+  vi.stubEnv("LOCAL_ADMIN_SESSION_SECRET", "c".repeat(64));
+  let savedHash = "";
+  state.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      savedHash = JSON.parse(String(init.body)).p_password_hash;
+      throw new Error("synthetic response loss after commit");
+    }
+    if (!savedHash) return Response.json([pending]);
+    if (url.includes("setup_token_hash=")) return Response.json([]);
+    return Response.json([{ ...row, session_epoch: 2, password_hash: savedHash }]);
+  });
+  const render = async () =>
+    renderToStaticMarkup(await SetupPage({ searchParams: Promise.resolve({ token: setupToken }) }));
+  const form = await render();
+  expect(form).toContain("<form");
+  expect(form).toMatch(/href="\/access".*sign in.*password you (chose|just chose)/i);
+  const message = await completeSetupAction("", setupForm());
+  expect(message).toMatch(/unavailable/i);
+  expect(message).not.toContain(email);
+  expect(state.cookie).not.toHaveBeenCalled();
+  expect(savedHash).toBeTruthy();
+  const expired = await render();
+  expect(expired).not.toMatch(/<form|synthetic-setup-token|@/);
+  expect(expired).toMatch(
+    /href="\/access".*sign in.*password you (chose|just chose).*ask a council admin/i,
+  );
+  expect(expired).toBe(await render());
+  expect(await completeSetupAction("", setupForm())).toBe(accounts.OFFICER_SETUP_EXPIRED_MESSAGE);
+  expect(state.fetch.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
+  expect(state.cookie).not.toHaveBeenCalled();
+  const crypto = await vi.importActual<typeof import("@/server/admin/account-crypto")>(
+    "@/server/admin/account-crypto",
+  );
+  state.password.mockImplementationOnce(crypto.verifyOfficerPassword);
+  expect(await accounts.verifyOfficerCredentials(email, setupPassword)).toMatchObject({
+    id: row.id,
+    sessionEpoch: 2,
+  });
+  state.password.mockImplementationOnce(crypto.verifyOfficerPassword);
+  await expect(signIn(email, setupPassword)).rejects.toThrow("redirect:/admin");
+  const [, token] = state.cookie.mock.calls.at(-1)!;
+  expect(await accounts.resolveOfficerSession(token)).toMatchObject({
+    id: row.id,
+    sessionEpoch: 2,
+  });
 });

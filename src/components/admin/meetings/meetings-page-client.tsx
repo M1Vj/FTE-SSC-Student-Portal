@@ -67,11 +67,13 @@ export function MeetingsPageClient({
   meetings,
   officers,
   today,
+  expectedTermId,
   allowCorrections = false,
 }: {
   meetings: readonly AdminMeeting[];
   officers: readonly AdminAttendanceOption[];
   today: string;
+  expectedTermId?: string;
   allowCorrections?: boolean;
 }) {
   usePageTitle({ title: "Meetings" });
@@ -594,6 +596,7 @@ export function MeetingsPageClient({
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
         today={today}
+        expectedTermId={expectedTermId}
         initialDate={scheduleDate}
         mode={creationMode}
         onCreated={(meeting) => {

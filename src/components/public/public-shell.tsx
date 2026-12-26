@@ -680,7 +680,12 @@ function PublicNavigation({
     const syncFromHash = () => {
       const hash = window.location.hash.slice(1);
       const canonicalSection = canonicalSectionForHash(hash);
-      setActiveSection(knownSections.has(canonicalSection) ? canonicalSection : null);
+      // A hash identifies the destination, but the current marker follows the
+      // reading line after the page has actually landed there.
+      if (!knownSections.has(canonicalSection)) {
+        setActiveSection(null);
+        return;
+      }
     };
 
     const scrollToHashTarget = (behavior: ScrollBehavior, expectedHash: string): boolean => {
@@ -711,6 +716,8 @@ function PublicNavigation({
         if (scrollToHashTarget(behavior, expectedHash)) {
           clearHashWait();
           if (behavior === "instant") stabilizeHashLanding(expectedHash);
+          if (behavior === "instant")
+            window.requestAnimationFrame(() => syncActiveSectionRef.current?.());
           return;
         }
 
@@ -953,7 +960,6 @@ function PublicNavigation({
   const handleSectionClick = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
       return;
-    setActiveSection(id);
     closeMobileMenu();
     if (window.location.pathname === "/") {
       const target = document.getElementById(id);

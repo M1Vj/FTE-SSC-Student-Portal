@@ -15,10 +15,12 @@ export function OfficerEditorDialog({
   officer = null,
   committees,
   positions,
+  expectedTermId = "",
 }: {
   officer?: AdminOfficer | null;
   committees: readonly string[];
   positions: readonly string[];
+  expectedTermId?: string;
 }) {
   const stack = useDialogStack();
   const [open, setOpen] = useState(false);
@@ -79,6 +81,7 @@ export function OfficerEditorDialog({
               officer={officer}
               committees={committees}
               positions={positions}
+              expectedTermId={expectedTermId}
               onDirtyChange={setDirty}
               onPendingChange={setPending}
               onReviewChange={setNeedsReview}

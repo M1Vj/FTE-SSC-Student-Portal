@@ -41,6 +41,7 @@ def _feature(
     marks: tuple[Mark, Mark, Mark, Mark],
     note: str,
     evidence: list[str] | None = None,
+    source: str = "app/(admin)/admin/page.tsx#AdminDashboardPage",
 ) -> Element:
     return Element(
         id=checklist_id,
@@ -48,7 +49,7 @@ def _feature(
         label=label,
         does="Tracks the existing review status for this dashboard feature.",
         status=Status(rev=marks[0], fix=marks[1], easy=marks[2], ver=marks[3]),
-        source="app/(admin)/admin/page.tsx#AdminDashboardPage",
+        source=source,
         notes=[note] if note else [],
         evidence=[] if evidence is None else evidence,
     )
@@ -319,11 +320,11 @@ _error_back = _element(
 
 def _d_features() -> list[Element]:
     return [
-        _feature("D-01", "Page title", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The shell top bar names the page Dashboard with no duplicate title in the body."),
-        _feature("D-02", "To do", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Up to six links cover New messages and current-term records Waiting for review, Approved private expenses, pending payments and pending excuses or appeals. Groups can open a list. Meetings and account access are separate."),
-        _feature("D-03", "Balance figure", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The term balance appears exactly once, as the Spending block header figure."),
-        _feature("D-04", "Next meetings", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The next three meetings show month-over-day badges with time and venue."),
-        _feature("D-05", "Spending this term", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The top five categories plus Other render with aligned columns and animated bars."),
+        _feature("D-01", "Page title", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The shell top bar names the page Dashboard with no duplicate title in the body.", source=_TITLE),
+        _feature("D-02", "To do", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Up to six links cover New messages and current-term records Waiting for review, Approved private expenses, pending payments and pending excuses or appeals. Groups can open a list. Meetings and account access are separate.", source=_ATTENTION),
+        _feature("D-03", "Balance figure", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The term balance appears exactly once, as the Spending block header figure.", source=_SPENDING_BARS),
+        _feature("D-04", "Next meetings", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The next three meetings show month-over-day badges with time and venue.", source=_UPCOMING_MEETINGS),
+        _feature("D-05", "Spending this term", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The top five categories plus Other render with aligned columns and animated bars.", source=_SPENDING_BARS),
         _feature("D-06", "Welcome tour", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "The tour covers visible stops from Welcome through Account menu. Hidden steps are skipped."),
         _feature("D-07", "Responsive grid", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.DONE), "Row pairs keep equal heights with 24px gaps at desktop and stack below 768px."),
         _feature("D-08", "Keyboard and contrast", (Mark.DONE, Mark.DONE, Mark.DONE, Mark.TODO), "Rows are links and the activity content measures the shared dialog-body scroller for keyboard access. Escape precedence for help inside the dialog remains a reproduced shared-kit verification gap."),

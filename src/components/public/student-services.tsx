@@ -1,16 +1,18 @@
 "use client";
 
 import { useRef } from "react";
-import type { StudentServicesState } from "@/domain/student-services";
+import { paymentAvailability, type StudentServicesState } from "@/domain/student-services";
 import IntentLink from "./intent-link";
 import { useSectionArrival } from "./section-arrival";
 
 function serviceDescription(state: StudentServicesState) {
   if (!state.showPayments) return "Get your event pass or submit an excuse.";
+  if (paymentAvailability(state) === "unknown")
+    return "Payment collections are temporarily unavailable. Check payment status or get your event pass.";
   if (!state.showAttendance) return "Pay council fees when collections are open.";
   return state.paymentOpen
-    ? "Pay council fees and get your event pass here."
-    : "Find event passes and check for open collections.";
+    ? "Pay council fees and get your event pass."
+    : "Find event passes and check payment status.";
 }
 
 export function StudentServices({
@@ -23,6 +25,8 @@ export function StudentServices({
   const root = useRef<HTMLElement>(null);
   useSectionArrival(root, ".student-services-content", state);
   if (!state.showPayments && !state.showAttendance) return null;
+  const availability = paymentAvailability(state);
+  const statusIsPrimary = state.showPayments && availability !== "open";
   return (
     <section id="services" className="student-services" aria-labelledby="services-title" ref={root}>
       <div className="student-services-content">
@@ -35,8 +39,16 @@ export function StudentServices({
           </p>
         </header>
         <div className="student-services-actions">
+          {statusIsPrimary ? (
+            <IntentLink href="/pay/status" className="ds-button ds-button--primary">
+              Check a payment
+            </IntentLink>
+          ) : null}
           {state.showPayments ? (
-            <IntentLink href="/pay" className="ds-button ds-button--primary">
+            <IntentLink
+              href="/pay"
+              className={`ds-button ${statusIsPrimary ? "ds-button--secondary" : "ds-button--primary"}`}
+            >
               Payment
             </IntentLink>
           ) : null}
@@ -45,7 +57,7 @@ export function StudentServices({
               Attendance
             </IntentLink>
           ) : null}
-          {state.showPayments ? (
+          {state.showPayments && !statusIsPrimary ? (
             <IntentLink href="/pay/status" className="hds-link">
               Check a payment
             </IntentLink>
