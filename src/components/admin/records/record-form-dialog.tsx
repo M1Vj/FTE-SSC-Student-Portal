@@ -130,8 +130,7 @@ function RecordForm({
             error: { code: "conflict", message: "Review the original record and term again." },
           };
         const check = await runRecordWrite(() => checkRecordCreationAction(checked));
-        if (version !== reviewContext.current.generation)
-          return staleReply();
+        if (version !== reviewContext.current.generation) return staleReply();
         if (!check.ok) return check;
         attempt.resolve(restored.key);
         return { ...check, cleared: check.data === null };
@@ -155,8 +154,7 @@ function RecordForm({
       const outcome = await runRecordWrite(() =>
         checkOnly ? checkRecordCreationAction(original) : createRecordAction(null, original),
       );
-      if (version !== reviewContext.current.generation)
-        return staleReply();
+      if (version !== reviewContext.current.generation) return staleReply();
       if (!outcome.ok && (recovering || outcome.error.code === "upstream_error")) {
         return {
           ok: false,
