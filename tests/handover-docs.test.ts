@@ -374,6 +374,142 @@ describe.skipIf(!jsdomModule)("officer handover and document recovery", () => {
     }
   });
 
+  async function reviewedReminder() {
+    actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+    actions.checkRecord.mockResolvedValueOnce({ ok: true, mode: "live", data: null });
+    mount();
+    await recordDraft();
+    await fill("#record-title", "A minutes");
+    await doubleClick("Save record");
+    await recordDraft(2);
+    await fill("#record-title", "A minutes");
+    await doubleClick("Check save");
+    const reviewed = document.querySelector<HTMLInputElement>("#record-reviewed")!;
+    await act(async () => reviewed.click());
+    expect(reviewed.checked).toBe(true);
+    return JSON.stringify(window.sessionStorage);
+  }
+
+  it("withdraws consent without discarding the draft when term A returns after B", async () => {
+    const reminder = await reviewedReminder();
+    const title = document.querySelector<HTMLInputElement>("#record-title")!;
+    await recordDraft(2, "term-b");
+    expect(button("Recheck and clear reminder")).toBeUndefined();
+    await recordDraft(2, "term-a");
+    expect(document.querySelector("#record-title")).toBe(title);
+    expect(title.value).toBe("A minutes");
+    expect(document.querySelector<HTMLInputElement>("#record-reviewed")?.checked).toBe(false);
+    expect(button("Recheck and clear reminder").disabled).toBe(true);
+    expect(JSON.stringify(window.sessionStorage)).toBe(reminder);
+  });
+
+  it.each(["term", "officer", "unchanged"])(
+    "binds a pending reminder recheck to its context (%s)",
+    async (change) => {
+      const owner = identity.accountId;
+      const reminder = await reviewedReminder();
+      let finish!: () => void;
+      actions.checkRecord.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, mode: "live", data: null });
+        }),
+      );
+      await doubleClick("Recheck and clear reminder");
+      expect(actions.checkRecord).toHaveBeenCalledTimes(2);
+      expect(actions.checkRecord.mock.calls[1]![0]).toBe(actions.checkRecord.mock.calls[0]![0]);
+      try {
+        if (change === "officer") identity.accountId = "officer:other";
+        if (change !== "unchanged") await recordDraft(2, "term-b");
+        if (change === "officer") {
+          expect(document.querySelector<HTMLInputElement>("#record-title")!.value).toBe("");
+          expect(button("Check save")).toBeUndefined();
+        }
+      } finally {
+        identity.accountId = owner;
+      }
+      const saved = await recordDraft(2, "term-a");
+      await act(async () => finish());
+      expect(saved).not.toHaveBeenCalled();
+      expect(actions.createRecord).toHaveBeenCalledOnce();
+      if (change === "unchanged") {
+        expect(window.sessionStorage.length).toBe(0);
+        expect(document.body.textContent).toContain("Reminder cleared");
+        return;
+      }
+      expect(JSON.stringify(window.sessionStorage)).toBe(reminder);
+      expect(button("Recheck and clear reminder")).toBeUndefined();
+      expect(button("Check save").disabled).toBe(false);
+      if (change === "term") {
+        expect(document.querySelector<HTMLInputElement>("#record-title")!.value).toBe("A minutes");
+        actions.checkRecord.mockResolvedValueOnce({
+          ok: true,
+          mode: "live",
+          data: { id: "REC-found" },
+        });
+        await doubleClick("Check save");
+        expect(saved).toHaveBeenCalledOnce();
+        expect(window.sessionStorage.length).toBe(0);
+      }
+    },
+  );
+
+  it("requires a fresh check when the term changes during a frozen draft lookup", async () => {
+    actions.createRecord.mockRejectedValueOnce(new Error("lost"));
+    let finish!: () => void;
+    actions.checkRecord.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, mode: "live", data: null });
+      }),
+    );
+    mount();
+    await recordDraft();
+    await fill("#record-title", "A minutes");
+    await doubleClick("Save record");
+    await doubleClick("Check save");
+    await recordDraft(1, "term-b");
+    const saved = await recordDraft(1, "term-a");
+    await act(async () => finish());
+    expect(button("Retry save")).toBeUndefined();
+    expect(button("Check save").disabled).toBe(false);
+    expect(document.querySelector<HTMLInputElement>("#record-title")!.value).toBe("A minutes");
+    expect(window.sessionStorage.length).toBe(1);
+    actions.checkRecord.mockResolvedValueOnce({ ok: true, mode: "live", data: { id: "found" } });
+    await doubleClick("Check save");
+    expect(actions.createRecord).toHaveBeenCalledOnce();
+    expect(actions.checkRecord.mock.calls[1]![0]).toBe(actions.createRecord.mock.calls[0]![1]);
+    expect(saved).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it("keeps an officer's reminder if the original create resolves after switching accounts", async () => {
+    const owner = identity.accountId;
+    let finish!: () => void;
+    actions.createRecord.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, mode: "live", data: { id: "late" } });
+      }),
+    );
+    mount();
+    await recordDraft();
+    await fill("#record-title", "A minutes");
+    await doubleClick("Save record");
+    const reminder = JSON.stringify(window.sessionStorage);
+    expect(window.sessionStorage.length).toBe(1);
+    try {
+      identity.accountId = "officer:other";
+      await recordDraft();
+      expect(button("Check save")).toBeUndefined();
+      expect(document.querySelector<HTMLInputElement>("#record-title")!.value).toBe("");
+    } finally {
+      identity.accountId = owner;
+    }
+    const saved = await recordDraft();
+    await act(async () => finish());
+    expect(JSON.stringify(window.sessionStorage)).toBe(reminder);
+    expect(button("Check save")).toBeDefined();
+    expect(saved).not.toHaveBeenCalled();
+  });
+
   it("checks a pending UUID after remount without a second insert and clears it on confirmation", async () => {
     actions.createRecord.mockRejectedValueOnce(new Error("response lost"));
     mount();

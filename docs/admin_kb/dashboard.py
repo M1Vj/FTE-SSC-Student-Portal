@@ -97,7 +97,7 @@ _greeting_date = _element(
     "Manila date and current term line",
     "Shows the weekday, day, month and current term under the greeting.",
     _PAGE,
-    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If no published term can be resolved or the read fails, the dashboard shows “Current term unavailable”. If the term changes during loading, term-specific tasks and figures are withheld. Check the term with a council admin and choose Reload dashboard before relying on tasks, meetings or figures. Messages and activity can still appear."],
+    notes=[f"Rendered by {_PAGE} from dashboard-data#formatDashboardDateLine and the scoped current term, e.g. Thursday, 1 October · 1st Semester 2026–27. If no published term can be resolved or the read fails, the dashboard shows “Current term unavailable”. If the term changes during loading, term-specific tasks and figures are withheld. Check the term with a council admin and choose Reload dashboard before relying on tasks, meetings or figures. Messages and activity can still appear. A successful empty queue says “No tasks to show on your dashboard”; a failed or partial read names the missing section instead."],
 )
 _welcome_target = _element(
     Kind.NOTICE,
@@ -124,7 +124,7 @@ _attention_list = _element(
         f"{_DASHBOARD_DATA}#buildAttention groups related tasks when needed to keep every available queue in the list.",
         "Review pending payments requires Payments access and opens one payable filtered to pending submissions. The dashboard checks explicit current-term associations first, then unassigned payables with a submission during this term in Manila. The payable page covers all pending submissions for that payable.",
         "Review pending excuses requires Event attendance access and opens the Excuses tab for one event dated this term with a Submitted or Appealed request. Only the event code or payable ID is needed for navigation. Review details stay on the destination page.",
-        "Return after review for the next queue. If a check fails or the term changes, the status identifies affected sections and Reload dashboard retries. Other available links remain usable.",
+        "Return after review for the next queue. A successful empty queue says “No tasks to show on your dashboard”. If a check fails or the term changes, the status identifies affected sections, says the list may be incomplete and offers Reload dashboard. Other available links remain usable.",
     ],
     evidence=[_UNIT_SPEC + ":Dashboard review queues", "tests/admin-dashboard-review-reads.test.ts"],
 )
@@ -176,7 +176,7 @@ _meeting_row = _element(
 _meetings_empty = _element(
     Kind.EMPTY_STATE,
     "No meetings scheduled from today onward.",
-    "This means the schedule was checked and no upcoming meetings were found. Without a current term or if the check fails, the card says Meetings are temporarily unavailable. Check the term and reload before relying on the schedule.",
+    "This means the schedule was checked and no upcoming meetings were found. Without a current term or if the check fails, the card says “Meetings are temporarily unavailable.” Check the term and reload before relying on the schedule.",
     _UPCOMING_MEETINGS,
     options=["role=status"],
 )
@@ -276,7 +276,7 @@ _spending_row = _element(
 _spending_empty = _element(
     Kind.EMPTY_STATE,
     "No spending recorded yet.",
-    "The ledger loaded for the current term and has no non-voided expenses. If non-voided entries exist but none qualify for the chart, the card says “No spending this term yet.” If the term or expenses cannot be read, it says “Spending is temporarily unavailable.” Use Reload dashboard to check again.",
+    "The ledger loaded for the current term and has no non-voided expenses, so the card says “No spending recorded yet.” If entries load but none qualify for this term, it says “No spending this term yet.” If the term or expenses cannot be read, it says “Spending is temporarily unavailable.” Use Reload dashboard to check again.",
     _SPENDING_BARS,
     options=["role=status"],
 )

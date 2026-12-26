@@ -129,9 +129,9 @@ describe("dashboard read boundaries", () => {
   });
 });
 
-function settings(superAdmin: boolean) {
+function settings(superAdmin: boolean, terms = false) {
   return h(SettingsTabs, {
-    activeTab: superAdmin ? "accounts" : "homepage",
+    activeTab: terms ? "terms" : superAdmin ? "accounts" : "homepage",
     capabilities: {
       canManageTerms: superAdmin,
       canManageAccounts: superAdmin,
@@ -169,6 +169,15 @@ it("limits contextual settings help to the active permitted panel", () => {
   const editor = renderToStaticMarkup(settings(false));
   expect(editor).toContain("About Homepage");
   expect(editor).not.toMatch(/setup link|Officer accounts|SMTP/);
+});
+
+it("warns about linked records in the visible Terms help before deletion", () => {
+  const terms = renderToStaticMarkup(settings(true, true));
+  expect(terms).toContain("About Terms");
+  expect(terms).toMatch(/attendance and payment trees/i);
+  expect(terms).toMatch(/registrations.*records/i);
+  expect(terms).toMatch(/without this term link/i);
+  expect(terms).toMatch(/within 7 days/i);
 });
 
 function Replay() {

@@ -85,14 +85,12 @@ export const content: Record<string, HelpEntry> = {
   },
   "settings.terms": {
     title: "Terms",
-    what: "Manage terms and choose the public default. Council admins can change terms.",
+    what: "Manage terms and choose the public default. Delete non-current terms only. Exclusive attendance and payment trees, registrations and records can be removed. Shared sources remain without this term link. Restore from Trash within 7 days after checking the Manila deadline.",
     changes: [
-      "Draft and archived terms stay hidden. Archive non-current terms to keep records.",
-      "Delete a non-current term and its records by typing its exact name, giving a 10–500 character reason, then choosing Move to Trash.",
-      "Restore from Trash before the Manila deadline. Confirm within 7 days.",
+      "Archive non-current terms. Delete by exact name with a 10–500 character reason. Restore within 7 days after checking the Manila deadline.",
     ],
     publicSees:
-      "Only published terms and their information appear. Without a Current term, the site chooses one covering today in Manila.",
+      "Only published terms appear. Without a Current term, the site chooses one covering today in Manila.",
   },
   "settings.term-create": {
     title: "Add term",
