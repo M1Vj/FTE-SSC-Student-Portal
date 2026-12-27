@@ -28,6 +28,8 @@ Choose **Pay fees** or **Fee collections** (`/pay`) and choose an open collectio
 
 Enter your own details, the amount sent and transaction reference. Attach proof showing amount, reference, date and receiving account. Keep unrelated balances and other transactions out of view. Read and acknowledge the privacy notice, submit once and save the PAY code privately. A rejected field or file can be corrected before submission. If money already moved, keep using that transfer.
 
+If the receiving-account check expires or cannot be confirmed, **do not send money**. Check your connection and reload before paying so you can review the current receiving details. If you already paid, keep the original proof, use PAY-code status recovery, and contact the council. Do not pay the same transfer again.
+
 ## At the event
 
 1. Check **Semester**, event, venue and session times (Manila). Choose **Attendance** or **Attendance and excuses** on the event. Past events may offer just **Check attendance or excuse status**. For a missing entry, try the original event link or ask at the desk.

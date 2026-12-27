@@ -1,9 +1,10 @@
 # Backup and restore
 
-Supabase hosts Postgres. The actual service tier and backup retention are
-**TBD — owner to confirm**. Point-in-time recovery (PITR) must be verified
-before it is included in a recovery promise. Database backups contain Storage
-metadata, but not the object bytes; both parts need an independent backup.
+Supabase hosts Postgres. The current rehearsal project is on the free tier with
+PITR disabled, so no retention, RPO or RTO promise is established. Record the
+measured service tier and retention before making a production recovery promise.
+Database backups contain Storage metadata, but not the object bytes; both parts
+need an independent backup.
 
 ## Schedule and storage
 
