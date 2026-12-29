@@ -73,6 +73,8 @@ type Attempt = { key: string; version: number };
 type Recovery = Attempt & { ids?: Set<string>; reviewed?: "unchanged" | "other" };
 const storageWarning =
   "Cannot check remittance recovery storage. Allow site storage and reload before recording a handover.";
+const lockWarning =
+  "This browser context cannot coordinate remittance recovery across tabs. Use a supported secure browser or check the original remittance before recording.";
 
 function readAttempt(slot: string): Attempt | null {
   const raw = window.localStorage.getItem(slot);
@@ -92,7 +94,14 @@ function sameAttempt(a: Attempt | null, b: Attempt | null) {
   return a?.key === b?.key && a?.version === b?.version;
 }
 
-type SlotClaim = { ok: true; attempt: Attempt } | { ok: false; conflict: Attempt | null };
+type SlotClaim =
+  | { ok: true; attempt: Attempt }
+  | { ok: false; aborted: true }
+  | { ok: false; aborted?: false; conflict: Attempt | null };
+
+function hasRemittanceSlotLock(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.locks?.request === "function";
+}
 
 function withRemittanceSlotLock<T>(slot: string, run: () => T): Promise<T> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
@@ -170,6 +179,8 @@ export function Closeout({
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [storageBlocked, setStorageBlocked] = useState(false);
   const storageReady = !!slot && !!data && !storageBlocked;
+  const locksAvailable = hasRemittanceSlotLock();
+  const canWriteRemittance = storageReady && locksAvailable;
   const [matchNotice, setMatchNotice] = useState("");
   const savedRowId = useRef<string | null>(null);
   const [adding, setAdding] = useState(false),
@@ -282,8 +293,11 @@ export function Closeout({
     const active = owner.current;
     try {
       const outcome = await withRemittanceSlotLock<
-        { retired: true } | { retired: false; stored: Attempt }
+        | { retired: true }
+        | { retired: false; aborted: true }
+        | { retired: false; aborted?: false; stored: Attempt }
       >(slot, () => {
+        if (active !== owner.current) return { retired: false, aborted: true } as const;
         const stored = readAttempt(slot);
         if (stored && !sameAttempt(stored, attempt)) {
           return { retired: false, stored };
@@ -291,12 +305,14 @@ export function Closeout({
         if (stored) window.localStorage.removeItem(slot);
         return { retired: true };
       });
-      if (active !== owner.current) return false;
       if (!outcome.retired) {
+        if (outcome.aborted) return false;
+        if (active !== owner.current) return false;
         setRecovery(outcome.stored);
         setAdding(false);
         return false;
       }
+      if (active !== owner.current) return false;
       setRecovery(null);
       return true;
     } catch {
@@ -394,6 +410,7 @@ export function Closeout({
       setAdding(true);
       return;
     }
+    if (!canWriteRemittance) return;
     setMatchNotice("");
     savedRowId.current = null;
     const at = manilaNow();
@@ -415,6 +432,10 @@ export function Closeout({
       !storageReady
     )
       return;
+    if (!hasRemittanceSlotLock()) {
+      setSaveError(lockWarning);
+      return;
+    }
     const next: typeof errors = {};
     if (!draft.from.trim()) next.from = "Enter who turned over the money.";
     if (!draft.to.trim()) next.to = "Enter who received it.";
@@ -443,6 +464,7 @@ export function Closeout({
       let claim: SlotClaim;
       try {
         claim = await withRemittanceSlotLock<SlotClaim>(slot, () => {
+          if (active !== owner.current) return { ok: false, aborted: true };
           const stored = readAttempt(slot);
           if (!sameAttempt(stored, recovery)) {
             return { ok: false, conflict: stored ?? recovery };
@@ -457,13 +479,15 @@ export function Closeout({
         setSaveError(storageWarning);
         return;
       }
-      if (active !== owner.current) return;
       if (!claim.ok) {
+        if (claim.aborted) return;
+        if (active !== owner.current) return;
         setRecovery(claim.conflict);
         setSaveError("Another window changed this handover. Check the original remittance first.");
         setAdding(false);
         return;
       }
+      if (active !== owner.current) return;
       const attempt = claim.attempt;
       try {
         await collectionAction(payableId, attempt.version, "remittance", {
@@ -522,6 +546,7 @@ export function Closeout({
       {!storageReady && (
         <p role="status">{slot ? storageWarning : "Reload to enable remittance recording."}</p>
       )}
+      {storageReady && !locksAvailable && <p role="status">{lockWarning}</p>}
       {recovery && !adding && (
         <div role="alert">
           <p>
@@ -592,7 +617,7 @@ export function Closeout({
                 disabled={
                   !storageReady ||
                   (!!uncertain && !uncertain.ids) ||
-                  (!uncertain && error) ||
+                  (!uncertain && (!canWriteRemittance || error)) ||
                   loading ||
                   busy
                 }
@@ -694,7 +719,7 @@ export function Closeout({
             <Button
               ref={saveButton}
               variant="primary"
-              disabled={!storageReady || (!uncertain && error)}
+              disabled={!storageReady || (!uncertain && (!canWriteRemittance || error))}
               aria-disabled={busy || loading}
               onClick={() => void (uncertain ? checkOriginal() : save())}
             >

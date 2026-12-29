@@ -189,10 +189,39 @@ vi.mock("@/components/admin/ui", async (original) => {
 
 const jsdom = process.env.FTE_JSDOM_MODULE;
 describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
+  function createMockLocks() {
+    const queues = new Map<string, Promise<void>>();
+    const calls: string[] = [];
+    const pending: Promise<unknown>[] = [];
+    const locks = {
+      request: <T>(name: string, callback: () => T | Promise<T>): Promise<T> => {
+        calls.push(name);
+        const previous = queues.get(name) ?? Promise.resolve();
+        let release!: () => void;
+        const next = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        queues.set(name, next);
+        const result = previous.then(async () => {
+          try {
+            return await callback();
+          } finally {
+            release();
+          }
+        });
+        pending.push(result);
+        return result;
+      },
+    };
+    return { locks, calls, pending };
+  }
+
   let root: Root;
   let createRoot: typeof import("react-dom/client").createRoot;
   let host: HTMLElement;
   let dom: Window;
+  let previousNavigator: typeof globalThis.navigator;
+  let mockLocks: ReturnType<typeof createMockLocks>;
   const snapshot = {
     remittanceScope: "a".repeat(64),
     ...records,
@@ -222,11 +251,14 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
     await act(async () => input.blur());
   }
   beforeEach(async () => {
+    previousNavigator = globalThis.navigator;
+    mockLocks = createMockLocks();
     const { JSDOM } = await import(/* @vite-ignore */ jsdom!);
     const win = new JSDOM("<!doctype html><body></body>", { url: "https://example.invalid/" })
       .window;
     dom = win;
     vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { locks: mockLocks.locks });
     for (const key of [
       "document",
       "Event",
@@ -244,6 +276,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   afterEach(async () => {
     uiOptions.realScrollTable = false;
     await act(async () => root.unmount());
+    vi.stubGlobal("navigator", previousNavigator);
     vi.useRealTimers();
     dom.close();
   });
@@ -594,32 +627,6 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   );
 
   it("serializes two concurrent tabs claiming an empty slot via navigator.locks and reconciles the winner after reload", async () => {
-    const queues = new Map<string, Promise<void>>();
-    const lockCalls: string[] = [];
-    const pendingLocks: Promise<unknown>[] = [];
-    const locks = {
-      request: <T>(name: string, callback: () => T | Promise<T>): Promise<T> => {
-        lockCalls.push(name);
-        const previous = queues.get(name) ?? Promise.resolve();
-        let release!: () => void;
-        const next = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        queues.set(name, next);
-        const result = previous.then(async () => {
-          try {
-            return await callback();
-          } finally {
-            release();
-          }
-        });
-        pendingLocks.push(result);
-        return result;
-      },
-    };
-    const previousNavigator = globalThis.navigator;
-    vi.stubGlobal("navigator", { locks });
-
     const posts: { remittanceKey: string; remittance: Record<string, unknown> }[] = [];
     let current: unknown = snapshot;
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -689,10 +696,10 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       await act(async () => {
         save1.click();
         save2.click();
-        await Promise.all(pendingLocks);
+        await Promise.all(mockLocks.pending);
       });
 
-      expect(lockCalls).toHaveLength(2);
+      expect(mockLocks.calls).toHaveLength(2);
       expect(posts).toHaveLength(1);
       const winningKey = posts[0]!.remittanceKey;
       const slot = dom.localStorage.key(0)!;
@@ -715,10 +722,105 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       expect(dom.localStorage.length).toBe(0);
       expect(posts).toHaveLength(1);
     } finally {
-      vi.stubGlobal("navigator", previousNavigator);
       await unmountTab2();
       host2.remove();
     }
+  });
+
+  it("aborts a queued remittance lock claim after unmounting without writing storage or posting", async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json(snapshot);
+      throw new Error("unexpected POST");
+    });
+    vi.stubGlobal("fetch", fetch);
+    await mountCloseout();
+    await fillHandover();
+
+    const slot = `fte:remit:v1:${snapshot.remittanceScope}`;
+    let releaseExternalLock!: () => void;
+    const externalLock = mockLocks.locks.request(
+      slot,
+      () =>
+        new Promise<void>((resolve) => {
+          releaseExternalLock = resolve;
+        }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await click("Save record");
+    expect(mockLocks.calls).toEqual([slot, slot]);
+    expect(dom.localStorage.length).toBe(0);
+
+    await leave();
+    await act(async () => {
+      releaseExternalLock();
+      await externalLock;
+      await Promise.all(mockLocks.pending);
+    });
+
+    expect(dom.localStorage.length).toBe(0);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
+  it("blocks new remittance writes when Web Locks are unavailable while keeping read-only recovery enabled", async () => {
+    vi.stubGlobal("navigator", {});
+    const existingKey = crypto.randomUUID();
+    let current: unknown = snapshot;
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json(current);
+      throw new Error("unexpected POST");
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    await mountCloseout();
+    expect(host.textContent).toContain(
+      "This browser context cannot coordinate remittance recovery across tabs. Use a supported secure browser or check the original remittance before recording.",
+    );
+    expect(button("Add remittance").disabled).toBe(true);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+
+    await leave();
+    const slot = `fte:remit:v1:${snapshot.remittanceScope}`;
+    dom.localStorage.setItem(slot, JSON.stringify({ key: existingKey, version: 3 }));
+    current = {
+      ...snapshot,
+      version: 4,
+      audit: [{ action: "remittance" }],
+      remittances: [
+        {
+          id: existingKey,
+          from: "Synthetic giver",
+          to: "Synthetic recipient",
+          at: "2025-01-01T01:00:00+08:00",
+          recordedAt: "2025-01-01T01:00:30+08:00",
+          actor: "officer",
+          amountCents: 1200,
+          notes: "",
+        },
+      ],
+      remittedCents: 1200,
+      varianceCents: -200,
+    };
+
+    await mountCloseout();
+    const check = button("Check original remittance");
+    expect(check).toBeDefined();
+    expect(check.disabled).toBe(false);
+    expect(check.getAttribute("aria-disabled")).not.toBe("true");
+    expect(button("Add remittance").disabled).toBe(true);
+
+    await click("Check original remittance");
+    expect(host.textContent).toMatch(/matching remittance/i);
+    expect(dom.localStorage.length).toBe(0);
+    expect(button("Add remittance").disabled).toBe(true);
+    expect(fetch.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual([
+      "GET",
+      "GET",
+      "GET",
+    ]);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   });
 
   it.each(["matched", "absent", "unavailable", "different", "preexisting", "ambiguous"])(

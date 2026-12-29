@@ -1177,7 +1177,9 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
   });
 
   it("shows the half-payment balance warning before checking the receiving account as well as after reveal", async () => {
-    await render({ ...shirt, allowHalfPayment: true });
+    const writeText = clipboard();
+    const p = { ...shirt, allowHalfPayment: true };
+    await render(p);
     const before = host.querySelector("#pay-balance-note");
     expect(before).toBeTruthy();
     expect(before?.textContent).toMatch(/remaining balance.*another order/i);
@@ -1185,14 +1187,37 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const revealButton = host.querySelector(".pay-reveal");
     expect(revealButton).toBeTruthy();
     expect(before!.compareDocumentPosition(revealButton!) & 4).toBeTruthy();
+    const finish = delayRead();
     await reveal();
+    expect(host.querySelector(".pay-transfer")).toBeNull();
+    const pending = host.querySelector("#pay-balance-note");
+    expect(pending).toBeTruthy();
+    expect(pending?.textContent).toMatch(/remaining balance.*another order/i);
+    await act(async () => finish(receiverReply(p)));
     const after = host.querySelector("#pay-balance-note");
     expect(after).toBeTruthy();
     expect(after!.compareDocumentPosition(host.querySelector(".pay-transfer")!) & 4).toBeTruthy();
+    await act(async () => host.querySelector<HTMLInputElement>('[value="half"]')!.click());
+    expect(host.querySelector("#pay-paid-display")?.textContent).toContain("225.00");
+    expect(host.querySelector("#pay-balance-note")).toBeTruthy();
+    await reveal();
+    const copyAmount = host.querySelector<HTMLButtonElement>('[aria-label^="Copy amount"]')!;
+    await act(async () => copyAmount.click());
+    expect(writeText).toHaveBeenCalledWith("225.00");
+    expect(host.querySelector("#pay-paid-display")?.textContent).toContain("225.00");
   });
 
   it("shows review-only transfer wording and omits QR controls when reviewing an earlier attempt", async () => {
-    const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/review-qr.png" }] };
+    const p = {
+      ...shirt,
+      methods: [
+        {
+          ...shirt.methods[0],
+          qrUrl: "/review-qr.png",
+          instructions: "Send payment now to complete your order.",
+        },
+      ],
+    };
     await render(p);
     await fill();
     await submit();
@@ -1202,6 +1227,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
       "Compare these details with the transfer you already sent. Do not send money again. If anything differs, stop and contact the council.",
     );
     expect(host.textContent).not.toContain("Before you send money");
+    expect(host.textContent).not.toContain("Send payment now");
     const labels = [...host.querySelectorAll(".pay-to dt")].map((el) => el.textContent);
     expect(labels).toContain("Amount reviewed");
     expect(labels).not.toContain("Amount to send");
@@ -1270,8 +1296,12 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     const finishA = delayRead();
     await reveal();
     await act(async () => host.querySelector<HTMLInputElement>('[value="maya"]')!.click());
-    request.mockImplementation(async () => receiverReply({ ...p, methods: [methodB] }));
+    request.mockImplementation(async (url: unknown) => {
+      if (String(url).includes("method=maya")) return receiverReply({ ...p, methods: [methodB] });
+      throw new Error(`Unexpected receiver URL: ${String(url)}`);
+    });
     await reveal();
+    expect(String(request.mock.calls[1]?.[0])).toContain("method=maya");
     expect(host.querySelector(".pay-to-number")?.textContent).toBe("0918 999 8888");
     expect(host.textContent).toContain("Council Account B");
     expect(host.textContent).not.toContain("0917 111 2222");
@@ -1279,6 +1309,7 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!.click(),
     );
+    expect(String(request.mock.calls[2]?.[0])).toContain("method=maya");
     expect(writeText).toHaveBeenCalledWith("09189998888");
     await showQr();
     expect(host.querySelector(".pay-qr img")?.getAttribute("src")).toBe("/qr-method-b.png");

@@ -192,7 +192,7 @@ function PayTo({
         )}
       </dl>
       {!review && method.qrUrl && <PaymentQr {...check} method={method} app={name} />}
-      {!check.checking && method.instructions && <p>{method.instructions}</p>}
+      {!review && !check.checking && method.instructions && <p>{method.instructions}</p>}
     </div>
   );
 }
