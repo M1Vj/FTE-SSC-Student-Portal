@@ -532,6 +532,7 @@ test("CI runs every Quality gate in parallel and requires all results before val
       "pnpm lint",
       "pnpm typecheck",
       "pnpm build",
+      "node scripts/verify-production-sandbox-isolation.mjs",
     ],
   );
   assert.deepEqual(

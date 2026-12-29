@@ -1,4 +1,4 @@
-import { getWriteCapability } from "@/server/admin/get-store";
+import { getDataMode } from "@/server/admin/data-mode";
 import { readSandboxPortrait } from "@/server/admin/officer-portraits";
 import { photoType } from "@/domain/officer-portrait";
 
@@ -6,7 +6,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ officerId: string; filename: string }> },
 ) {
-  if (process.env.NODE_ENV !== "development" || getWriteCapability().mode !== "sandbox")
+  if (process.env.NODE_ENV !== "development" || getDataMode() !== "sandbox")
     return new Response(null, { status: 404 });
   const { officerId, filename } = await context.params;
   const bytes = await readSandboxPortrait(`officer-portraits/${officerId}/${filename}`);

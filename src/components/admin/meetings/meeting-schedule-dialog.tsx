@@ -90,7 +90,9 @@ export function MeetingScheduleDialog({
   const optionSettings = useOptionSettings();
   const options = optionList(optionSettings, "meetingTypes");
   const [state, formAction, pending] = useActionState(submitMeeting, null);
-  const review = reviewOutcome(state);
+  const [dismissedState, setDismissedState] = useState<AdminResult<AdminMeeting> | null>(null);
+  const activeState = state === dismissedState ? null : state;
+  const review = reviewOutcome(activeState);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [values, setValues] = useState<ScheduleValues>({
     title: "",
@@ -104,16 +106,24 @@ export function MeetingScheduleDialog({
   const [editedAfterResult, setEditedAfterResult] = useState(false);
   const firstError = useRef<string | null>(null);
   const handledMeetingId = useRef<string | null>(null);
-  const [initialCreationKey] = useState(() => crypto.randomUUID());
+  const [initialCreationKey, setInitialCreationKey] = useState(() => crypto.randomUUID());
   const attempt = useCreationAttempt("meeting", open);
-  const creationKey = attempt.restored?.key ?? initialCreationKey;
+  const [resolvedKey, setResolvedKey] = useState<string | null>(null);
+  const restored =
+    attempt.restored && attempt.restored.key !== resolvedKey ? attempt.restored : null;
+  const reviewedTermId = restored?.termId || expectedTermId;
+  const earlierTerm = restored?.termId && expectedTermId && restored.termId !== expectedTermId;
+  const creationBlocked = !attempt.ready || Boolean(earlierTerm);
+  const creationKey = restored?.key ?? initialCreationKey;
   useEffect(() => {
     if (state && (state.ok || (state.ok === false && state.error.mutationApplied)))
       attempt.resolve(creationKey);
   }, [attempt, creationKey, state]);
   const notify = useToast();
   const serverErrors =
-    state?.ok === false && !editedAfterResult && !pending ? state.error.fieldErrors : undefined;
+    activeState?.ok === false && !editedAfterResult && !pending
+      ? activeState.error.fieldErrors
+      : undefined;
   const errorItems = useMemo(
     () => [
       ...Object.entries(errors)
@@ -130,13 +140,13 @@ export function MeetingScheduleDialog({
           label: FIELD_LABELS[field] ?? "Meeting",
           message,
         })),
-      ...(state?.ok === false &&
+      ...(activeState?.ok === false &&
       !editedAfterResult &&
       Object.values(serverErrors ?? {}).every((message) => !message)
-        ? [{ id: "meeting-title", message: state.error.message }]
+        ? [{ id: "meeting-title", message: activeState.error.message }]
         : []),
     ],
-    [editedAfterResult, errors, serverErrors, state],
+    [activeState, editedAfterResult, errors, serverErrors],
   );
 
   useEffect(() => {
@@ -176,8 +186,30 @@ export function MeetingScheduleDialog({
     firstError.current = null;
   }
 
+  const firstSubmitConflict =
+    !restored &&
+    activeState?.ok === false &&
+    activeState.error.code === "conflict" &&
+    !activeState.error.mutationApplied;
+
+  function startFreshMeeting() {
+    if ((!restored && !firstSubmitConflict) || pending) return;
+    const keyToResolve = restored?.key ?? creationKey;
+    attempt.resolve(keyToResolve);
+    if (restored) setResolvedKey(restored.key);
+    setInitialCreationKey(crypto.randomUUID());
+    setDismissedState(state);
+    setErrors({});
+    setEditedAfterResult(true);
+    firstError.current = null;
+    requestAnimationFrame(() => document.getElementById("meeting-title")?.focus());
+  }
+
   function validate(event: FormEvent<HTMLFormElement>) {
-    attempt.remember({ termId: expectedTermId ?? "", key: creationKey });
+    if (creationBlocked) {
+      event.preventDefault();
+      return;
+    }
     const next: Partial<Record<ScheduleField, string>> = {};
     if (!values.title.trim()) next.title = "Title is required";
     const dateError = validateMeetingCreationDate(values.date, today, mode);
@@ -192,7 +224,10 @@ export function MeetingScheduleDialog({
     setErrors(next);
     firstError.current = null;
     if (Object.keys(next).length > 0) event.preventDefault();
-    else setEditedAfterResult(false);
+    else {
+      attempt.remember({ termId: reviewedTermId ?? "", key: creationKey });
+      setEditedAfterResult(false);
+    }
   }
 
   const weekendWarning = Boolean(values.date) && !isWeekday(values.date);
@@ -298,6 +333,7 @@ export function MeetingScheduleDialog({
                 type="submit"
                 form="meeting-form"
                 variant="primary"
+                disabled={creationBlocked}
                 loading={pending}
                 icon={<MeetingIcon name="plus" />}
               >
@@ -318,6 +354,25 @@ export function MeetingScheduleDialog({
           aria-busy={pending}
           className="meetings-form meetings-schedule-form"
         >
+          {restored || firstSubmitConflict ? (
+            <div role="status">
+              <p>
+                {earlierTerm && restored
+                  ? `An unconfirmed meeting draft belongs to an earlier term (${restored.termId}). Check that term’s meetings first. This form won’t add the meeting to the current term unless you start a new entry.`
+                  : restored
+                    ? "An earlier meeting save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the list and want to enter a different meeting, start a new entry."
+                    : "That request conflicted with an existing meeting key. Check the meetings list first; if you want to submit this draft as a new entry, start a new meeting."}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={startFreshMeeting}
+              >
+                {earlierTerm ? "Start a new meeting in the current term" : "Start a new meeting"}
+              </Button>
+            </div>
+          ) : null}
           {recordingPast ? (
             <p className="meetings-form-intro">
               Record a meeting from the current academic term. Dates use Asia/Manila time; today’s
@@ -327,9 +382,9 @@ export function MeetingScheduleDialog({
             </p>
           ) : null}
           <ErrorSummary errors={errorItems} />
-          {state?.ok === false && !editedAfterResult && !pending && !serverErrors ? (
+          {activeState?.ok === false && !editedAfterResult && !pending && !serverErrors ? (
             <p className="meetings-form-error" role="alert">
-              {state.error.message}
+              {activeState.error.message}
             </p>
           ) : null}
           <TextField
@@ -394,7 +449,7 @@ export function MeetingScheduleDialog({
               error={errors.endTime ?? serverErrors?.timeLabel}
             />
           </div>
-          <input type="hidden" name="expectedTermId" value={expectedTermId ?? ""} />
+          <input type="hidden" name="expectedTermId" value={reviewedTermId ?? ""} />
           <input type="hidden" name="creationKey" value={creationKey} />
           <input type="hidden" name="title" value={values.title} />
           <input type="hidden" name="date" value={values.date} />

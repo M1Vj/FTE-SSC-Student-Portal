@@ -33,6 +33,7 @@ export function createOfficerHttpClient(
             signal: controller.signal,
             credentials: "same-origin",
             cache: "no-store",
+            referrerPolicy: "no-referrer",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(
               action === "bootstrap"

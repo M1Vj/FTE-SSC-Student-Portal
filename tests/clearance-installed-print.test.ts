@@ -133,6 +133,7 @@ describe.skipIf(!jsdomModule)("private clearance print lifecycle (React/JSDOM)",
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
+      referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json" },
     });
     expect(JSON.parse(init!.body as string)).toEqual({ caseId, afterCaseId: otherCaseId });

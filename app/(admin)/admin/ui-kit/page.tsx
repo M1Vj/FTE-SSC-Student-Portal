@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { ClearanceHarness } from "@/components/admin/clearance/harness";
 import { RosterHarness } from "@/components/admin/settings/roster/harness";
 import { StudentRosterSection } from "@/components/admin/settings/student-roster-section";
 import { KitShowcase } from "@/components/admin/ui/kit-showcase";
@@ -10,6 +11,9 @@ export default async function AdminUIKitPage({
 }: {
   searchParams?: Promise<{
     rosterHarness?: string;
+    clearanceHarness?: string;
+    caseId?: string;
+    setupAvailable?: string;
     sample?: string;
     readOnly?: string;
     transport?: string;
@@ -30,6 +34,22 @@ export default async function AdminUIKitPage({
             readOnly={params.readOnly === "1"}
           />
         )}
+      </div>
+    );
+  }
+  if (
+    isCorrectionsE2ESandbox() &&
+    (params?.clearanceHarness === "setup" ||
+      params?.clearanceHarness === "desk" ||
+      params?.clearanceHarness === "print")
+  ) {
+    return (
+      <div className="admin-kit-route">
+        <ClearanceHarness
+          mode={params.clearanceHarness}
+          caseId={params.caseId}
+          setupAvailable={params.setupAvailable === "1"}
+        />
       </div>
     );
   }

@@ -51,7 +51,7 @@ function dryRunAsPassed(args) {
   return report;
 }
 
-test("four shards preserve the exact 35 release files and keep focused recovery and native PDF cases at zero retries", () => {
+test("four shards preserve the exact 36 release files and keep focused recovery and native PDF cases at zero retries", () => {
   const plan = shardPlan(script);
   assert.deepEqual(
     plan.map(({ id }) => id),
@@ -60,8 +60,8 @@ test("four shards preserve the exact 35 release files and keep focused recovery 
   const groups = plan.flatMap(({ groups }) => groups);
   const files = groups.filter(({ name }) => name !== "native").flatMap(({ files }) => files);
   const baseline = script.match(/tests\/e2e\/[\w-]+\.spec\.ts/g);
-  assert.equal(files.length, 35);
-  assert.equal(new Set(files).size, 35);
+  assert.equal(files.length, 36);
+  assert.equal(new Set(files).size, 36);
   assert.deepEqual([...files].sort(), baseline.sort());
   const focused = plan[1].groups.find(({ name }) => name === "focused");
   assert.ok(focused);
@@ -105,7 +105,7 @@ test("real Playwright discovery proves case parity and the fan-in rejects invali
   const verify = (reports = executions) =>
     verifyShardCoverage(script, lists, (id, name) => reports[`${id}/${name}`]);
   const total = lists.reduce((sum, report) => sum + report.stats.skipped, 0);
-  assert.deepEqual(verify(), { specs: 35, cases: total, native: 2 });
+  assert.deepEqual(verify(), { specs: 36, cases: total, native: 2 });
 
   for (const [key, mutate, error] of [
     ["4/ordinary", (r) => delete r["4/ordinary"], /4 ordinary/],

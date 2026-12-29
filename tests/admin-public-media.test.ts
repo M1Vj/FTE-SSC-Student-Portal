@@ -149,6 +149,7 @@ describe("public media boundaries", () => {
   });
   it("round trips a development image with a narrowly validated path", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FTE_DATA_MODE", "sandbox");
     const url = await savePublicMedia("events", png, "image/png");
     expect(isSandboxPublicMediaUrl(url, "events")).toBe(true);
     expect(isEventImageSource(url)).toBe(true);
@@ -170,19 +171,37 @@ describe("public media boundaries", () => {
     ])
       expect(await readSandboxPublicMedia(bad)).toBeNull();
   });
-  it("fails closed in production and partial live configuration", async () => {
+  it("fails closed in production, non-sandbox development, and partial live configuration", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FTE_DATA_MODE", "sandbox");
+    const seededUrl = await savePublicMedia("events", png, "image/png");
+    const seededPath = seededUrl.replace("/api/sandbox/admin-media/", "");
+    const [section, filename] = seededPath.split("/");
+    const params = Promise.resolve({ section: section!, filename: filename! });
+
     vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FTE_DATA_MODE", "sandbox");
     await expect(savePublicMedia("events", png, "image/png")).rejects.toMatchObject({
       status: 503,
     });
-    expect(
-      await readSandboxPublicMedia("events/00000000-0000-0000-0000-000000000000.png"),
-    ).toBeNull();
+    expect(await readSandboxPublicMedia(seededPath)).toBeNull();
+    expect((await GET(new Request("http://localhost" + seededUrl), { params })).status).toBe(404);
+
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FTE_DATA_MODE", "");
+    await expect(savePublicMedia("events", png, "image/png")).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(await readSandboxPublicMedia(seededPath)).toBeNull();
+    expect((await GET(new Request("http://localhost" + seededUrl), { params })).status).toBe(404);
+
+    vi.stubEnv("FTE_DATA_MODE", "sandbox");
     vi.stubEnv("SUPABASE_URL", "https://fixture.invalid");
     await expect(savePublicMedia("payments", png, "image/png")).rejects.toMatchObject({
       status: 503,
     });
+    expect(await readSandboxPublicMedia(seededPath)).toBeNull();
+    expect((await GET(new Request("http://localhost" + seededUrl), { params })).status).toBe(404);
   });
   it("writes only to the distinct bucket with server-only authentication and no overwrite", async () => {
     vi.stubEnv("SUPABASE_URL", "https://fixture.invalid");
@@ -239,6 +258,7 @@ describe("public media route authorization", () => {
   });
   it("returns a successful URL only after authorized storage completes", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FTE_DATA_MODE", "sandbox");
     guard.mockResolvedValue({ ok: true, mode: "sandbox", data: { actor: "fixture" } });
     const response = await POST(request());
     expect(response.status).toBe(201);

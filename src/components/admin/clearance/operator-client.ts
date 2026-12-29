@@ -41,6 +41,9 @@ export function createOperatorClient(endpoint: string, fetcher: typeof fetch = f
             signal: controller.signal,
             credentials: "same-origin",
             cache: "no-store",
+            ...(endpoint.startsWith("/api/admin/clearance/")
+              ? { referrerPolicy: "no-referrer" as const }
+              : {}),
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action, ...(sessionKey ? { sessionKey } : {}), ...payload }),
           });

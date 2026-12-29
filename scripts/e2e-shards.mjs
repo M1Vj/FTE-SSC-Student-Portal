@@ -28,6 +28,7 @@ const ordinaryShards = [
   [
     "admin-dashboard",
     "admin-login-email",
+    "clearance-access-isolation",
     "document-pdf-preview",
     "local-auth",
     "admin-events-empty-focus",

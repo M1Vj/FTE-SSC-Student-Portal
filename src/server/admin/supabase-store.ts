@@ -1254,9 +1254,11 @@ export class SupabaseAdminStore implements AdminStore {
     if (project) return ok(this.mode, project);
     const recovered = await reconcile();
     if (recovered) return recovered;
-    return result.status === 409
-      ? fail("conflict", "That project ID or slug is already in use.")
-      : fail("upstream_error", "We couldn’t confirm the save. Retry here with the same details.");
+    return this.creationFailure(
+      result,
+      "That project ID or slug is already in use.",
+      "We couldn’t confirm the save. Retry here with the same details.",
+    );
   }
 
   async updateProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
@@ -2114,9 +2116,21 @@ export class SupabaseAdminStore implements AdminStore {
       body: { status: checkedStatus.value },
       prefer: "return=representation",
       ctx: auditedCtx,
+      reviewedTermId: checkedStatus.value === "Published" ? termId : undefined,
     });
-    if (!result.ok)
+    if (!result.ok) {
+      if (
+        result.status === 409 &&
+        isRecord(result.data) &&
+        result.data.code === "PT409" &&
+        result.data.message === "creation_term_changed"
+      )
+        return fail(
+          "conflict",
+          "The academic term changed. Nothing was saved. Reload and review the new term.",
+        );
       return fail("upstream_error", "Record status could not be saved. Contact the administrator.");
+    }
     const row = oneRow(result.data);
     if (!row) {
       if (isVersionConflict(result.data, auditedCtx)) {
@@ -2138,9 +2152,43 @@ export class SupabaseAdminStore implements AdminStore {
       : fail("upstream_error", "The updated record could not be verified.");
   }
 
+  private async listTermMeetingAttendance(termId: string) {
+    const attendance = new Map<string, Map<string, AdminAttendanceStatus>>();
+    const unavailable = "Meeting attendance is unavailable. Contact the administrator.";
+    const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+    let cursor: { meetingId: string; officerId: string } | null = null;
+    for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
+      const seek = cursor
+        ? `&or=(meeting_id.gt.${encodeURIComponent(quote(cursor.meetingId))},and(meeting_id.eq.${encodeURIComponent(quote(cursor.meetingId))},officer_id.gt.${encodeURIComponent(quote(cursor.officerId))}))`
+        : "";
+      const page = await this.request({
+        path: `meeting_attendance?term_id=eq.${encodeURIComponent(termId)}&select=meeting_id,officer_id,status&order=meeting_id.asc,officer_id.asc&limit=1000${seek}`,
+        method: "GET",
+      });
+      if (!page.ok || !Array.isArray(page.data)) throw new Error(unavailable);
+      if (page.data.length === 0) return attendance;
+      let last: { meetingId: string; officerId: string } | null = null;
+      for (const row of page.data) {
+        const entry = parseAttendanceRow(row);
+        if (!entry) throw new Error(unavailable);
+        const statuses =
+          attendance.get(entry.officerId) ?? new Map<string, AdminAttendanceStatus>();
+        // Repeating a primary-key pair across pages proves the cursor failed to advance.
+        if (statuses.has(entry.meetingId)) throw new Error(unavailable);
+        statuses.set(entry.meetingId, entry.status);
+        attendance.set(entry.officerId, statuses);
+        last = { meetingId: entry.meetingId, officerId: entry.officerId };
+      }
+      if (!last) return attendance;
+      cursor = last;
+    }
+    // Exhausting the page bound before an empty page cannot prove completeness.
+    throw new Error(unavailable);
+  }
+
   async listMeetings(): Promise<readonly AdminMeeting[]> {
     const termId = await this.requiredCurrentTermId();
-    const [meetingResult, officerResult, attendanceResult] = await Promise.all([
+    const [meetingResult, officerResult, attendance] = await Promise.all([
       this.request({
         path: `meetings?term_id=eq.${encodeURIComponent(termId)}&select=*&order=meeting_date.desc,id.asc`,
         method: "GET",
@@ -2149,31 +2197,21 @@ export class SupabaseAdminStore implements AdminStore {
         path: `officers?term_id=eq.${encodeURIComponent(termId)}&select=id,name,position,committee,email,office_hours,active,updated_at,sort_order&order=sort_order.asc,name.asc,id.asc`,
         method: "GET",
       }),
-      this.request({
-        path: `meeting_attendance?term_id=eq.${encodeURIComponent(termId)}&select=meeting_id,officer_id,status`,
-        method: "GET",
-      }),
+      this.listTermMeetingAttendance(termId),
     ]);
     if (!meetingResult.ok || !Array.isArray(meetingResult.data))
       throw new Error("Meetings are unavailable. Contact the administrator.");
     if (!officerResult.ok || !Array.isArray(officerResult.data))
       throw new Error("Meeting attendance is unavailable. Contact the administrator.");
-    if (!attendanceResult.ok || !Array.isArray(attendanceResult.data))
-      throw new Error("Meeting attendance is unavailable. Contact the administrator.");
     const officers = officerResult.data.map(parseOfficerRow);
-    const attendance = attendanceResult.data.map(parseAttendanceRow);
     const meetings = meetingResult.data.map(parseMeetingRow);
     if (
       officers.some((officer) => officer === null) ||
-      attendance.some((entry) => entry === null) ||
       meetings.some((meeting) => meeting === null)
     ) {
       throw new Error("Meeting attendance is unavailable. Contact the administrator.");
     }
     const validOfficers = officers.filter((officer): officer is AdminOfficer => officer !== null);
-    const validAttendance = attendance.filter(
-      (entry): entry is NonNullable<typeof entry> => entry !== null,
-    );
     const validMeetings = meetings.filter(
       (meeting): meeting is NonNullable<typeof meeting> => meeting !== null,
     );
@@ -2183,10 +2221,7 @@ export class SupabaseAdminStore implements AdminStore {
       attendance: validOfficers.map((officer) => ({
         officerId: officer.id,
         name: officer.name,
-        status:
-          validAttendance.find(
-            (entry) => entry.meetingId === meeting.id && entry.officerId === officer.id,
-          )?.status ?? "Not recorded",
+        status: attendance.get(officer.id)?.get(meeting.id) ?? "Not recorded",
       })),
     }));
   }
@@ -2220,6 +2255,63 @@ export class SupabaseAdminStore implements AdminStore {
     );
   }
 
+  private async findCreationReplay(
+    table: "meetings" | "officers",
+    prefix: string,
+    termId: string,
+    ctx: MutationCtx,
+  ): Promise<AdminResult<UnknownRecord> | null> {
+    const audit = await this.request({
+      path: `admin_audit_log?entity_type=eq.${table}&action=eq.${table}.insert&request_id=like.${encodeURIComponent(prefix)}*&select=request_id,entity_id,actor,after&limit=2`,
+      method: "GET",
+    });
+    const unknown = fail(
+      "upstream_error",
+      table === "meetings"
+        ? "We couldn’t verify this request. Check Meetings before adding again."
+        : "We couldn’t verify this request. Check Officers before adding again.",
+    );
+    if (!audit.ok || !Array.isArray(audit.data)) return unknown;
+    if (!audit.data.length) return null;
+    const conflict = fail(
+      "conflict",
+      table === "meetings"
+        ? "This request already created a meeting. Check Meetings before adding another."
+        : "This request already created an officer. Check Officers before adding another.",
+    );
+    const entry = oneRow(audit.data);
+    const original = entry?.after;
+    if (
+      !entry ||
+      entry.request_id !== ctx.requestId ||
+      entry.actor !== sanitizeActor(ctx.actor) ||
+      typeof entry.entity_id !== "string" ||
+      !parseId(entry.entity_id, 128).ok ||
+      (original != null &&
+        (!isRecord(original) ||
+          ("term_id" in original && original.term_id !== termId) ||
+          ("id" in original && original.id !== entry.entity_id)))
+    )
+      return conflict;
+    const saved = await this.request({
+      path: `${table}?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+    const row = oneRow(saved.data);
+    if (
+      !row ||
+      row.id !== entry.entity_id ||
+      row.term_id !== termId ||
+      (isRecord(original) &&
+        typeof original.created_at === "string" &&
+        typeof row.created_at === "string" &&
+        row.created_at !== original.created_at)
+    )
+      return conflict;
+    return ok(this.mode, row);
+  }
+
   async createMeeting(input: CreateMeetingInput, ctx: MutationCtx) {
     const checked = parseCreateMeeting(
       input,
@@ -2234,19 +2326,13 @@ export class SupabaseAdminStore implements AdminStore {
       : `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const prefix = /^meeting:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const audit = await this.request({
-        path: `admin_audit_log?entity_type=eq.meetings&action=eq.meetings.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
-        method: "GET",
-      });
-      const entry = oneRow(audit.data);
-      if (audit.ok && entry && typeof entry.entity_id === "string") {
-        const saved = await this.request({
-          path: `meetings?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
-          method: "GET",
-        });
-        const row = oneRow(saved.data);
-        const replay = row ? parseMeetingRow(row) : null;
-        if (replay) return this.refreshedMeetingResult(replay.id);
+      const saved = await this.findCreationReplay("meetings", prefix, termId, ctx);
+      if (saved) {
+        if (!saved.ok) return saved;
+        const replay = parseMeetingRow(saved.data);
+        return replay
+          ? this.refreshedMeetingResult(replay.id)
+          : fail("upstream_error", "The saved meeting could not be verified.");
       }
     }
     const result = await this.request({
@@ -2269,9 +2355,11 @@ export class SupabaseAdminStore implements AdminStore {
       reviewedTermId: ctx.expectedTermId,
     });
     if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "The meeting could not be created because its ID is already in use.")
-        : fail("upstream_error", "Meeting could not be saved. Contact the administrator.");
+      return this.creationFailure(
+        result,
+        "The meeting could not be created because its ID is already in use.",
+        "Meeting could not be saved. Contact the administrator.",
+      );
     const row = oneRow(result.data);
     const meeting = row ? parseMeetingRow(row) : null;
     if (!meeting)
@@ -2501,37 +2589,25 @@ export class SupabaseAdminStore implements AdminStore {
 
   async listOfficers(): Promise<readonly AdminOfficer[]> {
     const termId = await this.requiredCurrentTermId();
-    const [officerResult, attendanceResult] = await Promise.all([
+    const [officerResult, attendance] = await Promise.all([
       this.request({
         path: `officers?term_id=eq.${encodeURIComponent(termId)}&select=id,name,position,committee,email,office_hours,active,portrait_path,updated_at,sort_order&order=sort_order.asc,name.asc,id.asc`,
         method: "GET",
       }),
-      this.request({
-        path: `meeting_attendance?term_id=eq.${encodeURIComponent(termId)}&select=meeting_id,officer_id,status`,
-        method: "GET",
+      this.listTermMeetingAttendance(termId).catch((cause: unknown) => {
+        throw new Error("Officer attendance is unavailable. Contact the administrator.", { cause });
       }),
     ]);
     if (!officerResult.ok || !Array.isArray(officerResult.data))
       throw new Error("Officers are unavailable. Contact the administrator.");
-    if (!attendanceResult.ok || !Array.isArray(attendanceResult.data))
-      throw new Error("Officer attendance is unavailable. Contact the administrator.");
     const officers = officerResult.data.map(parseOfficerRow);
-    const attendance = attendanceResult.data.map(parseAttendanceRow);
-    if (
-      officers.some((officer) => officer === null) ||
-      attendance.some((entry) => entry === null)
-    ) {
+    if (officers.some((officer) => officer === null)) {
       throw new Error("Officer attendance is unavailable. Contact the administrator.");
     }
-    const validAttendance = attendance.filter(
-      (entry): entry is NonNullable<typeof entry> => entry !== null,
-    );
     return officers
       .filter((officer): officer is AdminOfficer => officer !== null)
       .map((officer) => {
-        const statuses = validAttendance
-          .filter((entry) => entry.officerId === officer.id)
-          .map((entry) => entry.status);
+        const statuses = Array.from(attendance.get(officer.id)?.values() ?? []);
         const present = statuses.filter((value) => value === "Present").length;
         const late = statuses.filter((value) => value === "Late").length;
         const excused = statuses.filter((value) => value === "Excused").length;
@@ -2677,19 +2753,13 @@ export class SupabaseAdminStore implements AdminStore {
       : `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
     const prefix = /^officer:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
     if (prefix) {
-      const audit = await this.request({
-        path: `admin_audit_log?entity_type=eq.officers&action=eq.officers.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
-        method: "GET",
-      });
-      const entry = oneRow(audit.data);
-      if (audit.ok && entry && typeof entry.entity_id === "string") {
-        const saved = await this.request({
-          path: `officers?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
-          method: "GET",
-        });
-        const row = oneRow(saved.data);
-        const replay = row ? parseOfficerRow(row) : null;
-        if (replay) return ok(this.mode, replay);
+      const saved = await this.findCreationReplay("officers", prefix, termId, ctx);
+      if (saved) {
+        if (!saved.ok) return saved;
+        const replay = parseOfficerRow(saved.data);
+        return replay
+          ? ok(this.mode, replay)
+          : fail("upstream_error", "The saved officer could not be verified.");
       }
     }
     const result = await this.request({
@@ -2712,17 +2782,16 @@ export class SupabaseAdminStore implements AdminStore {
       reviewedTermId: ctx.expectedTermId,
     });
     if (!result.ok) {
-      if (result.status === 409)
-        return fail(
-          "conflict",
-          "This officer may already exist. Check the directory before adding again.",
-        );
       if (result.status === 0 || result.status >= 500)
-        return failAfterMutation(
+        return fail(
           "upstream_error",
           "The new officer could not be confirmed. Check the directory before adding again.",
         );
-      return fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+      return this.creationFailure(
+        result,
+        "This officer may already exist. Check the directory before adding again.",
+        "Officer could not be saved. Contact the administrator.",
+      );
     }
     const row = oneRow(result.data);
     const officer = row ? parseOfficerRow(row) : null;

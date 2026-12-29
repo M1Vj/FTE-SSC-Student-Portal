@@ -10,8 +10,9 @@ import {
   PUBLIC_MEDIA_PATH,
   type PublicMediaSection,
 } from "@/domain/admin-public-media";
-import { getSupabaseEnv, hasAnySupabaseConfiguration } from "@/lib/supabase/env";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import { readServiceRoleKey } from "@/lib/supabase/service-role";
+import { isExplicitSandbox } from "./data-mode";
 import { photoType } from "@/domain/officer-portrait";
 // Next.js's pinned package.json version uses this vendored image header parser in its optimizer.
 // Keep the fixture tests when upgrading Next.js; this is an internal API, not a decoder.
@@ -108,9 +109,8 @@ function sandboxRoot() {
   return join(tmpdir(), "fte-admin-public-media", scope);
 }
 async function sandboxWrite(path: string, bytes: Uint8Array) {
-  // Development fixture storage only; the public route and writer both refuse production.
-  if (process.env.NODE_ENV === "production" || hasAnySupabaseConfiguration())
-    throw new PublicMediaError("Public image storage is unavailable.", 503);
+  // Development fixture storage only; the public route and writer both refuse non-sandbox modes.
+  if (!isExplicitSandbox()) throw new PublicMediaError("Public image storage is unavailable.", 503);
   const root = sandboxRoot();
   await mkdir(root, { recursive: true });
   let total = 0;
@@ -164,12 +164,7 @@ export async function savePublicMedia(
   return `${env.url.replace(/\/+$/, "")}/storage/v1/object/public/${PUBLIC_MEDIA_BUCKET}/${path}`;
 }
 export async function readSandboxPublicMedia(path: string): Promise<Uint8Array | null> {
-  if (
-    process.env.NODE_ENV === "production" ||
-    hasAnySupabaseConfiguration() ||
-    !PUBLIC_MEDIA_PATH.test(path)
-  )
-    return null;
+  if (!isExplicitSandbox() || !PUBLIC_MEDIA_PATH.test(path)) return null;
   try {
     return new Uint8Array(await readFile(join(sandboxRoot(), path)));
   } catch {

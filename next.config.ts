@@ -127,6 +127,17 @@ const nextConfig: NextConfig = {
       },
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
       {
+        source: "/admin/clearance/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
+        source: "/api/admin/clearance/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
         source: "/fonts/:file*.woff2",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },

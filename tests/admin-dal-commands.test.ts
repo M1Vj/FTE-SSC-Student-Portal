@@ -1210,7 +1210,9 @@ describe("DAL-2 admin commands", () => {
             : table === "officers"
               ? [officerRow]
               : table === "meeting_attendance"
-                ? [{ meeting_id: meetingRow.id, officer_id: officerRow.id, status: "Absent" }]
+                ? url.searchParams.has("or")
+                  ? []
+                  : [{ meeting_id: meetingRow.id, officer_id: officerRow.id, status: "Absent" }]
                 : [];
       return new Response(JSON.stringify(rows), { status: 200 });
     });
