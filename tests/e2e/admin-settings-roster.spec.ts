@@ -564,7 +564,6 @@ async function installRosterHarness(page: Page) {
     }
 
     if (action === "confirm_roster") {
-      confirmCalls += 1;
       const handle = String(body.handle);
       const entry = handles.get(handle);
       if (
