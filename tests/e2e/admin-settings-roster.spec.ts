@@ -1204,11 +1204,13 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
   ]);
   expect(savedDownload.suggestedFilename()).toBe("student-roster-saved-active.csv");
   const savedRows = parseCsvRows(readFileSync((await savedDownload.path())!, "utf8"));
-  expect(savedRows[0]?.slice(0, 2)).toEqual(["Student ID", "Name"]);
+  expect(savedRows[0]).toEqual(["Student ID", "Name", "Program", "Year"]);
+  expect(savedRows.slice(1)).toHaveLength(240);
   const savedIds = new Set(savedRows.slice(1).map((row) => row[0]));
   expect(savedIds.has("22-1-90001")).toBe(true);
   expect(savedIds.has("23-2-90002")).toBe(true);
   expect(savedIds.has("26-1-95001")).toBe(false);
+  expect(savedIds.has("21-2-90777")).toBe(false);
   expect(savedIds.has("BAD-ID")).toBe(false);
 
   await section.getByRole("button", { name: "More actions", exact: true }).click();
@@ -1218,10 +1220,16 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
   ]);
   expect(draftDownload.suggestedFilename()).toBe("student-roster-draft-active.csv");
   const draftRows = parseCsvRows(readFileSync((await draftDownload.path())!, "utf8"));
-  expect(draftRows[0]?.slice(0, 2)).toEqual(["Student ID", "Name"]);
-  const draftById = new Map(draftRows.slice(1).map((row) => [row[0], row[1]]));
-  expect(draftById.get("26-1-95001")).toBe("Rosa Mendoza");
-  expect(draftById.get("21-2-90777")).toBe("Corrected Prior Student");
+  expect(draftRows[0]).toEqual(["Student ID", "Name", "Program", "Year"]);
+  expect(draftRows.slice(1)).toHaveLength(242);
+  const draftById = new Map(draftRows.slice(1).map((row) => [row[0], row]));
+  expect(draftById.get("26-1-95001")).toEqual(["26-1-95001", "Rosa Mendoza", "BEEd", "2"]);
+  expect(draftById.get("21-2-90777")).toEqual([
+    "21-2-90777",
+    "Corrected Prior Student",
+    "BEEd",
+    "3",
+  ]);
   expect(draftById.has("23-2-90002")).toBe(false);
 
   await section.getByRole("button", { name: "Review and save (4)", exact: true }).click();
@@ -1255,8 +1263,28 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
   await expect(grid).toContainText("Rosa Mendoza");
   await section.getByLabel("Search students", { exact: true }).fill("21-2-90777");
   await expect(grid).toContainText("Corrected Prior Student");
+  await section.getByLabel("Search students", { exact: true }).fill("BAD-ID");
+  await expect(grid.locator('[data-row^="saved-"]')).toHaveCount(0);
   await section.getByLabel("Search students", { exact: true }).fill("");
   await expect(cell("23-2-90002", "name")).toHaveCount(0);
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  const [postSaveDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    section.getByRole("button", { name: "Download saved CSV", exact: true }).click(),
+  ]);
+  const postSaveRows = parseCsvRows(readFileSync((await postSaveDownload.path())!, "utf8"));
+  expect(postSaveRows.slice(1)).toHaveLength(241);
+  const postSaveById = new Map(postSaveRows.slice(1).map((row) => [row[0], row]));
+  expect(postSaveById.get("26-1-95001")).toEqual(["26-1-95001", "Rosa Mendoza", "BEEd", "2"]);
+  expect(postSaveById.get("21-2-90777")).toEqual([
+    "21-2-90777",
+    "Corrected Prior Student",
+    "BEEd",
+    "3",
+  ]);
+  expect(postSaveById.has("23-2-90002")).toBe(false);
+  expect(postSaveById.has("BAD-ID")).toBe(false);
 
   await section.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("radio", { name: "Archived", exact: true }).check();
@@ -1551,18 +1579,12 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   await section.getByRole("button", { name: "Refresh list", exact: true }).click();
   await expect(section.locator('[aria-label="Unfinished save"]')).toBeVisible();
 
-  const parseCsvIds = (csv: string) =>
-    new Map(
-      csv
-        .replace(/^\ufeff/, "")
-        .trim()
-        .split(/\r?\n/)
-        .slice(1)
-        .map((line) => {
-          const [id, name] = line.split(",").map((cell) => cell.replace(/^"|"$/g, ""));
-          return [id, name];
-        }),
-    );
+  const parseCsvTable = (csv: string) =>
+    csv
+      .replace(/^\ufeff/, "")
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.split(",").map((cell) => cell.replace(/^"|"$/g, "")));
 
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [unverifiedSnapshot] = await Promise.all([
@@ -1572,11 +1594,13 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   expect(unverifiedSnapshot.suggestedFilename()).toBe(
     "student-roster-unverified-snapshot-active.csv",
   );
-  const unverifiedSnapshotById = parseCsvIds(
+  const unverifiedSnapshotTable = parseCsvTable(
     readFileSync((await unverifiedSnapshot.path())!, "utf8"),
   );
-  expect(unverifiedSnapshotById.get("23-1-90001")).toBe("Mira Local");
-  expect(unverifiedSnapshotById.has("23-1-90099")).toBe(false);
+  expect(unverifiedSnapshotTable).toEqual([
+    ["Student ID", "Name", "Program", "Year"],
+    ["23-1-90001", "Mira Local", "BSEd", "2"],
+  ]);
 
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [unverifiedDraft] = await Promise.all([
@@ -1584,9 +1608,14 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
     section.getByRole("button", { name: "Download unverified draft CSV", exact: true }).click(),
   ]);
   expect(unverifiedDraft.suggestedFilename()).toBe("student-roster-unverified-draft-active.csv");
-  const unverifiedDraftById = parseCsvIds(readFileSync((await unverifiedDraft.path())!, "utf8"));
-  expect(unverifiedDraftById.get("23-1-90001")).toBe("Mira Local");
-  expect(unverifiedDraftById.get("23-1-90099")).toBe("Local Draft Student");
+  const unverifiedDraftTable = parseCsvTable(readFileSync((await unverifiedDraft.path())!, "utf8"));
+  expect(unverifiedDraftTable[0]).toEqual(["Student ID", "Name", "Program", "Year"]);
+  expect(
+    unverifiedDraftTable.slice(1).sort((left, right) => left[0]!.localeCompare(right[0]!)),
+  ).toEqual([
+    ["23-1-90001", "Mira Local", "BSEd", "2"],
+    ["23-1-90099", "Local Draft Student", "BEEd", "1"],
+  ]);
 
   await section.getByRole("button", { name: "Check save result", exact: true }).click();
   await expect(section.locator('[aria-label="Unfinished save"]')).toContainText(
@@ -1599,6 +1628,18 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
     "23-1-90099",
   );
   expect(confirmCalls).toBe(1);
+
+  // Reload against the HTTP mock to confirm persisted state independently of optimistic UI.
+  exposeOtherPending = false;
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(section).toHaveAttribute("data-revision", "3");
+  await expect(grid.locator('[data-row^="saved-"]')).toHaveCount(1);
+  await expect(grid.locator('[data-row="saved-23-1-90001"] [data-column="name"]')).toHaveText(
+    "Mira Local",
+  );
+  await expect(grid).not.toContainText("23-1-90088");
+  await expect(grid).not.toContainText("23-1-90099");
 });
 if (process.env.ROSTER_MEASURE === "1") {
   test("measures 5000 sample students", async ({ page }) => {

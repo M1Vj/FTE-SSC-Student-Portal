@@ -445,6 +445,8 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
     };
   }
 
+  const initialCase1Token = projectCase(cases.get(CASE_1_ID)!).evaluation.evaluationToken;
+  const initialCase2Token = projectCase(cases.get(CASE_2_ID)!).evaluation.evaluationToken;
   const signRequests: Array<{
     caseId: string;
     requestId: string;
@@ -513,6 +515,14 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
         role: req.role,
       });
       const state = cases.get(req.caseId)!;
+      const expectedToken = projectCase(state).evaluation.evaluationToken;
+      if (
+        req.expectedRevision !== state.revision ||
+        req.evaluationToken !== expectedToken ||
+        req.role !== "FTE SSC"
+      ) {
+        return respond({ error: "Stale revision, token, or role." }, 409);
+      }
       if (state.id === CASE_1_ID) {
         if (signRequests.filter((r) => r.caseId === CASE_1_ID).length > 1) {
           throw new Error("Unexpected duplicate sign request for case 1");
@@ -675,7 +685,20 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
     desk.getByLabel("I checked this student's identity and requirements."),
   ).toBeEnabled();
   expect(committedSigns).toBe(1);
-  expect(signRequests.map((r) => r.caseId)).toEqual([CASE_2_ID, CASE_1_ID]);
+  expect(signRequests).toEqual([
+    expect.objectContaining({
+      caseId: CASE_2_ID,
+      expectedRevision: 1,
+      evaluationToken: initialCase2Token,
+      role: "FTE SSC",
+    }),
+    expect.objectContaining({
+      caseId: CASE_1_ID,
+      expectedRevision: 1,
+      evaluationToken: initialCase1Token,
+      role: "FTE SSC",
+    }),
+  ]);
   expect(cancelRequests).toEqual([{ caseId: CASE_1_ID, requestId: signRequests[1]!.requestId }]);
 });
 
