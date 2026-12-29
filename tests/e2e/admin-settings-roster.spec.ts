@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -7,6 +8,7 @@ import {
   type RosterImportRow,
   type RosterReference,
 } from "../../src/domain/student-roster-import";
+import { checkRosterProfiles, type RosterProfile } from "../../src/domain/student-roster-profile";
 import { adminLogin, sandboxOrigin } from "./helpers/admin-login.mjs";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -1156,6 +1158,397 @@ test("read-only sample exposes search without write controls", async ({ page }) 
   await page.getByLabel("Search students").fill("22-1-90001");
   await expect(page.locator("[data-row]")).toHaveCount(1);
   await expect(page.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+});
+
+test("direct /admin/settings/roster -> /admin/roster completes a mixed import, archives a student, and separates saved vs draft CSV exports", async ({
+  page,
+}) => {
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/admin/settings/roster");
+  await expect(page).toHaveURL(/\/admin\/roster$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Student roster", exact: true }),
+  ).toBeVisible();
+
+  const section = page.locator('section[aria-label="Student roster"]');
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  const cell = (id: string, field: string) =>
+    grid.locator('[data-row="saved-' + id + '"] [data-column="' + field + '"]');
+
+  await cell("23-2-90002", "name").click();
+  await section.getByRole("button", { name: "Archive", exact: true }).click();
+  await grid.locator("[data-row=insertion] [data-column=studentId]").click();
+  await pasteGrid(
+    page,
+    [
+      "Student ID\tName\tProgram\tYear",
+      "26-1-95001\tRosa Mendoza\tBEEd\t2",
+      "BAD-ID\tInvalid Student\tBSEd\t1",
+      "21-2-90777\tCorrected Prior Student\tBEEd\t3",
+    ].join("\n"),
+  );
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  const [savedDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    section.getByRole("button", { name: "Download saved CSV", exact: true }).click(),
+  ]);
+  expect(savedDownload.suggestedFilename()).toBe("student-roster-saved-active.csv");
+  const savedCsv = readFileSync((await savedDownload.path())!, "utf8");
+  expect(savedCsv).toContain("22-1-90001");
+  expect(savedCsv).not.toContain("26-1-95001");
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  const [draftDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    section.getByRole("button", { name: "Download draft CSV", exact: true }).click(),
+  ]);
+  expect(draftDownload.suggestedFilename()).toBe("student-roster-draft-active.csv");
+  const draftCsv = readFileSync((await draftDownload.path())!, "utf8");
+  expect(draftCsv).toContain("26-1-95001");
+  expect(draftCsv).toContain("Rosa Mendoza");
+
+  await section.getByRole("button", { name: "Review and save (4)", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Review and save" });
+  await expect(dialog).toContainText(
+    "This ID was verified earlier under a different name. Check the ID.",
+  );
+  await dialog.getByLabel("Source note").fill("Registrar semester master list");
+  await dialog.locator("li", { hasText: "BAD-ID" }).getByLabel("Exclude from this save").check();
+  await dialog
+    .locator("li", { hasText: "21-2-90777" })
+    .getByLabel("Same student, use this name")
+    .check();
+  for (const reason of await dialog.getByLabel("Reason", { exact: true }).all()) {
+    await reason.fill("Verified against registrar list");
+  }
+  await dialog.getByRole("button", { name: "Check corrections", exact: true }).click();
+  await expect(dialog.locator(".rg-total")).toContainText("2 added");
+  await expect(dialog.locator(".rg-total")).toContainText("1 archived");
+  await expect(dialog.locator(".rg-total")).toContainText("1 excluded");
+  await saveReviewed(page);
+
+  const receipt = section.locator('[aria-label="Saved changes"]');
+  await expect(receipt).toContainText("Changes saved");
+  await expect(receipt).toContainText("2 students added");
+  await expect(receipt).toContainText("1 row excluded");
+  await receipt.getByRole("button", { name: "Done", exact: true }).click();
+
+  await section.getByLabel("Search students", { exact: true }).fill("26-1-95001");
+  await expect(grid).toContainText("Rosa Mendoza");
+  await section.getByLabel("Search students", { exact: true }).fill("21-2-90777");
+  await expect(grid).toContainText("Corrected Prior Student");
+  await section.getByLabel("Search students", { exact: true }).fill("");
+  await expect(cell("23-2-90002", "name")).toHaveCount(0);
+
+  await section.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("radio", { name: "Archived", exact: true }).check();
+  await expect(cell("23-2-90002", "name")).toBeVisible();
+});
+
+test("HTTP roster harness handles 409 revision compare, failed post-apply reload blocking CSV, separate draft banner, and unverified CSV exports", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  expect(await adminLogin(page, sandboxOrigin)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const sessionKey = "e".repeat(64);
+  const termId = "term-edge";
+  const templateId = "template-edge";
+  const termLabel = "First Semester AY 2026-2027 (HTTP Edge)";
+  const otherHandle = "00000000-0000-4000-8000-000000000777";
+  let revision = 1;
+  const identities: RosterReference[] = [{ studentId: "23-1-90001", name: "Mira Original" }];
+  const profiles: Record<string, RosterProfile> = {
+    "23-1-90001": { name: "Mira Original", program: "BSEd", year: "2", archived: false },
+  };
+  const memberships: Array<{ termId: string; studentId: string }> = [
+    { termId, studentId: "23-1-90001" },
+  ];
+  let failNextReload = false;
+  let exposeOtherPending = false;
+
+  type ExtendedStaged = {
+    status: "review" | "applied";
+    handle: string;
+    digest: string;
+    rows: Array<{ sourceRow: number; studentId: string; name: string; profile?: RosterProfile }>;
+    newMemberships: number;
+    receipt?: {
+      status: "applied";
+      revision: number;
+      insertedIdentities: number;
+      insertedMemberships: number;
+      historicalReceipt: true;
+    };
+  };
+  const stagedMap = new Map<string, ExtendedStaged>([
+    [
+      otherHandle,
+      {
+        status: "review",
+        handle: otherHandle,
+        digest: "f".repeat(64),
+        rows: [
+          {
+            sourceRow: 1,
+            studentId: "23-1-90088",
+            name: "Other Session Student",
+            profile: {
+              name: "Other Session Student",
+              program: "BEEd",
+              year: "1",
+              archived: false,
+            },
+          },
+        ],
+        newMemberships: 1,
+      },
+    ],
+  ]);
+
+  await page.route("**/api/admin/settings/roster", async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const action = String(body?.action ?? "");
+    const respond = (payload: unknown, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+
+    if (action === "bootstrap" || action === "reload") {
+      if (action === "reload" && failNextReload) {
+        failNextReload = false;
+        return respond({ error: "Temporary reload failure." }, 503);
+      }
+      return respond({
+        sessionKey,
+        result: {
+          termId,
+          templateId,
+          termLabel,
+          roster: {
+            revision,
+            identities: structuredClone(identities),
+            profiles: structuredClone(profiles),
+            memberships: structuredClone(memberships),
+          },
+          pendingHandles: exposeOtherPending ? [otherHandle] : [],
+        },
+      });
+    }
+
+    if (action === "preview_roster" || action === "stage_roster") {
+      const input = body.input as MockPreviewInput & {
+        details?: { editing: boolean[]; profiles: (RosterProfile | null)[]; revision: number };
+      };
+      if (input.details && input.details.revision !== revision) {
+        return respond(
+          { error: "Roster source or directory changed. Preview again before staging." },
+          409,
+        );
+      }
+      const digest = createHash("sha256")
+        .update(JSON.stringify({ termId, revision, rows: input.rows, details: input.details }))
+        .digest("hex");
+      if (action === "stage_roster" && input.expectedSourceDigest !== digest) {
+        return respond(
+          { error: "Roster source or directory changed. Preview again before staging." },
+          409,
+        );
+      }
+      const retained = input.rows.map((row, index) => ({
+        ...row,
+        name: String(row.name ?? "").trim(),
+        studentId: String(row.studentId ?? "").trim(),
+        sourceRow: index + 1,
+        profile: input.details?.profiles[index] ?? undefined,
+      }));
+      const reviewed = previewRosterImport(retained, identities).map((row, index) => ({
+        ...row,
+        row: retained[index].sourceRow,
+      }));
+      checkRosterProfiles(reviewed, identities, input.details, new Set());
+      const unresolvedCount = reviewed.filter((row) => row.problems.length > 0).length;
+      if (action === "preview_roster") {
+        return respond({
+          sessionKey,
+          result: {
+            sourceDigest: digest,
+            reviewed,
+            excludedRows: [],
+            candidateCount: reviewed.length - unresolvedCount,
+            unresolvedCount,
+          },
+        });
+      }
+      const handle = String(body.handle);
+      const entry: ExtendedStaged = {
+        status: "review",
+        handle,
+        digest,
+        rows: retained.map((row) => ({
+          sourceRow: row.sourceRow,
+          studentId: row.studentId.toUpperCase(),
+          name: row.name,
+          ...(row.profile ? { profile: row.profile } : {}),
+        })),
+        newMemberships: reviewed.filter((row) => row.status === "new_id_candidate").length,
+      };
+      stagedMap.set(handle, entry);
+      return respond({
+        sessionKey,
+        result: {
+          status: entry.status,
+          handle: entry.handle,
+          digest: entry.digest,
+          rows: entry.rows,
+          newMemberships: entry.newMemberships,
+          confirmationAllowed: true,
+        },
+      });
+    }
+
+    if (action === "confirm_roster") {
+      const handle = String(body.handle);
+      const entry = stagedMap.get(handle);
+      if (!entry || body.digest !== entry.digest) {
+        return respond({ error: "Invalid confirmation." }, 403);
+      }
+      let inserted = 0;
+      for (const row of entry.rows) {
+        if (!identities.some((item) => item.studentId === row.studentId)) {
+          identities.push({ studentId: row.studentId, name: row.name });
+          memberships.push({ termId, studentId: row.studentId });
+          inserted += 1;
+        }
+        if (row.profile) profiles[row.studentId] = row.profile;
+      }
+      revision += 1;
+      entry.status = "applied";
+      entry.receipt = {
+        status: "applied",
+        revision,
+        insertedIdentities: inserted,
+        insertedMemberships: inserted,
+        historicalReceipt: true,
+      };
+      return respond({
+        sessionKey,
+        result: {
+          status: "applied",
+          handle,
+          receipt: entry.receipt,
+          confirmationAllowed: false,
+        },
+      });
+    }
+
+    if (action === "inspect_roster") {
+      const handle = String(body.handle);
+      const entry = stagedMap.get(handle);
+      if (!entry) return respond({ sessionKey, result: { status: "unknown" } });
+      return respond({
+        sessionKey,
+        result: {
+          status: entry.status,
+          handle: entry.handle,
+          digest: entry.digest,
+          rows: entry.rows,
+          newMemberships: entry.newMemberships,
+          confirmationAllowed: entry.status === "review",
+        },
+      });
+    }
+
+    return respond({ error: "Unsupported mock action." }, 400);
+  });
+
+  await page.goto("/admin/ui-kit?rosterHarness=1&transport=http");
+  const section = page.locator('section[aria-label="Student roster"]');
+  const grid = page.getByRole("grid", { name: "Student roster" });
+  await expect(section).toHaveAttribute("data-revision", "1");
+
+  const nameCell = grid.locator('[data-row="saved-23-1-90001"] [data-column="name"]');
+  await nameCell.dblclick();
+  await grid.getByRole("textbox").fill("Mira Local");
+  await page.keyboard.press("Enter");
+  await expect(nameCell).toHaveText("Mira Local");
+
+  // Simulate another operator updating the saved roster concurrently.
+  revision = 2;
+  profiles["23-1-90001"] = { name: "Mira Server", program: "BSEd", year: "2", archived: false };
+
+  await section.getByRole("button", { name: "Review and save (1)", exact: true }).click();
+  await expect(section.getByRole("alert")).toContainText(
+    "Open More actions and choose Refresh list, then compare your changes.",
+  );
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  await section.getByRole("button", { name: "Refresh list", exact: true }).click();
+  await expect(section).toHaveAttribute("data-revision", "2");
+  await section.getByRole("button", { name: "Compare with latest list", exact: true }).click();
+  const compareDialog = page.getByRole("dialog", { name: "Compare changes" });
+  await expect(compareDialog).toContainText("Latest · Mira Server");
+  await expect(compareDialog).toContainText("Mine · Mira Local");
+  await compareDialog.getByRole("button", { name: "Keep mine", exact: true }).click();
+
+  // Fail the post-apply reload once so refreshRequired blocks CSV downloads until retried.
+  failNextReload = true;
+  await section.getByRole("button", { name: "Review and save (1)", exact: true }).click();
+  await saveReviewed(page);
+  await expect(section.getByRole("alert")).toContainText(
+    "Your changes were saved, but the list could not refresh.",
+  );
+  await expect(section).toContainText("Refresh the list before downloading.");
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  await expect(
+    section.getByRole("button", { name: "Download saved CSV", exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await section.getByRole("button", { name: "Retry refresh", exact: true }).click();
+  await expect(section).toHaveAttribute("data-revision", "3");
+  await expect(section.getByRole("button", { name: "Retry refresh", exact: true })).toHaveCount(0);
+  await section
+    .locator('[aria-label="Saved changes"]')
+    .getByRole("button", { name: "Done" })
+    .click();
+
+  // Add a local draft while another session has a pending review, then check unverified CSVs + banner.
+  await grid.locator("[data-row=insertion] [data-column=studentId]").click();
+  await pasteGrid(
+    page,
+    "Student ID\tName\tProgram\tYear\n23-1-90099\tLocal Draft Student\tBEEd\t1",
+  );
+  exposeOtherPending = true;
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  await section.getByRole("button", { name: "Refresh list", exact: true }).click();
+  await expect(section.locator('[aria-label="Unfinished save"]')).toBeVisible();
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  const [unverifiedSnapshot] = await Promise.all([
+    page.waitForEvent("download"),
+    section.getByRole("button", { name: "Download unverified snapshot CSV", exact: true }).click(),
+  ]);
+  expect(unverifiedSnapshot.suggestedFilename()).toBe(
+    "student-roster-unverified-snapshot-active.csv",
+  );
+
+  await section.getByRole("button", { name: "More actions", exact: true }).click();
+  const [unverifiedDraft] = await Promise.all([
+    page.waitForEvent("download"),
+    section.getByRole("button", { name: "Download unverified draft CSV", exact: true }).click(),
+  ]);
+  expect(unverifiedDraft.suggestedFilename()).toBe("student-roster-unverified-draft-active.csv");
+
+  await section.getByRole("button", { name: "Check save result", exact: true }).click();
+  await expect(section.locator('[aria-label="Unfinished save"]')).toContainText(
+    "You have a separate draft in this tab. It will stay here while you check this save.",
+  );
 });
 if (process.env.ROSTER_MEASURE === "1") {
   test("measures 5000 sample students", async ({ page }) => {

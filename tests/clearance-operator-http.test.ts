@@ -1,6 +1,15 @@
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import {
+  DELETE as deskDelete,
+  GET as deskGet,
+  HEAD as deskHead,
+  OPTIONS as deskOptions,
+  PATCH as deskPatch,
+  POST as deskPost,
+  PUT as deskPut,
+} from "../app/api/admin/clearance/desk/route";
+import {
   DELETE as setupDelete,
   GET as setupGet,
   HEAD as setupHead,
@@ -248,4 +257,94 @@ it("does not release private result after session change", async () => {
     open: async () => services,
   });
   expect(response.status).toBe(401);
+});
+
+it("rejects GET/HEAD/PUT/PATCH/DELETE/OPTIONS with 405 and returns privacy headers on 503 for the desk route", async () => {
+  for (const [method, handler] of [
+    ["GET", deskGet],
+    ["HEAD", deskHead],
+    ["PUT", deskPut],
+    ["PATCH", deskPatch],
+    ["DELETE", deskDelete],
+    ["OPTIONS", deskOptions],
+  ] as const) {
+    const response = await handler();
+    expect(response.status, method).toBe(405);
+    expectOperatorHeaders(response);
+    expect(await response.json()).toEqual({ error: "Method not allowed." });
+  }
+
+  vi.stubEnv("CLEARANCE_RELEASE_ENABLED", "");
+  const unavailablePost = await deskPost(request({ action: "bootstrap" }));
+  expect(unavailablePost.status).toBe(503);
+  expectOperatorHeaders(unavailablePost);
+  expect(await unavailablePost.json()).toEqual({ error: "Clearance is unavailable." });
+});
+
+it("rebuilds and closes replaced operator and officer runtime pools when scope or credentials change", async () => {
+  vi.resetModules();
+  const operatorClosed: string[] = [];
+  const officerClosed: string[] = [];
+  vi.doMock("../src/server/clearance/operator-runtime", () => ({
+    createOperatorClearanceRuntime: vi.fn((config: { connectionString: string }) => ({
+      handle: vi.fn(),
+      close: vi.fn(async () => {
+        operatorClosed.push(config.connectionString);
+      }),
+    })),
+  }));
+  vi.doMock("../src/server/clearance/runtime", () => ({
+    createOfficerClearanceRuntime: vi.fn((config: { connectionString: string }) => ({
+      handle: vi.fn(),
+      print: vi.fn(),
+      hasAccess: vi.fn(async () => false),
+      close: vi.fn(async () => {
+        officerClosed.push(config.connectionString);
+      }),
+    })),
+  }));
+
+  try {
+    const installed = await import("../src/server/clearance/installed-runtime");
+    const setupScopeA = { termId: "term-a", templateId: "tpl", termLabel: "Term A" };
+    const releaseScopeA = {
+      termId: "term-a",
+      templateId: "tpl",
+      templateLabel: "Template",
+      templateRevision: 1,
+      termLabel: "Term A",
+    };
+
+    vi.stubEnv("CLEARANCE_SETUP_ENABLED", "true");
+    vi.stubEnv("CLEARANCE_SETUP_SCOPE", JSON.stringify(setupScopeA));
+    vi.stubEnv("CLEARANCE_OPERATOR_DATABASE_URL", "postgres://op-a");
+    vi.stubEnv("CLEARANCE_RELEASE_ENABLED", "true");
+    vi.stubEnv("CLEARANCE_RELEASE_SCOPE", JSON.stringify(releaseScopeA));
+    vi.stubEnv("CLEARANCE_OFFICER_DATABASE_URL", "postgres://off-a");
+
+    const op1 = installed.operatorRuntime();
+    const off1 = installed.officerRuntime();
+    expect(installed.operatorRuntime()).toBe(op1);
+    expect(installed.officerRuntime()).toBe(off1);
+
+    vi.stubEnv("CLEARANCE_OPERATOR_DATABASE_URL", "postgres://op-b");
+    vi.stubEnv("CLEARANCE_OFFICER_DATABASE_URL", "postgres://off-b");
+    const op2 = installed.operatorRuntime();
+    const off2 = installed.officerRuntime();
+    expect(op2).not.toBe(op1);
+    expect(off2).not.toBe(off1);
+
+    vi.stubEnv("CLEARANCE_SETUP_ENABLED", "");
+    vi.stubEnv("CLEARANCE_RELEASE_ENABLED", "");
+    expect(installed.operatorRuntime()).toBeNull();
+    expect(installed.officerRuntime()).toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(operatorClosed).toEqual(["postgres://op-a", "postgres://op-b"]);
+    expect(officerClosed).toEqual(["postgres://off-a", "postgres://off-b"]);
+  } finally {
+    vi.doUnmock("../src/server/clearance/operator-runtime");
+    vi.doUnmock("../src/server/clearance/runtime");
+    vi.resetModules();
+  }
 });

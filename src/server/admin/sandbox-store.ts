@@ -315,7 +315,7 @@ function sandboxMedia(state: SandboxState, termId?: string): string[] {
 }
 
 export function sandboxHasEvent(eventId: string): boolean {
-  return getState().events.some((event) => event.id === eventId);
+  return getState().events.some((event) => event.id === eventId && event.published !== false);
 }
 
 export function sandboxFixtureRowDeleted(

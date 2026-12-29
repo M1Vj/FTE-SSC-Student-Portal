@@ -104,9 +104,15 @@ export function MeetingScheduleDialog({
   const [editedAfterResult, setEditedAfterResult] = useState(false);
   const firstError = useRef<string | null>(null);
   const handledMeetingId = useRef<string | null>(null);
-  const [initialCreationKey] = useState(() => crypto.randomUUID());
+  const [initialCreationKey, setInitialCreationKey] = useState(() => crypto.randomUUID());
   const attempt = useCreationAttempt("meeting", open);
-  const creationKey = attempt.restored?.key ?? initialCreationKey;
+  const [resolvedKey, setResolvedKey] = useState<string | null>(null);
+  const restored =
+    attempt.restored && attempt.restored.key !== resolvedKey ? attempt.restored : null;
+  const reviewedTermId = restored?.termId || expectedTermId;
+  const earlierTerm = restored?.termId && expectedTermId && restored.termId !== expectedTermId;
+  const creationBlocked = !attempt.ready || Boolean(earlierTerm);
+  const creationKey = restored?.key ?? initialCreationKey;
   useEffect(() => {
     if (state && (state.ok || (state.ok === false && state.error.mutationApplied)))
       attempt.resolve(creationKey);
@@ -177,7 +183,10 @@ export function MeetingScheduleDialog({
   }
 
   function validate(event: FormEvent<HTMLFormElement>) {
-    attempt.remember({ termId: expectedTermId ?? "", key: creationKey });
+    if (creationBlocked) {
+      event.preventDefault();
+      return;
+    }
     const next: Partial<Record<ScheduleField, string>> = {};
     if (!values.title.trim()) next.title = "Title is required";
     const dateError = validateMeetingCreationDate(values.date, today, mode);
@@ -192,7 +201,10 @@ export function MeetingScheduleDialog({
     setErrors(next);
     firstError.current = null;
     if (Object.keys(next).length > 0) event.preventDefault();
-    else setEditedAfterResult(false);
+    else {
+      attempt.remember({ termId: reviewedTermId ?? "", key: creationKey });
+      setEditedAfterResult(false);
+    }
   }
 
   const weekendWarning = Boolean(values.date) && !isWeekday(values.date);
@@ -298,6 +310,7 @@ export function MeetingScheduleDialog({
                 type="submit"
                 form="meeting-form"
                 variant="primary"
+                disabled={creationBlocked}
                 loading={pending}
                 icon={<MeetingIcon name="plus" />}
               >
@@ -318,6 +331,27 @@ export function MeetingScheduleDialog({
           aria-busy={pending}
           className="meetings-form meetings-schedule-form"
         >
+          {restored && earlierTerm ? (
+            <div role="status">
+              <p>
+                An unconfirmed meeting draft belongs to an earlier term ({restored.termId}). Check
+                that term’s meetings first. This form won’t add the meeting to the current term
+                unless you start a new entry.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  attempt.resolve(restored.key);
+                  setResolvedKey(restored.key);
+                  setInitialCreationKey(crypto.randomUUID());
+                }}
+              >
+                Start a new meeting in the current term
+              </Button>
+            </div>
+          ) : null}
           {recordingPast ? (
             <p className="meetings-form-intro">
               Record a meeting from the current academic term. Dates use Asia/Manila time; today’s
@@ -394,7 +428,7 @@ export function MeetingScheduleDialog({
               error={errors.endTime ?? serverErrors?.timeLabel}
             />
           </div>
-          <input type="hidden" name="expectedTermId" value={expectedTermId ?? ""} />
+          <input type="hidden" name="expectedTermId" value={reviewedTermId ?? ""} />
           <input type="hidden" name="creationKey" value={creationKey} />
           <input type="hidden" name="title" value={values.title} />
           <input type="hidden" name="date" value={values.date} />

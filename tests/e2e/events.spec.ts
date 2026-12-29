@@ -328,3 +328,70 @@ test("event article opens with visible content and factual details", async ({ pa
   await expect(article.locator(".event-article-heading")).toHaveCSS("animation-name", "none");
   await expect(article.locator(".event-article-heading")).toHaveCSS("transform", "none");
 });
+
+test("direct /publication/[term]/events/[slug] deep links enforce term boundaries and availability status", async ({
+  page,
+  request,
+}) => {
+  const historicalTerm = "ay-2025-2026-second-semester";
+  const direct = await page.goto(
+    `/publication/${historicalTerm}/events/practice-teaching-reflections`,
+  );
+  expect(direct?.status()).toBe(200);
+  const article = page.locator('[data-event-article="practice-teaching-reflections"]');
+  await expect(article).toHaveAttribute("data-term", historicalTerm);
+  await expect(article.getByRole("heading", { level: 1 })).toHaveText(
+    "Practice Teaching Reflections",
+  );
+  await expect(article.locator(".event-article-facts")).toContainText(/Second Semester/i);
+  await expect(article.locator(".event-article-facts")).toContainText("2025");
+  await expect(page.locator("header.public-site-header .term-selector-trigger")).toContainText(
+    /Second Semester/i,
+  );
+  await article
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Events", exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/events\\?term=${historicalTerm}$`));
+  await expect(page.locator("[data-event-index]")).toContainText("Practice Teaching Reflections");
+
+  const conflicting = await page.goto(
+    `/publication/${historicalTerm}/events/practice-teaching-reflections?term=${term}`,
+  );
+  expect(conflicting?.status()).toBe(200);
+  await expect(
+    page.locator('[data-event-article="practice-teaching-reflections"]'),
+  ).toHaveAttribute("data-term", historicalTerm);
+
+  await page.goto(`/publication/${historicalTerm}/events/future-teachers-learning-day`);
+  await expect(
+    page.getByText("This event is not published for the selected semester."),
+  ).toBeVisible();
+  await expect(page.locator(".event-article-body")).toHaveCount(0);
+
+  const fallback = await page.goto("/publication/__multiple/events/future-teachers-learning-day");
+  expect(fallback?.status()).toBe(200);
+  await expect(page.locator(".public-term-status[role='status']")).toBeVisible();
+  await expect(page.locator('[data-event-article="future-teachers-learning-day"]')).toHaveAttribute(
+    "data-term",
+    term,
+  );
+
+  expect(
+    (
+      await request.get("/publication/not-a-published-term/events/practice-teaching-reflections")
+    ).status(),
+  ).toBe(404);
+  expect((await request.get(`/publication/${historicalTerm}/events/not-an-event`)).status()).toBe(
+    404,
+  );
+
+  const available = await request.get("/api/events/practice-teaching-reflections/availability");
+  expect(available.status()).toBe(204);
+  expect(available.headers()["cache-control"]).toBe("no-store");
+  expect(await available.text()).toBe("");
+
+  const absent = await request.get("/api/events/not-an-event/availability");
+  expect(absent.status()).toBe(404);
+  expect(await absent.text()).toBe("");
+});

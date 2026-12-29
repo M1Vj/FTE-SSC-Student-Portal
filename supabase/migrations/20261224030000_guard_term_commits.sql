@@ -40,6 +40,15 @@ $$;
 create trigger expenses_guard_current_term_publish before update of status on public.expenses
   for each row when (old.status = 'Approved' and new.status = 'Published')
   execute function public.guard_current_term_create();
+create trigger official_records_guard_current_term_publish before update of status on public.official_records
+  for each row when (old.status in ('Draft', 'Needs review') and new.status = 'Published')
+  execute function public.guard_current_term_create();
+create trigger finance_documents_guard_current_term_publish before update of status on public.finance_documents
+  for each row when (old.status = 'Draft' and new.status = 'Published')
+  execute function public.guard_current_term_create();
+create trigger attachments_guard_current_term_publish before update of is_public on public.council_document_attachments
+  for each row when (old.is_public = false and new.is_public = true)
+  execute function public.guard_current_term_create();
 create trigger finance_documents_guard_current_term_upload before insert on public.finance_documents
   for each row when (new.upload_bytes is not null)
   execute function public.guard_current_term_create();
