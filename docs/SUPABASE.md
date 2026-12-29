@@ -7,9 +7,8 @@ Use this guide for local Supabase development. Use the [deployment runbook](DEPL
 - Supabase CLI installed (`supabase --version`).
 - Docker running (required by `supabase start`).
 - Keep credentials in local or hosted secret configuration. Track placeholders only.
-- Expense import mapping: `src/domain/fixture.ts` expenses use status
-  `'Approved'`; normalize to `'Published'` on import/seed — the RLS policy
-  `public_read_published_expenses` only exposes `'Published'` rows.
+- Preserve expense visibility on import. Approved expenses count internally and remain private. Publishing is a separate decision. Never convert Approved rows to Published just to populate the public view.
+- Confirm the target is a disposable local stack before reset. It destroys local data. Keep status output private.
 
 ## Commands (run from repo root)
 

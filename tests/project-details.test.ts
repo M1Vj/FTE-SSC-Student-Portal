@@ -9,7 +9,6 @@ import {
   formatPercent,
   formatCurrentStatus,
   projectDocumentPreviewRecord,
-  projectPhotoSrc,
 } from "@/components/public/project-details";
 
 const baseProject = {
@@ -262,22 +261,22 @@ describe("project detail status presentation", () => {
     expect(formatCurrentStatus("Ongoing · 66% · Update 30 Oct 2026")).toBe("Ongoing · 66%");
   });
 
-  it("removes dates from planning review notes without leaving punctuation residue", () => {
+  it("keeps dates attached to scheduled reviews and committee decisions", () => {
     expect(
       formatCurrentStatus("Proposed · planning spend recorded · Review scheduled 12 Sep 2026"),
-    ).toBe("Proposed · planning spend recorded · Review scheduled");
+    ).toBe("Proposed · planning spend recorded · Review scheduled 12 Sep 2026");
     expect(formatCurrentStatus("Proposed · review scheduled 29 Jul 2026")).toBe(
-      "Proposed · review scheduled",
+      "Proposed · review scheduled 29 Jul 2026",
     );
     expect(
       formatCurrentStatus("Proposed · planning spend recorded · Committee review 16 May 2026"),
-    ).toBe("Proposed · planning spend recorded · Committee review");
+    ).toBe("Proposed · planning spend recorded · Committee review 16 May 2026");
   });
 
   it.each([
     ["Completed · 100% · Reported 31 Jul 2026", "Completed · 100%"],
     ["Ongoing · 68% · Update 31 Jul 2026", "Ongoing · 68%"],
-    ["Proposed · review scheduled 29 Jul 2026", "Proposed · review scheduled"],
+    ["Updated on 2026-07-29", "Status details are not published."],
   ])("removes date-bearing status fragments from %s", (input, expected) => {
     expect(formatCurrentStatus(input)).toBe(expected);
   });
@@ -303,25 +302,26 @@ describe("project detail status presentation", () => {
 });
 
 describe("project detail photo assets", () => {
-  it("uses the explicit source when a publication supplies one", () => {
-    expect(
-      projectPhotoSrc("future-project", 0, {
-        label: "Field visit",
-        src: "/images/projects/future-project-field.jpg",
+  it("uses only supplied sources and leaves bare captions as references", () => {
+    const markup = renderToStaticMarkup(
+      createElement(ProjectDetails, {
+        project: {
+          ...baseProject,
+          slug: "project-basa",
+          details: {
+            ...baseProject.details,
+            photos: [
+              { label: "Field visit", src: "/images/projects/future-project-field.jpg" },
+              "Unbound caption",
+            ],
+          },
+        },
       }),
-    ).toBe("/images/projects/future-project-field.jpg");
-  });
-
-  it("resolves numbered assets by photo index for projects with a photo set", () => {
-    expect(projectPhotoSrc("project-basa", 0)).toBe("/images/projects/project-basa-1.jpg");
-    expect(projectPhotoSrc("project-basa", 5)).toBe("/images/projects/project-basa-6.jpg");
-  });
-
-  it("falls back to a project's cover for cover-only and unknown projects", () => {
-    expect(projectPhotoSrc("community-reading-caravan", 0)).toBe(
-      "/images/projects/community-reading-caravan-cover.jpg",
     );
-    expect(projectPhotoSrc("future-project", 2)).toBe("/images/projects/future-project-cover.jpg");
+    expect(markup).toContain("future-project-field.jpg");
+    expect(markup).toContain("Unbound caption · Photo reference only");
+    expect(markup).not.toContain("project-basa-2.jpg");
+    expect(markup).not.toContain("project-basa-cover.jpg");
   });
 });
 

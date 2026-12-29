@@ -14,7 +14,17 @@ for (const width of [320, 390, 767, 1440]) {
       await page.goto("/projects");
       const fallback = page.locator(".public-navigation-fallback");
       await expect(fallback).toBeVisible();
-      await expect(fallback.locator(".public-nav a")).toHaveCount(4);
+      const nav = fallback.locator(".public-nav");
+      await expect(nav.locator("a:not([data-public-service])")).toHaveCount(4);
+      await expect(nav.getByRole("link", { name: "Payment", exact: true })).toHaveAttribute(
+        "href",
+        "/pay",
+      );
+      await expect(nav.getByRole("link", { name: "Attendance", exact: true })).toHaveAttribute(
+        "href",
+        "/attendance",
+      );
+      await expect(nav.locator("a")).toHaveCount(6);
       await expect(fallback.locator('.public-access-link:visible[href="/access"]')).toHaveCount(1);
       const adminLink = fallback.getByRole("link", { name: "Admin login" });
       await expect(adminLink).toBeVisible();

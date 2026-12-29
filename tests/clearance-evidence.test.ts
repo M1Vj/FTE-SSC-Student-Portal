@@ -55,6 +55,7 @@ function paymentSource(): ClearancePaymentSnapshot {
 const event: AttendanceEventInput = {
   title: "Synthetic event",
   date: "2026-01-01",
+  excuseDeadline: "2026-01-01T23:59:59Z",
   venue: "Demo",
   description: "",
   status: "closed",
@@ -169,6 +170,11 @@ describe("trusted payment evidence", () => {
 });
 
 describe("existing attendance report evidence", () => {
+  it("keeps a missed session provisional while students can still submit excuses", () => {
+    const source = attendanceSource();
+    source.report = finesReport(event, [], [], 0, Date.parse(event.excuseDeadline!));
+    expect(attendanceClearanceEvidence(scope, attendance, source).final).toBe(false);
+  });
   it("accepts actual final report only for the reviewed required roster", () => {
     const source = attendanceSource();
     expect(attendanceClearanceEvidence(scope, attendance, source)).toMatchObject({

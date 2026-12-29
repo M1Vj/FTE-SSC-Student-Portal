@@ -9,11 +9,12 @@ import { adminReader } from "@/server/admin/reader";
 import { getDataMode } from "@/server/admin/data-mode";
 import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
+import { requireAdminSection } from "@/server/admin/permissions";
 import { fail, type AdminResult } from "@/server/admin/result";
 import type { SiteSettings } from "@/domain/site-settings";
 import { validHomepageSectionOrder } from "@/components/admin/settings/settings-helpers";
 
-const editableFields = [
+const publicTextFields = [
   "boardTitle",
   "tagline",
   "footerQuote",
@@ -37,6 +38,10 @@ const editableFields = [
   "eventsSubtitle",
   "footerOrganization",
   "footerAddress",
+] as const;
+
+const editableFields = [
+  ...publicTextFields,
   "showAnnouncements",
   "showEvents",
   "showPayments",
@@ -110,6 +115,14 @@ function validationFieldErrors(messages: readonly string[]): Record<string, stri
   return errors;
 }
 
+export async function readSiteSettingsForReviewAction(): Promise<SiteSettings | null> {
+  const access = await requireAdminSection("settings");
+  if (getDataMode() === "unavailable") return null;
+  const settings = await adminReader.for(access).getSiteSettings();
+  // A failed live read can return static defaults. Never reconcile against those.
+  return settings.version?.trim() ? settings : null;
+}
+
 export async function saveSiteSettingsAction(
   _previous: AdminResult<SiteSettings> | null,
   formData: FormData,
@@ -119,7 +132,8 @@ export async function saveSiteSettingsAction(
   const guarded = await guardMutation("site-settings");
   if (!guarded.ok) return guarded;
 
-  if (getDataMode() === "unavailable") {
+  const mode = getDataMode();
+  if (mode === "unavailable") {
     return fail("upstream_error", "Settings could not be saved. Please try again later.");
   }
 
@@ -162,6 +176,9 @@ export async function saveSiteSettingsAction(
   }
 
   const current = await adminReader.getSiteSettings();
+  if (mode === "live" && !current.version?.trim()) {
+    return fail("upstream_error", "Could not verify the saved settings. Reload before saving.");
+  }
   const resetting = submitted.fields.resetAll === "true";
   let attendancePrivacyNotice: unknown = current.attendancePrivacyNotice;
   if (!resetting && submitted.fields.attendancePrivacyNotice !== undefined) {
@@ -195,40 +212,18 @@ export async function saveSiteSettingsAction(
       });
     }
   }
-  // A compare-and-swap stamp is mandatory once a row exists. A blank stamp from
-  // a reader that found no persisted row is the first write, which the store
-  // creates with its upsert branch.
+  // Preserve the rendered compare-and-swap stamp, even after a new read.
   if (current.version?.trim() && !submitted.fields.version?.trim()) {
     return fail("invalid_input", "This item changed. Reload and review before saving.", {
       version: "This item changed. Reload and review before saving.",
     });
   }
-  // Reset is authoritative: the stored values win, so a tampered form cannot
-  // smuggle edits through the reset path.
-  const baseline = resetting ? DEFAULT_SITE_SETTINGS : current;
+  // Keep unlisted fields (including term, CTAs and featured items) from storage.
+  const source = resetting ? DEFAULT_SITE_SETTINGS : submitted.fields;
   const candidate = {
-    ...baseline,
-    ...(resetting
-      ? {}
-      : Object.fromEntries(
-          editableFields
-            .filter(
-              (field) =>
-                ![
-                  "showAnnouncements",
-                  "showEvents",
-                  "showPayments",
-                  "showAttendance",
-                  "sections",
-                  "resetAll",
-                  "version",
-                  "optionLists",
-                  "attendancePrivacyNotice",
-                  "studentDetailPlaceholders",
-                ].includes(field),
-            )
-            .map((field) => [field, submitted.fields[field]]),
-        )),
+    ...current,
+    ...Object.fromEntries(publicTextFields.map((field) => [field, source[field]])),
+    amountMasking: source.amountMasking,
     showAnnouncements: resetting
       ? DEFAULT_SITE_SETTINGS.showAnnouncements
       : submitted.fields.showAnnouncements === "true",

@@ -75,7 +75,6 @@ function ProjectGalleryCard({ project, term, featured }: GalleryCardProps) {
   const image = (
     <ProjectImage
       key={project.slug}
-      slug={project.slug}
       title={title}
       fill
       priority={featured}

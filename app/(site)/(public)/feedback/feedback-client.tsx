@@ -1,9 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+
+// The shell owns the one form. Only its fixed, non-personal status copy
+// belongs on this page, including when we return after the toast is gone.
+function subscribeToStatus(update: () => void) {
+  window.addEventListener("feedback-status-change", update);
+  return () => window.removeEventListener("feedback-status-change", update);
+}
+
+function readStatus() {
+  return document.getElementById("feedbackStatus")?.textContent ?? "";
+}
 
 export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
   const [fabMissing, setFabMissing] = useState(false);
+  const status = useSyncExternalStore(subscribeToStatus, readStatus, () => "");
 
   const openDialog = (event: React.MouseEvent<HTMLButtonElement>) => {
     const trigger = document.getElementById("feedback");
@@ -26,20 +38,33 @@ export function FeedbackDialogTrigger({ termQuery }: { termQuery: string }) {
         data-testid="feedback-page-open-dialog"
         aria-haspopup="dialog"
         aria-controls="public-feedback-dialog"
+        aria-describedby={status ? "feedback-page-status" : undefined}
         onClick={openDialog}
       >
         Share feedback <span aria-hidden="true">↗</span>
       </button>
+      {status && (
+        <p className="public-information-note" id="feedback-page-status">
+          {status}
+        </p>
+      )}
       {fabMissing ? (
         <p
           className="public-information-note"
           data-testid="feedback-fab-missing-note"
           role="status"
         >
-          The feedback dialog is unavailable right now. You can still reach the council through the
-          plain <a href={`/contact${termQuery}`}>contact page</a>.
+          The form is unavailable right now. Visit the{" "}
+          <a href={`/contact${termQuery}`}>contact page</a> for other ways to reach the council.
         </p>
-      ) : null}
+      ) : (
+        <p className="public-information-note">
+          Prefer another way to reach the council?{" "}
+          <a data-feedback-contact="" href={`/contact${termQuery}`}>
+            Contact
+          </a>
+        </p>
+      )}
     </>
   );
 }

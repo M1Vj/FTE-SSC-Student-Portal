@@ -13,6 +13,8 @@
   min-width: 0;
 }
 .event-gallery-thumb {
+  color: inherit;
+  font: inherit;
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
@@ -34,10 +36,20 @@
   padding-block: 8px;
   overflow-wrap: anywhere;
 }
-.event-gallery-thumb:focus-visible,
-.event-lightbox-controls button:focus-visible {
+.event-gallery-thumb:focus-visible {
   outline: 2px solid var(--event-ink);
   outline-offset: 4px;
+}
+.event-lightbox :is(button, figure):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.event-lightbox-error {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px 12px;
+  text-align: center;
 }
 .event-lightbox-content {
   display: grid;
@@ -73,7 +85,7 @@
   font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid var(--event-line);
+  border: 1px solid var(--ds-layer-line);
   border-radius: var(--control-radius, 12px);
   cursor: pointer;
 }
@@ -83,6 +95,21 @@
   height: auto;
   max-height: 60dvh;
   object-fit: contain;
+}
+@media (max-width: 420px) {
+  .event-lightbox-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .event-lightbox-controls span {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+  }
+  .event-lightbox-controls button {
+    padding-inline: 4px;
+    font-size: 14px;
+  }
 }
 @media (min-width: 600px) {
   .event-gallery-grid {

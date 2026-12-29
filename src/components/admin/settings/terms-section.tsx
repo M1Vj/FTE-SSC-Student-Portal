@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   Button,
   Card,
@@ -32,7 +32,17 @@ import {
   useToast,
   useUnsavedChangesGuard,
 } from "@/components/admin/ui";
-import { TERM_SEMESTERS, termLabel, type AdminTerm } from "@/domain/terms";
+import { readTermsForReviewAction } from "./read-terms-for-review";
+import { currentReviewVersion, olderVersion, useReviewVersion } from "./review-version";
+import {
+  TERM_SEMESTERS,
+  isConsecutiveAcademicYear,
+  isIsoDate,
+  termId,
+  termLabel,
+  type AdminTerm,
+  type TermSemester,
+} from "@/domain/terms";
 import type { AuditEntry } from "@/server/admin/store";
 import type { AdminResult } from "@/server/admin/result";
 import { loadEntityHistoryPageAction } from "@/server/admin/actions/history";
@@ -264,6 +274,55 @@ export function TermCorrectionChanges({ before, after }: { before: Draft; after:
     </ul>
   );
 }
+type Unmatched = {
+  kind: "missing" | "collision";
+  rows: readonly AdminTerm[];
+  floor: string | undefined;
+};
+type Recovery =
+  "required" | "conflict" | "loading" | "failed" | { term: AdminTerm | null } | Unmatched;
+
+function consistentVersion(row: AdminTerm, previous?: AdminTerm) {
+  if (!row.updatedAt || !Number.isFinite(Date.parse(row.updatedAt))) return false;
+  if (!previous?.updatedAt) return true;
+  if (row.updatedAt !== previous.updatedAt) return !olderVersion(row.updatedAt, previous.updatedAt);
+  return (
+    correctionFields.every(({ key }) => previous[key] === row[key]) &&
+    termStatus(previous) === termStatus(row) &&
+    previous.isCurrent === row.isCurrent &&
+    previous.openingCents === row.openingCents
+  );
+}
+
+// Only a coherent list can establish that the original term is absent.
+function consistentTerms(rows: readonly AdminTerm[], known: readonly AdminTerm[]) {
+  const byId = new Map(known.map((term) => [term.id, term]));
+  const ids = new Set<string>();
+  const slots = new Set<string>();
+  for (const row of rows) {
+    const slot = termId(row.academicYear, row.semester);
+    if (
+      !row.id?.trim() ||
+      ids.has(row.id) ||
+      slots.has(slot) ||
+      !TERM_SEMESTERS.includes(row.semester) ||
+      !isConsecutiveAcademicYear(row.academicYear) ||
+      !isIsoDate(row.startsOn) ||
+      !isIsoDate(row.endsOn) ||
+      row.startsOn > row.endsOn ||
+      !consistentVersion(row, byId.get(row.id))
+    )
+      return false;
+    ids.add(row.id);
+    slots.add(slot);
+  }
+  return true;
+}
+
+function matchesDraft(term: AdminTerm, draft: Draft) {
+  return correctionFields.every(({ key }) => term[key] === draft[key].trim());
+}
+
 const subscribe = () => () => {};
 function TermAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -300,21 +359,186 @@ export function TermsSection({
   const [pickedId, setPickedId] = useState(
     () => initial.find((term) => term.isCurrent)?.id ?? initial[0]?.id,
   );
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [verified, setVerified] = useState<AdminTerm | null>(null);
+  // Use the guarded list immediately on local dismissal, even while the page
+  // still includes a term that has since been removed.
+  const [reviewedList, setReviewedList] = useState<{
+    pageVersion: string;
+    rows: readonly AdminTerm[];
+  } | null>(null);
+  const pageVersion = JSON.stringify(initial.map(({ id, updatedAt }) => [id, updatedAt]));
+  const page = reviewedList?.pageVersion === pageVersion ? reviewedList.rows : initial;
+  // Keep the reviewed CAS stamp while the page refresh catches up.
+  const pageTerm = page.find((term) => term.id === verified?.id);
+  const terms =
+    verified?.updatedAt &&
+    pageTerm?.updatedAt &&
+    olderVersion(pageTerm.updatedAt, verified.updatedAt)
+      ? page.map((term) => (term.id === verified.id ? verified : term))
+      : page;
   const picked =
-    initial.find((term) => term.id === pickedId) ??
-    initial.find((term) => term.isCurrent) ??
-    initial[0];
+    recovery || unavailable
+      ? undefined
+      : (terms.find((term) => term.id === pickedId) ??
+        terms.find((term) => term.isCurrent) ??
+        terms[0]);
   const [operation, setOperation] = useState<TermOperation>("create");
   const [draft, setDraft] = useState<Draft>(blank);
   const [baseline, setBaseline] = useState<Draft>(blank);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
+  const [paused, setPaused] = useState(false);
+  const saving = useRef(false);
+  const reading = useRef(false);
+  const recoveryPanel = useRef<HTMLDivElement>(null);
+  const subject =
+    selected?.id ??
+    (pending || recovery ? termId(draft.academicYear.trim(), draft.semester as TermSemester) : "");
+  const incoming = terms.find((term) => term.id === subject);
+  const floor = useReviewVersion(subject, selected?.updatedAt, incoming?.updatedAt);
+  const result = recovery && typeof recovery === "object" ? recovery : null;
+  const readback = result && "term" in result ? result : null;
+  const unmatched = result && "kind" in result ? result : null;
+  const saved = readback?.term;
+  const sameSlot = (term: AdminTerm) =>
+    term.semester === draft.semester && term.academicYear === draft.academicYear.trim();
+  // On creation the existing occupant may have a different, permanent ID.
+  const occupant = !selected && subject ? terms.find(sameSlot) : undefined;
+  const collision = unmatched?.kind === "collision" ? unmatched.rows.find(sameSlot) : undefined;
+  const occupantId = collision?.id ?? occupant?.id;
+  const occupantFloor = useReviewVersion(
+    occupantId ?? "",
+    occupant?.id === occupantId ? occupant?.updatedAt : undefined,
+    collision?.updatedAt,
+  );
+  // No row version can prove absence. Require another guarded read if
+  // a newer version arrived while this one was pending or under review.
+  const stale = unmatched
+    ? unmatched.floor !== floor ||
+      (!!collision && !currentReviewVersion(collision.updatedAt, occupantFloor)) ||
+      !consistentTerms(unmatched.rows, terms)
+    : !!readback &&
+      ((!!floor && !currentReviewVersion(saved?.updatedAt, floor)) ||
+        (!!saved && !consistentVersion(saved, incoming)));
+  const [confirmation, setConfirmation] = useState<Unmatched | null>(null);
+  const confirming = !!unmatched && confirmation === unmatched && !stale;
+  const keepReviewing = useRef<HTMLButtonElement>(null);
+  const discardLocal = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<"picker" | "discard" | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const addTerm = useRef<HTMLButtonElement>(null);
+  const retryList = useRef<HTMLButtonElement>(null);
+  const unchanged = !!saved && !!selected && saved.updatedAt === selected.updatedAt;
+  const canContinue = unchanged || (!selected && !saved);
+  const resume = useRef<HTMLButtonElement>(null);
+  const resumeEditing = useRef(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (returnFocus.current === "picker") {
+      returnFocus.current = null;
+      (
+        controls.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]') ??
+        addTerm.current ??
+        retryList.current
+      )?.focus();
+    } else if (paused) resume.current?.focus();
+    else if (confirming) keepReviewing.current?.focus();
+    else if (returnFocus.current === "discard" && discardLocal.current) {
+      returnFocus.current = null;
+      discardLocal.current.focus();
+    } else if (recovery && recovery !== "loading") recoveryPanel.current?.focus();
+    else if (resumeEditing.current) {
+      resumeEditing.current = false;
+      const form = submitButton.current?.form;
+      (form?.querySelector<HTMLElement>("input, textarea") ?? submitButton.current)?.focus();
+    }
+  }, [recovery, paused, stale, confirming]);
+
+  async function reloadTerms() {
+    if (reading.current) return;
+    reading.current = true;
+    setRecovery("loading");
+    try {
+      const rows = await readTermsForReviewAction();
+      const found = rows.find((term) => term.id === subject);
+      if (
+        !consistentTerms(rows, terms) ||
+        (found && selected && !consistentVersion(found, selected))
+      ) {
+        setRecovery("failed");
+      } else if (selected && !found) {
+        setRecovery({ kind: "missing", rows, floor });
+      } else if (!selected && (found ? !sameSlot(found) : rows.some(sameSlot))) {
+        // Editing can move a term without changing its ID. Never adopt a
+        // different identity as the result of this create.
+        setRecovery({ kind: "collision", rows, floor });
+      } else {
+        setRecovery({ term: found ?? null });
+      }
+    } catch (error) {
+      unstable_rethrow(error);
+      setRecovery("failed");
+    } finally {
+      reading.current = false;
+    }
+  }
+
+  function cancelDiscard() {
+    returnFocus.current = "discard";
+    setConfirmation(null);
+  }
+
+  function discardLocalDraft() {
+    if (!unmatched || !confirming || reading.current) return;
+    returnFocus.current = "picker";
+    saving.current = false;
+    const { rows } = unmatched;
+    setReviewedList({ pageVersion, rows });
+    if (!rows.some((term) => term.id === pickedId))
+      setPickedId(rows.find((term) => term.isCurrent)?.id ?? rows[0]?.id ?? "");
+    setVerified(null);
+    setSelected(null);
+    setDraft(blank);
+    setBaseline(blank);
+    setConfirmation(null);
+    setRecovery(null);
+    stack.reset();
+  }
+
+  function finishReview(keep: boolean) {
+    if (!readback || stale || (keep && !canContinue)) return;
+    setRecovery(null);
+    saving.current = false;
+    if (keep) {
+      resumeEditing.current = true;
+    } else {
+      if (saved) {
+        setVerified(saved);
+        setPickedId(saved.id);
+      }
+      stack.reset();
+      router.refresh();
+    }
+  }
+
+  const editing = operation === "create" || operation === "update";
+  const correction = operation === "update" && selected && termStatus(selected) !== "draft";
+  const review = stack.current?.id === "review";
   const dirty = stack.depth > 0 && JSON.stringify(draft) !== JSON.stringify(baseline);
-  useUnsavedChangesGuard(dirty);
+  useUnsavedChangesGuard(dirty || !!recovery);
   const status = termStatus;
   const close = () => {
     if (pending) return;
+    if (confirming) {
+      cancelDiscard();
+      return;
+    }
+    if (recovery) {
+      setPaused(true);
+      return;
+    }
     if (stack.current?.id === "discard") {
       stack.pop();
       return;
@@ -323,6 +547,7 @@ export function TermsSection({
     else stack.reset();
   };
   const open = (op: TermOperation, term: TermView | null = null) => {
+    if (recovery || saving.current) return;
     setSelected(term);
     setOperation(op);
     setError(null);
@@ -350,14 +575,26 @@ export function TermsSection({
     stack.reset({ id: op, title: titles[op], body: null });
   };
   const change = (key: keyof Draft, value: string) => {
+    if (recovery || saving.current) return;
     setDraft((d) => ({ ...d, [key]: value }));
+    if (fields[key] && !Object.entries(fields).some(([name, message]) => name !== key && message)) {
+      setError(null);
+    }
     setFields((f) => ({ ...f, [key]: "" }));
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // Portals keep React ancestry: isolate the term form from the Settings save form.
     event.stopPropagation();
-    if (pending) return;
+    if (pending || recovery || saving.current) return;
+    if (correction && !review) {
+      setError(null);
+      setFields({});
+      stack.push({ id: "review", title: "Review term correction", body: null });
+      return;
+    }
+    setError(null);
+    setFields({});
     const form = new FormData();
     if (selected) {
       form.set("id", selected.id);
@@ -372,29 +609,50 @@ export function TermsSection({
       (operation === "update" && selected && status(selected) !== "draft")
     )
       form.set("reason", draft.reason);
+    saving.current = true;
     startTransition(async () => {
+      let result: AdminResult<AdminTerm>;
       try {
-        const result = await action(operation, form);
-        if (!result.ok) {
-          setError(result.error.message);
-          setFields(result.error.fieldErrors ?? {});
-          return;
-        }
-        stack.reset();
-        setPickedId(result.data.id);
-        setError(null);
-        toast(result.mode === "sandbox" ? "Saved in test mode" : "Term saved");
-        router.refresh();
-      } catch {
-        setError("Term could not be saved. Your changes are still here. Try again.");
+        result = await action(operation, form);
+      } catch (error) {
+        unstable_rethrow(error);
+        setRecovery("required");
+        return;
       }
+      if (
+        !result.ok &&
+        (result.error.code === "upstream_error" ||
+          result.error.mutationApplied ||
+          result.error.code === "conflict")
+      ) {
+        setRecovery(selected && result.error.code === "conflict" ? "conflict" : "required");
+        return;
+      }
+      saving.current = false;
+      if (!result.ok) {
+        if (review && correctionFields.some(({ key }) => result.error.fieldErrors?.[key])) {
+          stack.pop();
+        }
+        setError(result.error.message);
+        setFields(result.error.fieldErrors ?? {});
+        return;
+      }
+      stack.reset();
+      setPickedId(result.data.id);
+      setError(null);
+      toast(result.mode === "sandbox" ? "Saved in test mode" : "Term saved");
+      router.refresh();
     });
   };
-  const editing = operation === "create" || operation === "update";
-  const correction = operation === "update" && selected && status(selected) !== "draft";
-  const review = stack.current?.id === "review";
   const discarding = stack.current?.id === "discard";
   const reasonNeeded = operation === "archive" || (correction && review);
+  const fieldErrors = Object.entries(fields).filter(
+    ([key, message]) =>
+      message &&
+      (key === "reason"
+        ? reasonNeeded
+        : editing && !review && correctionFields.some((field) => field.key === key)),
+  );
   const titles = {
     create: "Add term",
     update: "Save changes",
@@ -406,31 +664,119 @@ export function TermsSection({
   const view = stack.current
     ? {
         ...stack.current,
+        title: confirming ? "Discard this local term draft?" : stack.current.title,
         showBack: false,
         body: discarding ? (
           <p>Keep editing, or discard these unsaved term changes and close the form.</p>
         ) : (
-          <form id="term-management-form" onSubmit={submit} className="admin-settings-fields">
-            {error ? (
-              <>
-                <ErrorSummary errors={[{ id: "term-management-error", message: error }]} />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    router.refresh();
-                    setError(
-                      "Reloaded term list. Close this dialog and reopen the term to review its latest version.",
-                    );
-                  }}
-                >
-                  Reload term list
-                </Button>
-              </>
+          <form
+            id="term-management-form"
+            onSubmit={submit}
+            className="admin-settings-fields"
+            inert={pending}
+            aria-busy={pending}
+          >
+            {recovery ? (
+              <div
+                ref={recoveryPanel}
+                tabIndex={-1}
+                className="admin-settings-fields"
+                style={{ overflowWrap: "anywhere" }}
+              >
+                <p role="alert">
+                  {recovery === "conflict"
+                    ? "This term changed. Reload and review before saving."
+                    : "Could not confirm the save."}{" "}
+                  Copy any edits you need from this form before closing.
+                </p>
+                {unmatched && !stale ? (
+                  <>
+                    <p role="status">
+                      {unmatched.kind === "missing"
+                        ? "Could not read the original term. It is missing from the refreshed list and may have been moved to Trash."
+                        : "A different term uses this school year and semester or term ID. We could not confirm that your term was created."}
+                    </p>
+                    {confirming ? (
+                      <p>
+                        This discards only the local term draft. It cannot undo a save that may have
+                        completed. Your other Settings edits will stay here.
+                      </p>
+                    ) : (
+                      <div className="admin-settings-dialog-actions">
+                        <Button type="button" onClick={reloadTerms}>
+                          Reload term list
+                        </Button>
+                        <Button
+                          type="button"
+                          ref={discardLocal}
+                          variant="danger-ghost"
+                          onClick={() => setConfirmation(unmatched)}
+                        >
+                          Discard local draft
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                ) : readback && !stale ? (
+                  <>
+                    <p role="status">
+                      {saved ? (
+                        <>
+                          Saved term: {saved.label} · {termPickerLabel(saved)} ·{" "}
+                          {formatAdminDate(saved.startsOn)} – {formatAdminDate(saved.endsOn)} ·{" "}
+                          {saved.isCurrent ? "Current" : termStatus(saved)}.{" "}
+                          {unchanged
+                            ? "The saved version is unchanged."
+                            : editing && matchesDraft(saved, draft)
+                              ? "The saved details match your form. Do not submit them again."
+                              : "Compare this version with your form. Copy any edits you need before using it."}
+                        </>
+                      ) : (
+                        "No term with this school year and semester was found. Review your draft before trying again."
+                      )}
+                    </p>
+                    <div className="admin-settings-dialog-actions">
+                      {canContinue && (
+                        <Button onClick={() => finishReview(true)}>Continue editing</Button>
+                      )}
+                      <Button onClick={() => finishReview(false)}>
+                        {saved ? "Use saved term" : "Discard draft"}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p role="status">
+                      {recovery === "failed" || stale
+                        ? "Could not read the latest version of this term. Reload again when the list is available."
+                        : "Reload the term list to compare it with your form."}
+                    </p>
+                    <div className="admin-settings-dialog-actions">
+                      <Button loading={recovery === "loading"} onClick={reloadTerms}>
+                        Reload term list
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : error ? (
+              fieldErrors.length ? (
+                <ErrorSummary
+                  title={error}
+                  errors={fieldErrors.map(([key, message]) => ({
+                    id: `term-management-${key}`,
+                    message,
+                  }))}
+                />
+              ) : (
+                <p role="alert">{error}</p>
+              )
             ) : null}
             {editing && !review ? (
               <>
                 <TextField
+                  id="term-management-label"
+                  readOnly={!!recovery}
                   label="Term name / label"
                   required
                   maxLength={draft.label.length >= 96 ? 120 : undefined}
@@ -439,6 +785,8 @@ export function TermsSection({
                   onChange={(e) => change("label", e.target.value.slice(0, 120))}
                 />
                 <SelectField
+                  id="term-management-semester"
+                  disabled={!!recovery}
                   label="Semester"
                   required
                   value={draft.semester}
@@ -450,6 +798,8 @@ export function TermsSection({
                   ))}
                 </SelectField>
                 <TextField
+                  id="term-management-academicYear"
+                  readOnly={!!recovery}
                   label="School year"
                   required
                   placeholder="2027-2028"
@@ -460,6 +810,8 @@ export function TermsSection({
                   onChange={(e) => change("academicYear", e.target.value)}
                 />
                 <DateField
+                  id="term-management-startsOn"
+                  readOnly={!!recovery}
                   label="Start date"
                   required
                   value={draft.startsOn}
@@ -467,6 +819,8 @@ export function TermsSection({
                   onChange={(e) => change("startsOn", e.target.value)}
                 />
                 <DateField
+                  id="term-management-endsOn"
+                  readOnly={!!recovery}
                   label="End date"
                   required
                   min={draft.startsOn}
@@ -490,23 +844,32 @@ export function TermsSection({
                     }}
                   />
                 ) : (
-                  <p>{selected?.label || (selected ? termLabel(selected) : "")}</p>
+                  selected && (
+                    <p>
+                      {selected.label ? `${selected.label} · ` : ""}
+                      {termPickerLabel(selected)}
+                    </p>
+                  )
                 )}
                 <p>
                   {operation === "current"
                     ? "The public site will default to this term. The previous term stays published."
                     : operation === "archive"
-                      ? "This hides the term and its content. Records and history are kept."
+                      ? selected && status(selected) === "draft"
+                        ? "This draft will stay hidden. Restoring it later will publish it. Records and history are kept."
+                        : "This hides the term and its content. Records and history are kept."
                       : operation === "restore"
-                        ? "Published content returns to the public site. The current term stays the same."
+                        ? "Restoring publishes this term, even if it was archived as a draft. Its published content becomes public."
                         : review
                           ? "Review these changes before saving the correction."
-                          : "Published content becomes public. The current term stays the same."}
+                          : "This term and its published content become public. Use Set as current to make it the default."}
                 </p>
               </>
             )}
             {reasonNeeded ? (
               <TextareaField
+                id="term-management-reason"
+                readOnly={!!recovery}
                 label={correction ? "Correction reason" : "Archive reason"}
                 required
                 minLength={10}
@@ -519,7 +882,16 @@ export function TermsSection({
             ) : null}
           </form>
         ),
-        footer: discarding ? (
+        footer: confirming ? (
+          <div className="admin-settings-dialog-actions admin-terms-discard-actions">
+            <Button type="button" data-dialog-cancel="" ref={keepReviewing} onClick={cancelDiscard}>
+              Keep reviewing
+            </Button>
+            <Button type="button" variant="danger-ghost" onClick={discardLocalDraft}>
+              Discard draft and close
+            </Button>
+          </div>
+        ) : discarding ? (
           <div className="admin-settings-dialog-actions admin-terms-discard-actions">
             <Button
               type="button"
@@ -539,7 +911,7 @@ export function TermsSection({
             saving={pending}
             secondary={
               <>
-                {review ? (
+                {review && !recovery ? (
                   <Button
                     type="button"
                     variant="secondary"
@@ -560,23 +932,17 @@ export function TermsSection({
                   disabled={pending}
                   onClick={close}
                 >
-                  Cancel
+                  {recovery ? "Review later" : "Cancel"}
                 </Button>
               </>
             }
           >
             {correction && !review ? (
               <Button
-                type="button"
+                disabled={!!recovery}
+                form="term-management-form"
+                type="submit"
                 variant="primary"
-                onClick={() => {
-                  if (
-                    document
-                      .querySelector<HTMLFormElement>("#term-management-form")
-                      ?.reportValidity()
-                  )
-                    stack.push({ id: "review", title: "Review term correction", body: null });
-                }}
               >
                 Review correction
               </Button>
@@ -584,7 +950,9 @@ export function TermsSection({
               <Button
                 form="term-management-form"
                 type="submit"
+                ref={submitButton}
                 variant={operation === "archive" ? "danger-ghost" : "primary"}
+                disabled={!!recovery}
                 loading={pending}
               >
                 {review ? "Save correction" : titles[operation]}
@@ -603,28 +971,40 @@ export function TermsSection({
         id="terms"
         title="Terms"
         actions={
-          <>
+          !unavailable &&
+          !recovery && (
             <Button
               type="button"
               variant="primary"
+              ref={addTerm}
               icon={<span>+</span>}
               onClick={() => open("create")}
             >
               Add term
             </Button>
-          </>
+          )
         }
       >
         {unavailable ? (
           <>
-            <p role="alert">Terms or audit history could not be loaded.</p>
-            <Button type="button" variant="secondary" onClick={() => router.refresh()}>
+            <p role="alert">The term list could not be loaded.</p>
+            <Button
+              type="button"
+              ref={retryList}
+              variant="secondary"
+              onClick={() => router.refresh()}
+            >
               Retry
             </Button>
           </>
         ) : null}
-        <div className="admin-settings-fields">
-          {picked ? <TermPicker terms={initial} selected={picked} onChange={setPickedId} /> : null}
+        <div ref={controls} className="admin-settings-fields">
+          {recovery ? (
+            <Button ref={resume} onClick={() => setPaused(false)}>
+              Review term save
+            </Button>
+          ) : null}
+          {picked ? <TermPicker terms={terms} selected={picked} onChange={setPickedId} /> : null}
           {picked ? (
             <section
               data-term-id={picked.id}
@@ -691,7 +1071,7 @@ export function TermsSection({
               </div>
             </section>
           ) : null}
-          {initial.length === 0 && !unavailable ? (
+          {terms.length === 0 && !unavailable && !recovery ? (
             <p>No terms yet. Add a draft to get started.</p>
           ) : null}
         </div>
@@ -724,7 +1104,7 @@ export function TermsSection({
                 </Dialog>
               ) : (
                 <DialogStack
-                  open={stack.depth > 0}
+                  open={stack.depth > 0 && !paused}
                   initialFocus={discarding ? "cancel" : "title"}
                   onOpenChange={(open) => {
                     if (!open) close();

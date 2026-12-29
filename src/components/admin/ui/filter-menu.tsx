@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
@@ -108,12 +109,16 @@ export function resetGroup(group: FilterMenuGroup): void {
   }
 }
 
-function useIsPhone(): boolean {
+function useIsPhone(onBreakpointChange?: () => void): boolean {
   return useSyncExternalStore(
     (notify) => {
       const query = window.matchMedia("(max-width: 767px)");
-      query.addEventListener("change", notify);
-      return () => query.removeEventListener("change", notify);
+      const onChange = () => {
+        onBreakpointChange?.();
+        notify();
+      };
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
     },
     () => window.matchMedia("(max-width: 767px)").matches,
     () => false,
@@ -430,13 +435,18 @@ export function FilterMenu({ groups, activeCount, onClear, dataTour, helpId }: F
     () => true,
     () => false,
   );
-  const isPhone = useIsPhone();
+  // A dialog opened on a phone must not survive a desktop breakpoint and
+  // reopen when the viewport returns to a phone. The desktop popover owns its
+  // own open state, so only the phone dialog needs explicit cleanup.
+  const closePhoneDialog = useCallback(() => setDialogOpen(false), []);
+  const isPhone = useIsPhone(closePhoneDialog);
   const count = activeCount ?? groupActiveCount(groups);
 
   const trigger = (
     <button
       type="button"
       className="adm-btn adm-btn--secondary adm-filter-button"
+      disabled={!mounted}
       aria-haspopup="dialog"
       aria-label={count > 0 ? `Filter, ${count} filter${count === 1 ? "" : "s"} active` : "Filter"}
       {...(dataTour ? { "data-tour": dataTour } : {})}

@@ -35,92 +35,53 @@ const GLOBAL_FEEDBACK_KEY = "global";
 export const FEEDBACK_GLOBAL_PER_MINUTE = 300;
 export const FEEDBACK_GLOBAL_PER_HOUR = 2000;
 
-function consumeWindow(
-  bucket: Map<string, RateWindow>,
-  key: string,
-  now: number,
-  limit: number,
-  windowMs: number,
-): boolean {
-  if (bucket.size >= 2048) {
-    for (const [candidate, entry] of bucket) {
-      if (now - entry.windowStart >= windowMs) bucket.delete(candidate);
-    }
-    if (bucket.size >= 2048 && !bucket.has(key)) return false;
-  }
-  const slot = bucket.get(key) ?? { attempts: 0, windowStart: now };
-  if (now - slot.windowStart >= windowMs || now < slot.windowStart) {
-    slot.windowStart = now;
-    slot.attempts = 0;
-  }
-  if (slot.attempts >= limit) {
-    bucket.set(key, slot);
-    return false;
-  }
-  slot.attempts += 1;
-  bucket.set(key, slot);
-  return true;
-}
+type Limit = [Map<string, RateWindow>, string, number, number];
 
 /**
- * Public feedback throttle (M7 fix round 2). The per-client limit is checked
- * FIRST: a rejected client consumes nothing from the site-wide ceiling, so
- * one client's flood can never deny unrelated users. Accepted submissions
- * then reserve global capacity; a global breach refunds the per-client
- * reservation. The shared `direct` fallback (untrusted proxy contract)
- * carries no per-client limit and is governed only by the ceiling.
- *
- * Limiter state is per server instance (in-process maps). That is acceptable
- * for this deployment: each instance enforces the same ceiling
- * independently, so abuse is still capped while ordinary users never hit it.
- * Documented in docs/SECURITY.md.
+ * Reserve one attempt or return the seconds until all blocking windows reset.
+ * Check every window before charging any of them. A rejected client never
+ * consumes shared capacity, and the untrusted direct bucket is global only.
+ * As before, these limits apply independently on each server instance.
  */
-export function checkFeedbackRate(key: string, now = Date.now()): boolean {
+export function reserveFeedbackAttempt(key: string, now = Date.now()): number {
+  const limits: Limit[] = [
+    [globalMinuteWindows, GLOBAL_FEEDBACK_KEY, FEEDBACK_GLOBAL_PER_MINUTE, 60_000],
+    [globalHourWindows, GLOBAL_FEEDBACK_KEY, FEEDBACK_GLOBAL_PER_HOUR, 3_600_000],
+  ];
   if (key !== SHARED_FEEDBACK_BUCKET) {
-    const minute = consumeWindow(minuteWindows, key, now, 5, 60_000);
-    if (!minute) return false;
-    const hour = consumeWindow(hourWindows, key, now, 30, 3_600_000);
-    if (!hour) {
-      const slot = minuteWindows.get(key);
-      if (slot) slot.attempts = Math.max(0, slot.attempts - 1);
-      return false;
+    limits.push([minuteWindows, key, 5, 60_000], [hourWindows, key, 30, 3_600_000]);
+  }
+
+  let waitMs = 0;
+  for (const [bucket, id, limit, duration] of limits) {
+    const slot = bucket.get(id);
+    if (slot && (now < slot.windowStart || now - slot.windowStart >= duration)) {
+      bucket.delete(id);
+    } else if (slot && slot.attempts >= limit) {
+      waitMs = Math.max(waitMs, slot.windowStart + duration - now);
+    }
+    if (!slot && bucket.size >= 2048) {
+      let earliest = Infinity;
+      for (const [candidate, entry] of bucket) {
+        const remaining = entry.windowStart + duration - now;
+        if (remaining <= 0 || now < entry.windowStart) bucket.delete(candidate);
+        else earliest = Math.min(earliest, remaining);
+      }
+      if (bucket.size >= 2048) waitMs = Math.max(waitMs, earliest);
     }
   }
-  const globalMinute = consumeWindow(
-    globalMinuteWindows,
-    GLOBAL_FEEDBACK_KEY,
-    now,
-    FEEDBACK_GLOBAL_PER_MINUTE,
-    60_000,
-  );
-  if (!globalMinute) {
-    if (key !== SHARED_FEEDBACK_BUCKET) {
-      const minuteSlot = minuteWindows.get(key);
-      if (minuteSlot) minuteSlot.attempts = Math.max(0, minuteSlot.attempts - 1);
-      const hourSlot = hourWindows.get(key);
-      if (hourSlot) hourSlot.attempts = Math.max(0, hourSlot.attempts - 1);
-    }
-    return false;
+  if (waitMs > 0) return Math.ceil(waitMs / 1000);
+
+  for (const [bucket, id] of limits) {
+    const slot = bucket.get(id) ?? { attempts: 0, windowStart: now };
+    slot.attempts += 1;
+    bucket.set(id, slot);
   }
-  const globalHour = consumeWindow(
-    globalHourWindows,
-    GLOBAL_FEEDBACK_KEY,
-    now,
-    FEEDBACK_GLOBAL_PER_HOUR,
-    3_600_000,
-  );
-  if (!globalHour) {
-    const slot = globalMinuteWindows.get(GLOBAL_FEEDBACK_KEY);
-    if (slot) slot.attempts = Math.max(0, slot.attempts - 1);
-    if (key !== SHARED_FEEDBACK_BUCKET) {
-      const minuteSlot = minuteWindows.get(key);
-      if (minuteSlot) minuteSlot.attempts = Math.max(0, minuteSlot.attempts - 1);
-      const hourSlot = hourWindows.get(key);
-      if (hourSlot) hourSlot.attempts = Math.max(0, hourSlot.attempts - 1);
-    }
-    return false;
-  }
-  return true;
+  return 0;
+}
+
+export function checkFeedbackRate(key: string, now = Date.now()): boolean {
+  return reserveFeedbackAttempt(key, now) === 0;
 }
 
 /** Clears feedback throttle windows. Tests only. */

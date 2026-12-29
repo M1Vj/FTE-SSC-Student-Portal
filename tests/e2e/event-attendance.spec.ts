@@ -351,6 +351,7 @@ test("R3 reprepare refreshes mounted revision, sessions and camera callback whil
       .getByRole("combobox", { name: "Scanner session", exact: true })
       .selectOption(added.id);
     await page.getByRole("button", { name: "Switch to Added session", exact: true }).click();
+    await page.getByRole("button", { name: "Resume scanning", exact: true }).click();
     // This callback was installed before preparation changed the page revision.
     await page.evaluate((token) => {
       (window as typeof window & { __decode?: string }).__decode = token;
@@ -410,6 +411,15 @@ async function menu(page: Page, label: string) {
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: label, exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Scanner actions", exact: true })).toBeHidden();
+}
+async function confirmMorning(page: Page) {
+  const select = page.getByRole("combobox", { name: "Scanner session", exact: true });
+  await expect(select).toHaveValue("");
+  await select.selectOption(event.sessions[0]!.id);
+  await page
+    .getByRole("button", { name: `Switch to ${event.sessions[0]!.title}`, exact: true })
+    .click();
+  await expect(select).toHaveValue(event.sessions[0]!.id);
 }
 async function cameraRunning(page: Page) {
   await expect(page.getByText("Camera on", { exact: true })).toBeVisible();
@@ -736,6 +746,7 @@ test("camera records once, duplicate original time, invalid pass, undo and camer
     if (worker) expect(values["content-security-policy"]).toContain("worker-src 'self' blob:");
     else expect(values["content-security-policy"]).not.toContain("worker-src");
   }
+  await confirmMorning(scanner);
   const sessionSelect = scanner
     .getByRole("main", { name: "Event scanner", exact: true })
     .getByRole("combobox", { name: "Scanner session", exact: true });
@@ -769,6 +780,7 @@ test("camera records once, duplicate original time, invalid pass, undo and camer
     await adminLogin(page);
     await injectCamera(page);
     await page.goto(`/admin/event-attendance/${event.code}/scan`);
+    await confirmMorning(page);
     await page.getByRole("button", { name: "Start camera", exact: true }).click();
     await cameraRunning(page);
     await page.evaluate((token) => {
@@ -1018,6 +1030,7 @@ test("self-hosted worker decodes a real generated QR frame", async ({ browserNam
       if (/worker/i.test(request.url())) workerRequests.push(request.url());
     });
     await page.goto(`/admin/event-attendance/${event.code}/scan`);
+    await confirmMorning(page);
     await page.evaluate((image) => {
       (window as typeof window & { __qrImage?: string }).__qrImage = image;
     }, image);

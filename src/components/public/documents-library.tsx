@@ -323,16 +323,19 @@ export function documentItemsForView(
       scope === "all" ||
       (scope === "financial-records" && item.kind === "finance") ||
       (scope === "reports" && item.kind === "reports") ||
-      (scope === "executive-orders" && (item.storedType ?? item.type) === "Executive Order") ||
-      (scope === "minutes" && (item.storedType ?? item.type) === "Minutes") ||
-      (scope === "memoranda" && (item.storedType ?? item.type) === "Memorandum") ||
-      (scope === "projects" && (item.storedType ?? item.type) === "Project") ||
-      (customType !== null &&
-        item.kind === "records" &&
-        (item.storedType ?? item.type) === customType);
+      (item.kind === "records" &&
+        (BUILTIN_RECORD_TYPE_SCOPES.get(item.storedType ?? item.type) === scope ||
+          (item.storedType ?? item.type) === customType));
     if (!matchesScope) return false;
     if (!normalizedQuery) return true;
-    return `${item.id} ${item.title} ${item.type}`.toLocaleLowerCase().includes(normalizedQuery);
+    return [
+      `${item.id} ${item.title} ${item.type}`,
+      item.storedType,
+      item.date,
+      formatPublicDate(item.date),
+      item.transacted,
+      item.transacted && formatPublicDate(item.transacted),
+    ].some((value) => value?.toLocaleLowerCase().includes(normalizedQuery));
   });
 }
 
@@ -1042,6 +1045,7 @@ export function DocumentsLibrary({
       target.focus({ preventScroll: true });
     });
     const cancelPendingScroll = () => {
+      window.cancelAnimationFrame(frame);
       selectionUserInitiatedRef.current = false;
     };
     window.addEventListener("wheel", cancelPendingScroll, { capture: true, passive: true });

@@ -70,6 +70,7 @@ test("Scenario: given published payment methods, when students review a payable,
   await page.emulateMedia({ reducedMotion: "reduce" });
   await adminLogin(page);
   const qr = "/api/sandbox/admin-media/payments/00000000-0000-4000-8000-000000000000.png";
+  const bankQr = "/api/sandbox/admin-media/payments/00000000-0000-4000-8000-000000000001.png";
   const syntheticQr = qrcode(0, "M");
   syntheticQr.addData("FTE SSC synthetic payment QR");
   syntheticQr.make();
@@ -77,6 +78,15 @@ test("Scenario: given published payment methods, when students review a payable,
     route.fulfill({
       contentType: "image/svg+xml",
       body: syntheticQr.createSvgTag({ cellSize: 6, margin: 12 }),
+    }),
+  );
+  const syntheticBankQr = qrcode(0, "M");
+  syntheticBankQr.addData("FTE SSC synthetic bank QR");
+  syntheticBankQr.make();
+  await page.route(`**${bankQr}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: syntheticBankQr.createSvgTag({ cellSize: 6, margin: 12 }),
     }),
   );
   const payable = await newCollection(page, {
@@ -98,7 +108,7 @@ test("Scenario: given published payment methods, when students review a payable,
         accountName: "Synthetic Council Treasurer",
         accountNumber: "1234567890",
         instructions: "",
-        qrUrl: qr,
+        qrUrl: bankQr,
       },
       {
         id: "maya",
@@ -189,6 +199,9 @@ test("Scenario: given published payment methods, when students review a payable,
       const group = page.getByRole("radiogroup", { name: "Payment method" });
       await expect(group.getByRole("radio", { name: "GCash", exact: true })).toBeChecked();
       const payTo = page.locator(".pay-to");
+      const reveal = page.getByRole("button", { name: "Check receiving account", exact: true });
+      await expect(payTo).toHaveCount(0);
+      await reveal.click();
       await expect(payTo.locator("dt")).toHaveText([
         "Amount to send",
         "Account name",
@@ -201,7 +214,11 @@ test("Scenario: given published payment methods, when students review a payable,
         ),
       ).toBeGreaterThanOrEqual(17);
       const qrDisclosure = page.locator(".pay-qr-disclosure");
-      await expect(qrDisclosure).toHaveJSProperty("open", width >= 768);
+      await expect(qrDisclosure.getByRole("button", { name: "Show QR code" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await expect(qrDisclosure.locator("img")).toHaveCount(0);
       await payTo.scrollIntoViewIfNeeded();
       await screenshot("pay-gcash-viewport", width, theme, false);
       const amountRow = payTo.locator(":scope > div").filter({ hasText: "Amount to send" });
@@ -217,6 +234,9 @@ test("Scenario: given published payment methods, when students review a payable,
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe("09000000000");
       await group.getByRole("radio", { name: "Synthetic Test Bank" }).check();
+      await expect(payTo).toHaveCount(0);
+      await reveal.click();
+      await expect(payTo).toBeVisible();
       await expect(payTo.getByRole("status")).toHaveCount(0);
       await expect(payTo.locator("dt")).toHaveText([
         "Amount to send",
@@ -224,10 +244,24 @@ test("Scenario: given published payment methods, when students review a payable,
         "Account number",
         "Bank",
       ]);
+      await expect(payTo.locator(".pay-to-number")).toHaveText("12 3456 7890");
+      await expect(payTo.getByText("Synthetic Test Bank", { exact: true })).toBeVisible();
       const transfer = page.locator(".pay-transfer");
       await expect(transfer).not.toContainText("GCash");
-      await expect(qrDisclosure).toHaveJSProperty("open", width >= 768);
-      if (width < 768) await qrDisclosure.locator("summary").click();
+      await expect(transfer).not.toContainText("0900 000 0000");
+      await expect(qrDisclosure.getByRole("button", { name: "Show QR code" })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      await expect(qrDisclosure.locator("img")).toHaveCount(0);
+      await qrDisclosure.getByRole("button", { name: "Show QR code" }).click();
+      const bankQrImg = qrDisclosure.locator("img");
+      await expect(bankQrImg).toBeVisible();
+      await expect(bankQrImg).toHaveAttribute("src", bankQr);
+      await expect(bankQrImg).toHaveAttribute(
+        "alt",
+        "Payment QR code for Synthetic Council Treasurer",
+      );
       await expect(qrDisclosure.getByText("Scan with your bank app")).toBeVisible();
       const reference = page.getByLabel("Bank transaction / reference no.", { exact: true });
       await expect(reference).toBeVisible();
@@ -237,14 +271,36 @@ test("Scenario: given published payment methods, when students review a payable,
       }
       await payTo.scrollIntoViewIfNeeded();
       await screenshot("pay-bank-viewport", width, theme, false);
+      const bankNumberRow = payTo.locator(":scope > div").filter({ hasText: "Account number" });
+      await bankNumberRow
+        .getByRole("button", { name: "Copy number 1234567890", exact: true })
+        .click();
+      await expect(bankNumberRow.getByRole("status")).toHaveText("Copied ✓");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe("1234567890");
       await group.getByRole("radio", { name: "Maya", exact: true }).check();
+      await expect(payTo).toHaveCount(0);
+      await reveal.click();
       await expect(payTo.locator("dt")).toHaveText([
         "Amount to send",
         "Account name",
         "Maya number",
       ]);
+      await expect(payTo.locator(".pay-to-number")).toHaveText("0911 000 0000");
+      const mayaNumberRow = payTo.locator(":scope > div").filter({ hasText: "Maya number" });
+      await mayaNumberRow
+        .getByRole("button", { name: "Copy number 09110000000", exact: true })
+        .click();
+      await expect(mayaNumberRow.getByRole("status")).toHaveText("Copied ✓");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe("09110000000");
+      await expect(qrDisclosure).toHaveCount(0);
       await expect(page.getByLabel("Maya reference no.", { exact: true })).toBeVisible();
       await expect(transfer).not.toContainText("GCash");
+      await expect(transfer).not.toContainText("0900 000 0000");
+      await expect(transfer).not.toContainText("12 3456 7890");
       await page.goto("/pay/receipt/PAY-AAAAAA-BBBBBB-CCCCCC-DDDDDD");
       await themePage(theme);
       await expect(page.getByLabel("Student ID", { exact: true })).toHaveValue("");
@@ -325,9 +381,10 @@ test("Scenario: given an active reservation and an upcoming collection, then sto
   expect(await quantity.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(
     await error.evaluate((el) => getComputedStyle(el).color),
   );
-  await expect(page.locator(".pay-to")).toHaveCount(0);
+  await expect(page.locator(".pay-to, .pay-reveal")).toHaveCount(0);
   await quantity.fill("1");
   await expect(error).toHaveCount(0);
+  await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
   await expect(page.locator(".pay-to")).toBeVisible();
   const upcoming = await newCollection(page, { opensAt: "2099-01-01T00:00:00Z" });
   await page.goto(`/pay/${upcoming.slug}`);
@@ -517,7 +574,12 @@ for (const scenario of [
     const result = page.getByRole("region", { name: "Payment status" });
     await expect(result).toBeVisible();
     await expect(result.getByRole("heading", { name: scenario.heading })).toBeFocused();
-    const contact = result.getByRole("link", { name: "Contact the council about clearance" });
+    const contact = result.getByRole("link", {
+      name:
+        scenario.plan === "half"
+          ? "Contact the council about your balance"
+          : "Contact the council about clearance",
+    });
     const receipt = result.getByRole("link", { name: "View receipt" });
     if (scenario.status !== "Verified") {
       await expect(contact).toHaveCount(0);
@@ -627,6 +689,7 @@ test.describe("Payments UX round", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     await page.goto("/pay/org-shirt");
     await expect(page.getByText("Items", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
     await expect(page.getByText("Send your payment", { exact: true })).toBeVisible();
     await expect(page.locator(".pay-to > div").filter({ hasText: "Amount to send" })).toContainText(
       "₱450.00",

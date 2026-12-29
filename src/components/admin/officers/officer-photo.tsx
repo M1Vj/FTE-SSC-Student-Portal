@@ -86,6 +86,7 @@ export function OfficerPhoto({
     setMessage("");
     const data = new FormData();
     data.set("id", officer.id);
+    data.set("expectedUpdatedAt", officer.updatedAt ?? "");
     if (file) data.set("photo", file);
     setPending(true);
     try {

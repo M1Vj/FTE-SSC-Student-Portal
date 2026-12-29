@@ -263,6 +263,7 @@ test.describe("PAY acceptance", () => {
     await expect(page.locator('input[name="paid"]:not([type="hidden"])')).toHaveCount(0);
     await expect(page.locator("#pay-paid-display")).toHaveText("₱50.00");
     await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("50.00");
+    await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
     await expect(page.locator(".pay-form .pay-instructions")).toBeVisible();
 
     await page.goto("/pay/org-shirt");
@@ -271,12 +272,13 @@ test.describe("PAY acceptance", () => {
     await expect(page.locator("#pay-paid-display")).toHaveText("—");
     await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("");
     await expect(page.locator("#pay-paid-help")).toContainText("Check your selection above.");
-    await expect(page.locator(".pay-form .pay-instructions")).toHaveCount(0);
+    await expect(page.locator(".pay-form .pay-instructions, .pay-reveal")).toHaveCount(0);
     if (testInfo.project.name === "chromium") await publicShots(page, "contribution-invalid");
     await page.getByLabel("Quantity", { exact: true }).fill("2");
     await expect(page.locator("#pay-paid-display")).toHaveText("₱900.00");
     await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("900.00");
     await expect(page.locator("#pay-paid-help")).toHaveCount(0);
+    await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
     await expect(page.locator(".pay-form .pay-instructions")).toBeVisible();
   });
 
@@ -295,7 +297,7 @@ test.describe("PAY acceptance", () => {
     await page.goto(`/pay/${p.slug}`);
     await expect(page.locator(".pay-form").getByRole("alert")).toContainText("sold out");
     await expect(page.getByRole("button", { name: "Submit payment" })).toBeDisabled();
-    await expect(page.locator(".pay-form .pay-instructions")).toHaveCount(0);
+    await expect(page.locator(".pay-form .pay-instructions, .pay-reveal")).toHaveCount(0);
     await expect(page.getByText(/Pay through your GCash/)).toHaveCount(0);
     await expect(page.locator("#pay-paid-display")).toHaveText("—");
     await expect(page.locator('input[type="hidden"][name="paid"]')).toHaveValue("");
@@ -303,6 +305,7 @@ test.describe("PAY acceptance", () => {
     if (testInfo.project.name === "chromium") await publicShots(page, "sold-out");
     await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Round");
     await expect(page.getByRole("button", { name: "Submit payment" })).toBeEnabled();
+    await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
     await expect(page.locator(".pay-form .pay-instructions")).toBeVisible();
     await expect(page.locator("#pay-paid-display")).toHaveText("₱300.00");
     await expect(page.locator("#pay-paid-help")).toHaveCount(0);

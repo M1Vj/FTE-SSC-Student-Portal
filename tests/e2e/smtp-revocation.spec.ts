@@ -96,19 +96,21 @@ async function seedSmtp(page: Page) {
   }
 }
 
-test("Scenario: SMTP revocation refreshes the version before explicit replacement", async ({
+test("Scenario: an incomplete SMTP destination edit stays local until explicit replacement", async ({
   page,
 }) => {
   await seedSmtp(page);
+  let writes = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/api/admin/settings/smtp")) writes++;
+  });
   await page.getByLabel("SMTP host").fill("smtp.changed.invalid");
-  await paymentUiWrite(page, "/api/admin/settings/smtp", () =>
-    page.getByRole("button", { name: "Save email settings", exact: true }).click(),
-  );
-  await expect(page.getByRole("alert").filter({ hasText: "Re-enter the password" })).toContainText(
-    "Enter the new password and save again.",
-  );
-  await expect(page.getByText(/No password saved/)).toBeVisible();
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-replacement");
+  await page.getByRole("button", { name: "Save email settings", exact: true }).click();
+  await expect(page.getByLabel(/^Password\s*\*?$/)).toBeFocused();
+  expect(writes).toBe(0);
+  const state = await (await page.request.get("/api/admin/settings/smtp")).json();
+  expect(state).toMatchObject({ passwordSaved: true, config: { host: "smtp.verify.invalid" } });
+  await page.getByLabel(/^Password\s*\*?$/).fill("synthetic-replacement");
   await paymentUiWrite(page, "/api/admin/settings/smtp", () =>
     page.getByRole("button", { name: "Save email settings", exact: true }).click(),
   );
@@ -116,11 +118,11 @@ test("Scenario: SMTP revocation refreshes the version before explicit replacemen
     page.getByRole("status").filter({ hasText: "Email settings saved." }),
   ).toBeAttached();
   await expectSavedPassword(page);
-  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(/^Password\s*\*?$/)).toHaveCount(0);
   await expect(page.getByLabel("SMTP host")).toHaveValue("smtp.changed.invalid");
 });
 
-test("Scenario: SMTP revocation preserves a replacement typed while its response is pending", async ({
+test("Scenario: SMTP save preserves a newer replacement typed while its response is pending", async ({
   page,
 }) => {
   await seedSmtp(page);
@@ -159,13 +161,14 @@ test("Scenario: SMTP revocation preserves a replacement typed while its response
   });
   await page.getByRole("button", { name: "Replace password", exact: true }).click();
   await page.getByLabel("SMTP host").fill("smtp.pending.invalid");
+  await page.getByLabel(/^Password\s*\*?$/).fill("synthetic-first");
   await page.getByRole("button", { name: "Save email settings", exact: true }).click();
   await pending;
-  const password = page.getByLabel("Password", { exact: true });
+  const password = page.getByLabel(/^Password\s*\*?$/);
   try {
     expect(firstSave).toMatchObject({
       host: "smtp.pending.invalid",
-      response: { code: "password_revoked", settings: { passwordSaved: false } },
+      response: { passwordSaved: true, config: { host: "smtp.pending.invalid" } },
     });
     await expect(password).toBeEnabled();
     await password.fill("synthetic-newer-intent");
@@ -173,11 +176,13 @@ test("Scenario: SMTP revocation preserves a replacement typed while its response
   } finally {
     release();
   }
-  await expect(page.getByText(/No password saved/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save email settings", exact: true }),
+  ).toBeEnabled();
   await expect(password).toHaveValue("synthetic-newer-intent");
   await expect(page.getByLabel("From name")).toHaveValue("Newer synthetic name");
   expect(writes).toHaveLength(1);
-  expect(writes[0]).not.toHaveProperty("password");
+  expect(writes[0].password).toBe("synthetic-first");
   await paymentUiWrite(page, "/api/admin/settings/smtp", () =>
     page.getByRole("button", { name: "Save email settings", exact: true }).click(),
   );

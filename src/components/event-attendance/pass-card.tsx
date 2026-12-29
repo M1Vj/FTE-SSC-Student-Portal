@@ -2,20 +2,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PassReceipt } from "@/domain/event-pass";
 import type { AttendanceSession } from "@/domain/event-attendance";
-import { formatManilaTime } from "./format";
+import { formatSessionWindow } from "./format";
 import { MyAttendance } from "./my-attendance";
 
-export function PassCard({
-  receipt,
-  code,
-  sessions = [],
-  renderActions,
-}: {
+type PassCardProps = {
   receipt: PassReceipt;
   code?: string;
   sessions?: AttendanceSession[];
   renderActions?: (image: string, print: () => void) => ReactNode;
-}) {
+};
+
+export function PassCard(props: PassCardProps) {
+  return <CurrentPass key={props.receipt.token} {...props} />;
+}
+
+function CurrentPass({ receipt, code, sessions = [], renderActions }: PassCardProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [image, setImage] = useState("");
@@ -43,7 +44,9 @@ export function PassCard({
         for (let y = 0; y < modules; y++)
           for (let x = 0; x < modules; x++)
             if (qr.isDark(y, x)) ctx.fillRect((x + 4) * scale, (y + 4) * scale, scale, scale);
-        setImage(node.toDataURL("image/png"));
+        const png = node.toDataURL("image/png");
+        if (!/^data:image\/png;base64,.+/.test(png)) throw new Error();
+        setImage(png);
       })
       .catch(() => {
         if (live)
@@ -61,12 +64,15 @@ export function PassCard({
         Your event pass
       </h2>
       <p role="status">
-        Registered — attendance is recorded when an officer scans you at the venue.
+        Your pass confirms registration. Check your attendance separately for each session.
       </p>
-      <p className="ea-hint">
-        At the door: turn your screen brightness up and hold the phone flat.
-      </p>
-      <canvas ref={canvas} role="img" aria-label="Personal event pass QR" />
+      {image && (
+        <p className="ea-hint">
+          At the door: turn your screen brightness up and hold the phone flat.
+        </p>
+      )}
+      <canvas ref={canvas} hidden={!image} role="img" aria-label="Personal event pass QR" />
+      {!image && !error && <p role="status">Preparing your QR code…</p>}
       {error && <p role="alert">{error}</p>}
       <p className="ea-pass-identity">
         <strong>{receipt.student.name}</strong>
@@ -76,14 +82,12 @@ export function PassCard({
       <p>Show this pass and your physical school ID to an officer for each session.</p>
       {sessions.length > 0 && (
         <div className="ea-pass-sessions">
-          <p>Show this pass at each session (Manila time):</p>
+          <p>Session schedule (Manila time)</p>
           <ul>
             {sessions.map((s) => (
               <li key={s.id}>
                 <span>{s.title}</span>
-                <span>
-                  {formatManilaTime(s.opensAt)}–{formatManilaTime(s.closesAt)}
-                </span>
+                <span>{formatSessionWindow(s.opensAt, s.closesAt)}</span>
               </li>
             ))}
           </ul>
@@ -91,7 +95,7 @@ export function PassCard({
       )}
       <div className="ea-pass-actions">
         {renderActions ? (
-          renderActions(image, () => window.print())
+          image && renderActions(image, () => window.print())
         ) : (
           <>
             {image && (
@@ -99,7 +103,12 @@ export function PassCard({
                 Download pass image
               </a>
             )}
-            <button className="ea-secondary-button" type="button" onClick={() => window.print()}>
+            <button
+              className="ea-secondary-button"
+              type="button"
+              disabled={!image}
+              onClick={() => window.print()}
+            >
               Print
             </button>
           </>
@@ -111,10 +120,11 @@ export function PassCard({
           entrance.
         </p>
       )}
-      <p className="ea-hint">
-        Keep your pass private. Download the QR image or print a copy before leaving this page.
-        Bring it with your physical school ID to each attendance session.
-      </p>
+      {image && (
+        <p className="ea-hint">
+          Keep your pass private. Download the QR image or print a copy before leaving this page.
+        </p>
+      )}
       {code && <MyAttendance code={code} token={receipt.token} />}
     </section>
   );

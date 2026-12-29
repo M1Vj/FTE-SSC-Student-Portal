@@ -157,6 +157,23 @@ describe("FLOW-05 preview and purge follow the decision anchor (sandbox store)",
     });
     expect(stored.attachment).toBeUndefined();
   });
+
+  it("counts and audits a file only once when two officers start cleanup together", async () => {
+    const { saved, stored } = await submittedWithFile();
+    stored.status = "Approved";
+    stored.decision = decision(new Date(Date.now() - 31 * DAY).toISOString(), true);
+    const results = await Promise.all([
+      purgeExpiredExcuseAttachments(saved.code, "officer-a"),
+      purgeExpiredExcuseAttachments(saved.code, "officer-b"),
+    ]);
+    expect(results.map((result) => result.removed).sort()).toEqual([0, 1]);
+    expect(
+      excuseMemory.audit.filter(
+        (entry) => entry.snapshot.id === stored.id && entry.action === "excuse-attachment-purge",
+      ),
+    ).toHaveLength(1);
+    expect(stored.attachment).toBeUndefined();
+  });
 });
 
 describe("FLOW-05 SQL purge uses the final decision", () => {

@@ -9,7 +9,7 @@ HELPERS_SOURCE = "src/components/admin/messages/helpers.ts"
 CSS_SOURCE = "styles/admin-page-messages.css"
 ERROR_SOURCE = "app/(admin)/admin/messages/error.tsx"
 LOAD_ERROR_SOURCE = "src/components/admin/messages/message-load-error.tsx"
-LOADING_SOURCE = "app/(admin)/admin/loading.tsx"
+LOADING_SOURCE = "src/components/public/route-pending-overlay.tsx"
 DATA_SOURCE = "src/server/admin/reader.ts"
 ACTIONS_SOURCE = "src/server/admin/actions/messages.ts"
 E2E_SPEC = "tests/e2e/admin-messages.spec.ts"
@@ -62,6 +62,8 @@ PAGE = Page(
     file=PAGE_SOURCE,
     purpose="Read feedback and keep track of what the council did about it.",
     notes=[
+        "Match the topic and time before acting. Clear search and filters if needed. Reopening a Resolved message requires corrections and a 10–500 character reason.",
+        "Reply by email requires a primary admin, enabled replies and a supplied address. Match the recipient and keep private notes out of Send reply.",
         "The shared viewport frame extends the message surface to the bottom padding. The table or phone list owns scrolling; short viewports allow the page to scroll and keep at least 240 px of rows.",
         "Messages are read through adminReader.listMessages, so test-mode saves appear after revalidation and reload.",
         "Search text, status, topic, sort, page and the selected message live in the URL query (?q=&status=&topic=&sort=&page=&id=); reload and Back restore the exact view.",
@@ -72,7 +74,7 @@ PAGE = Page(
         Region(
             id="MS-R1",
             title="Page header",
-            does="Names the page in the top bar; page guidance lives in Help.",
+            does="Names the page in the top bar. Use Take a tour in the account menu where offered.",
             source=_source(PAGE_SOURCE),
             children=[
                 Element(
@@ -115,8 +117,8 @@ PAGE = Page(
                 Element(
                     id="MS-103",
                     kind=Kind.RADIO,
-                    label="Status filter",
-                    does="STATUS radio group inside the Filter popover: All, New, In review, Resolved, each with a contextual count. The choice lives in ?status=; there are no chip rows.",
+                    label="Status",
+                    does="In Filter, choose one status. Counts reflect the other filters. Reset clears status and topics but keeps the search. The status is stored in ?status=.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=VIEW_SOURCE,
                     options=["All", "New", "In review", "Resolved"],
@@ -129,8 +131,8 @@ PAGE = Page(
                     does="TOPIC checkbox group inside Filter. Ticking two topics shows their union. One ?topic= value stores comma-separated topics, or a JSON array when a topic itself contains a comma. On phones Filter is a centered dialog.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=VIEW_SOURCE,
-                    options=["All topics", "Funds", "Projects", "Records"],
-                    notes=["At runtime, options include every distinct non-empty topic in the loaded messages, sorted alphabetically; current topics are Funds, Projects, and Records."],
+                    options=["Funds", "Projects", "Records", "Other topics in the message list"],
+                    notes=["These are examples. Available topics depend on the messages and filters. Selected topics stay visible at zero matches. Clear all topic checkboxes to include every topic."],
                 ),
                 Element(
                     id="MS-105",
@@ -206,8 +208,8 @@ PAGE = Page(
                 Element(
                     id="MS-111",
                     kind=Kind.LINK,
-                    label="Close message",
-                    does="Close and Escape clear ?id= and keep filters. Opening a row pushes a history entry, so browser Back closes the dialog and Forward reopens it.",
+                    label="Close",
+                    does="Close or Escape returns from a nested step first. From message details, choose Keep editing or Discard changes if prompted. Closing clears ?id= and keeps the filters.",
                     saves=Saves.NAVIGATES,
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
@@ -217,7 +219,7 @@ PAGE = Page(
                     id="MS-112",
                     kind=Kind.HEADING,
                     label="Message topic",
-                    does="The dialog header carries the topic with the History button beside it. The body is divided into: the message with line breaks kept, From (a mailto link only when the sender left an address) with the received time, the Status control, and Internal notes.",
+                    does="Check the topic, sender, time and History. The reply address is restricted to authorized replies.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                 ),
@@ -236,7 +238,7 @@ PAGE = Page(
                     id="MS-113",
                     kind=Kind.RADIO,
                     label="Status",
-                    does="Segmented New / In review / Resolved control. Selecting an option changes only the draft. Save applies status and a new note in sequence, then shows Saved and closes. Opening a New thread never changes its status.",
+                    does="Opening a message preserves its current status. Choose In review or Resolved and Save. On conflict reload and check the current status first.",
                     saves=Saves.ON_SCREEN_ONLY,
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
@@ -247,8 +249,8 @@ PAGE = Page(
                 Element(
                     id="MS-114",
                     kind=Kind.ERROR_MESSAGE,
-                    label="Status could not be saved",
-                    does="A save error stays in the dialog. A conflict offers Reload; unsaved status and note drafts remain available.",
+                    label="Status save error",
+                    does="Choose Reload on conflict. A newer version can replace your selection with the saved status. Check that status and your note drafts before deciding whether to select a change again.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                 ),
@@ -256,7 +258,7 @@ PAGE = Page(
                     id="MS-115",
                     kind=Kind.LIST,
                     label="Internal notes",
-                    does="Council-only notes, oldest first, with a textarea and a small secondary + Add note action that stages notes locally. The footer Save persists staged notes and the current note with any status change. No author or time is invented.",
+                    does="Add note stages private text marked Unsaved. Save commits staged notes and the current note after any status change.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                     notes=["Stored notes contain text only. Neither old nor newly added notes display invented author or time metadata."],
@@ -274,7 +276,7 @@ PAGE = Page(
                     id="MS-117",
                     kind=Kind.TEXTAREA,
                     label="Add an internal note",
-                    does="Internal note draft, up to 1000 characters. Its counter appears at 800 characters. Save persists it; failed saves keep the draft.",
+                    does="Draft up to 1,000 characters. The counter appears at 800. Save can set an unconfirmed note aside for review.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                     notes=["The native character limit remains active even while the counter is hidden."],
@@ -284,7 +286,7 @@ PAGE = Page(
                     id="MS-118",
                     kind=Kind.BUTTON,
                     label="Save",
-                    does="Disabled when unchanged. Applies the status first and then the note. On success, shows Saved and closes. If the note fails after the status succeeds, keeps the note and retries only that part.",
+                    does="Saves status before notes. If only a note fails, check saved notes before retrying that note. A reply draft can keep the dialog open.",
                     saves=Saves.SAVES_TO_SITE,
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
@@ -295,8 +297,8 @@ PAGE = Page(
                 Element(
                     id="MS-119",
                     kind=Kind.ERROR_MESSAGE,
-                    label="Note could not be saved",
-                    does="Shows save errors in the message dialog and keeps the unsaved note.",
+                    label="Couldn't confirm whether your note was saved.",
+                    does="An unconfirmed note is set aside. Ordinary Save skips it. Check saved notes before restoring any text.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                     notes=["If only the note fails, the successfully saved status is retained."],
@@ -305,13 +307,13 @@ PAGE = Page(
                 Element(
                     id="MS-120",
                     kind=Kind.TOAST,
-                    label="Save confirmation",
-                    does="Saved appears only after every requested change succeeds. Save errors remain in the dialog.",
+                    label="Saved",
+                    does="Confirms the submitted status and notes in the current mode. Check Test mode and any unconfirmed notes separately. A reply still needs Send reply.",
                     status=Status(Mark.DONE, Mark.DONE, Mark.PARTIAL, Mark.TODO),
                     source=DETAIL_SOURCE,
                     options=["Saved"],
                     notes=[
-                        "The dialog closes only after all requested changes succeed.",
+                        "A saved status or note does not confirm email delivery.",
                         "The success message is the same in fixture and live modes.",
                     ],
                     evidence=[
@@ -331,17 +333,17 @@ PAGE = Page(
                 Element(
                     id="MS-122",
                     kind=Kind.LOADING_STATE,
-                    label="Council workspace loading skeleton",
-                    does="Shows the shared admin loading skeleton while the route loads.",
+                    label="Loading page",
+                    does="Wait for Messages to load before searching.",
                     source=LOADING_SOURCE,
                 ),
                 Element(
                     id="MS-123",
                     kind=Kind.ERROR_MESSAGE,
-                    label="Messages could not load",
-                    does="The route-level error boundary shows the shared admin error state. When the reader itself fails, MessagesLoadError renders the same shared LoadError state with a Try again that refreshes this route, and the top-bar title still reads Messages.",
+                    label="Could not load messages",
+                    does="Choose Retry to refresh the Messages list.",
                     source=LOAD_ERROR_SOURCE,
-                    notes=["Try again retries this route; Back to dashboard opens /admin."],
+                    notes=["The separate route error screen offers Try again and Back to dashboard."],
                 ),
                 Element(
                     id="MS-124",
@@ -362,6 +364,10 @@ PAGE = Page(
                     source=ERROR_SOURCE,
                     options=["/admin"],
                 ),
+                Element("MS-126", Kind.BUTTON, "Check saved notes", "Compare the unconfirmed draft with saved notes. Use Restore to draft only after confirming that note is missing.", source=DETAIL_SOURCE, saves=Saves.ON_SCREEN_ONLY),
+                Element("MS-127", Kind.BUTTON, "Reply by email", "Opens a separate composer when permitted. Verify the recipient before sending.", source=DETAIL_SOURCE, saves=Saves.ON_SCREEN_ONLY),
+                Element("MS-128", Kind.BUTTON, "Send reply", "Sends the reply separately from Save. A test reply does not confirm delivery. If sent but History failed, do not resend.", source=DETAIL_SOURCE, saves=Saves.SAVES_TO_SITE, evidence=["src/server/admin/actions/email.ts#replyToMessageAction"]),
+                Element("MS-129", Kind.BUTTON, "Check delivery", "Inspect History after an uncertain send. Missing history cannot rule out delivery. Escalate before considering Send again anyway.", source=DETAIL_SOURCE, saves=Saves.ON_SCREEN_ONLY),
             ],
         ),
     ],

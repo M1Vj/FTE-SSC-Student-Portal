@@ -226,13 +226,13 @@ export function EventEditorClient({
   const locked = saved?.published === true && !correcting;
   const createRetryBlocked = !saved && recovery?.kind === "create-unknown" && !recovery.reviewed;
   const reloadRecoveryActive = !!saved && recovery?.kind === "reload";
-  const updateRetryBlocked = reloadRecoveryActive && recovery.uncertainOutcome === true;
+  const publicationPending = reloadRecoveryActive || !!incomingEvent;
   useEffect(() => {
     createRetryBlockedRef.current = createRetryBlocked;
   }, [createRetryBlocked]);
   useEffect(() => {
-    updateRetryBlockedRef.current = updateRetryBlocked;
-  }, [updateRetryBlocked]);
+    updateRetryBlockedRef.current = reloadRecoveryActive;
+  }, [reloadRecoveryActive]);
 
   const incomingEventKey = eventVersionKey(event);
   const [lastPropKey, setLastPropKey] = useState(incomingEventKey);
@@ -301,10 +301,11 @@ export function EventEditorClient({
   };
   const focusNotice = () => focusElement(noticeRef.current);
   const focusRecovery = () => focusElement(recoveryRef.current);
-  const showReloadRecovery = (message: string, uncertainOutcome: boolean) => {
-    const nextUncertain = uncertainOutcome || updateRetryBlockedRef.current;
-    if (nextUncertain) updateRetryBlockedRef.current = true;
-    setRecovery({ kind: "reload", message, uncertainOutcome: nextUncertain });
+  const showReloadRecovery = (message: string) => {
+    // Dialog callbacks retain their opening render. Block that version immediately, too.
+    updateRetryBlockedRef.current = true;
+    setSaveNotice("");
+    setRecovery({ kind: "reload", message });
   };
 
   const updateDraft = (
@@ -333,7 +334,7 @@ export function EventEditorClient({
         if (!(error instanceof UserActionError)) {
           setNotice("");
           if (saved) {
-            showReloadRecovery(UNKNOWN_UPDATE_NETWORK_MESSAGE, true);
+            showReloadRecovery(UNKNOWN_UPDATE_NETWORK_MESSAGE);
           } else {
             createRetryBlockedRef.current = true;
             setRecovery({
@@ -409,7 +410,7 @@ export function EventEditorClient({
       focusRecovery();
       throw new UserActionError(message);
     }
-    if (saved && (updateRetryBlocked || updateRetryBlockedRef.current)) {
+    if (saved && (reloadRecoveryActive || updateRetryBlockedRef.current)) {
       if (!reason) focusRecovery();
       throw new UserActionError(RELOAD_BEFORE_RETRY_MESSAGE);
     }
@@ -447,7 +448,7 @@ export function EventEditorClient({
         focusRecovery();
         throw new UserActionError(UNKNOWN_CREATE_NETWORK_MESSAGE);
       }
-      showReloadRecovery(UNKNOWN_UPDATE_NETWORK_MESSAGE, true);
+      showReloadRecovery(UNKNOWN_UPDATE_NETWORK_MESSAGE);
       if (!reason) focusRecovery();
       throw new UserActionError(UNKNOWN_UPDATE_NETWORK_MESSAGE);
     }
@@ -473,7 +474,7 @@ export function EventEditorClient({
       }
       if (saved && needsEventReload(result.error)) {
         setNotice("");
-        showReloadRecovery(result.error.message, isUnknownMutationResult(result.error));
+        showReloadRecovery(result.error.message);
         if (!reason) {
           const firstField = Object.keys(fieldErrors)[0];
           if (firstField) focusField(firstField);
@@ -514,7 +515,7 @@ export function EventEditorClient({
     if (
       createRetryBlocked ||
       createRetryBlockedRef.current ||
-      (saved && (updateRetryBlocked || updateRetryBlockedRef.current))
+      (saved && (reloadRecoveryActive || updateRetryBlockedRef.current))
     ) {
       focusRecovery();
       return;
@@ -549,7 +550,7 @@ export function EventEditorClient({
       throw new UserActionError(message);
     }
     if (!saved) return;
-    if (updateRetryBlocked || updateRetryBlockedRef.current) {
+    if (reloadRecoveryActive || updateRetryBlockedRef.current) {
       if (published) focusRecovery();
       throw new UserActionError(RELOAD_BEFORE_PUBLISH_MESSAGE);
     }
@@ -567,7 +568,7 @@ export function EventEditorClient({
     } catch (error) {
       if (isNextRedirectError(error)) throw error;
       setNotice("");
-      showReloadRecovery(UNKNOWN_PUBLISH_NETWORK_MESSAGE, true);
+      showReloadRecovery(UNKNOWN_PUBLISH_NETWORK_MESSAGE);
       if (published) focusRecovery();
       throw new UserActionError(UNKNOWN_PUBLISH_NETWORK_MESSAGE);
     }
@@ -576,7 +577,7 @@ export function EventEditorClient({
       setErrors(fieldErrors);
       if (needsEventReload(result.error)) {
         setNotice("");
-        showReloadRecovery(result.error.message, isUnknownMutationResult(result.error));
+        showReloadRecovery(result.error.message);
         if (published) {
           const firstField = Object.keys(fieldErrors)[0];
           if (firstField) focusField(firstField);
@@ -738,7 +739,14 @@ export function EventEditorClient({
   };
 
   const publishDescribedBy =
-    [saved?.published ? "evt-unpublish-impact" : undefined, dirty ? "evt-publish-dirty" : undefined]
+    [
+      saved?.published && !publicationPending ? "evt-unpublish-impact" : undefined,
+      publicationPending
+        ? "evt-publish-reload"
+        : dirty || correcting
+          ? "evt-publish-dirty"
+          : undefined,
+    ]
       .filter(Boolean)
       .join(" ") || undefined;
 
@@ -751,7 +759,8 @@ export function EventEditorClient({
       ) : null}
       <EditorToolbar
         published={saved?.published ?? false}
-        publicHref={eventPublicHref(saved, eventTerm)}
+        publicationPending={publicationPending}
+        publicHref={publicationPending ? undefined : eventPublicHref(saved, eventTerm)}
         history={
           saved ? (
             <HistoryButton
@@ -773,19 +782,23 @@ export function EventEditorClient({
         {saved ? (
           <>
             {saved.published && allowCorrections && !correcting ? (
-              <Button variant="secondary" onClick={() => setCorrecting(true)}>
+              <Button
+                variant="secondary"
+                disabled={pending || publicationPending}
+                onClick={() => setCorrecting(true)}
+              >
                 Correct event
               </Button>
             ) : null}
             <PermanentDeleteButton
               target={{ kind: "event", id: saved.id, label: saved.title, version: saved.updatedAt }}
-              disabled={dirty || pending || updateRetryBlocked}
+              disabled={dirty || correcting || pending || publicationPending}
               returnHref="/admin/events"
             />
           </>
         ) : null}
       </EditorToolbar>
-      {locked ? (
+      {locked && !publicationPending ? (
         <div className="project-editor-lock-notice" role="status">
           <svg
             width="20"
@@ -824,8 +837,11 @@ export function EventEditorClient({
           data-incoming-event-version={incomingEvent.updatedAt}
         >
           <p>
-            A newer saved version of this event arrived while you were editing. Your unsaved draft
-            is preserved. Keep editing, or load the latest version to review it.
+            A newer saved version of this event arrived while you were editing. Your draft is
+            preserved.
+            {reloadRecoveryActive
+              ? " Use Reload below to check the latest version."
+              : " Load the latest version to review it."}
           </p>
           <div className="evt-inline-actions">
             <Button
@@ -919,7 +935,7 @@ export function EventEditorClient({
           message,
         }))}
       />
-      {correcting ? (
+      {correcting && !publicationPending ? (
         <p className="project-editor-notice project-editor-notice--info" role="status">
           {eventCorrectionBannerCopy(eventTerm)}
         </p>
@@ -1062,16 +1078,20 @@ export function EventEditorClient({
                           ? saved.published
                             ? "Locked once published"
                             : "Locked to this term after creation"
-                          : undefined
+                          : "Choose carefully. The term cannot be changed after creation."
                       }
                       value={draft.termId}
                       error={errors.termId}
                       onChange={(event) => change("termId", event.target.value)}
                     >
                       {terms.length === 0 ? <option value="">No terms available</option> : null}
+                      {!saved && !currentTermId && terms.length > 0 ? (
+                        <option value="">Choose a term</option>
+                      ) : null}
                       {terms.map((term) => (
                         <option key={term.id} value={term.id}>
                           {term.semester} · {term.academicYear}
+                          {term.publicationStatus === "archived" ? " (archived)" : ""}
                         </option>
                       ))}
                     </SelectField>
@@ -1454,10 +1474,12 @@ export function EventEditorClient({
                   {saved?.published ? (
                     <p className="evt-editor-identity">{draft.title || saved.title}</p>
                   ) : null}
-                  <p className="project-editor-empty" role="status">
-                    {eventPublishStatusCopy({ saved, term: eventTerm, correcting })}
-                  </p>
-                  {saved?.published && (
+                  {!publicationPending && (
+                    <p className="project-editor-empty" role="status">
+                      {eventPublishStatusCopy({ saved, term: eventTerm, correcting })}
+                    </p>
+                  )}
+                  {saved?.published && !publicationPending && (
                     <p id="evt-unpublish-impact" className="evt-unpublish-impact">
                       {eventUnpublishImpactCopy(eventTerm)}
                     </p>
@@ -1466,12 +1488,8 @@ export function EventEditorClient({
                     <Button
                       variant={saved.published ? "danger-ghost" : "secondary"}
                       className={saved.published ? "evt-unpublish-action" : undefined}
-                      aria-describedby={
-                        [publishDescribedBy, updateRetryBlocked ? "evt-publish-reload" : undefined]
-                          .filter(Boolean)
-                          .join(" ") || undefined
-                      }
-                      disabled={dirty || pending || updateRetryBlocked}
+                      aria-describedby={publishDescribedBy}
+                      disabled={dirty || correcting || pending || publicationPending}
                       onClick={() =>
                         saved.published
                           ? stack.push({
@@ -1492,14 +1510,18 @@ export function EventEditorClient({
                       {saved.published ? "Unpublish event" : "Publish event"}
                     </Button>
                   ) : null}
-                  {dirty ? (
+                  {saved && !publicationPending && (dirty || correcting) ? (
                     <p id="evt-publish-dirty" className="project-editor-empty">
-                      Save or discard your changes before changing publication.
+                      {dirty
+                        ? "Save or discard your changes before changing publication."
+                        : "Cancel the correction before changing publication."}
                     </p>
                   ) : null}
-                  {updateRetryBlocked ? (
+                  {publicationPending ? (
                     <p id="evt-publish-reload" className="project-editor-empty">
-                      {RELOAD_BEFORE_PUBLISH_MESSAGE}
+                      {reloadRecoveryActive
+                        ? RELOAD_BEFORE_PUBLISH_MESSAGE
+                        : "Load the latest version before changing publication."}
                     </p>
                   ) : null}
                 </EditorSection>
@@ -1518,17 +1540,21 @@ export function EventEditorClient({
                     ? "Unsaved draft"
                     : dirty
                       ? "Unsaved changes"
-                      : "All saved"}
+                      : reloadRecoveryActive
+                        ? "Reload required"
+                        : incomingEvent
+                          ? "Newer version available"
+                          : "All saved"}
               </p>
               {!locked && (
                 <div className="project-editor-savebar__buttons">
                   {(createRetryBlocked ||
-                    updateRetryBlocked ||
+                    reloadRecoveryActive ||
                     (!dirty && (correcting || !saved))) && (
                     <p id="evt-save-prerequisite" className="evt-save-prerequisite">
                       {createRetryBlocked
                         ? "Check the Events list and confirm above before retrying."
-                        : updateRetryBlocked
+                        : reloadRecoveryActive
                           ? RELOAD_BEFORE_RETRY_MESSAGE
                           : correcting
                             ? "Edit any field to enable review"
@@ -1566,10 +1592,12 @@ export function EventEditorClient({
                       pending ||
                       uploads.uploading ||
                       createRetryBlocked ||
-                      updateRetryBlocked
+                      reloadRecoveryActive
                     }
                     aria-describedby={
-                      createRetryBlocked || updateRetryBlocked || (!dirty && (correcting || !saved))
+                      createRetryBlocked ||
+                      reloadRecoveryActive ||
+                      (!dirty && (correcting || !saved))
                         ? "evt-save-prerequisite"
                         : undefined
                     }
@@ -1640,6 +1668,11 @@ export function EventEditorClient({
                             </Button>
                           </div>
                         </div>
+                      ) : incomingEvent ? (
+                        <p className="project-editor-notice" role="alert">
+                          A newer version arrived. Copy your reason before canceling, then load the
+                          latest version.
+                        </p>
                       ) : undefined,
                     footer: (
                       <>
@@ -1661,7 +1694,7 @@ export function EventEditorClient({
                           variant="primary"
                           loading={dialogPending}
                           disabled={
-                            updateRetryBlocked || (stack.current.id !== "review" && !reasonValid)
+                            publicationPending || (stack.current.id !== "review" && !reasonValid)
                           }
                           data-testid={
                             stack.current.id === "review" ? "kit-correction-save" : undefined

@@ -34,7 +34,7 @@ export default async function ContactPage(props: PublicRouteProps) {
       </Link>
       <p className="public-information-note">
         Use the <a href={`/feedback${termQuery}`}>Suggestions &amp; feedback form</a> to send a
-        message to the council’s admin inbox.
+        message to the council’s admin inbox. Include your email if you’d like a reply.
       </p>
     </div>
   );

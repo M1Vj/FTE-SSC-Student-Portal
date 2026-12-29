@@ -34,6 +34,7 @@ const test = base.extend<{ meeting: Meeting }>({
       const title = `Dashboard link test ${tag}`;
       const room = `Practice room ${tag}`;
       await page.goto(`${sandboxOrigin}/admin/meetings`);
+      await expect(page.locator(".meetings-view[data-ready='true']")).toBeVisible();
       await page.getByRole("button", { name: "Schedule meeting", exact: true }).first().click();
       const form = page.getByRole("dialog", { name: "Schedule meeting", exact: true });
       await form.locator("#meeting-title").fill(title);

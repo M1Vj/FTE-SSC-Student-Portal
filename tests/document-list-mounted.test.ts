@@ -45,26 +45,36 @@ it.skipIf(!jsdomModule)(
         this.open = false;
       };
       const { createRoot } = await import("react-dom/client");
-      const { DocumentList } = await import("@/components/admin/shared/document-list");
+      const { DocumentsSection } =
+        await import("@/components/admin/projects/editor/documents-section");
       const { AdminIdentityProvider } = await import("@/components/admin/ui/admin-identity");
       const { UploadFailure } = await import("@/components/admin/shared/document-upload-client");
       const host = document.querySelector("#root")!;
       root = createRoot(host);
       actions.list.mockResolvedValue([]);
-      const render = (isSuperAdmin: boolean) =>
+      const render = (isSuperAdmin: boolean, projectId = "P1", termId = "A") =>
         act(async () =>
           root!.render(
             createElement(
               AdminIdentityProvider,
               { identity: { accountId: "test", isSuperAdmin, displayName: "Test", email: "" } },
-              createElement(DocumentList, {
-                parent: { section: "projects", id: "test" },
+              createElement(DocumentsSection, {
+                projectSlug: "test",
+                projectId,
+                termId,
+                linkedRecords: [],
+                canonicalRecordIds: [],
+                allowCorrections: false,
                 removalLocked: true,
               }),
             ),
           ),
         );
       await render(true);
+      expect(actions.list).toHaveBeenCalledWith(
+        { section: "projects", id: "test", projectId: "P1", termId: "A" },
+        expect.any(AbortSignal),
+      );
       expect(host.textContent).toContain("No documents yet.");
       const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
       expect(input.multiple).toBe(true);
@@ -79,7 +89,7 @@ it.skipIf(!jsdomModule)(
         });
       });
       await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-      expect(host.querySelector("[role=status]")?.textContent).toBe("Uploading 40%…");
+      expect(host.querySelector("[role=status]")?.textContent).toBe("Budget.pdf: Uploading 40%…");
       await act(async () => reject(new UploadFailure("Network unavailable.", true)));
       expect(host.querySelector("[role=alert]")?.textContent).toBe("Network unavailable.");
       expect(
@@ -98,6 +108,7 @@ it.skipIf(!jsdomModule)(
       const retry = [...host.querySelectorAll("button")].find(
         (button) => button.textContent === "Retry",
       )!;
+      expect(retry.getAttribute("aria-label")).toBe("Retry upload of Budget.pdf");
       actions.upload.mockRejectedValueOnce(new UploadFailure("Invalid PDF."));
       await act(async () => retry.click());
       expect(host.querySelector("[role=alert]")?.textContent).toBe("Invalid PDF.");
@@ -115,6 +126,7 @@ it.skipIf(!jsdomModule)(
       expect(toggle.getAttribute("aria-label")).toBe("Show Budget.pdf on public site");
       expect(toggle.checked).toBe(false);
       expect(host.querySelector("[title='Budget.pdf']")).not.toBeNull();
+      expect(host.querySelector("button[aria-label='Download Budget.pdf']")).not.toBeNull();
       const deletion = host.querySelector("button[aria-label='Delete Budget.pdf']");
       expect(deletion?.textContent).toBe("Delete");
       actions.toggle.mockResolvedValue({ ok: true, data: { ...documentRow, isPublic: true } });
@@ -128,6 +140,28 @@ it.skipIf(!jsdomModule)(
         host.querySelector<HTMLButtonElement>("button[aria-label='Request deletion of Budget.pdf']")
           ?.disabled,
       ).toBe(false);
+      actions.list.mockRejectedValueOnce(new UploadFailure("Reload the editor."));
+      await render(true, "P2", "B");
+      expect(actions.list).toHaveBeenLastCalledWith(
+        { section: "projects", id: "test", projectId: "P2", termId: "B" },
+        expect.any(AbortSignal),
+      );
+      expect(host.textContent).not.toContain("Budget.pdf");
+      expect(host.querySelector("[role=alert]")?.textContent).toBe("Reload the editor.");
+      expect(host.querySelector("button[aria-label='Retry loading documents']")).toBeNull();
+      expect(
+        [...host.querySelectorAll("button")].find(
+          (button) => button.textContent === "Add documents",
+        )?.disabled,
+      ).toBe(true);
+      actions.list.mockResolvedValueOnce([documentRow, { ...documentRow, id: "pdf-2" }]);
+      await render(true, "P3", "B");
+      expect(
+        host.querySelector("button[aria-label='Download Budget.pdf (1 of 2)']"),
+      ).not.toBeNull();
+      expect(
+        host.querySelector("button[aria-label='Download Budget.pdf (2 of 2)']"),
+      ).not.toBeNull();
     } finally {
       if (root) await act(async () => root!.unmount());
       dom.window.close();

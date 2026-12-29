@@ -24,6 +24,9 @@ import {
 } from "@/lib/auth/local-auth";
 import { isAllowedRequestOrigin, resolveRequestOrigin } from "@/lib/auth/request-origin";
 
+// An outage in just one account store must not reveal which store owns an identifier.
+const SIGN_IN_FAILURE = "Sign-in could not be confirmed. Check your details or try again later.";
+
 export async function login(_previous: string, formData: FormData): Promise<string> {
   const requestHeaders = await headers();
   const origin = requestHeaders.get("origin");
@@ -58,7 +61,7 @@ export async function login(_previous: string, formData: FormData): Promise<stri
     formData.getAll("password").length !== 1
   ) {
     await verifyAccountCredentials("", "invalid", candidates);
-    return "Check your email and password.";
+    return SIGN_IN_FAILURE;
   }
   let account: AdminAccount | null = null;
   // M2: resolve the realm first. Env lockout applies ONLY to real env
@@ -74,21 +77,19 @@ export async function login(_previous: string, formData: FormData): Promise<stri
   if (!isEnvIdentifier) {
     // Officer realm: no env lockout, no env failure counting. Successful
     // officer sign-in must not count as an env failure.
-    const officerError = await tryOfficerSignIn(identifier, password);
-    if (officerError === null) return "Check your email and password.";
-    if (officerError === "unavailable") return "Sign-in is unavailable. Try again later.";
-    return officerError;
+    await tryOfficerSignIn(identifier, password);
+    return SIGN_IN_FAILURE;
   }
   // Env realm: locked check BEFORE scrypt so locked accounts skip hashing.
-  if (isAccountLoginLocked(identifier, candidates)) return "Check your email and password.";
+  if (isAccountLoginLocked(identifier, candidates)) return SIGN_IN_FAILURE;
   try {
     account = await verifyAccountCredentials(identifier, password, candidates);
   } catch {
-    return "Sign-in is unavailable. Try again later.";
+    return SIGN_IN_FAILURE;
   }
   if (!account) {
     recordFailedAccountLogin(identifier, candidates);
-    return "Check your email and password.";
+    return SIGN_IN_FAILURE;
   }
   clearAccountLoginFailures(identifier, candidates);
   const cookieStore = await cookies();
@@ -454,15 +455,11 @@ export async function logout(expectedAdmissionId?: unknown) {
 }
 
 /**
- * DAL3b officer sign-in fallback for the shared /access form. Returns null
- * for the generic "incorrect" error, "unavailable" when the account backend
- * cannot be reached, or a specific message only for rate limiting. Success
- * sets the officer session cookie and redirects to /admin (never returns).
+ * Only definitive officer credential failures count toward lockout.
+ * Success sets the session cookie and redirects. All other outcomes return
+ * to the same public response as a failed primary sign-in.
  */
-async function tryOfficerSignIn(
-  identifier: string,
-  password: string,
-): Promise<null | "unavailable" | string> {
+async function tryOfficerSignIn(identifier: string, password: string): Promise<void> {
   const { issueOfficerSession, officerSessionCookieFlagsForOrigin } =
     await import("@/lib/auth/officer-session");
   const {
@@ -475,23 +472,24 @@ async function tryOfficerSignIn(
   let account = null;
   // M2: officer lock is checked BEFORE scrypt. Unknown identities still run
   // a dummy scrypt inside verifyOfficerCredentials.
-  if (isOfficerLoginLocked(identifier)) return null;
+  if (isOfficerLoginLocked(identifier)) return;
   try {
     account = await verifyOfficerCredentials(identifier, password);
   } catch {
-    return "unavailable";
+    return;
   }
-  if (!account) {
+  if (account === undefined) return;
+  if (account === null) {
     recordOfficerFailedLogin(identifier);
-    return null;
+    return;
   }
   clearOfficerLoginFailures(identifier);
   await recordOfficerSignIn(account.id).catch(() => {});
   const sessionToken = issueOfficerSession(account.id, account.sessionEpoch);
-  if (!sessionToken) return "unavailable";
+  if (!sessionToken) return;
   const cookieStore = await cookies();
   const servingOrigin = resolveRequestOrigin((await headers()).get("host"));
-  if (!servingOrigin) return "unavailable";
+  if (!servingOrigin) return;
   const officerFlags = officerSessionCookieFlagsForOrigin(servingOrigin);
   // B3 fixation: an officer sign-in clears any env-account cookie so exactly
   // one identity stays active. Revoke the env token first so it cannot be reused.

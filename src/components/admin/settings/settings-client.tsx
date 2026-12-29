@@ -3,13 +3,16 @@ import { ListsSection } from "./lists-section";
 import { StudentPlaceholdersSection } from "./student-placeholders-section";
 import { PrivacyEditor } from "../event-attendance/privacy-editor";
 import { formatAdminDate } from "@/components/admin/shared/format-date";
+import { currentReviewVersion, useReviewVersion } from "./review-version";
 import { TermsSection } from "./terms-section";
 import { publicAmount } from "@/domain/amount-masking";
 import { PUBLIC_SETTING_FIELD_MAP } from "./public-field-map";
 import { manageTermAction } from "@/server/admin/actions/terms";
 import type { AdminTerm } from "@/domain/terms";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { SettingsTabs } from "./settings-tabs";
+import { PanelDraftContext, type PanelState } from "./panel-draft";
+import { syncUnsavedChangesCommittedHistory } from "../ui/guarded-link";
 import {
   dirtySettingsTabs,
   firstSettingsError,
@@ -26,6 +29,7 @@ import {
   useActionState,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -47,6 +51,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   ErrorSummary,
@@ -63,7 +68,10 @@ import {
 } from "@/components/admin/ui";
 import type { AdminResult } from "@/server/admin/result";
 import type { AuditEntry } from "@/server/admin/store";
-import { saveSiteSettingsAction } from "../../../../app/(admin)/admin/settings/actions";
+import {
+  readSiteSettingsForReviewAction,
+  saveSiteSettingsAction,
+} from "../../../../app/(admin)/admin/settings/actions";
 import {
   announcementVisibility,
   describeSettingsChange,
@@ -120,6 +128,77 @@ function copySettings(settings: SiteSettings): SiteSettings {
   };
 }
 
+function resetPublicSettings(baseline: SiteSettings): SiteSettings {
+  const next = copySettings(baseline);
+  for (const field of PUBLIC_SETTING_FIELD_MAP.keys()) next[field] = DEFAULT_SITE_SETTINGS[field];
+  return {
+    ...next,
+    footerQuote: DEFAULT_SITE_SETTINGS.footerQuote,
+    showAnnouncements: DEFAULT_SITE_SETTINGS.showAnnouncements,
+    showEvents: DEFAULT_SITE_SETTINGS.showEvents,
+    showPayments: DEFAULT_SITE_SETTINGS.showPayments,
+    showAttendance: DEFAULT_SITE_SETTINGS.showAttendance,
+    sections: [...DEFAULT_SITE_SETTINGS.sections],
+    amountMasking: DEFAULT_SITE_SETTINGS.amountMasking,
+    studentDetailPlaceholders: { ...DEFAULT_STUDENT_DETAIL_PLACEHOLDERS },
+  };
+}
+
+function comparisonValue(value: unknown, changed: boolean) {
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  if (typeof value === "string") return value || "Empty";
+  // Lists and notices are reviewed as a unit, never as raw storage data.
+  return changed ? "Changed" : "Unchanged";
+}
+
+// Carry only local changes onto a verified snapshot. A concurrent change to
+// the same field (including a list or notice) must never be overwritten silently.
+function compareDraft(
+  baseline: SiteSettings,
+  draft: SiteSettings,
+  saved: SiteSettings,
+  reset: boolean,
+) {
+  // Reset writes every in-scope field, including ones already at their default.
+  const intended = reset ? resetPublicSettings(saved) : draft;
+  const next = copySettings(saved);
+  const conflicts: string[] = [];
+  const changes: { label: string; saved: string; local: string }[] = [];
+  for (const key of Object.keys(FIELD_LABELS) as (keyof typeof FIELD_LABELS)[]) {
+    const local = JSON.stringify(intended[key]);
+    const remote = JSON.stringify(saved[key]);
+    const original = JSON.stringify(baseline[key]);
+    if (local === remote) continue;
+    changes.push({
+      label: FIELD_LABELS[key] ?? key,
+      saved: comparisonValue(saved[key], remote !== original),
+      local: comparisonValue(intended[key], local !== original),
+    });
+    if (!reset && local === original) continue;
+    if (remote !== original) conflicts.push(FIELD_LABELS[key] ?? key);
+    else Object.assign(next, { [key]: intended[key] });
+  }
+  const changed = hasUnsavedSettingsEdits(next, saved);
+  const message = conflicts.length
+    ? `Also changed on the server: ${conflicts.join(", ")}. ${
+        reset
+          ? "Use the saved settings and review the changes before starting another reset."
+          : "Copy your edits before using the saved settings."
+      }`
+    : changed
+      ? "Keep your edits for review or use the saved settings to discard them."
+      : "No edits remain to save. Use the saved settings to continue.";
+  return { next, message, changes, canKeep: changed && conflicts.length === 0 };
+}
+
+function versionConflict(result: AdminResult<SiteSettings> | null) {
+  return (
+    !!result &&
+    !result.ok &&
+    (result.error.code === "conflict" || !!result.error.fieldErrors?.version)
+  );
+}
+
 export function SettingsClient(props: SettingsClientProps) {
   // Keep save feedback clear of the sticky bottom-right submit controls.
   return (
@@ -154,6 +233,28 @@ function SettingsForm({
     () => false,
   );
   const activeTab = initialTab;
+  const [panelState, setPanelState] = useState<PanelState>("clean");
+  const [discardTarget, setDiscardTarget] = useState<string | null>(null);
+  // A public draft survives tab changes. Back must restore the latest committed
+  // tab if the editor chooses Stay, even when the draft began on another tab.
+  const navigation = useRef<Parameters<typeof syncUnsavedChangesCommittedHistory>[0] | null>(null);
+  const navigate = useCallback(
+    (href: string) => {
+      navigation.current = {
+        priorEntries: [{ href: window.location.href, state: window.history.state }],
+        targetHref: new URL(href, window.location.href).href,
+      };
+      router.push(href, { scroll: false });
+    },
+    [router],
+  );
+  useEffect(() => {
+    const commit = navigation.current;
+    if (commit && commit.targetHref === window.location.href) {
+      syncUnsavedChangesCommittedHistory(commit);
+      navigation.current = null;
+    }
+  }, [activeTab]);
   const focusTarget = useRef<string | null>(null);
   const scrollTarget = useRef<string | null>(null);
   const changeTab = useCallback(
@@ -162,11 +263,15 @@ function SettingsForm({
       if (url.searchParams.get("tab") === tab && !url.hash) return;
       url.searchParams.set("tab", tab);
       url.hash = "";
-      router.push(`${url.pathname}${url.search}`, { scroll: false });
+      const href = `${url.pathname}${url.search}`;
+      if (panelState === "pending") return;
+      if (tab !== activeTab && panelState === "dirty") setDiscardTarget(href);
+      else navigate(href);
     },
-    [router],
+    [activeTab, navigate, panelState],
   );
 
+  const currentPanelState = useEffectEvent(() => panelState);
   useEffect(() => {
     const bootstrap = window as Window & { __fteSettingsHashBootstrap?: { take(): string } };
     const retainedHash = bootstrap.__fteSettingsHashBootstrap?.take() ?? "";
@@ -175,11 +280,27 @@ function SettingsForm({
       const hash =
         url.hash.slice(1) ||
         (url.pathname === "/admin/settings" && !url.searchParams.has("tab") ? fallback : "");
+      const tab = settingsHashTab(hash);
+      const state = currentPanelState();
+      if (state !== "clean" && (hash === "student-roster" || (tab && tab !== activeTab))) {
+        if (state === "dirty") {
+          if (hash === "student-roster") setDiscardTarget("/admin/roster");
+          else if (tab && resolveSettingsTab(tab, capabilities) === tab) {
+            url.searchParams.set("tab", tab);
+            setDiscardTarget(`${url.pathname}${url.search}${url.hash}`);
+          }
+        }
+        window.history.replaceState(
+          window.history.state,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        return;
+      }
       if (hash === "student-roster") {
         router.replace("/admin/roster");
         return;
       }
-      const tab = settingsHashTab(hash);
       if (!tab || resolveSettingsTab(tab, capabilities) !== tab) return;
       const card = document.getElementById(hash);
       if (card?.getClientRects().length) {
@@ -198,7 +319,7 @@ function SettingsForm({
     followHash(retainedHash);
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [router, capabilities]);
+  }, [router, capabilities, activeTab]);
 
   useEffect(() => {
     const id = scrollTarget.current;
@@ -254,16 +375,43 @@ function SettingsForm({
   );
   const [showClientErrors, setShowClientErrors] = useState(false);
   const [resetAll, setResetAll] = useState(false);
+  const [review, setReview] = useState<"required" | "loading" | "failed" | SiteSettings | null>(
+    null,
+  );
+  const reading = useRef(false);
+  const unconfirmed = useRef<AdminResult<SiteSettings> | null>(null);
   const [actionState, formAction, pending] = useActionState(
     async (
       previous: AdminResult<SiteSettings> | null,
       formData: FormData,
     ): Promise<AdminResult<SiteSettings>> => {
-      const result = await saveSiteSettingsAction(previous, formData);
+      // A second submission can already be queued before React paints pending.
+      if (unconfirmed.current) return unconfirmed.current;
+      let result: AdminResult<SiteSettings>;
+      try {
+        result = await saveSiteSettingsAction(previous, formData);
+      } catch (error) {
+        unstable_rethrow(error);
+        result = {
+          ok: false,
+          error: {
+            code: "upstream_error",
+            message: "The save could not be confirmed.",
+          },
+        };
+      }
       if (result.ok) {
         setSavedBaseline(ensureAnnouncementsSection(copySettings(result.data)));
         setDraft(ensureAnnouncementsSection(copySettings(result.data)));
         setResetAll(false);
+      } else if (
+        result.error.code === "upstream_error" ||
+        result.error.mutationApplied ||
+        versionConflict(result)
+      ) {
+        unconfirmed.current = result;
+        setReview("required");
+        revealField("settings-save-errors");
       } else {
         const first = firstSettingsError(result.error.fieldErrors ?? {});
         revealField(
@@ -285,7 +433,17 @@ function SettingsForm({
   const notifiedActionState = useRef<typeof actionState>(null);
   const notify = useToast();
   const baseline = savedBaseline;
-  const dirty = hasUnsavedSettingsEdits(draft, baseline) || resetAll;
+  const dirty = hasUnsavedSettingsEdits(draft, baseline) || resetAll || review !== null;
+  const conflict = versionConflict(actionState);
+  const floor = useReviewVersion(baseline.councilId, baseline.version, initial.version);
+  const snapshot = review && typeof review === "object" ? review : null;
+  const saved =
+    snapshot?.councilId === baseline.councilId &&
+    currentReviewVersion(snapshot.version, floor) &&
+    (!conflict || snapshot.version !== baseline.version)
+      ? snapshot
+      : null;
+  const comparison = saved ? compareDraft(baseline, draft, saved, resetAll) : null;
   const announcementState = announcementVisibility(draft);
   const savedAnnouncementState = announcementVisibility(baseline);
   const announcementStatus =
@@ -351,7 +509,7 @@ function SettingsForm({
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending) {
+    if (pending || review || unconfirmed.current || !dirty) {
       event.preventDefault();
       return;
     }
@@ -375,6 +533,43 @@ function SettingsForm({
     setDraft(copySettings(baseline));
     setResetAll(false);
     setShowClientErrors(false);
+  }
+
+  // The shell's capture listener stops both the attempted Back and the Stay
+  // restoration. Only an accepted traversal reaches this bubble listener.
+  const onAcceptedBack = useEffectEvent(() => {
+    if (dirty && window.location.pathname === "/admin/settings") discardChanges();
+  });
+  useEffect(() => {
+    const onPopState = () => onAcceptedBack();
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  async function reloadForReview() {
+    if (reading.current) return;
+    reading.current = true;
+    setReview("loading");
+    try {
+      const fresh = await readSiteSettingsForReviewAction();
+      setReview(fresh ? ensureAnnouncementsSection(copySettings(fresh)) : "failed");
+    } catch (error) {
+      unstable_rethrow(error);
+      setReview("failed");
+    } finally {
+      reading.current = false;
+    }
+    revealField("settings-save-errors");
+  }
+
+  function finishReview(fresh: SiteSettings, edits?: SiteSettings) {
+    setSavedBaseline(fresh);
+    setDraft(edits ?? copySettings(fresh));
+    setResetAll(resetAll && !!edits);
+    setShowClientErrors(false);
+    setIgnoredActionState(actionState);
+    unconfirmed.current = null;
+    setReview(null);
   }
 
   function toggleSection(section: AllowedSection, visible: boolean) {
@@ -509,7 +704,62 @@ function SettingsForm({
         />
         <input type="hidden" name="sections" value={JSON.stringify(draft.sections)} />
         <input type="hidden" name="resetAll" value={resetAll ? "true" : "false"} />
-        {siteTabActive && summaryErrors.length > 0 ? (
+        {siteTabActive && review ? (
+          <div id="settings-save-errors" tabIndex={-1} className="admin-settings-error-summary">
+            <p role="alert">
+              {conflict
+                ? "The saved settings changed. Your edits are still here."
+                : "The save could not be confirmed. Your edits are still here."}
+            </p>
+            {saved && comparison ? (
+              <>
+                <p role="status">{comparison.message}</p>
+                {comparison.changes.length > 0 && (
+                  <ul aria-label="Settings comparison" style={{ overflowWrap: "anywhere" }}>
+                    {comparison.changes.map(({ label, saved, local }) => (
+                      <li key={label}>
+                        <strong>{label}</strong>
+                        <div>Saved: {saved}</div>
+                        <div>Your form: {local}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="admin-settings-dialog-actions">
+                  {comparison.canKeep && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => finishReview(saved, comparison.next)}
+                    >
+                      Keep my edits
+                    </Button>
+                  )}
+                  <Button type="button" variant="secondary" onClick={() => finishReview(saved)}>
+                    Use saved settings
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p role="status">
+                  {review === "failed" || snapshot
+                    ? "Could not read the saved settings. Try reloading again."
+                    : "Reload the saved settings to compare them with your edits before saving again."}
+                </p>
+                <Button
+                  id="settings-reload"
+                  type="button"
+                  variant="secondary"
+                  loading={review === "loading"}
+                  onClick={reloadForReview}
+                >
+                  Reload
+                </Button>
+              </>
+            )}
+          </div>
+        ) : siteTabActive && summaryErrors.length > 0 ? (
           <div
             id="settings-save-errors"
             tabIndex={-1}
@@ -525,18 +775,6 @@ function SettingsForm({
             }}
           >
             <ErrorSummary errors={summaryErrors} />
-            {actionState &&
-            !actionState.ok &&
-            /changed|reload|version/i.test(actionState.error.message) ? (
-              <Button
-                id="settings-reload"
-                type="button"
-                variant="secondary"
-                onClick={() => window.location.reload()}
-              >
-                Reload
-              </Button>
-            ) : null}
           </div>
         ) : null}
 
@@ -551,13 +789,34 @@ function SettingsForm({
 
         {dirty && siteTabActive ? (
           <div className="admin-settings-savebar">
-            {resetAll ? (
+            {review ? (
+              <p className="admin-kit-form-actions__status" role="status">
+                <button
+                  type="button"
+                  className="admin-settings-section-link"
+                  onClick={() => revealField("settings-save-errors", true)}
+                >
+                  {conflict ? "Review changed settings" : "Review the unconfirmed save"}
+                </button>
+              </p>
+            ) : resetAll ? (
               <p className="admin-kit-form-actions__status" role="status">
                 Save or discard the reset before editing settings.
               </p>
             ) : null}
-            <FormActions dirty saving={pending} onCancel={discardChanges} cancelLabel="Discard">
-              <Button type="submit" variant="primary" loading={pending} aria-label="Save changes">
+            <FormActions
+              dirty
+              saving={pending}
+              onCancel={review ? undefined : discardChanges}
+              cancelLabel="Discard"
+            >
+              <Button
+                type="submit"
+                variant="primary"
+                loading={pending}
+                disabled={!!review}
+                aria-label="Save changes"
+              >
                 Save changes
               </Button>
             </FormActions>
@@ -570,6 +829,7 @@ function SettingsForm({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={panelState === "pending"}
               onClick={() => changeTab(returnToSiteSettingsTab(dirtyTabs))}
             >
               Return to site settings
@@ -592,7 +852,8 @@ function SettingsForm({
         activeTab={activeTab}
         onChange={changeTab}
         capabilities={capabilities}
-        disabled={!hydrated || pending || resetAll}
+        disabled={!hydrated || pending || resetAll || panelState === "pending"}
+        panelDirty={panelState === "dirty"}
         dirty={dirtyTabs}
         renderSiteForm={renderSiteForm}
         panels={{
@@ -951,8 +1212,17 @@ function SettingsForm({
             </Card>
           ),
           accounts:
-            activeTab === "accounts" ? <div id="officer-accounts">{accountsPanel}</div> : null,
-          email: activeTab === "email" ? emailPanel : null,
+            activeTab === "accounts" ? (
+              <PanelDraftContext.Provider value={setPanelState}>
+                <div id="officer-accounts">{accountsPanel}</div>
+              </PanelDraftContext.Provider>
+            ) : null,
+          email:
+            activeTab === "email" ? (
+              <PanelDraftContext.Provider value={setPanelState}>
+                {emailPanel}
+              </PanelDraftContext.Provider>
+            ) : null,
           history: (
             <>
               <Card id="recent-changes" title="Recent changes">
@@ -962,7 +1232,7 @@ function SettingsForm({
                     onRetry={() => window.location.reload()}
                   />
                 ) : recentChanges.length === 0 ? (
-                  <EmptyState title="No settings changes yet" />
+                  <EmptyState title="No recent settings changes visible to you" />
                 ) : (
                   <>
                     <ol id="settings-recent-changes-list" className="admin-settings-audit-list">
@@ -988,8 +1258,13 @@ function SettingsForm({
                         {showAllChanges ? "Show less" : "Show all"}
                       </button>
                     ) : null}
-                    <p className="admin-settings-audit-scope">Older changes stay in history.</p>
                   </>
+                )}
+                {!auditUnavailable && (
+                  <p className="admin-settings-audit-scope">
+                    Shows up to 10 settings changes visible to your account from the latest 200
+                    audit entries. Older changes may be outside this list.
+                  </p>
                 )}
               </Card>
 
@@ -999,13 +1274,14 @@ function SettingsForm({
                 className="admin-settings-reset-card"
               >
                 <p className="admin-settings-hint">
-                  Restore the default homepage, footer, amount privacy, and lists. Save changes to
-                  apply the reset.
+                  Restore the default homepage, footer, amount privacy, and student detail
+                  placeholders. Saved list options and the attendance privacy notice stay unchanged.
                 </p>
                 <Button
                   type="button"
                   variant="danger"
                   className="admin-settings-reset-action"
+                  disabled={!!review}
                   onClick={() => setResetOpen(true)}
                 >
                   Reset public homepage &amp; lists
@@ -1016,11 +1292,29 @@ function SettingsForm({
         }}
       />
 
+      <ConfirmDialog
+        open={!!discardTarget}
+        onOpenChange={(open) => {
+          if (!open) setDiscardTarget(null);
+        }}
+        title="Discard unsaved changes?"
+        description={
+          activeTab === "email"
+            ? "Switching sections discards your unsaved email settings."
+            : "Switching sections discards unsaved invitations and account edits."
+        }
+        confirmLabel="Discard and switch"
+        danger
+        onConfirm={() => {
+          if (discardTarget) navigate(discardTarget);
+          setDiscardTarget(null);
+        }}
+      />
       <Dialog
         open={resetOpen}
         onOpenChange={setResetOpen}
         title="Reset public homepage & lists?"
-        description="Restore default public text, homepage sections and visibility, amount privacy, and footer."
+        description="Restore default homepage text, sections and visibility, amount privacy, footer, and student detail placeholders. Saved list options and the attendance privacy notice stay unchanged."
         initialFocus="cancel"
         footer={
           <div className="admin-settings-dialog-actions">
@@ -1036,13 +1330,7 @@ function SettingsForm({
               type="button"
               variant="danger-ghost"
               onClick={() => {
-                setDraft(
-                  copySettings({
-                    ...DEFAULT_SITE_SETTINGS,
-                    optionLists: baseline.optionLists,
-                    attendancePrivacyNotice: baseline.attendancePrivacyNotice,
-                  }),
-                );
+                setDraft(resetPublicSettings(baseline));
                 setResetAll(true);
                 setShowClientErrors(false);
                 setIgnoredActionState(actionState);

@@ -2,9 +2,11 @@
 
 import { useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { AdminOfficer } from "@/domain/admin-data";
-import { ErrorSummary, SelectField, TextField, useToast } from "@/components/admin/ui";
+import { Button, ErrorSummary, SelectField, TextField, useToast } from "@/components/admin/ui";
 import { createOfficerAction, updateOfficerAction } from "@/server/admin/actions/officers";
+import { useCreationAttempt } from "@/components/admin/creation-attempt";
 import type { AdminResult } from "@/server/admin/result";
+import { officersHref } from "./officers-helpers";
 
 type OfficerAction = typeof createOfficerAction;
 
@@ -62,27 +64,61 @@ function fieldId(field: string, committeeIsNew: boolean): string | undefined {
 }
 
 export function OfficerEditorForm({
-  officer,
+  officer: initialOfficer,
   committees,
   positions,
   onDirtyChange,
   onPendingChange,
+  onReviewChange,
   onClose,
   onSaved,
+  expectedTermId = "",
 }: {
   officer: AdminOfficer | null;
   committees: readonly string[];
   positions: readonly string[];
   onDirtyChange: (dirty: boolean) => void;
   onPendingChange: (pending: boolean) => void;
+  onReviewChange?: (required: boolean) => void;
   onClose: () => void;
   onSaved?: (officer: AdminOfficer) => void;
+  expectedTermId?: string;
 }) {
-  const action: OfficerAction = officer ? updateOfficerAction : createOfficerAction;
+  // Revalidation can replace props while the user is typing. The draft and
+  // its comparison stamp must always refer to the same rendered snapshot.
+  const [officer] = useState(initialOfficer);
+  const createKey = useRef<string | null>(null);
+  const attempt = useCreationAttempt("officer", !officer);
+  useEffect(() => {
+    if (!officer && attempt.restored?.key) createKey.current = attempt.restored.key;
+  }, [attempt.restored, officer]);
+  const action: OfficerAction = async (previous, data) => {
+    try {
+      if (officer) return await updateOfficerAction(previous, data);
+      createKey.current ??= crypto.randomUUID();
+      data.set("createKey", createKey.current);
+      if (!officer) data.set("expectedTermId", expectedTermId);
+      return await createOfficerAction(previous, data);
+    } catch {
+      return {
+        ok: false,
+        error: { code: "upstream_error", message: "The save could not be confirmed." },
+      };
+    }
+  };
   const [state, formAction, pending] = useActionState<AdminResult<AdminOfficer> | null, FormData>(
     action,
     null,
   );
+  useEffect(() => {
+    if (
+      !officer &&
+      state &&
+      (state.ok || (state.ok === false && state.error.mutationApplied)) &&
+      createKey.current
+    )
+      attempt.resolve(createKey.current);
+  }, [attempt, officer, state]);
   const submitQueuedRef = useRef(false);
   const handledStateRef = useRef<AdminResult<AdminOfficer> | null>(null);
   const focusFrameRef = useRef<number | null>(null);
@@ -94,6 +130,13 @@ export function OfficerEditorForm({
   const [officeHours, setOfficeHours] = useState(officer?.officeHours ?? "");
   const toast = useToast();
   const committeeIsNew = committeeChoice === "__new__";
+  const [reviewed, setReviewed] = useState<AdminResult<AdminOfficer> | null>(null);
+  const needsReview =
+    state?.ok === false &&
+    state !== reviewed &&
+    (state.error.code === "conflict" ||
+      state.error.code === "upstream_error" ||
+      state.error.mutationApplied === true);
   const fieldErrors = state?.ok === false ? (state.error.fieldErrors ?? {}) : {};
   const errors = Object.entries(fieldErrors).map(([field, message]) => {
     const id = fieldId(field, committeeIsNew);
@@ -109,6 +152,10 @@ export function OfficerEditorForm({
   useEffect(() => {
     if (committeeIsNew) document.getElementById("officer-new-committee")?.focus();
   }, [committeeIsNew]);
+
+  useEffect(() => {
+    onReviewChange?.(needsReview);
+  }, [needsReview, onReviewChange]);
 
   useEffect(() => {
     if (!pending) submitQueuedRef.current = false;
@@ -139,8 +186,7 @@ export function OfficerEditorForm({
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null;
         document.getElementById(id)?.focus({ preventScroll: true });
-        if (firstField)
-          document.getElementById("officer-form-summary")?.scrollIntoView({ block: "start" });
+        document.getElementById("officer-form-summary")?.scrollIntoView?.({ block: "start" });
       });
     return () => {
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
@@ -149,11 +195,15 @@ export function OfficerEditorForm({
   }, [committeeIsNew, state]);
 
   function preventDuplicateSubmit(event: FormEvent<HTMLFormElement>) {
-    if (pending || submitQueuedRef.current) {
+    if (needsReview || pending || submitQueuedRef.current) {
       event.preventDefault();
       return;
     }
     submitQueuedRef.current = true;
+    if (!officer) {
+      createKey.current ??= crypto.randomUUID();
+      attempt.remember({ termId: expectedTermId ?? "", key: createKey.current });
+    }
     onPendingChange(true);
   }
 
@@ -166,7 +216,13 @@ export function OfficerEditorForm({
       onChange={() => onDirtyChange(true)}
       aria-busy={pending || undefined}
     >
-      {officer ? <input type="hidden" name="id" value={officer.id} /> : null}
+      {!officer ? <input type="hidden" name="expectedTermId" value={expectedTermId} /> : null}
+      {officer ? (
+        <>
+          <input type="hidden" name="id" value={officer.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
+        </>
+      ) : null}
       <div id="officer-form-summary" tabIndex={-1}>
         <ErrorSummary
           title={state?.ok === false ? state.error.message : undefined}
@@ -178,6 +234,27 @@ export function OfficerEditorForm({
                 : []
           }
         />
+        {needsReview ? (
+          <div>
+            Your draft is still here.{" "}
+            <a
+              href={officersHref("", { id: officer?.id ?? null, former: "1" })}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Check the officer directory in a new tab
+            </a>{" "}
+            before starting another {officer ? "edit" : "entry"}. Copy any changes you need before
+            closing this form.
+            {!officer && state.error.code === "upstream_error" && !state.error.mutationApplied ? (
+              <p>
+                <Button type="button" variant="secondary" onClick={() => setReviewed(state)}>
+                  I checked. Allow retry
+                </Button>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className="admin-officers-form-grid">
         <TextField

@@ -1,4 +1,20 @@
-import type { TrashItem, TrashKind } from "@/server/admin/trash-types";
+import type { TrashItem, TrashKind, TrashRestoreResult } from "@/server/admin/trash-types";
+
+export function restoreNotice(label: string, data: TrashRestoreResult) {
+  const notes = [
+    data.skippedLinks.length
+      ? "Some links changed after the delete and were left as they are."
+      : null,
+    data.unavailableFiles
+      ? `${data.unavailableFiles === 1 ? "1 file is" : `${data.unavailableFiles} files are`} no longer available.`
+      : null,
+    data.storageCleanupIncomplete ? "Some files are still being moved back." : null,
+  ].filter(Boolean);
+  return {
+    message: [label ? `“${label}” restored.` : "The item was restored.", ...notes].join(" "),
+    warn: notes.length > 0,
+  };
+}
 
 export const TRASH_KIND_LABELS: Record<TrashKind, string> = {
   project: "Project",

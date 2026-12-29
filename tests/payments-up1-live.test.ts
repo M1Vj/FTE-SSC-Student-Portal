@@ -114,7 +114,7 @@ describe("PAY UP1 live adapters with synthetic fetch/SMTP boundaries", () => {
           host: "council.example.invalid",
           "x-forwarded-for": ip,
         },
-        body: JSON.stringify({ action: "test", to: "victim@example.invalid" }),
+        body: JSON.stringify({ action: "test", version: 1, to: "victim@example.invalid" }),
       });
     const first = await import("../app/api/admin/settings/smtp/route");
     expect((await first.POST(request("198.51.100.1"))).status).toBe(200);
@@ -331,13 +331,46 @@ describe("PAY UP1 live adapters with synthetic fetch/SMTP boundaries", () => {
     expect(bytes).toBeLessThan(2000000);
     expect(JSON.stringify(result.report)).not.toMatch(/proofPath|privacy|transactionReference/);
   });
+  it("returns only the masked winning SMTP version after a concurrent database rejection", async () => {
+    const config = {
+      host: "smtp.example.invalid",
+      port: 465,
+      security: "tls",
+      username: "original",
+      fromName: "Council",
+      fromAddress: "sender@example.invalid",
+      replyTo: "",
+    };
+    const original = { version: 1, config, passwordCiphertext: "synthetic-ciphertext" };
+    const winner = {
+      version: 2,
+      config: { ...config, username: "winner", password: "synthetic-private" },
+      passwordCiphertext: "synthetic-winner",
+    };
+    fetcher
+      .mockResolvedValueOnce(Response.json([{ data: original }]))
+      .mockResolvedValueOnce(Response.json({ message: "stale smtp settings" }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json([{ data: winner }]));
+    const error = await saveSmtpSettings(
+      { ...config, version: 1, fromName: "Other" },
+      "admin",
+    ).catch((cause: unknown) => cause);
+    expect(error).toMatchObject({
+      status: 409,
+      settings: { version: 2, passwordSaved: true, config: { username: "winner" } },
+    });
+    expect(JSON.stringify(error)).not.toMatch(/synthetic-|passwordCiphertext/);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(createDecipheriv).not.toHaveBeenCalled();
+    expect(mailer.createTransport).not.toHaveBeenCalled();
+  });
   it.each([
     { host: "smtp.attacker.invalid" },
     { port: 587 },
     { security: "starttls" },
     { username: "changed-user" },
   ])(
-    "clears the saved secret after destination/identity change %j and refuses test before decrypt/auth",
+    "rejects an incomplete change %j without moving the saved secret or testing a stale version",
     async (change) => {
       let saved = {
         version: 1,
@@ -361,23 +394,26 @@ describe("PAY UP1 live adapters with synthetic fetch/SMTP boundaries", () => {
       });
       const input = { ...saved.config, ...change, version: 1 };
       const message = "Re-enter the password because the server or username changed.";
-      await expect(saveSmtpSettings(input, "settings-only-officer")).rejects.toThrow(message);
-      expect(saved.passwordCiphertext).toBe("");
-      expect(saved.version).toBe(2);
-      expect((await publicSmtpSettings()).passwordSaved).toBe(false);
+      const initial = structuredClone(saved);
+      for (const password of [undefined, "", "   "]) {
+        await expect(
+          saveSmtpSettings({ ...input, password }, "settings-only-officer"),
+        ).rejects.toThrow(password ? "valid replacement" : message);
+        expect(saved).toEqual(initial);
+      }
+      expect((await publicSmtpSettings()).passwordSaved).toBe(true);
       await expect(
-        sendPaymentMail({ to: "test@example.invalid", subject: "Test", text: "Synthetic" }),
-      ).rejects.toThrow(message);
+        sendPaymentMail({ to: "test@example.invalid", subject: "Test", text: "Synthetic" }, 0),
+      ).rejects.toThrow("SMTP settings changed");
       expect(createDecipheriv).not.toHaveBeenCalled();
+      expect(resolver).not.toHaveBeenCalled();
       expect(mailer.createTransport).not.toHaveBeenCalled();
       expect(transport.sendMail).not.toHaveBeenCalled();
-      await expect(
-        saveSmtpSettings({ ...input, version: 2 }, "settings-only-officer"),
-      ).rejects.toThrow(message);
       await saveSmtpSettings(
-        { ...input, version: 2, password: "synthetic-replacement" },
+        { ...input, password: "synthetic-replacement" },
         "settings-only-officer",
       );
+      expect(saved.version).toBe(2);
       await sendPaymentMail({ to: "test@example.invalid", subject: "Test", text: "Synthetic" });
       expect(mailer.createTransport).toHaveBeenCalledWith(
         expect.objectContaining({

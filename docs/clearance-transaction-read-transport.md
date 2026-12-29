@@ -1,5 +1,7 @@
 # Inactive transaction-scoped clearance read transport
 
+> Historical integration note. For current route availability, access and recovery, use the [operator release](clearance-operator-release.md) and [desk guide](desk-guide.md#signing-and-printing).
+
 This server-only adapter connects existing verified sessions to two fixed read RPCs through an **already authorized** PostgreSQL pool. It creates no connection, credential, token, role membership, grant or route. It does not execute clearance writes or admission. No runtime installs it.
 
 Each call borrows an exclusive idle connection, opens a read-only transaction, reduces its database role to `authenticated`, binds the verified session assertion with parameterized transaction-local `set_config`, invokes one fixed parameterized RPC, and commits. Existing session checks run before dispatch and after the response. RPC permission failures fail closed; the adapter never falls back to a privileged role. The currently revoked EXECUTE permissions therefore still block execution.

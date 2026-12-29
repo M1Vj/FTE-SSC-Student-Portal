@@ -145,8 +145,7 @@ function NativeDialog({
     preferredFocusRef.current = returnFocus;
   }, [returnFocus]);
   const wasOpenRef = useRef(false);
-  /** Changes when the surrounding view stack swaps views (History, Back, Correct). */
-  const focusViewRef = useRef(0);
+  const lastInitialFocusRef = useRef(initialFocus);
   const lastViewRef = useRef<string | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -211,6 +210,15 @@ function NativeDialog({
       // Native autofocus runs synchronously. Snapshot the still-connected
       // opener and its popup trigger before opening the modal.
       if (!dialog.open) dialog.showModal();
+      // A refreshed offset map alone is not a view change. Keep the user's
+      // field and scroll position unless a new view or focus target takes over.
+      if (
+        !wasOpening &&
+        lastViewRef.current === (focusView ?? null) &&
+        lastInitialFocusRef.current === initialFocus
+      ) {
+        return;
+      }
       const dialogEl = dialog;
       const focusTarget =
         initialFocus === "cancel"
@@ -220,25 +228,20 @@ function NativeDialog({
           : initialFocus === "close"
             ? closeRef.current
             : (titleRef.current ?? closeRef.current);
-      if (!wasOpening && focusViewRef.current === 0 && focusView === undefined) {
-        // Already open and no view swap pending: never steal focus from a
-        // control the officer is using inside the body.
-        return;
-      }
       const offsets = scrollOffsets;
       if (offsets) {
         const body = bodyRef.current;
         // Record where the outgoing view was scrolled to, then put the
         // incoming view back where it was left, so Back is non-destructive.
-        if (body && focusViewRef.current > 0 && lastViewRef.current !== null) {
+        if (body && !wasOpening && lastViewRef.current !== null) {
           offsets.set(lastViewRef.current, body.scrollTop);
         }
         if (body && focusView !== undefined) {
           body.scrollTop = offsets.get(focusView) ?? 0;
         }
-        lastViewRef.current = focusView ?? null;
       }
-      focusViewRef.current += 1;
+      lastViewRef.current = focusView ?? null;
+      lastInitialFocusRef.current = initialFocus;
       focusTarget?.focus({ preventScroll: true });
       return;
     }
@@ -273,7 +276,9 @@ function NativeDialog({
         suppressCloseEventRef.current = true;
         dialog.close();
       }
-      restoreFocus();
+      // Passive cleanup can run after the replacement page has already focused
+      // a field. An outgoing dialog must not redirect it to the page heading.
+      if (dialog?.isConnected || document.activeElement === document.body) restoreFocus();
     };
   }, [clearCloseTimer, restoreFocus]);
 
@@ -292,6 +297,9 @@ function NativeDialog({
       suppressCloseEventRef.current = false;
       return;
     }
+    // close() queues its event. A controlled close has already restored focus,
+    // and a quick reopen can have started another session on this same node.
+    if (!open || event.currentTarget.open) return;
     clearCloseTimer();
     restoreFocus();
     if (!isUnmountingRef.current) {
@@ -307,7 +315,7 @@ function NativeDialog({
   }
 
   function handleTabKey(event: ReactKeyboardEvent<HTMLDialogElement>) {
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab" || event.defaultPrevented) return;
     const dialog = event.currentTarget;
     const focusable = Array.from(
       dialog.querySelectorAll<HTMLElement>(
@@ -340,7 +348,12 @@ function NativeDialog({
     const last = focusable[focusable.length - 1];
     if (!first || !last) return;
 
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+    if (
+      event.shiftKey &&
+      (document.activeElement === first ||
+        document.activeElement === titleRef.current ||
+        document.activeElement === dialog)
+    ) {
       event.preventDefault();
       last.focus();
     } else if (

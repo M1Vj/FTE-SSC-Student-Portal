@@ -584,7 +584,8 @@ describe("Trash server operations", () => {
       ok: false,
       error: {
         code: "upstream_error",
-        message: "Some files could not be removed. Try again to finish emptying Trash.",
+        mutationApplied: true,
+        message: "The batch was deleted, but some files still need cleanup. Retry this batch.",
       },
     });
     expect(deletedPrefixes).toEqual([tp1]);
@@ -602,6 +603,28 @@ describe("Trash server operations", () => {
     expect(deletedPrefixes).toEqual([tp1, tp2]);
     expect(rows.get(id2)!.status).toBe("purged");
     expect(rows.get(id3Arrived)!.status).toBe("trashed");
+  });
+
+  it("distinguishes a busy batch and a lost response from an invalidated confirmation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json(
+            { code: "PT409", message: "Files are still being processed. Try again in a moment." },
+            { status: 409 },
+          ),
+        )
+        .mockRejectedValueOnce(new Error("private transport detail")),
+    );
+    for (const message of [/still being processed/, /could not be confirmed/]) {
+      expect(await emptyTrashAction(id)).toMatchObject({
+        ok: false,
+        error: { code: "upstream_error", message: expect.stringMatching(message) },
+      });
+    }
+    expect(mocks.guard).toHaveBeenCalledTimes(2);
   });
 
   it("handles shared-attachment storage orderings (trashed donor, purged donor transfer, purging donor reclaim) and honest restore verification", async () => {

@@ -12,6 +12,8 @@ export const IDENTITY_FIELDS = {
 } as const;
 export type IdentityKey = keyof typeof IDENTITY_FIELDS;
 export type PaymentPlan = "full" | "half";
+export const HALF_PAYMENT_GUIDANCE =
+  "This amount is for one installment. Ask the council about any remaining balance before paying again.";
 export type PaymentStatus = "pending" | "verified" | "rejected" | "cancelled" | "refunded";
 export type FulfilmentStatus = "not_released" | "ready" | "claimed";
 export type PaymentMethod = {
@@ -129,6 +131,7 @@ export class PaymentError extends Error {
   constructor(
     message: string,
     public status = 400,
+    public readonly code?: "payment_details_unavailable",
   ) {
     super(message);
   }
@@ -490,12 +493,19 @@ export function prepareSubmission(
   manual = false,
   now = Date.now(),
 ): Omit<PaymentSubmission, "id" | "reference" | "proofPath" | "audit"> {
-  demand(isOpen(p, now), "This payable is not open for submissions.");
+  if (!isOpen(p, now))
+    throw new PaymentError(
+      "This payable is not open for submissions.",
+      400,
+      "payment_details_unavailable",
+    );
   const v = record(input);
-  demand(
-    v.payableVersion === undefined || v.payableVersion === p.version,
-    "This payable or privacy notice changed. Reload and review it before submitting.",
-  );
+  if (v.payableVersion !== undefined && v.payableVersion !== p.version)
+    throw new PaymentError(
+      "This payable or privacy notice changed. Reload and review it before submitting.",
+      409,
+      "payment_details_unavailable",
+    );
   demand(!v.website, "Submission could not be accepted.");
   demand(
     v.consent === true,

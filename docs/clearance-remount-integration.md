@@ -1,5 +1,7 @@
 # Inactive clearance remount integration
 
+> Historical integration note. For current route availability, access and recovery, use the [operator release](clearance-operator-release.md) and [desk guide](desk-guide.md#signing-and-printing).
+
 `ClearanceRecoveryDesk` wires the reviewed workspace to private fence inspection/admission adapters. It is not mounted by the production route, which remains setup-only. No live session transport, migration, grants or deployment is introduced.
 
 ## Restore before enabling

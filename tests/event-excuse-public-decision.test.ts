@@ -111,6 +111,22 @@ describe("FLOW-02 public decision projection", () => {
     expect(html).toContain("Oct 25, 2026, 9:10 AM PHT");
   });
 
+  it("tells students where to check a pending appeal without promising a different reviewer", () => {
+    const html = renderToStaticMarkup(
+      createElement(ExcuseResultBody, {
+        receipt: {
+          reference: "FTEEX1:x",
+          status: "Appealed",
+          student: { studentId: "••••01" },
+          sessionIds: [],
+          canAppeal: false,
+        },
+      }),
+    );
+    expect(html).toContain("Check back here for the final decision.");
+    expect(html).not.toMatch(/another officer|different reviewer/i);
+  });
+
   it("renders the final decision with its reason, time and help contact", () => {
     const html = renderToStaticMarkup(
       createElement(ExcuseResultBody, {

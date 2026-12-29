@@ -11,7 +11,7 @@ import { isValidIsoDate } from "@/components/admin/records/records-helpers";
 export { manilaToday };
 export { isValidIsoDate };
 
-export type AttentionKind = "message" | "record" | "expense";
+export type AttentionKind = "message" | "record" | "expense" | "payment" | "excuse";
 
 export type AttentionItem = {
   key: string;
@@ -180,25 +180,48 @@ export function formatRelativeTime(occurredAtIso: string, nowMs: number): string
 /** The To do block never shows more than this many rows. */
 export const MAX_ATTENTION_ROWS = 6;
 
-/** Where each kind lives, for the "N more" row that counts several at once. */
-const ATTENTION_LIST_URL: Record<AttentionKind, string> = {
-  message: "/admin/messages",
-  record: "/admin/records",
-  expense: "/admin/finances",
-};
-
 export function buildAttention(input: {
   messages: readonly AttentionMessage[];
   records: readonly AttentionRecord[];
   expenses: readonly AttentionExpense[];
+  pendingPayment?: { payableId: string; unassigned: boolean } | null;
+  pendingExcuseCode?: string | null;
 }): AttentionResult {
   const freshMessages = input.messages.filter((message) => message.status === "New");
   const waitingRecords = input.records.filter((record) => record.status === "Needs review");
   const openExpenses = input.expenses.filter((expense) => expense.status === "Approved");
 
+  const reviews: AttentionItem[] = [];
+  if (input.pendingPayment) {
+    reviews.push({
+      key: "pending-payments",
+      kind: "payment",
+      href: `/admin/payments/${encodeURIComponent(input.pendingPayment.payableId)}?status=pending`,
+      title: "Review pending payments",
+      meta: input.pendingPayment.unassigned
+        ? "Submitted this term · Unassigned payable"
+        : "Payable for this term",
+    });
+  }
+  if (input.pendingExcuseCode) {
+    reviews.push({
+      key: "pending-excuses",
+      kind: "excuse",
+      href: `/admin/event-attendance/${encodeURIComponent(input.pendingExcuseCode)}/upgrade`,
+      title: "Review pending excuses",
+      meta: "Event attendance · This term",
+    });
+  }
+
+  // Group pairs only when needed. Each source keeps its own working destination.
+  const rows = [freshMessages, waitingRecords, openExpenses].reduce(
+    (total, group) => total + (group.length > 2 ? 1 : group.length),
+    reviews.length,
+  );
+  const individualLimit = rows > MAX_ATTENTION_ROWS ? 1 : 2;
   const newestMessage = newestByDate(freshMessages, (message) => message.date);
   const messageRows: AttentionItem[] =
-    freshMessages.length > 2
+    freshMessages.length > individualLimit
       ? [
           {
             key: "messages-summary",
@@ -217,7 +240,7 @@ export function buildAttention(input: {
         }));
   const newestRecord = newestByDate(waitingRecords, (record) => record.docDate);
   const recordRows: AttentionItem[] =
-    waitingRecords.length > 2
+    waitingRecords.length > individualLimit
       ? [
           {
             key: "records-summary",
@@ -238,7 +261,7 @@ export function buildAttention(input: {
   // so the summary date is the OLDEST transactedOn, not the newest.
   const oldestExpense = oldestByDate(openExpenses, (expense) => expense.transactedOn);
   const expenseRows: AttentionItem[] =
-    openExpenses.length > 2
+    openExpenses.length > individualLimit
       ? [
           {
             key: "expenses-summary",
@@ -255,27 +278,7 @@ export function buildAttention(input: {
           title: expense.description,
           meta: `${formatMoney(expense.amountCents)} · ${formatShortDate(expense.transactedOn)}`,
         }));
-  // To-do carries only evidence-backed actionable work (messages, records,
-  // expenses). Meetings have their own block and a schedule is not a task;
-  // officer access intent is not in the reader, so neither branch ships.
-  const every = [...messageRows, ...recordRows, ...expenseRows];
-  // The block shows at most six rows, so the last slot carries the overflow
-  // rather than letting the officer-access warning disappear with no way out.
-  const overflow = every.length > MAX_ATTENTION_ROWS ? every[MAX_ATTENTION_ROWS] : undefined;
-  const items = overflow
-    ? [
-        ...every.slice(0, MAX_ATTENTION_ROWS - 1),
-        {
-          key: "attention-overflow",
-          kind: overflow.kind,
-          // The row counts several items, so it opens the LIST they all live
-          // on, not the single row it borrowed its icon from.
-          href: ATTENTION_LIST_URL[overflow.kind],
-          title: `${every.length - MAX_ATTENTION_ROWS + 1} more to review`,
-          meta: "",
-        },
-      ]
-    : every;
+  const items = [...messageRows, ...recordRows, ...expenseRows, ...reviews];
   return { items, empty: items.length === 0 };
 }
 
@@ -392,6 +395,7 @@ export type CategoryRow = {
   totalCents: bigint;
   percent: number;
   share: number;
+  rollup?: true;
 };
 
 const MAX_SPENDING_ROWS = 5;
@@ -463,17 +467,18 @@ export function spendingByCategory(
   if (grandTotal <= 0n) return [];
   const head = ranked.slice(0, MAX_SPENDING_ROWS);
   const rest = ranked.slice(MAX_SPENDING_ROWS);
-  const rows = [...head];
+  const rows: Pick<CategoryRow, "name" | "totalCents" | "rollup">[] = [...head];
   if (rest.length > 0) {
-    // A ledger can hold a category literally named "Other". Naming the
-    // roll-up the same thing would render two identical labels and two equal
-    // React keys, so the bucket takes a qualifier only when it is needed.
-    const bucket = head.some((row) => row.name === OTHER_CATEGORY)
-      ? "Other categories"
-      : OTHER_CATEGORY;
+    // The roll-up is not a ledger category. Reserve a label that is absent
+    // from the actual category names, including any categories in the tail.
+    let bucket = totals.has(OTHER_CATEGORY) ? "Other categories" : OTHER_CATEGORY;
+    for (let suffix = 2; totals.has(bucket); suffix += 1) {
+      bucket = `Other categories (${suffix})`;
+    }
     rows.push({
       name: bucket,
       totalCents: rest.reduce((sum, row) => sum + row.totalCents, 0n),
+      rollup: true,
     });
   }
   // Largest remainder: floor every share, then hand the leftover points to the
@@ -499,6 +504,7 @@ export function spendingByCategory(
   return rows.map((row, index) => ({
     name: row.name,
     totalCents: row.totalCents,
+    ...(row.rollup ? { rollup: row.rollup } : {}),
     percent: scaled[index].base + (rounded.has(index) ? 1 : 0),
     // One meaning, not two: share equals percent. It used to be normalised to
     // the largest row, which drew Student support's bar the full width of the

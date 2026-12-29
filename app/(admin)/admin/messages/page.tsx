@@ -22,19 +22,22 @@ async function MessagesLoader({ searchParams }: { searchParams: MessagesSearchPa
 
   // Read only the Messages correction capability; private settings stay super-only.
   let allowCorrections = false;
+  let correctionsUnavailable = false;
   try {
     allowCorrections = (await reader.getMessageCorrectionSettings()).allowCorrections;
   } catch {
-    allowCorrections = false;
+    correctionsUnavailable = true;
   }
 
   // DAL3b gates the reply action on a super admin, so the button follows it.
   let allowEmailReplies = false;
+  let repliesUnavailable = false;
   try {
     allowEmailReplies =
-      access.isSuperAdmin && (await reader.getEmailSettings()).allowEmailReplies === true;
+      access.isSuperAdmin &&
+      (await reader.getEmailSettings({ requireReplyFlag: true })).allowEmailReplies === true;
   } catch {
-    allowEmailReplies = false;
+    repliesUnavailable = true;
   }
 
   // Sender addresses are personal data and the reply composer is their only
@@ -48,8 +51,9 @@ async function MessagesLoader({ searchParams }: { searchParams: MessagesSearchPa
     // DAL4 single-row contact reader: sandbox reads the process-local index,
     // live mode reads the sender_email cell, anything else resolves to null.
     try {
-      senderEmails[selected.id] = await getMessageContact(selected.id);
+      senderEmails[selected.id] = await getMessageContact(selected.id, { reportUnavailable: true });
     } catch {
+      repliesUnavailable = true;
       senderEmails[selected.id] = null;
     }
   }
@@ -76,6 +80,8 @@ async function MessagesLoader({ searchParams }: { searchParams: MessagesSearchPa
       messages={rowsForClient}
       allowCorrections={allowCorrections}
       allowEmailReplies={allowEmailReplies}
+      correctionsUnavailable={correctionsUnavailable}
+      repliesUnavailable={repliesUnavailable}
       isSuperAdmin={access.isSuperAdmin}
       senderEmails={senderEmails}
       versions={versions}

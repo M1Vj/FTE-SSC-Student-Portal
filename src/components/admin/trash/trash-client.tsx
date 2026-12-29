@@ -18,51 +18,88 @@ import {
 } from "@/components/admin/ui";
 import {
   emptyTrashAction,
+  listTrash,
   prepareEmptyTrashAction,
   purgeTrashAction,
   restoreTrashAction,
 } from "@/server/admin/actions/trash";
-import type {
-  TrashEmptyConfirmation,
-  TrashItem,
-  TrashRestoreResult,
-} from "@/server/admin/trash-types";
+import type { TrashEmptyConfirmation, TrashItem } from "@/server/admin/trash-types";
 import {
   expiryLabel,
   isRestorable,
   kindLabel,
   matchesTrashQuery,
+  restoreNotice,
   restoreSummary,
   trashMeta,
 } from "./trash-helpers";
 import styles from "./trash.module.css";
 
+type Batch = TrashEmptyConfirmation & { labels: string[] };
 type Pending =
-  { type: "restore"; item: TrashItem } | { type: "purge"; item: TrashItem } | { type: "empty" };
+  | { type: "restore"; item: TrashItem }
+  | { type: "purge"; item: TrashItem }
+  | { type: "empty"; items: TrashItem[]; retry?: Batch };
 
 const EMPTY_WORD = "EMPTY";
+const PAGE_SIZE = 200;
 
-function restoreNotice(label: string, data: TrashRestoreResult) {
-  const notes = [
-    data.skippedLinks.length
-      ? "Some links changed after the delete and were left as they are."
-      : null,
-    data.unavailableFiles
-      ? `${data.unavailableFiles === 1 ? "1 file is" : `${data.unavailableFiles} files are`} no longer available.`
-      : null,
-    data.storageCleanupIncomplete ? "Some files are still being moved back." : null,
-  ].filter(Boolean);
-  return { message: [`“${label}” restored.`, ...notes].join(" "), warn: notes.length > 0 };
+const manilaTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Manila",
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+
+function Deadline({ iso }: { iso: string }) {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return <>Time unavailable</>;
+  return <time dateTime={iso}>{manilaTime.format(ms)} Manila time</time>;
 }
 
-function useNow() {
+async function reviewBatch(data: TrashEmptyConfirmation, loaded: TrashItem[]): Promise<Batch> {
+  const ids = data.itemIds;
+  const hasMore = data.totalEligible > ids.length;
+  if (
+    ids.length !== data.itemCount ||
+    ids.length > PAGE_SIZE ||
+    new Set(ids).size !== ids.length ||
+    (ids.length > 0 &&
+      (!data.confirmationId || !data.expiresAt || !Number.isFinite(Date.parse(data.expiresAt)))) ||
+    !Number.isInteger(data.totalEligible) ||
+    data.totalEligible < ids.length ||
+    data.hasMore !== hasMore
+  ) {
+    throw new Error("Inconsistent batch");
+  }
+  const index = (items: TrashItem[]) => new Map(items.map((row) => [row.id, row]));
+  let rows = index(loaded);
+  // Resolve new arrivals by ID. Never assume the visible list matches the batch.
+  if (ids.some((id) => !rows.has(id))) rows = index(await listTrash({ limit: PAGE_SIZE }));
+  const labels = ids.map((id) => {
+    const row = rows.get(id);
+    if (!row) throw new Error("Missing batch item");
+    return [row.label, kindLabel(row.kind), row.termLabel].filter(Boolean).join(" · ");
+  });
+  return { ...data, labels };
+}
+
+function useNow(items: TrashItem[] | null) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const tick = () => setNow(Date.now());
+    let timer: number;
+    function tick() {
+      const current = Date.now();
+      setNow(current);
+      let delay = 60_000;
+      for (const item of items ?? []) {
+        const remaining = Date.parse(item.expiresAt) - current;
+        if (remaining > 0) delay = Math.min(delay, remaining);
+      }
+      timer = window.setTimeout(tick, delay);
+    }
     tick();
-    const timer = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+    return () => window.clearTimeout(timer);
+  }, [items]);
   return now;
 }
 
@@ -100,7 +137,7 @@ function TrashRow({
 }) {
   const headingId = useId();
   const expiry = now === null ? null : expiryLabel(item.expiresAt, now);
-  const restorable = now === null || isRestorable(item, now);
+  const restorable = now !== null && isRestorable(item, now);
   return (
     <li className={styles.row} aria-labelledby={headingId}>
       <div className={styles.main}>
@@ -108,10 +145,14 @@ function TrashRow({
           {item.label || kindLabel(item.kind)}
         </h2>
         <p className={styles.meta}>{trashMeta(item)}</p>
+        <p className={styles.meta}>
+          Restore before <Deadline iso={item.expiresAt} />
+        </p>
         {item.reason ? (
-          <p className={styles.reason} title={item.reason}>
-            {item.reason}
-          </p>
+          <details className={styles.meta}>
+            <summary>Deletion reason</summary>
+            <p>{item.reason}</p>
+          </details>
         ) : null}
       </div>
       <div className={styles.side}>
@@ -170,11 +211,13 @@ function TrashRow({
 
 function TrashDialog({
   pending,
+  onRetryChange,
   onClose,
   onRefresh,
   onDone,
 }: {
   pending: Pending;
+  onRetryChange: (batch: Batch | undefined) => void;
   onClose: () => void;
   onRefresh: () => void;
   onDone: (removedIds: string[], notice: { message: string; warn: boolean }) => void;
@@ -185,11 +228,18 @@ function TrashDialog({
   const [typed, setTyped] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<TrashEmptyConfirmation | null>(null);
-  const [preparing, setPreparing] = useState(pending.type === "empty");
+  const previous = pending.type === "empty" ? pending.retry : undefined;
+  const [confirmation, setConfirmation] = useState<Batch | null>(previous ?? null);
+  const [retrying, setRetrying] = useState(Boolean(previous));
+  const [preparing, setPreparing] = useState(pending.type === "empty" && !previous);
   const [conflictNeedsRefresh, setConflictNeedsRefresh] = useState(false);
   const inFlight = useRef(false);
   const prepareSeq = useRef(0);
+  // Router refreshes must never prepare another batch under an open dialog.
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+  }, [onRefresh]);
 
   const isEmpty = pending.type === "empty";
   const restore = pending.type === "restore";
@@ -208,6 +258,7 @@ function TrashDialog({
 
   const fetchConfirmation = useCallback(
     async (seq: number) => {
+      if (pending.type !== "empty") return;
       try {
         const result = await prepareEmptyTrashAction();
         if (seq !== prepareSeq.current) return;
@@ -217,18 +268,20 @@ function TrashDialog({
           requestAnimationFrame(() => errorRef.current?.focus());
           return;
         }
-        setConfirmation(result.data);
-        if (result.data.itemCount === 0) onRefresh();
+        const batch = await reviewBatch(result.data, pending.items);
+        if (seq !== prepareSeq.current) return;
+        setConfirmation(batch);
+        if (result.data.itemCount === 0) refreshRef.current();
       } catch {
         if (seq !== prepareSeq.current) return;
         setConfirmation(null);
-        setError("Trash could not be prepared. Reload and try again.");
+        setError("The batch could not be verified. Review the updated list before deleting.");
         requestAnimationFrame(() => errorRef.current?.focus());
       } finally {
         if (seq === prepareSeq.current) setPreparing(false);
       }
     },
-    [onRefresh],
+    [pending],
   );
 
   const reloadConfirmation = useCallback(() => {
@@ -236,27 +289,50 @@ function TrashDialog({
     setPreparing(true);
     setError(null);
     setConflictNeedsRefresh(false);
+    setRetrying(false);
+    setConfirmation(null);
     setTyped("");
     void fetchConfirmation(seq);
   }, [fetchConfirmation]);
 
   useEffect(() => {
-    if (!isEmpty) return;
+    if (!isEmpty || previous) return;
     const seq = ++prepareSeq.current;
     void fetchConfirmation(seq);
     return () => {
       prepareSeq.current += 1;
     };
-  }, [isEmpty, fetchConfirmation]);
+  }, [isEmpty, previous, fetchConfirmation]);
 
-  const ready = isEmpty
-    ? !preparing &&
-      confirmation !== null &&
-      confirmation.confirmationId !== null &&
-      confirmation.itemCount > 0 &&
-      !conflictNeedsRefresh &&
-      typed === EMPTY_WORD
-    : expected === null || typed === expected;
+  const ready =
+    !conflictNeedsRefresh &&
+    (isEmpty
+      ? !preparing &&
+        confirmation !== null &&
+        confirmation.confirmationId !== null &&
+        confirmation.itemCount > 0 &&
+        typed === EMPTY_WORD
+      : expected === null || typed === expected);
+
+  function requireReview(message: string) {
+    setTyped("");
+    setError(message);
+    setConflictNeedsRefresh(true);
+    if (isEmpty) {
+      setRetrying(false);
+      onRetryChange(undefined);
+    }
+    onRefresh();
+    requestAnimationFrame(() => errorRef.current?.focus());
+  }
+
+  function retryBatch(batch: Batch, message: string) {
+    setTyped("");
+    setError(message);
+    setRetrying(true);
+    onRetryChange(batch);
+    requestAnimationFrame(() => errorRef.current?.focus());
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,46 +342,51 @@ function TrashDialog({
     setError(null);
     try {
       if (pending.type === "restore") {
+        if (!isRestorable(pending.item, Date.now()))
+          return requireReview("The restore deadline has passed. Review Trash.");
         const label = pending.item.label || kindLabel(pending.item.kind);
         const result = await restoreTrashAction(pending.item.id);
-        if (!result.ok) throw new Error(result.error.message);
+        if (!result.ok) return requireReview(result.error.message);
         onDone([pending.item.id], restoreNotice(label, result.data));
       } else if (pending.type === "purge") {
         const result = await purgeTrashAction(pending.item.id);
-        if (!result.ok) throw new Error(result.error.message);
+        if (!result.ok) return requireReview(result.error.message);
         onDone([pending.item.id], { message: `“${expected}” deleted forever.`, warn: false });
       } else {
         if (!confirmation?.confirmationId) return;
+        // The server can replay a committed receipt after the initial deadline.
+        if (!retrying && confirmation.expiresAt && Date.parse(confirmation.expiresAt) <= Date.now())
+          return requireReview(
+            "This confirmation expired. Review the updated list and confirm again.",
+          );
         const result = await emptyTrashAction(confirmation.confirmationId);
         if (!result.ok) {
-          setError(result.error.message);
-          if (
-            result.error.code === "conflict" ||
-            result.error.code === "not_found" ||
-            result.error.code === "invalid_input"
-          ) {
-            setTyped("");
-            setConflictNeedsRefresh(true);
-            onRefresh();
-          }
-          requestAnimationFrame(() => errorRef.current?.focus());
-          return;
+          if (result.error.code === "upstream_error" || result.error.code === "rate_limited")
+            return retryBatch(confirmation, result.error.message);
+          return requireReview(result.error.message);
         }
         const count = result.data.purgedIds.length;
+        if (
+          count !== confirmation.itemCount ||
+          !confirmation.itemIds.every((id) => result.data.purgedIds.includes(id))
+        )
+          return retryBatch(
+            confirmation,
+            "The receipt did not match this batch. Retry to verify it.",
+          );
+        onRetryChange(undefined);
         onDone(result.data.purgedIds, {
-          message: confirmation.hasMore
-            ? `${count === 1 ? "1 item was" : `${count} items were`} deleted forever. Remaining items are still in Trash.`
-            : `Trash emptied. ${count === 1 ? "1 item was" : `${count} items were`} deleted forever.`,
+          message: `${count === 1 ? "1 item was" : `${count} items were`} deleted forever. Only the confirmed batch was affected.`,
           warn: false,
         });
       }
-    } catch (caught) {
-      setError(
-        caught instanceof Error && caught.message
-          ? caught.message
-          : "That did not go through. Reload Trash and try again.",
-      );
-      requestAnimationFrame(() => errorRef.current?.focus());
+    } catch {
+      if (isEmpty && confirmation)
+        return retryBatch(
+          confirmation,
+          "The result could not be confirmed. Retry this batch to check it and finish cleanup.",
+        );
+      requireReview("The result could not be confirmed. Check Trash before trying again.");
     } finally {
       inFlight.current = false;
       setWorking(false);
@@ -330,7 +411,7 @@ function TrashDialog({
       footer={
         <>
           <Button variant="secondary" data-dialog-cancel="" disabled={working} onClick={onClose}>
-            Cancel
+            {conflictNeedsRefresh && !isEmpty ? "Back to Trash" : "Cancel"}
           </Button>
           {showRefreshConfirmation ? (
             <Button variant="secondary" onClick={reloadConfirmation}>
@@ -351,7 +432,9 @@ function TrashDialog({
               : working
                 ? "Deleting…"
                 : isEmpty
-                  ? "Empty Trash"
+                  ? retrying
+                    ? "Retry this batch"
+                    : "Empty Trash"
                   : "Delete forever"}
           </Button>
         </>
@@ -365,33 +448,67 @@ function TrashDialog({
         aria-busy={working || preparing}
       >
         <div className="adm-reason-summary">
+          {pending.type === "empty" ? (
+            <p>
+              Empty Trash covers all terms, including items hidden by search or filters. Each batch
+              includes up to 200 of the newest eligible items, even if you haven’t loaded them.
+            </p>
+          ) : (
+            <>
+              <p className={styles.label}>{pending.item.label || kindLabel(pending.item.kind)}</p>
+              <p className={styles.meta}>{trashMeta(pending.item)}</p>
+              <p className={styles.meta}>Item ID {pending.item.rootId}</p>
+              <p className={styles.meta}>
+                Restore before <Deadline iso={pending.item.expiresAt} />
+              </p>
+              {pending.item.reason ? (
+                <p className={styles.meta}>Reason: {pending.item.reason}</p>
+              ) : null}
+            </>
+          )}
           {pending.type === "restore" ? (
             <>
               <p>{restoreSummary(pending.item)}</p>
-              <p>It goes back where it was, with its history.</p>
+              <p>Changed links stay as they are. Some files may no longer be available.</p>
             </>
           ) : pending.type === "purge" ? (
-            <p>This removes it and its files for good. You can’t undo this.</p>
+            <p>This permanently deletes the item and its unshared files. You can’t undo this.</p>
           ) : preparing ? (
-            <p>Reviewing items in Trash…</p>
+            <p role="status">Reviewing items in Trash…</p>
           ) : confirmation === null ? (
             <p>Trash could not be reviewed yet.</p>
           ) : confirmation.itemCount === 0 ? (
-            <p>Trash is already empty.</p>
-          ) : confirmation.hasMore ? (
-            <p>
-              The {confirmation.itemCount} items in this batch (of {confirmation.totalEligible} in
-              Trash) and their files will be removed for good. The remaining{" "}
-              {remainingAfterBatch === 1 ? "1 item" : `${remainingAfterBatch} items`} will stay in
-              Trash. You can’t undo this.
-            </p>
+            <p role="status">No items are eligible for this batch.</p>
           ) : (
-            <p>
-              {confirmation.itemCount === 1
-                ? "The 1 item in Trash and its files will be removed for good."
-                : `All ${confirmation.itemCount} items in Trash and their files will be removed for good.`}{" "}
-              You can’t undo this.
-            </p>
+            <>
+              <p>
+                {retrying
+                  ? "Retrying checks the original batch and finishes any remaining work. "
+                  : ""}
+                This permanently deletes {confirmation.itemCount} of {confirmation.totalEligible}{" "}
+                eligible
+                {confirmation.totalEligible === 1 ? " item" : " items"} and their unshared files.
+                You can’t undo this.
+                {remainingAfterBatch > 0
+                  ? ` This leaves ${remainingAfterBatch} for a separate review.`
+                  : ""}
+              </p>
+              {confirmation.expiresAt ? (
+                <p>
+                  Initial confirmation expires <Deadline iso={confirmation.expiresAt} />.
+                </p>
+              ) : null}
+              <details className={styles.meta}>
+                <summary>Review items in this batch ({confirmation.itemCount})</summary>
+                <ol>
+                  {confirmation.itemIds.map((id, index) => (
+                    <li key={id}>
+                      {confirmation.labels[index]} · Trash ID {id}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            </>
           )}
         </div>
         {expected !== null && (!isEmpty || confirmation === null || confirmation.itemCount > 0) ? (
@@ -406,12 +523,14 @@ function TrashDialog({
               id={fieldId}
               className="admin-kit-field__control"
               autoComplete="off"
+              autoCapitalize="none"
               spellCheck={false}
               value={typed}
               disabled={
                 working ||
                 preparing ||
-                (isEmpty && (!confirmation?.confirmationId || conflictNeedsRefresh))
+                conflictNeedsRefresh ||
+                (isEmpty && !confirmation?.confirmationId)
               }
               onChange={(event) => setTyped(event.target.value)}
               aria-describedby={`${fieldId}-expected`}
@@ -428,22 +547,64 @@ function TrashDialog({
   );
 }
 
+function firstPage(source: TrashItem[] | null) {
+  return {
+    source,
+    items: source,
+    restarted: false,
+    hasMore: source?.length === PAGE_SIZE,
+    loadError: false,
+  };
+}
+
 export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null }) {
   usePageTitle({ title: "Trash" });
   const router = useRouter();
   const notify = useToast();
-  const now = useNow();
-  const [items, setItems] = useState(initialItems);
+  const [list, setList] = useState(() => firstPage(initialItems));
+  const { items, hasMore, loadError, restarted } = list;
+  const now = useNow(items);
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
   const [terms, setTerms] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [retry, setRetry] = useState<Batch>();
   const [dialogKey, setDialogKey] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loading = useRef(false);
 
-  const [source, setSource] = useState(initialItems);
-  if (source !== initialItems) {
-    setSource(initialItems);
-    setItems(initialItems);
+  if (list.source !== initialItems) setList(firstPage(initialItems));
+
+  async function loadMore() {
+    if (loading.current || !hasMore || !items || pending) return;
+    loading.current = true;
+    setLoadingMore(true);
+    setList((current) => ({ ...current, loadError: false }));
+    try {
+      // Include the previous tail in the same read. A shifted boundary means
+      // rows may have moved past our offset, so restart before appending.
+      const tail = items.at(-1);
+      const page = await listTrash({ offset: Math.max(0, items.length - 1), limit: PAGE_SIZE });
+      const shifted = tail && page[0]?.id !== tail.id;
+      const fresh = shifted ? await listTrash({ offset: 0, limit: PAGE_SIZE }) : null;
+      setList((current) => {
+        if (current.source !== initialItems) return current;
+        if (fresh) return { ...firstPage(fresh), source: initialItems, restarted: true };
+        return {
+          ...current,
+          items: [...(current.items ?? []), ...page.slice(tail ? 1 : 0)],
+          restarted: false,
+          hasMore: page.length === PAGE_SIZE,
+        };
+      });
+    } catch {
+      setList((current) =>
+        current.source === initialItems ? { ...current, loadError: true } : current,
+      );
+    } finally {
+      loading.current = false;
+      setLoadingMore(false);
+    }
   }
 
   const kindOptions = useMemo(() => {
@@ -497,7 +658,10 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
   }, [router]);
 
   function finish(removed: string[], notice: { message: string; warn: boolean }) {
-    setItems((list) => (list ?? []).filter((item) => !removed.includes(item.id)));
+    setList((current) => {
+      const items = current.items?.filter((item) => !removed.includes(item.id)) ?? null;
+      return { ...current, items };
+    });
     setPending(null);
     notify(notice.message, { tone: notice.warn ? "warning" : "success" });
     router.refresh();
@@ -509,13 +673,28 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
     setQuery("");
   };
 
-  if (items === null) return <LoadError what="Trash" />;
+  if (items === null && !pending && !retry) return <LoadError what="Trash" onRetry={refresh} />;
 
   return (
     <div className={`${styles.page} adm-list-page`}>
       <p className={styles.intro}>
-        Deleted items stay here for 7 days. After that they are removed for good.
+        You can restore items for 7 days. Empty Trash permanently deletes a batch across all terms,
+        regardless of search or filters.
       </p>
+      {retry && !pending ? (
+        <div className={styles.moreItems}>
+          <p className={styles.meta} role="status">
+            The last batch still needs verification or file cleanup.
+          </p>
+          <Button
+            variant="secondary"
+            disabled={loadingMore}
+            onClick={() => open({ type: "empty", items: items ?? [], retry })}
+          >
+            Review last batch
+          </Button>
+        </div>
+      ) : null}
       <PageToolbar
         label="Trash filters"
         search={{
@@ -527,7 +706,7 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           onChange: setQuery,
         }}
         filter={
-          items.length === 0 ? undefined : (
+          !items?.length ? undefined : (
             <FilterMenu
               activeCount={kinds.length + terms.length}
               onClear={() => {
@@ -561,28 +740,58 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           )
         }
         secondaryActions={
-          items.length
-            ? [{ label: "Empty Trash", danger: true, onSelect: () => open({ type: "empty" }) }]
+          items?.length && !loadingMore && !retry
+            ? [
+                {
+                  label: "Empty Trash",
+                  danger: true,
+                  onSelect: () => open({ type: "empty", items }),
+                },
+              ]
             : []
         }
         activeFilters={activeFilters}
         onClearAll={activeFilters.length ? clearAll : undefined}
       />
+      {restarted ? (
+        <p role="status" className={styles.meta}>
+          Trash changed. The list restarted with the newest items.
+        </p>
+      ) : null}
+      {hasMore && items ? (
+        <div className={styles.moreItems}>
+          <p className={styles.meta} role="status">
+            Search and filters cover the {items.length} loaded items. Older items may still be in
+            Trash.
+          </p>
+          {loadError ? <p role="alert">Older items could not be loaded. Try again.</p> : null}
+          <Button
+            variant="secondary"
+            loading={loadingMore}
+            disabled={pending !== null}
+            onClick={loadMore}
+          >
+            Load more items
+          </Button>
+        </div>
+      ) : null}
       <Surface variant="list" label="Deleted items">
-        {visible.length ? (
+        {items === null ? (
+          <LoadError what="Trash" onRetry={refresh} />
+        ) : visible.length ? (
           <ul className={styles.list} role="list">
             {visible.map((item) => (
               <TrashRow
                 key={item.id}
                 item={item}
                 now={now}
-                busy={pending !== null}
+                busy={pending !== null || loadingMore}
                 onRestore={() => open({ type: "restore", item })}
                 onPurge={() => open({ type: "purge", item })}
               />
             ))}
           </ul>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && !hasMore ? (
           <EmptyState
             variant="true-empty"
             embedded
@@ -593,8 +802,12 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
           <EmptyState
             variant="no-matches"
             embedded
-            title="Nothing in Trash matches"
-            description="Try another search or clear the filters."
+            title={hasMore ? "No matches in loaded items" : "Nothing in Trash matches"}
+            description={
+              hasMore
+                ? "Load more items or clear the filters."
+                : "Try another search or clear the filters."
+            }
           >
             <Button variant="secondary" onClick={clearAll}>
               Clear filters
@@ -606,6 +819,7 @@ export function TrashClient({ initialItems }: { initialItems: TrashItem[] | null
         <TrashDialog
           key={dialogKey}
           pending={pending}
+          onRetryChange={setRetry}
           onClose={() => setPending(null)}
           onRefresh={refresh}
           onDone={finish}

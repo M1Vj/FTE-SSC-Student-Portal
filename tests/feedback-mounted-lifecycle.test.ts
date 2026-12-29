@@ -1,4 +1,5 @@
 import { act, createElement } from "react";
+import { FeedbackDialogTrigger } from "../app/(site)/(public)/feedback/feedback-client";
 import type { Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ toast: vi.fn() }));
@@ -69,6 +70,8 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     if (root) await act(async () => root!.unmount());
     root = null;
     container.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
   afterAll(() => {
     dom.window.close();
@@ -119,13 +122,78 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     );
     return {
       resolve: async (ok: boolean) => {
-        await act(async () => resolve(new Response(null, { status: ok ? 200 : 503 })));
+        await act(async () =>
+          resolve(
+            ok ? Response.json({ ok: true }, { status: 201 }) : new Response(null, { status: 503 }),
+          ),
+        );
       },
       reject: async () => {
         await act(async () => reject(new Error("Synthetic offline")));
       },
     };
   }
+  it.each([
+    new Response(null, { status: 200 }),
+    new Response(null, { status: 201 }),
+    new Response("{", { status: 201, headers: { "content-type": "application/json" } }),
+    new Response('{"ok":true}', { status: 201, headers: { "content-type": "text/html" } }),
+    Response.json({ ok: "true" }, { status: 201 }),
+    Response.json({ ok: true, error: "private response" }, { status: 201 }),
+    Response.json({ ok: true }, { status: 202 }),
+  ])("keeps an ambiguous receipt in the same draft without replay %#", async (response) => {
+    send.mockResolvedValueOnce(response);
+    await mount();
+    await type("Synthetic sender", "#feedbackName");
+    await type("Private draft");
+    await submit();
+    expect(dialog().open).toBe(true);
+    expect(status()).toContain("couldn't confirm");
+    expect(status()).not.toContain("private response");
+    expect(status()).toContain("Check with the council");
+    await close();
+    await open();
+    expect(message().value).toBe("Private draft");
+    expect(container.querySelector<HTMLInputElement>("#feedbackName")!.value).toBe(
+      "Synthetic sender",
+    );
+    expect(container.querySelector('[type="submit"]')?.getAttribute("aria-describedby")).toBe(
+      "feedbackRetry",
+    );
+    expect(container.querySelector("#feedbackRetry")?.textContent).toContain("duplicate");
+    expect(send).toHaveBeenCalledOnce();
+    expect(state.toast).not.toHaveBeenCalled();
+  });
+
+  it("accepts the retry journey's explicit JSON 200 receipt", async () => {
+    send.mockResolvedValueOnce(Response.json({ ok: true }, { status: 200 }));
+    await mount();
+    await type("Synthetic feedback");
+    await submit();
+    expect(dialog().open).toBe(false);
+    expect(message().value).toBe("");
+    expect(state.toast).toHaveBeenCalledExactlyOnceWith("Your feedback was sent to the council.");
+  });
+
+  it("keeps delivery uncertain after a later rate limit expires", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    send
+      .mockRejectedValueOnce(Error("lost reply"))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "1" } }));
+    await mount();
+    await type("Private draft");
+    await submit();
+    await submit();
+    expect(status()).toContain("1 second");
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toContain("may have arrived");
+    expect(status()).not.toContain("try sending again");
+    expect(message().value).toBe("Private draft");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps one POST guarded through rapid submits and closing/reopening", async () => {
     const request = pending();
     await mount();
@@ -193,7 +261,9 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     },
   );
   it("keeps the draft after a 429 and clears retry guidance on a different failure", async () => {
-    send.mockResolvedValueOnce(new Response("private response", { status: 429 }));
+    send.mockResolvedValueOnce(
+      new Response("private response", { status: 429, headers: { "Retry-After": "60" } }),
+    );
     await mount();
     await type("Synthetic feedback");
     await submit();
@@ -207,7 +277,9 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     send.mockResolvedValueOnce(new Response("429 Too many attempts", { status: 503 }));
     await type("Edited after rate limit");
     await submit();
-    expect(status()).toBe("We couldn't confirm your message was sent. Your draft is still here.");
+    expect(status()).toContain("service is unavailable");
+    expect(status()).toContain("couldn't confirm");
+    expect(status()).not.toContain("Too many attempts");
     expect(message().value).toBe("Edited after rate limit");
     expect(send).toHaveBeenCalledTimes(2);
     expect(state.toast).not.toHaveBeenCalled();
@@ -226,11 +298,160 @@ describe.skipIf(!jsdomModule)("mounted public feedback request lifecycle", () =>
     expect(state.toast).toHaveBeenCalledExactlyOnceWith("Your feedback was sent to the council.");
     expect(document.activeElement).toBe(opener);
     await open();
+    expect(status()).toBe("Your feedback was sent to the council.");
     await type("Brand new draft");
     await act(async () => {
       dialog().dispatchEvent(new dom.window.Event("close"));
     });
     expect(message().value).toBe("Brand new draft");
+  });
+  it.each([
+    ["3300", "55 minutes"],
+    ["61", "a minute and 1 second"],
+    ["18", "18 seconds"],
+    ["invalid", "try again later"],
+    [null, "try again later"],
+  ] as const)("uses only valid server delay hints (%s)", async (delay, hint) => {
+    send.mockResolvedValueOnce(
+      new Response("private response", {
+        status: 429,
+        headers: delay ? { "Retry-After": delay } : {},
+      }),
+    );
+    await mount();
+    await type("Draft");
+    await submit();
+    expect(status()?.toLowerCase()).toContain(hint);
+    expect(status()).not.toContain("private response");
+    expect(message().value).toBe("Draft");
+  });
+
+  it("expires a delay without replaying or overwriting a newer result", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const limited = () => new Response(null, { status: 429, headers: { "Retry-After": "1" } });
+    send.mockResolvedValueOnce(limited()).mockResolvedValueOnce(limited());
+    await mount();
+    await type("Private draft");
+    await submit();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toContain("try sending again now");
+    expect(send).toHaveBeenCalledOnce();
+    await submit();
+    send.mockResolvedValueOnce(Response.json({ ok: true }, { status: 201 }));
+    await submit();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(status()).toBe("Your feedback was sent to the council.");
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("warns on cancellable same-document Back and keeps anonymous drafts out of storage", async () => {
+    const navigation = new dom.window.EventTarget();
+    Object.defineProperty(window, "navigation", { configurable: true, value: navigation });
+    const back = (hashChange = false) =>
+      navigation.dispatchEvent(
+        Object.assign(new dom.window.Event("navigate", { cancelable: true }), {
+          navigationType: "traverse",
+          destination: { sameDocument: true },
+          hashChange,
+        }),
+      );
+    try {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      await mount();
+      expect(back()).toBe(true);
+      await click("#anonymousFeedback");
+      await type("Anonymous draft");
+      await close();
+      expect(back()).toBe(false);
+      expect(back(true)).toBe(true);
+      confirm.mockReturnValue(true);
+      expect(back()).toBe(true);
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+      await open();
+      expect(message().value).toBe("Anonymous draft");
+      await type("");
+      expect(back()).toBe(true);
+      expect(confirm).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(window, "navigation");
+    }
+  });
+
+  it("guards a closed draft and pending outcome on portal navigation, then releases on success", async () => {
+    const request = pending();
+    await mount();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const link = document.createElement("a");
+    container.appendChild(link);
+    const navigate = (href: string, metaKey = false) => {
+      link.href = href;
+      const event = new dom.window.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        metaKey,
+      });
+      link.addEventListener("click", (e) => e.preventDefault(), { once: true });
+      const reached = vi.fn();
+      link.addEventListener("click", reached, { once: true });
+      link.dispatchEvent(event);
+      return reached.mock.calls.length;
+    };
+    await type("Confidential draft");
+    await close();
+    expect(navigate("/projects")).toBe(0);
+    expect(navigate("#officers")).toBe(1);
+    expect(navigate("/projects", true)).toBe(1);
+    expect(confirm).toHaveBeenCalledOnce();
+    await open();
+    await submit();
+    await type("");
+    await close();
+    expect(navigate("/projects")).toBe(0);
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("delivery"));
+    await request.resolve(true);
+    expect(navigate("/projects")).toBe(1);
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+  });
+
+  it("keeps the page receipt after a toast and opens Contact separately with only the term", async () => {
+    root = createRoot(container);
+    await act(async () =>
+      root!.render(
+        createElement(
+          "div",
+          null,
+          createElement(FeedbackDialogTrigger, { termQuery: "?term=archived" }),
+          createElement(FeedbackDialog, { hideTrigger: true }),
+        ),
+      ),
+    );
+    const trigger = '[data-testid="feedback-page-open-dialog"]';
+    await click(trigger);
+    await type("Confidential draft");
+    send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await submit();
+    const help = dialog().querySelector("a")!;
+    expect(help.getAttribute("href")).toBe("/contact?term=archived");
+    expect(help.target).toBe("_blank");
+    expect(help.rel).toContain("noreferrer");
+    await close();
+    const receipt = () => container.querySelector("#feedback-page-status")?.textContent;
+    expect(receipt()).toContain("service is unavailable");
+    expect(receipt()).not.toContain("Confidential");
+    await click(trigger);
+    send.mockResolvedValueOnce(Response.json({ ok: true }, { status: 201 }));
+    await submit();
+    expect(dialog().open).toBe(false);
+    expect(receipt()).toBe("Your feedback was sent to the council.");
+    expect(document.activeElement).toBe(container.querySelector(trigger));
+    await click(trigger);
+    await type("Next draft");
+    expect(receipt()).toBeFalsy();
   });
   it("clears the previous sent confirmation when a new unsent draft is edited", async () => {
     const request = pending();

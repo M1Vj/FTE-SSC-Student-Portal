@@ -384,6 +384,8 @@ export type CompensateRetiredScopeResult =
     };
 
 export type OfflineScopeState = {
+  /** Present only for a targeted replay check in the same transaction. */
+  replayRecorded?: boolean;
   activeDeviceId: string | null;
   pendingReleases: PendingDeviceRelease[];
   snapshot: OfflineSnapshot | undefined;
@@ -395,6 +397,7 @@ export type OfflineScopeState = {
 };
 
 type StoredScopeRecord = {
+  attendanceVersion?: number;
   actor: string;
   code: string;
   activeDeviceId: string | null;
@@ -466,6 +469,9 @@ function readStoredScope(raw: unknown, actor: string, code: string): StoredScope
     actor: typeof record.actor === "string" && record.actor.length > 0 ? record.actor : actor,
     code: typeof record.code === "string" && record.code.length > 0 ? record.code : code,
     activeDeviceId,
+    attendanceVersion: Number.isSafeInteger(record.attendanceVersion)
+      ? record.attendanceVersion
+      : 0,
     pendingReleases: [...seen.entries()].map(([deviceId, releaseId]) => ({ deviceId, releaseId })),
   };
 }
@@ -1130,14 +1136,21 @@ const key = (actor: string, code: string) => `${actor}:${code}`;
  * Reuses any existing active scope token or legacy snapshot/tombstone deviceId; mints a distinct
  * UUID after scoped clear while enforcing bounded pending-release growth.
  */
-export function reserveOfflineScope(
+export async function reserveOfflineScope(actor: string, code: string, guard?: WriteGuard) {
+  return (await reserveOfflinePreparation(actor, code, guard)).deviceId;
+}
+
+type OfflinePreparation = { deviceId: string; attendanceVersion: number };
+
+/** Capture this before the request and pass it intact to saveSnapshot. */
+export function reserveOfflinePreparation(
   actor: string,
   code: string,
   guard?: WriteGuard,
-): Promise<string> {
+): Promise<OfflinePreparation> {
   let queueFull = false;
   let duplicateId = false;
-  return guardedTransaction<string>(
+  return guardedTransaction<OfflinePreparation>(
     ["snapshots"],
     "readwrite",
     (tx, done, metaStore) => {
@@ -1147,7 +1160,7 @@ export function reserveOfflineScope(
       scopeReq.onsuccess = () => {
         const scope = readStoredScope(scopeReq.result, actor, code);
         if (scope.activeDeviceId) {
-          done(scope.activeDeviceId);
+          done({ deviceId: scope.activeDeviceId, attendanceVersion: scope.attendanceVersion ?? 0 });
           return;
         }
         const snapReq = tx.objectStore("snapshots").get(key(actor, code));
@@ -1167,7 +1180,7 @@ export function reserveOfflineScope(
               } satisfies StoredScopeRecord,
               sKey,
             );
-            done(legacyId);
+            done({ deviceId: legacyId, attendanceVersion: 0 });
             return;
           }
           if (scope.pendingReleases.length >= maxPendingDeviceReleases) {
@@ -1197,7 +1210,7 @@ export function reserveOfflineScope(
             } satisfies StoredScopeRecord,
             sKey,
           );
-          done(nextId);
+          done({ deviceId: nextId, attendanceVersion: 0 });
         };
       };
     },
@@ -1221,11 +1234,17 @@ export function readOfflineScope(
   actor: string,
   code: string,
   guard?: WriteGuard,
+  replay?: Pick<QueuedAttempt, "sessionId" | "registrationId">,
 ): Promise<OfflineScopeState> {
   return guardedTransaction<OfflineScopeState>(
-    ["snapshots", "attempts"],
+    replay ? ["snapshots", "attempts", "markers"] : ["snapshots", "attempts"],
     "readonly",
     (tx, done, metaStore) => {
+      // IndexedDB completes this read before the later attempts read. A peer can
+      // remove a queue row by accepting it OR by dismissing a rejection.
+      const marker = replay
+        ? tx.objectStore("markers").get(markerKey({ ...replay, actor, code }))
+        : undefined;
       const scopeReq = tx.objectStore(metaStore).get(scopeKey(actor, code));
       scopeReq.onsuccess = () => {
         const scope = readStoredScope(scopeReq.result, actor, code);
@@ -1260,6 +1279,7 @@ export function readOfflineScope(
                 a.ack!.status !== "already recorded",
             ).length;
             done({
+              ...(marker && { replayRecorded: marker.result?.state === "recorded" }),
               activeDeviceId,
               pendingReleases: scope.pendingReleases,
               snapshot,
@@ -1314,9 +1334,7 @@ export function acknowledgeRetiredDevices(
         } else if (remaining.length !== scope.pendingReleases.length) {
           meta.put(
             {
-              actor,
-              code,
-              activeDeviceId: scope.activeDeviceId,
+              ...scope,
               pendingReleases: remaining,
             } satisfies StoredScopeRecord,
             sKey,
@@ -1392,8 +1410,7 @@ export function compensateRetiredScope(
           }
           meta.put(
             {
-              actor,
-              code,
+              ...scope,
               activeDeviceId: effectiveActiveId,
               pendingReleases: merged.pendingReleases,
             } satisfies StoredScopeRecord,
@@ -1453,9 +1470,16 @@ function isStaleForActiveDevice(
   return !Number.isFinite(incomingPreparedAtMs) || incomingPreparedAtMs <= existingPreparedAtMs;
 }
 
-export function saveSnapshot(snapshot: OfflineSnapshot, guard?: WriteGuard, scopeToken?: string) {
+export function saveSnapshot(
+  snapshot: OfflineSnapshot,
+  guard?: WriteGuard,
+  preparation?: string | OfflinePreparation,
+) {
+  const scopeToken = typeof preparation === "string" ? preparation : preparation?.deviceId;
+  // A device ID alone only proves the initial version. Never infer request order from client time.
+  const attendanceVersion = typeof preparation === "object" ? preparation.attendanceVersion : 0;
   const recorded = new Set(snapshot.recordedKeys);
-  const checkScope = scopeToken !== undefined;
+  const checkScope = preparation !== undefined;
   let staleOutcome: "none" | "aborted" | "compensated" | "capacity-full" | "release-id-failed" =
     "none";
   return guardedTransaction<void>(
@@ -1518,7 +1542,10 @@ export function saveSnapshot(snapshot: OfflineSnapshot, guard?: WriteGuard, scop
         snapReq.onsuccess = () => {
           const existing = snapReq.result as StoredSnapshot | undefined;
           if (tokenMatchesActive && snapshotMatchesToken) {
-            if (isStaleForActiveDevice(existing, snapshot, scopeToken)) {
+            if (
+              (scope.attendanceVersion ?? 0) !== attendanceVersion ||
+              isStaleForActiveDevice(existing, snapshot, scopeToken)
+            ) {
               staleOutcome = "aborted";
               tx.abort();
               return;
@@ -1556,8 +1583,7 @@ export function saveSnapshot(snapshot: OfflineSnapshot, guard?: WriteGuard, scop
             staleOutcome = "compensated";
             meta.put(
               {
-                actor: snapshot.actor,
-                code: snapshot.code,
+                ...scope,
                 activeDeviceId: effectiveActiveId,
                 pendingReleases: merged.pendingReleases,
               } satisfies StoredScopeRecord,
@@ -1625,7 +1651,7 @@ export function queuedAttempts(actor: string, code: string, guard?: WriteGuard) 
   );
 }
 /** Queue and local replay marker commit together, before the UI acknowledges storage. */
-const markerKey = (a: QueuedAttempt) =>
+const markerKey = (a: Pick<QueuedAttempt, "actor" | "code" | "sessionId" | "registrationId">) =>
   `${key(a.actor, a.code)}:${a.sessionId}:${a.registrationId}`;
 function isMatchingCurrentSnapshot(
   stored: StoredSnapshot | undefined,
@@ -1720,18 +1746,99 @@ export function enqueueAttempt(
     throw error;
   });
 }
+// Serialize the version bump with the marker change in the same transaction, even
+// during the first prepare when the device is reserved but no roster exists yet.
+function attendanceChanged(
+  meta: IDBObjectStore,
+  actor: string,
+  code: string,
+  update?: (deviceId: string) => void,
+  expectedDeviceId?: string,
+) {
+  const id = scopeKey(actor, code);
+  const request = meta.get(id);
+  request.onsuccess = () => {
+    const scope = readStoredScope(request.result, actor, code);
+    if (!scope.activeDeviceId || (expectedDeviceId && scope.activeDeviceId !== expectedDeviceId))
+      return;
+    meta.put({ ...scope, attendanceVersion: (scope.attendanceVersion ?? 0) + 1 }, id);
+    update?.(scope.activeDeviceId);
+  };
+}
+
+/** Mirror a confirmed online result using only an existing roster's replay marker. */
+export function confirmAttendance(
+  actor: string,
+  code: string,
+  target: { eventId: string; sessionId: string; studentId: string; deviceId?: string },
+  state: "recorded" | "undone",
+  guard: WriteGuard,
+) {
+  return guardedTransaction<void>(
+    ["snapshots", "markers"],
+    "readwrite",
+    (tx, _done, metaStore) => {
+      attendanceChanged(
+        tx.objectStore(metaStore),
+        actor,
+        code,
+        (deviceId) => {
+          const request = tx.objectStore("snapshots").get(key(actor, code));
+          request.onsuccess = () => {
+            const snapshot = request.result as StoredSnapshot | undefined;
+            if (
+              !isStoredSnapshotRecord(snapshot) ||
+              snapshot.actor !== actor ||
+              snapshot.code !== code ||
+              snapshot.deviceId !== deviceId ||
+              snapshot.eventId !== target.eventId ||
+              !(Date.now() < parseTimestampMs(snapshot.expiresAt)) ||
+              !snapshot.sessions.some((s) => s.id === target.sessionId)
+            )
+              return;
+            const registration = snapshot.registrations.find(
+              (r) => r.student.studentId === target.studentId,
+            );
+            if (!registration) return;
+            const markers = tx.objectStore("markers");
+            const id = markerKey({
+              actor,
+              code,
+              sessionId: target.sessionId,
+              registrationId: registration.id,
+            });
+            const marker = markers.get(id);
+            marker.onsuccess = () => {
+              // Pending and review attempts own their marker until settlement.
+              if (marker.result?.state === "queued") return;
+              if (state === "recorded") markers.put({ state }, id);
+              else markers.delete(id);
+            };
+          };
+        },
+        target.deviceId,
+      );
+    },
+    guard,
+    { includeGenStore: true },
+  );
+}
+
 export function acknowledge(actor: string, code: string, acks: SyncAck[], guard?: WriteGuard) {
   return guardedTransaction<void>(
     ["attempts", "markers"],
     "readwrite",
-    (tx) => {
+    (tx, _done, metaStore) => {
       const store = tx.objectStore("attempts");
+      let changed = false;
       for (const ack of acks) {
         const r = store.get(ack.attemptId);
         r.onsuccess = () => {
           const a = r.result as QueuedAttempt | undefined;
           if (!a || a.actor !== actor || a.code !== code) return;
           if (ack.status === "accepted" || ack.status === "already recorded") {
+            if (!changed) attendanceChanged(tx.objectStore(metaStore), actor, code);
+            changed = true;
             store.delete(ack.attemptId);
             tx.objectStore("markers").put({ state: "recorded" }, markerKey(a));
           } else store.put({ ...a, ack }, ack.attemptId);
@@ -1739,6 +1846,7 @@ export function acknowledge(actor: string, code: string, acks: SyncAck[], guard?
       }
     },
     guard,
+    { includeGenStore: true },
   );
 }
 /** Call only after the server has durably audited the officer's decision. */
@@ -1746,17 +1854,19 @@ export function resolveAttempt(actor: string, code: string, attemptId: string, g
   return guardedTransaction<void>(
     ["attempts", "markers"],
     "readwrite",
-    (tx) => {
+    (tx, _done, metaStore) => {
       const store = tx.objectStore("attempts");
       const r = store.get(attemptId);
       r.onsuccess = () => {
         const a = r.result as QueuedAttempt | undefined;
         if (!a || a.actor !== actor || a.code !== code || !a.ack) return;
+        attendanceChanged(tx.objectStore(metaStore), actor, code);
         store.delete(attemptId);
         tx.objectStore("markers").delete(markerKey(a));
       };
     },
     guard,
+    { includeGenStore: true },
   );
 }
 export function clearOffline(

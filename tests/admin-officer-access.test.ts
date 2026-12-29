@@ -47,22 +47,13 @@ describe("officer invites and setup", () => {
     if (!result.ok) expect(result.error.code).toBe("invalid_input");
   });
 
-  it("updates the existing account on a duplicate invite instead of duplicating", async () => {
+  it("refuses a duplicate invitation without replacing access or the original link", async () => {
     const { mod, invited } = await freshAccount();
     const oldRaw = invited.setupUrl.split("token=")[1] ?? "";
     const again = await mod.inviteAdmin({ email: "RHEA@vsu.edu.ph", sections: ["dashboard"] }, ctx);
-    // DAL3c #16: the duplicate check updates the account and resends.
-    expect(again.ok).toBe(true);
-    if (!again.ok) return;
-    const listed = await mod.listAdminAccounts();
-    expect(listed).toHaveLength(1);
-    expect(again.data.account.inviteExpiresAt).toEqual(expect.any(String));
-    expect(again.data.emailStatus).toBe("test_mode");
-    const oldPeek = await mod.peekSetupToken(oldRaw);
-    expect(oldPeek.valid).toBe(false);
-    const newRaw = again.data.setupUrl.split("token=")[1] ?? "";
-    expect(newRaw).not.toBe(oldRaw);
-    expect((await mod.peekSetupToken(newRaw)).valid).toBe(true);
+    expect(again).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await mod.listAdminAccounts()).toEqual([invited.account]);
+    expect((await mod.peekSetupToken(oldRaw)).valid).toBe(true);
   });
 
   it("validates an optional linked officer id", async () => {

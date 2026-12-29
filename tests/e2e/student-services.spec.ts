@@ -247,6 +247,17 @@ test("Student services: explicit links, combined actions, switches, closed state
     await update({ excuseDeadline: new Date(Date.now() - 60_000).toISOString() });
     await student.goto(`/events/${publicEvent.slug}`);
     await expect(cta).toHaveCount(0);
+    const records = student.getByRole("link", {
+      name: "Check attendance or excuse status",
+      exact: true,
+    });
+    await expect(records).toHaveAttribute("href", `/attend/${event.code}?mode=registration`);
+    await records.click();
+    await expect(student.getByRole("heading", { name: "Registration is closed" })).toBeVisible();
+    await expect(
+      student.getByRole("link", { name: "Already sent an excuse? Check its status" }),
+    ).toHaveAttribute("href", `/attend/${event.code}/excuse/status`);
+    await expect(student.locator(".ea-mode-content form")).toHaveCount(0);
     await student.goto("/");
     await expect(section.getByRole("link", { name: "Attendance", exact: true })).toHaveAttribute(
       "href",

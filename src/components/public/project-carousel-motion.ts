@@ -1,6 +1,7 @@
 export const PROJECT_STEP_DURATION_MS = 1000;
 export const PROJECT_MOBILE_STEP_DURATION_MS = 480;
 export const PROJECT_STEP_EASE = "cubic-bezier(0.19, 1, 0.22, 1)";
+/** @deprecated Retained for consumers of the old timing API. Reduced motion snaps. */
 export const PROJECT_REDUCED_DURATION_MS = 180;
 
 export function projectCardCrossesViewport(
@@ -55,6 +56,11 @@ const nearest = (from: number, to: number, count: number) => {
 export function projectSwipeStep(delta: number, velocity: number, stride: number) {
   if (Math.abs(velocity) > 0.5) return -Math.sign(velocity);
   return Math.round(-(delta + velocity * 120) / Math.max(1, stride));
+}
+
+// Native keyboard and assistive activation may produce clicks with detail 0.
+export function projectDragClickSuppressed(detail: number, now: number, until: number) {
+  return detail > 0 && now < until;
 }
 
 type Card = {
@@ -148,6 +154,11 @@ export function createProjectCarouselMotion(
   let dragRAF = 0;
   let pendingDragDelta = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const canAnimate = () =>
+    !reduced.matches &&
+    typeof track.animate === "function" &&
+    cards.every(({ node }) => typeof node.animate === "function") &&
+    typeof DOMMatrixReadOnly === "function";
   const translateTrack = (x: number) => `translate3d(${x}px,0,0)`;
   const isUniformCardWidth = () => collapsed === expanded || Math.abs(collapsed - expanded) < 0.5;
   const offsetAt = (slot: number) =>
@@ -216,7 +227,11 @@ export function createProjectCarouselMotion(
       if (link && link.tabIndex !== tabIndex) link.tabIndex = tabIndex;
     });
     syncDisclosure();
-    if (focused && focused.dataset.active !== "true") {
+    if (
+      focused &&
+      focused.dataset.active !== "true" &&
+      (document.activeElement === focusedElement || document.activeElement === document.body)
+    ) {
       const selectedCard = cards.find(({ node }) => node.dataset.active === "true");
       const target =
         focusedElement?.matches(".project-card-title-link") && selectedCard?.link
@@ -250,9 +265,10 @@ export function createProjectCarouselMotion(
       pinned.delete(layer);
     });
   const cancel = () => {
-    segment?.animation.cancel();
-    segment?.cards.forEach((a) => a.cancel());
+    const current = segment;
     segment = null;
+    current?.animation.cancel();
+    current?.cards.forEach((a) => a.cancel());
     unpin();
   };
   const finish = () => {
@@ -310,6 +326,20 @@ export function createProjectCarouselMotion(
     };
   };
   const retarget = () => {
+    // Selection still changes when WAAPI is unavailable, but the capability
+    // check must happen before snapshotting animated geometry or starting a
+    // segment. This keeps reduced-motion and older browsers deterministic.
+    if (!canAnimate()) {
+      dragX = null;
+      dragSnapshot = null;
+      rail.scrollLeft = 0;
+      step = wanted;
+      geometry = projectDeckGeometry(count, modulo(step, count), collapsed, expanded, gap);
+      detailsOpen = false;
+      finish();
+      notify();
+      return;
+    }
     const drawn = dragSnapshot ?? snapshot();
     const fromX = dragX ?? drawn.x;
     const from = drawn.geometry;
@@ -352,14 +382,12 @@ export function createProjectCarouselMotion(
       finish();
       return;
     }
-    const duration = reduced.matches
-      ? PROJECT_REDUCED_DURATION_MS
-      : isUniformCardWidth()
-        ? PROJECT_MOBILE_STEP_DURATION_MS
-        : PROJECT_STEP_DURATION_MS;
-    const easing = reduced.matches ? "ease-out" : PROJECT_STEP_EASE;
+    const duration = isUniformCardWidth()
+      ? PROJECT_MOBILE_STEP_DURATION_MS
+      : PROJECT_STEP_DURATION_MS;
+    const easing = PROJECT_STEP_EASE;
     busy(true);
-    const timelineTime = document.timeline.currentTime;
+    const timelineTime = document.timeline?.currentTime;
     const timelineStart = (typeof timelineTime === "number" ? timelineTime : performance.now()) - 1;
     const animation = track.animate(
       [{ transform: translateTrack(fromX) }, { transform: translateTrack(toX) }],
@@ -423,7 +451,10 @@ export function createProjectCarouselMotion(
       .then(() => {
         if (segment === current) finish();
       })
-      .catch(() => undefined);
+      .catch(() => {
+        // A cancelled current segment still needs a resting layout; obsolete segments do not.
+        if (segment === current) finish();
+      });
     notify();
   };
   const measure = (force = false) => {
@@ -505,12 +536,17 @@ export function createProjectCarouselMotion(
   const fonts = () => measure(true);
   document.fonts.addEventListener("loadingdone", fonts);
   const motionPreference = () => {
-    if (reduced.matches && segment) finish();
+    if (!reduced.matches) return;
+    if (dragRAF) cancelAnimationFrame(dragRAF);
+    dragRAF = 0;
+    if (segment || dragX !== null) finish();
+    dragX = null;
+    dragSnapshot = null;
   };
   reduced.addEventListener("change", motionPreference);
   const flushDrag = () => {
     dragRAF = 0;
-    if (dragX === null) return;
+    if (dragX === null || reduced.matches) return;
     const x = dragX + pendingDragDelta;
     track.style.transform = translateTrack(x);
     cards.forEach((card, i) => {
@@ -533,7 +569,7 @@ export function createProjectCarouselMotion(
       retarget();
     },
     drag(delta: number) {
-      if (count < 2) return;
+      if (count < 2 || reduced.matches) return;
       if (dragX === null) {
         const drawn = snapshot();
         dragX = drawn.x;
@@ -551,6 +587,15 @@ export function createProjectCarouselMotion(
       if (dragRAF) {
         cancelAnimationFrame(dragRAF);
         dragRAF = 0;
+      }
+      if (reduced.matches) {
+        const change = cancelled ? 0 : projectSwipeStep(delta, velocity, collapsed + gap);
+        if (count > 1 && change) {
+          // With no drag preview, a long swipe must not silently wrap to the same card.
+          wanted += Math.sign(change);
+          retarget();
+        }
+        return;
       }
       if (dragX === null) return;
       dragX += delta;

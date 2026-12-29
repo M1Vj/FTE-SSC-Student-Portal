@@ -37,6 +37,18 @@ function renderShell(
 }
 
 describe("semester links in the public shell", () => {
+  it.each(["pending", ""])("leaves historical terms unselected during a date gap (%s)", (query) => {
+    route.pathname = "/";
+    route.query = query;
+    const markup = renderShell({
+      terms: terms.filter((term) => term.slug === historical),
+      currentTerm: undefined,
+    });
+    expect(markup).toContain("No semester selected");
+    expect(markup).toContain('href="/#projects"');
+    expect(markup).not.toContain(`?term=${historical}`);
+  });
+
   it("keeps historical links and Attendance term while navigation is loading", () => {
     route.pathname = `${historicalPath}/events`;
     route.query = "pending";

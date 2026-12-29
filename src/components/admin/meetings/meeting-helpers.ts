@@ -489,6 +489,8 @@ export function meetingsPageHref(
     else params.delete("q");
   }
   if (next.when !== undefined) {
+    // Legacy links fall back to status when Upcoming removes the when key.
+    params.delete("status");
     if (next.when === "upcoming") params.delete("when");
     else params.set("when", next.when);
   }

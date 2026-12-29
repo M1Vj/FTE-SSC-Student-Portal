@@ -56,7 +56,7 @@ describe("Student services owner decision, 25 October 2026", () => {
   it("renders one section with exact copy, labels, destinations and no cards or event list", async () => {
     const state = await load();
     const html = renderToStaticMarkup(createElement(StudentServices, { state }));
-    expect(html).toContain("Pay council fees and get your event pass here. No account needed.");
+    expect(html).toContain("Pay council fees and get your event pass. No account needed.");
     expect(html).toContain('href="/pay"');
     expect(html).toContain(">Payment</a>");
     expect(html).toContain(">Attendance</a>");
@@ -87,6 +87,24 @@ describe("Student services owner decision, 25 October 2026", () => {
     expect(html).toContain(">Payment</a>");
     expect(html).toContain(">Attendance</a>");
   });
+  it("prioritizes status and explains an unavailable payment discovery read", () => {
+    const html = renderToStaticMarkup(
+      createElement(StudentServices, {
+        state: {
+          showPayments: true,
+          showAttendance: false,
+          paymentOpen: false,
+          paymentAvailability: "unknown",
+          attendanceHref: null,
+        },
+      }),
+    );
+    expect(html).toContain("The list of fee collections is temporarily unavailable");
+    expect(html.indexOf('href="/pay/status"')).toBeLessThan(html.indexOf('href="/pay"'));
+    expect(html).toContain('href="/pay/status" class="ds-button ds-button--primary"');
+    expect(html).toContain('href="/pay" class="ds-button ds-button--secondary"');
+    expect(html).not.toMatch(/event pass|Payment status unavailable/i);
+  });
   it("skips disabled stores and hides the section when both switches are off", async () => {
     const payments = vi.fn(async () => true),
       attendance = vi.fn(async () => [event()]);
@@ -110,6 +128,7 @@ describe("Student services owner decision, 25 October 2026", () => {
     };
     expect(await load([event()], failure)).toMatchObject({
       paymentOpen: false,
+      paymentAvailability: "unknown",
       attendanceHref: "/attend/" + "a".repeat(32),
     });
     expect(

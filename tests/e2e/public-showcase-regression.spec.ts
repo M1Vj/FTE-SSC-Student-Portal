@@ -10,6 +10,7 @@ test("Escape cancels the finance showcase and restores interaction", async ({ pa
   await page.goto("/#funds");
   await page.locator('[data-public-shell-ready="true"]').waitFor();
   const trigger = page.locator('.folder-toggle[data-funds-category="Student support"]');
+  await page.getByRole("checkbox", { name: /Scroll to documents and back/ }).check();
   await trigger.click();
   await expect(page.locator("#funds")).toHaveAttribute("data-funds-category-journey", "active");
   await page.keyboard.press("Escape");
@@ -184,6 +185,8 @@ async function expectOrderAmount(page: Page, amount: string) {
   await expect(summary).toHaveCount(1);
   await expect(page.locator(".pay-form--student .pay-total")).toHaveCount(1);
   await expect(summary.locator(".pay-total strong")).toHaveText(amount);
+  await expect(page.locator(".pay-transfer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Check receiving account", exact: true }).click();
   await expect(page.locator(".pay-transfer .pay-to-amount")).toHaveText(amount);
 }
 
@@ -227,7 +230,7 @@ test("Given the shirt form, tab order follows the fields and invalid quantity cl
   await quantity.fill("0");
   await expect(slip.locator("dl")).toHaveCount(0);
   await expect(slip.locator(".pay-total strong")).toHaveText("Unavailable");
-  await expect(form.locator(".pay-transfer")).toHaveCount(0);
+  await expect(form.locator(".pay-reveal, .pay-transfer")).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Submit payment" })).toBeDisabled();
   await quantity.fill("1");
   await expectOrderAmount(page, "₱300.00");
@@ -424,4 +427,58 @@ test("Given the shirt form, multi-item cart merges options, enforces limits, sub
   await expect(rows.nth(1)).toContainText("Org Shirt · M / Round");
   await expect(rows.nth(1)).toContainText("₱600.00");
   await expect(page.locator(".pay-receipt__items tfoot")).toContainText("₱1,050.00");
+});
+
+test("no-JS home and /board-team render council content, visible Contact footer and zero overflow across 5 viewports", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 834, height: 1194 },
+    { width: 1024, height: 768 },
+    { width: 1440, height: 900 },
+  ] as const;
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  try {
+    for (const { width, height } of viewports) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/", { waitUntil: "load" });
+      await expect(page.locator("#hero h1")).toBeVisible();
+      await expect(page.locator("#officers [data-officer-card]").first()).toBeVisible();
+      await expect(
+        page.locator(".public-loader--portal:visible, .public-loader--inline:visible"),
+      ).toHaveCount(0);
+      const fallback = page.locator("header.public-navigation-fallback");
+      await expect(fallback).toBeVisible();
+      await expect(fallback).not.toHaveAttribute("aria-busy", "true");
+      const contact = page
+        .locator("footer.public-footer")
+        .getByRole("link", { name: "Contact", exact: true });
+      await contact.scrollIntoViewIfNeeded();
+      await expect(contact).toBeVisible();
+      const contactBox = await contact.boundingBox();
+      expect(contactBox?.width ?? 0).toBeGreaterThan(0);
+      expect(contactBox?.height ?? 0).toBeGreaterThan(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+
+      await page.goto("/board-team", { waitUntil: "load" });
+      await expect(page).toHaveURL(/\/#officers$/u);
+      await expect(page.locator("#officers")).toBeVisible();
+      await expect(page.locator("#officers [data-officer-card]").first()).toBeVisible();
+      await expect(
+        page.locator(".public-loader--portal:visible, .public-loader--inline:visible"),
+      ).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+  } finally {
+    await context.close();
+  }
 });

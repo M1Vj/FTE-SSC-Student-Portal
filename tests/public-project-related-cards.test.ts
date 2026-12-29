@@ -37,18 +37,18 @@ const sampleDetails = {
 };
 
 describe("project story related project cards (Q14)", () => {
-  it("resolves explicit uploaded cover photos first and falls back to the project cover asset", () => {
+  it("uses only an explicit photo or a cover supplied by the publication", () => {
     expect(
-      relatedProjectCoverSrc("learning-access-toolkit", [
+      relatedProjectCoverSrc([
         { label: "Uploaded cover", src: "https://cdn.example.org/projects/toolkit.jpg" },
       ]),
     ).toBe("https://cdn.example.org/projects/toolkit.jpg");
 
-    expect(relatedProjectCoverSrc("learning-access-toolkit", ["Fixture caption only"])).toBe(
-      "/images/projects/learning-access-toolkit-cover.jpg",
+    expect(relatedProjectCoverSrc(["Fixture caption only"])).toBeUndefined();
+    expect(relatedProjectCoverSrc()).toBeUndefined();
+    expect(relatedProjectCoverSrc([], "/images/projects/project-basa-cover.jpg")).toBe(
+      "/images/projects/project-basa-cover.jpg",
     );
-
-    expect(relatedProjectCoverSrc("project-basa")).toBe("/images/projects/project-basa-cover.jpg");
   });
 
   it("renders cover photo, overlaid status, and title inside each clickable related-project link with no standalone arrow button", () => {
@@ -113,7 +113,8 @@ describe("project story related project cards (Q14)", () => {
     expect(renderedRelated).toContain(
       '<strong class="public-project-related-title">Learning Access Toolkit</strong>',
     );
-    expect(renderedRelated).toContain("learning-access-toolkit-cover.jpg");
+    expect(renderedRelated).not.toContain("learning-access-toolkit-cover.jpg");
+    expect(renderedRelated).toContain("public-project-related-image-fallback");
     expect(renderedRelated).toContain("https://cdn.example.org/clinic-cover.jpg");
     expect(renderedRelated).not.toContain("↗");
   });

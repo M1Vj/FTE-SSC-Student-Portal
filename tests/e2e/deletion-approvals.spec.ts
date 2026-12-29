@@ -112,7 +112,9 @@ test("Given an officer’s requests, only a super admin can approve deletion or 
   const removeUrl = page.url();
   const cascadeFiles = await attachPdf(first, `Agenda ${key}.pdf`);
   const download = page.waitForRequest(/\/api\/sandbox\/council-documents\/.*signature=/);
-  await cascadeFiles.getByRole("button", { name: "Download", exact: true }).click();
+  await cascadeFiles
+    .getByRole("button", { name: `Download Agenda ${key}.pdf`, exact: true })
+    .click();
   const cascadeDownload = (await download).url();
   expect((await page.request.get(cascadeDownload)).status()).toBe(200);
   const second = await recordMeeting(page, keepMeeting);
@@ -205,9 +207,21 @@ test("Given an officer’s requests, only a super admin can approve deletion or 
     expect(darkAxe.violations).toEqual([]);
     await page.emulateMedia({ colorScheme: "light" });
 
+    const search = page.getByRole("searchbox", { name: "Search requests" });
+    await search.fill(removeMeeting);
+    await expect(page.getByRole("article", { name: keepMeeting, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("article", { name: removeMeeting, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).press("Enter");
+    await expect(search).toBeFocused();
+
     for (const title of [removeMeeting, fileName]) {
       const card = page.getByRole("article", { name: title, exact: true });
-      const approveButton = card.getByRole("button", { name: "Approve", exact: true });
+      const approveButton = card.getByRole("button", { name: `Approve ${title},` });
+      await expect(card.getByText("Term ID", { exact: true })).toBeVisible();
+      await expect(card.getByRole("link", { name: /Open current-term list/ })).toHaveAttribute(
+        "href",
+        /^\/admin\/meetings(?:\?when=all)?$/,
+      );
       await approveButton.click();
       const approve = page.getByRole("dialog", { name: "Approve and move to Trash", exact: true });
       await expect(approve.getByText("Term ID", { exact: true })).toBeVisible();
@@ -262,8 +276,7 @@ test("Given an officer’s requests, only a super admin can approve deletion or 
     await page
       .getByRole("article", { name: keepMeeting, exact: true })
       .getByRole("button", {
-        name: "Decline",
-        exact: true,
+        name: `Decline ${keepMeeting},`,
       })
       .click();
     const decline = page.getByRole("dialog", { name: "Decline deletion request", exact: true });
@@ -281,7 +294,7 @@ test("Given an officer’s requests, only a super admin can approve deletion or 
     for (const title of [removeMeeting, fileName]) {
       const card = page.getByRole("article", { name: title, exact: true });
       await expect(card.getByText("Approved", { exact: true })).toBeVisible();
-      await expect(card.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+      await expect(card.getByRole("button", { name: /^Approve\b/ })).toHaveCount(0);
     }
     await expect(
       page

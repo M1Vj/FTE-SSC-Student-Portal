@@ -25,9 +25,17 @@ export default async function CheckInPage({
     return (
       <>
         <AttendanceBreadcrumb detail="Event attendance" />
-        <section className="ea-public">
+        <section className="ea-public" role="alert">
           <h1>Check-in unavailable</h1>
           <p>Please ask an officer for help or try again shortly.</p>
+          <a
+            className="ea-excuse-link"
+            href={`/attend/${encodeURIComponent(code)}${
+              mode === "pin" || mode === "registration" || mode === "excuse" ? `?mode=${mode}` : ""
+            }`}
+          >
+            Try again
+          </a>
         </section>
       </>
     );

@@ -50,6 +50,10 @@ test("Student roster opens from the menu below Officers on desktop and phone", a
     page.getByRole("heading", { level: 1, name: "Student roster", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("grid", { name: "Student roster" })).toBeVisible();
+  const practice = page.getByText(/Practice roster\. Use sample details only\./);
+  await expect(practice).toBeInViewport();
+  await expect(practice).toContainText("Changes reset when you reload or leave this page.");
+  await expect(practice).toContainText("Practice entries never reach the signing desk.");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin/officers");
@@ -63,6 +67,7 @@ test("Student roster opens from the menu below Officers on desktop and phone", a
     .click();
   await expect(page).toHaveURL(/\/admin\/roster$/);
   await expect(page.getByRole("button", { name: "Add student", exact: true })).toBeVisible();
+  await expect(practice).toBeInViewport();
 });
 
 test("a disconnected roster explains itself on desktop and mobile in both themes", async ({

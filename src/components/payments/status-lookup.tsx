@@ -2,8 +2,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { money, parsePaymentReference } from "@/domain/payments";
-import { PaymentSteps, verifyPromise, type PublicPaymentResult } from "./payment-form";
+import {
+  PaymentSteps,
+  paymentOutcomeGuidance,
+  verifyPromise,
+  type PublicPaymentResult,
+} from "./payment-form";
 import { formatManila } from "./format";
+import { installmentGuidance, installmentLabel } from "./installment";
 import { isPublicConfirmation, lastReference, PAYMENT_CONNECTION_ERROR } from "./form-helpers";
 import { classifyLookupHttpFailure } from "./lookup-error";
 import { PaymentErrorNotice } from "./payment-error";
@@ -42,8 +48,9 @@ export function StatusLookup() {
     if (busy) return;
     setResult(null);
     const data = new FormData(e.currentTarget);
+    const reference = String(data.get("reference") ?? "");
     const missing = {
-      reference: !String(data.get("reference") ?? "").trim(),
+      reference: !reference.trim(),
       studentId: !String(data.get("studentId") ?? "").trim(),
     };
     if (missing.reference || missing.studentId) {
@@ -61,9 +68,10 @@ export function StatusLookup() {
     try {
       const response = await fetch("/api/pay/status", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          reference: data.get("reference"),
+          reference,
           studentId: data.get("studentId"),
           website: data.get("website"),
         }),
@@ -77,7 +85,10 @@ export function StatusLookup() {
         return;
       }
       const payload = await response.json().catch(() => null);
-      if (!isPublicConfirmation(payload?.submission)) {
+      if (
+        !isPublicConfirmation(payload?.submission) ||
+        payload.submission.reference !== parsePaymentReference(reference)
+      ) {
         const failure = classifyLookupHttpFailure(
           response.status,
           { unavailable: STATUS_UNAVAILABLE, notFound: LOOKUP_NOT_FOUND },
@@ -100,6 +111,7 @@ export function StatusLookup() {
     </PaymentErrorNotice>
   );
   const onlyReferenceMissing = referenceInvalid && !studentInvalid;
+  const installment = result && installmentGuidance(result);
   const receiptCode =
     result?.paymentStatus === "Verified" ? parsePaymentReference(result.reference) : null;
   return (
@@ -110,12 +122,16 @@ export function StatusLookup() {
         onSubmit={lookup}
         noValidate
         aria-busy={busy || undefined}
-        onChange={() => setError(null)}
+        onChange={() => {
+          setError(null);
+          setResult(null);
+        }}
       >
         <label>
           Council reference code
           <input
             ref={referenceInput}
+            readOnly={busy}
             name="reference"
             aria-label="Council reference code"
             required
@@ -137,6 +153,7 @@ export function StatusLookup() {
           Student ID
           <input
             ref={studentInput}
+            readOnly={busy}
             name="studentId"
             required
             maxLength={40}
@@ -169,11 +186,7 @@ export function StatusLookup() {
           </h2>
           <p>
             {result.payableTitle} · {money(result.totalCents)}
-            {result.paymentPlan === "half"
-              ? result.fullTotalCents
-                ? ` · Half payment (50% of ${money(result.fullTotalCents)})`
-                : " · Half payment (50%)"
-              : ""}
+            {result.paymentPlan === "half" ? ` · ${installmentLabel(result)}` : ""}
           </p>
           {result.createdAt && <p>Submitted on {formatManila(result.createdAt)}</p>}
           <PaymentSteps
@@ -186,26 +199,17 @@ export function StatusLookup() {
           </p>
           <p className="pay-reference">{result.reference}</p>
           <p>
-            {
-              (
-                {
-                  "Pending verification": `An officer still needs to check your payment. You don't need to pay again while you wait.${verifyPromise(result.verifyWithinDays) ? ` ${verifyPromise(result.verifyWithinDays)}` : ""}`,
-                  Verified:
-                    "An officer has confirmed this payment. That does not confirm clearance.",
-                  Rejected:
-                    "Contact the council for correction instructions. Give your council PAY code and keep your transaction proof. Check with an officer before sending another payment or submission.",
-                  Cancelled:
-                    "The council has cancelled this record. This status does not confirm a refund. Contact the council if you already paid.",
-                  Refunded:
-                    "An officer has recorded a refund. This page does not send money. Check your receiving account or confirm the cash return with the council.",
-                } as Record<string, string>
-              )[result.paymentStatus]
-            }
+            {result.paymentStatus === "Pending verification"
+              ? `An officer still needs to check your payment. You don't need to pay again while you wait.${verifyPromise(result.verifyWithinDays) ? ` ${verifyPromise(result.verifyWithinDays)}` : ""}`
+              : paymentOutcomeGuidance[result.paymentStatus]}
           </p>
-          {result.paymentStatus === "Verified" && (
+          {installment && <p>{installment}</p>}
+          {(result.paymentStatus === "Verified" || installment) && (
             <p>
               <Link className="pay-task-link" href="/contact" prefetch={false}>
-                Contact the council about clearance
+                {installment
+                  ? "Contact the council about your balance"
+                  : "Contact the council about clearance"}
               </Link>
             </p>
           )}

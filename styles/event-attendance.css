@@ -124,8 +124,13 @@
 }
 .ea-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-top: 1.5rem;
+}
+.ea-form label,
+.ea-input-field {
+  min-width: 0;
 }
 .ea-form label {
   display: grid;
@@ -192,7 +197,7 @@
   border-radius: 12px;
   background: var(--ds-surface-subtle);
 }
-.ea-pass canvas {
+.ea-pass canvas:not([hidden]) {
   display: block;
   width: min(100%, 320px);
   height: auto;
@@ -231,7 +236,11 @@
     color: black;
     background: white;
   }
-  .ea-pass-actions,
+  .ea-public .ea-pass-actions,
+  .ea-flow > .ea-hint,
+  .ea-mode-content:has(> .ea-pass) > :not(.ea-pass),
+  .ea-pass .ea-hint,
+  .ea-breadcrumb,
   .ea-mode-choices {
     display: none;
   }
@@ -458,16 +467,14 @@
 }
 .ea-pass-sessions li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
   padding: 10px 14px;
 }
 .ea-pass-sessions li + li {
   border-top: 1px solid var(--ds-border-default);
 }
 .ea-pass-sessions li span:last-child {
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--ea-hint-ink, var(--ds-ink-muted));
 }
@@ -545,13 +552,6 @@
   .ea-task-page .ea-mode-content .ea-form > h2 {
     margin-bottom: -4px;
     line-height: 1.5rem;
-  }
-  .ea-pass-sessions li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .ea-pass-sessions li span:last-child {
-    white-space: normal;
   }
 }
 .ea-task-page .ea-alert {

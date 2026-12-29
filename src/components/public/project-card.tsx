@@ -11,7 +11,7 @@ export function ProjectCard({ project }: { project: Project }) {
         className="project-card project-card-disabled"
         aria-label={`${project.name}, ${project.status}`}
       >
-        <ProjectEvidenceSlot slug={project.slug} title={project.name} />
+        <ProjectEvidenceSlot title={project.name} />
         <div className="project-card-body">
           <StatusText status={project.status} />
           <h3>{project.name}</h3>
@@ -28,7 +28,7 @@ export function ProjectCard({ project }: { project: Project }) {
   }
   return (
     <article className="project-card">
-      <ProjectEvidenceSlot slug={project.slug} title={project.name} />
+      <ProjectEvidenceSlot title={project.name} />
       <div className="project-card-body">
         <StatusText status={project.status} />
         <h3>{project.name}</h3>

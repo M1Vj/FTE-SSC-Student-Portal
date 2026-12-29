@@ -8,11 +8,12 @@ import "../../../../styles/admin-page-projects.css";
 
 export default async function AdminProjectsPage() {
   const access = await requireAdminSection("projects");
-  const projects = await adminReader
-    .for(access)
-    .listProjects()
-    .catch(() => null);
-  if (projects === null) return <ProjectsLoadError />;
+  const reader = adminReader.for(access);
+  const loaded = await Promise.all([reader.listProjects(), reader.getCurrentTerm()]).catch(
+    () => null,
+  );
+  if (!loaded) return <ProjectsLoadError />;
+  const [projects, term] = loaded;
   return (
     <Suspense
       fallback={
@@ -21,7 +22,10 @@ export default async function AdminProjectsPage() {
         </div>
       }
     >
-      <ProjectsExplorer projects={structuredClone(projects)} />
+      <ProjectsExplorer
+        projects={structuredClone(projects)}
+        term={{ id: term.id, label: `${term.label || term.semester} · AY ${term.academicYear}` }}
+      />
     </Suspense>
   );
 }

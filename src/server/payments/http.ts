@@ -20,6 +20,7 @@ export const PAYMENT_HEADERS = {
 export function paymentFailure(error: unknown): Response {
   return Response.json(
     {
+      ...(error instanceof PaymentError && error.code && { code: error.code }),
       error:
         error instanceof PaymentError
           ? error.message

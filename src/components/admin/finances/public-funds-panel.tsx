@@ -33,55 +33,142 @@ function draftFrom(funds: PublicFundsEditor) {
 export function PublicFundsPanel({
   funds,
   termLabel,
+  termId = funds?.termId,
+  retryFunds,
 }: {
   funds: PublicFundsEditor | null;
   termLabel: string;
+  termId?: string;
+  retryFunds?: () => void;
+}) {
+  return (
+    <TermFundsPanel
+      key={termId ?? ""}
+      funds={funds?.termId === termId ? funds : null}
+      termLabel={termLabel}
+      retryFunds={retryFunds}
+    />
+  );
+}
+
+// A partial read failure must not remount the editor for the same term.
+// The outer key clears this snapshot and its draft when the term changes.
+function TermFundsPanel({
+  funds,
+  termLabel,
+  retryFunds,
+}: {
+  funds: PublicFundsEditor | null;
+  termLabel: string;
+  retryFunds?: () => void;
+}) {
+  const [retained, setRetained] = useState(funds);
+  if (funds && funds !== retained) setRetained(funds);
+  const snapshot = funds ?? retained;
+  if (!snapshot)
+    return (
+      <Surface header={{ title: "Public funds" }}>
+        <p className="fin-public-funds__term">{termLabel}</p>
+        <p role="status">Public funds could not load. Reload Finances to try again.</p>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={retryFunds ?? (() => window.location.reload())}
+        >
+          Reload Finances
+        </Button>
+      </Surface>
+    );
+  return (
+    <FundsEditor
+      funds={snapshot}
+      termLabel={termLabel}
+      unavailable={funds === null}
+      retryFunds={retryFunds}
+    />
+  );
+}
+
+// Postgres can issue distinct edit stamps within one JavaScript millisecond.
+function newerSnapshot(current: PublicFundsEditor, incoming: PublicFundsEditor) {
+  if (current.updatedAt === incoming.updatedAt) return incoming;
+  const delta = Date.parse(incoming.updatedAt) - Date.parse(current.updatedAt);
+  if (delta !== 0) return delta < 0 ? current : incoming;
+  const fraction = (stamp: string) => (stamp.match(/\.(\d+)/)?.[1] ?? "").padEnd(9, "0");
+  return fraction(incoming.updatedAt) < fraction(current.updatedAt) ? current : incoming;
+}
+
+function FundsEditor({
+  funds,
+  termLabel,
+  unavailable,
+  retryFunds,
+}: {
+  funds: PublicFundsEditor;
+  termLabel: string;
+  unavailable: boolean;
+  retryFunds?: () => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState(funds);
-  const [draft, setDraft] = useState(() => (funds ? draftFrom(funds) : null));
+  const [latest, setLatest] = useState(funds);
+  const [base, setBase] = useState(funds);
+  const [draft, setDraft] = useState(() => draftFrom(funds));
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AdminError | null>(null);
   const [success, setSuccess] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   const termNote = <p className="fin-public-funds__term">{termLabel}</p>;
 
-  if (!funds || !saved || !draft)
-    return (
-      <Surface header={{ title: "Public funds" }}>
-        {termNote}
-        <p role="status">Public funds could not load. Reload Finances to try again.</p>
-      </Surface>
-    );
+  // Published expenses can change without advancing the funds edit stamp.
+  // A delayed route refresh must never roll back a newer save or refresh.
+  const [seen, setSeen] = useState(funds);
+  if (seen !== funds) {
+    setSeen(funds);
+    setLatest(newerSnapshot(latest, funds));
+  }
+  const savedDraft = draftFrom(base);
+  const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
+    (field) => draft[field] !== savedDraft[field],
+  );
+  const versionChanged = latest.updatedAt !== base.updatedAt;
+  const staleDraft = versionChanged && hasLocalEdits;
+  if (versionChanged && !pending && !hasLocalEdits) {
+    setBase(latest);
+    setDraft(draftFrom(latest));
+    setSuccess(false);
+    setError(null);
+  }
+  const reload =
+    unavailable || staleDraft || error?.code === "conflict" || error?.code === "upstream_error";
 
   const fieldErrors = error?.fieldErrors;
   const manual = draft.spentMode === "manual";
   const opening = parseMoneyCents(draft.openingCents);
   const inflow = parseMoneyCents(draft.inflowCents);
   const budget = parseMoneyCents(draft.committedCents);
-  const spent = manual ? parseMoneyCents(draft.spentOverrideCents) : funds.publishedSpentCents;
+  const spent = manual ? parseMoneyCents(draft.spentOverrideCents) : latest.publishedSpentCents;
   const available =
-    opening === null || inflow === null || budget === null || spent === null
+    reload || opening === null || inflow === null || budget === null || spent === null
       ? null
       : publicAvailableCents(opening, inflow, spent, budget);
   const negative = available !== null && available < 0;
-  const reload = error?.code === "conflict" || error?.code === "upstream_error";
-  const savedDraft = draftFrom(saved);
-  const savedSpent = saved.spentOverrideCents ?? funds.publishedSpentCents;
+  const savedSpent = latest.spentOverrideCents ?? latest.publishedSpentCents;
   const summary = [
     [
       "Available balance",
-      publicAvailableCents(saved.openingCents, saved.inflowCents, savedSpent, saved.committedCents),
+      publicAvailableCents(
+        latest.openingCents,
+        latest.inflowCents,
+        savedSpent,
+        latest.committedCents,
+      ),
     ],
-    ["Opening funds", saved.openingCents],
-    ["Published inflow", saved.inflowCents],
+    ["Opening funds", latest.openingCents],
+    ["Published inflow", latest.inflowCents],
     ["Spent", savedSpent],
-    ["Semestral Budget", saved.committedCents],
+    ["Semestral Budget", latest.committedCents],
   ] as const;
-  const hasLocalEdits = (Object.keys(draft) as (keyof typeof draft)[]).some(
-    (field) => draft[field] !== savedDraft[field],
-  );
 
   function requestReload() {
     if (hasLocalEdits) {
@@ -92,7 +179,7 @@ export function PublicFundsPanel({
   }
 
   function update(field: keyof ReturnType<typeof draftFrom>, value: string) {
-    setDraft((current) => (current ? { ...current, [field]: value } : current));
+    setDraft((current) => ({ ...current, [field]: value }));
     if (!reload) setError(null);
     setSuccess(false);
   }
@@ -105,7 +192,8 @@ export function PublicFundsPanel({
       try {
         const result = await savePublicFundsAction(form);
         if (result.ok) {
-          setSaved(result.data);
+          setLatest((current) => newerSnapshot(current, result.data));
+          setBase(result.data);
           setDraft(draftFrom(result.data));
           setSuccess(true);
         } else {
@@ -139,7 +227,32 @@ export function PublicFundsPanel({
       }}
     >
       {termNote}
-      {open ? null : (
+      {!open && hasLocalEdits ? (
+        <p role="status">
+          Unsaved edits are kept in the editor.
+          {staleDraft ? " The saved amounts have changed." : ""}
+        </p>
+      ) : null}
+      {unavailable ? (
+        <>
+          <p role="alert">
+            Public funds could not load. Any unsaved edits are kept. Retry loading to verify the
+            saved amounts.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending}
+            onClick={retryFunds ?? requestReload}
+          >
+            Retry loading public funds
+          </Button>
+        </>
+      ) : open ? null : reload && !staleDraft ? (
+        <p role="alert">
+          Saved amounts could not be confirmed. Open the editor to reload Finances.
+        </p>
+      ) : (
         <dl className="fin-public-funds__summary">
           {summary.map(([label, cents]) => (
             <div key={label}>
@@ -152,9 +265,9 @@ export function PublicFundsPanel({
       <div id={id} hidden={!open}>
         {open ? (
           <form action={submit} noValidate>
-            <input type="hidden" name="termId" value={saved.termId} />
-            <input type="hidden" name="updatedAt" value={saved.updatedAt} />
-            <fieldset className="fin-public-funds__fields" disabled={pending}>
+            <input type="hidden" name="termId" value={base.termId} />
+            <input type="hidden" name="updatedAt" value={base.updatedAt} />
+            <fieldset className="fin-public-funds__fields" disabled={pending || unavailable}>
               {AMOUNTS.map(([name, label]) => (
                 <TextField
                   key={name}
@@ -208,7 +321,10 @@ export function PublicFundsPanel({
                 </>
               ) : (
                 <p className="fin-public-funds__total">
-                  Published expenses <strong>{formatMoney(funds.publishedSpentCents)}</strong>
+                  Published expenses{" "}
+                  <strong>
+                    {unavailable ? "Unavailable" : formatMoney(latest.publishedSpentCents)}
+                  </strong>
                 </p>
               )}
             </fieldset>
@@ -219,13 +335,20 @@ export function PublicFundsPanel({
               </output>
             </p>
             {negative ? <p role="alert">{NEGATIVE_PUBLIC_BALANCE}</p> : null}
-            {error ? <p role="alert">{error.message}</p> : null}
-            {success ? <p role="status">Public funds saved.</p> : null}
+            {pending || unavailable ? null : staleDraft ? (
+              <p role="alert">
+                Public funds changed while you were editing. Your edits are kept. Reload Finances to
+                review the latest amounts.
+              </p>
+            ) : error ? (
+              <p role="alert">{error.message}</p>
+            ) : null}
+            {success && !unavailable ? <p role="status">Public funds saved.</p> : null}
             <div className="fin-public-funds__actions">
               <Button type="submit" variant="primary" disabled={pending || negative || reload}>
                 {pending ? "Saving…" : "Save public funds"}
               </Button>
-              {reload ? (
+              {reload && !unavailable && !pending ? (
                 <Button type="button" variant="secondary" onClick={requestReload}>
                   Reload Finances
                 </Button>

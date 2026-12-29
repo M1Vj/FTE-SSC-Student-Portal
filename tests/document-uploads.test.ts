@@ -110,6 +110,7 @@ function upload(
   const params = new URLSearchParams({
     section: parent.section,
     parent: parent.id,
+    ...(parent.section === "projects" && { projectId: parent.id, termId: "term" }),
     name: "Report.pdf",
     size: String(size),
     index: String(index),
@@ -212,7 +213,9 @@ describe("document upload boundaries", () => {
     expect(response.status).toBe(200);
     expect((await response.arrayBuffer()).byteLength).toBe(size);
     const clock = vi.spyOn(Date, "now").mockReturnValue(expires * 1000);
-    expect(sandboxDocumentResponse(object, url).status).toBe(404);
+    const expired = sandboxDocumentResponse(object, url);
+    expect(expired.status).toBe(404);
+    expect(await expired.text()).toContain("Document unavailable");
     clock.mockRestore();
     expect(await removeDocumentAction(project, id)).toMatchObject({ ok: true });
     expect(sandboxDocumentResponse(object, url).status).toBe(404);

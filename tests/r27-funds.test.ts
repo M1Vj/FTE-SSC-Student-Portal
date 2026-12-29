@@ -1784,6 +1784,39 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     expect(visibleNote!.textContent).toBe("Prior term carryover adjustment.");
   });
 
+  it("reports failed downloads in the active view and clears the failure on retry", async () => {
+    await renderBoard();
+    const overview = container.querySelector<HTMLButtonElement>(
+      ".spend-actions .funds-csv-trigger",
+    )!;
+    expect(
+      document.getElementById(overview.getAttribute("aria-describedby")!)?.textContent,
+    ).toContain("keep amounts masked");
+    createObjectURLMock.mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    await act(async () => overview.click());
+    expect(container.querySelector(".spend-head [role=alert]")?.textContent).toContain("try again");
+    await act(async () => overview.click());
+    expect(container.querySelector(".spend-head [role=alert]")).toBeNull();
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".funds-view-all")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const dialog = container.querySelector<HTMLDialogElement>("#funds-explorer-dialog")!;
+    const button = dialog.querySelector<HTMLButtonElement>(".funds-csv-trigger")!;
+    expect(dialog.textContent).toContain("keep amounts masked");
+    createObjectURLMock.mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    await act(async () => button.click());
+    expect(dialog.querySelector("[role=alert]")?.textContent).toContain("try again");
+    expect(dialog.open).toBe(true);
+    await act(async () => button.click());
+    expect(dialog.querySelector("[role=alert]")).toBeNull();
+    expect(capturedDownloads).toHaveLength(2);
+  });
+
   it("uses displayed categories in search and CSV filenames, distinguishes filtered CSVs without raw queries, preserves masked CSVs, and disambiguates View document via aria-describedby", async () => {
     const settings = customSettingsWithRenamedCategory();
     await renderBoard(CURRENT_PUBLICATION, currentTerm, "leading", settings);
@@ -1801,7 +1834,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     );
     await act(async () => mainCsv.click());
     expect(capturedDownloads[0]).toBe(
-      "fte-ssc-expenses-ay-2026-2027-first-semester-campus-logistics.csv",
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-campus-logistics.csv",
     );
     const mainCsvText = await capturedBlobs[0].text();
     expect(mainCsvText).toContain("Campus Logistics");
@@ -1832,7 +1865,9 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     )!;
     expect(dialogCsv.getAttribute("aria-label")).toBe("Download 1 matching expense as CSV");
     await act(async () => dialogCsv.click());
-    expect(capturedDownloads[1]).toBe("fte-ssc-expenses-ay-2026-2027-first-semester-filtered.csv");
+    expect(capturedDownloads[1]).toBe(
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-filtered.csv",
+    );
     expect(capturedDownloads[1]).not.toContain("campus-logistics");
     const csvText = await capturedBlobs[1].text();
     const lines = csvText.trim().split("\r\n");
@@ -1852,7 +1887,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     );
     await act(async () => dialogCsv.click());
     expect(capturedDownloads[2]).toBe(
-      "fte-ssc-expenses-ay-2026-2027-first-semester-campus-logistics-filtered.csv",
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-campus-logistics-filtered.csv",
     );
     expect(capturedDownloads[2]).not.toContain("clean-up");
     expect(capturedDownloads[2]).not.toContain("operations");
@@ -2023,19 +2058,19 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
     const explorerCampusLogisticsFilteredSearchedName = capturedDownloads.at(-1)!;
 
     // Ordinary names preserved across both callers.
-    expect(mainAllName).toBe("fte-ssc-expenses-ay-2026-2027-first-semester.csv");
+    expect(mainAllName).toBe("fte-ssc-masked-expenses-ay-2026-2027-first-semester.csv");
     expect(mainCampusLogisticsName).toBe(
-      "fte-ssc-expenses-ay-2026-2027-first-semester-campus-logistics.csv",
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-campus-logistics.csv",
     );
     expect(explorerSearchedAllName).toBe(
-      "fte-ssc-expenses-ay-2026-2027-first-semester-filtered.csv",
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-filtered.csv",
     );
     expect(explorerCampusLogisticsSearchedName).toBe(
-      "fte-ssc-expenses-ay-2026-2027-first-semester-campus-logistics-filtered.csv",
+      "fte-ssc-masked-expenses-ay-2026-2027-first-semester-campus-logistics-filtered.csv",
     );
 
     // Colliding display labels are distinct on both callers and never leak the search query.
-    expect(mainCategoryAllName).toBe("fte-ssc-expenses-ay-2026-2027-first-semester-all.csv");
+    expect(mainCategoryAllName).toBe("fte-ssc-masked-expenses-ay-2026-2027-first-semester-all.csv");
     expect(explorerCategoryAllName).toBe(mainCategoryAllName);
     expect(mainCategoryAllName).not.toBe(mainAllName);
     expect(explorerCategoryAllSearchedName).not.toBe(explorerSearchedAllName);
@@ -2059,7 +2094,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
 
     // Headers, row counts, and masked values stay unchanged across both callers.
     const expectedHeader =
-      "Receipt,Description,Category,Transaction date,Posted date,Amount (PHP),Status";
+      "Receipt,Description,Category,Transaction date,Posted date,Amount (PHP - masked),Status";
     expect(mainAllLines[0].replace(/^\uFEFF/, "")).toBe(expectedHeader);
     expect(mainAllLines).toHaveLength(CURRENT_PUBLICATION.expenses.length + 1);
     expect(explorerSearchedAllLines[0].replace(/^\uFEFF/, "")).toBe(expectedHeader);
@@ -2235,7 +2270,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       await act(async () => mainCsv.click());
       const mainAggFilename = capturedDownloads.at(-1)!;
       const mainAggLines = (await capturedBlobs.at(-1)!.text()).trim().split("\r\n");
-      expect(mainAggFilename).toBe("fte-ssc-expenses-ay-2026-2027-first-semester.csv");
+      expect(mainAggFilename).toBe("fte-ssc-masked-expenses-ay-2026-2027-first-semester.csv");
       expect(mainAggLines).toHaveLength(4);
 
       // 2. Selecting literal stored "all" in the main view isolates its row, selection state, event detail, and CSV filename.
@@ -2254,7 +2289,9 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       await act(async () => mainCsv.click());
       const mainLiteralAllFilename = capturedDownloads.at(-1)!;
       const mainLiteralAllLines = (await capturedBlobs.at(-1)!.text()).trim().split("\r\n");
-      expect(mainLiteralAllFilename).toBe("fte-ssc-expenses-ay-2026-2027-first-semester-all.csv");
+      expect(mainLiteralAllFilename).toBe(
+        "fte-ssc-masked-expenses-ay-2026-2027-first-semester-all.csv",
+      );
       expect(mainLiteralAllFilename).not.toBe(mainAggFilename);
       expect(mainLiteralAllLines).toHaveLength(2);
       expect(mainLiteralAllLines[1]).toContain("OR-KEY-01");
@@ -2360,11 +2397,11 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       await act(async () => dialogCsv.click());
       const explorerLiteralAllFilteredName = capturedDownloads.at(-1)!;
       expect(explorerLiteralAllFilteredName).toBe(
-        "fte-ssc-expenses-ay-2026-2027-first-semester-all-filtered.csv",
+        "fte-ssc-masked-expenses-ay-2026-2027-first-semester-all-filtered.csv",
       );
       expect(explorerLiteralAllFilteredName).not.toContain("or-key");
       expect(explorerLiteralAllFilteredName).not.toBe(
-        "fte-ssc-expenses-ay-2026-2027-first-semester-filtered.csv",
+        "fte-ssc-masked-expenses-ay-2026-2027-first-semester-filtered.csv",
       );
 
       // Search miss inside literal stored "all" -> Reset filters restores aggregate & focuses search.
@@ -2408,7 +2445,7 @@ describe.skipIf(!jsdomModule)("R27 mounted public funds navigation and state jou
       );
       await act(async () => dialogCsv.click());
       expect(capturedDownloads.at(-1)).toBe(
-        "fte-ssc-expenses-ay-2026-2027-first-semester-general-pool.csv",
+        "fte-ssc-masked-expenses-ay-2026-2027-first-semester-general-pool.csv",
       );
       await act(async () => setInputValue(search, "all"));
       expect(container.querySelectorAll("[data-funds-transaction]").length).toBe(0);

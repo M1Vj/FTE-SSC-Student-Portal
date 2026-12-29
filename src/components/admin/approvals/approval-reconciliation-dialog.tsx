@@ -4,13 +4,14 @@ import type {
   DeletionReconciliationDisposition,
 } from "@/domain/deletion-approvals";
 import { Button, Dialog, SelectField, TextareaField, TextField } from "../ui";
-import { ApprovalTargetIdentity } from "./approval-card";
+import { ApprovalTargetIdentity, ApprovalTermNotice } from "./approval-card";
 import styles from "./approvals.module.css";
 
 export function ApprovalReconciliationDialog({
   request,
   open,
   pending,
+  error,
   onClose,
   onConfirm,
   returnFocus,
@@ -18,6 +19,7 @@ export function ApprovalReconciliationDialog({
   request: DeletionApproval;
   open: boolean;
   pending: boolean;
+  error?: string | null;
   onClose: () => void;
   onConfirm: (
     confirmation: string,
@@ -69,6 +71,7 @@ export function ApprovalReconciliationDialog({
           {request.target.label}
         </p>
         <ApprovalTargetIdentity request={request} />
+        <ApprovalTermNotice request={request} />
         {request.target.kind === "uploaded-document" ? (
           <p className={styles.processing}>
             Check the stored file too. An upload can disappear from the portal while file removal is
@@ -108,6 +111,11 @@ export function ApprovalReconciliationDialog({
           readOnly={pending}
           required
         />
+        {error ? (
+          <p className={styles.feedback} data-tone="error" role="alert">
+            {error}
+          </p>
+        ) : null}
       </form>
     </Dialog>
   );

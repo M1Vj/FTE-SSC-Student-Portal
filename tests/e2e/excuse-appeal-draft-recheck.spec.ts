@@ -150,9 +150,9 @@ for (const differentId of [false, true]) {
     }
 
     await check.press("Enter");
-    await expect(
-      page.getByText("Fictional recheck did not return.", { exact: true }),
-    ).toBeVisible();
+    const recheckAlert = lookup.getByRole("alert");
+    await expect(recheckAlert).toBeVisible();
+    await expect(recheckAlert).toHaveText(/^(?:⚠\s*)?Fictional recheck did not return\.$/);
     await expectNoText();
     await expect(reopen).toHaveCount(0);
     if (differentId) {

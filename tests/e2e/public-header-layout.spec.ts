@@ -338,6 +338,20 @@ for (const width of [1440, 390])
     }
   });
 
+for (const width of [390, 820]) {
+  test(`native navigation remains usable when scripts fail at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route("**/_next/static/**/*.js", (route) => route.abort());
+    await page.goto("/");
+    const header = page.locator("header.public-site-header");
+    const projects = header.getByRole("link", { name: "Projects", exact: true });
+    await expect(projects).toBeVisible();
+    await projects.click({ timeout: 10_000 });
+    await expect(page).toHaveURL(/#projects$/);
+    await expect(page.locator("#projects")).toBeInViewport();
+  });
+}
+
 test("a deep link remains readable when client bundles fail", async ({ page }) => {
   await page.route("**/_next/static/**/*.js", (route) => route.abort());
   await page.goto("/funds");

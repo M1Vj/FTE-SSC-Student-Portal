@@ -12,9 +12,11 @@ export function SpendingBars({
   hasLoggedExpenses,
   termScoped = false,
   hasCurrentTerm = true,
+  unavailable = false,
 }: {
   rows: readonly CategoryRow[];
-  balanceCents: number;
+  balanceCents: number | null;
+  unavailable?: boolean;
   hasLoggedExpenses: boolean;
   /** The rows were filtered to the current term: say so when empty. */
   termScoped?: boolean;
@@ -34,7 +36,9 @@ export function SpendingBars({
               <span className="dash-balance__label">
                 Available balance <HelpTip id="dashboard.balance" />
               </span>
-              <span className="dash-balance__amount">{formatMoney(balanceCents)}</span>
+              <span className="dash-balance__amount">
+                {balanceCents === null ? "Balance unavailable" : formatMoney(balanceCents)}
+              </span>
             </span>
             <Link className="dash-head-link" href="/admin/finances">
               Open finances
@@ -47,19 +51,21 @@ export function SpendingBars({
     >
       {rows.length === 0 ? (
         <p className="dash-quiet" role="status">
-          {!hasCurrentTerm
-            ? "No current term is set."
-            : hasLoggedExpenses
-              ? termScoped
-                ? "No spending this term yet."
-                : "No positive spending to chart. Open finances to review logged expenses."
-              : "No spending recorded yet."}
+          {unavailable
+            ? "Spending is temporarily unavailable."
+            : !hasCurrentTerm
+              ? "No current term is set."
+              : hasLoggedExpenses
+                ? termScoped
+                  ? "No spending this term yet."
+                  : "No positive spending to chart. Open finances to review logged expenses."
+                : "No spending recorded yet."}
         </p>
       ) : (
         <ScrollRegion label="Spending by category">
           <ul className="dash-spend-list">
             {rows.map((row) => (
-              <li key={row.name} className="dash-spend-row">
+              <li key={row.rollup ? "rollup" : `category:${row.name}`} className="dash-spend-row">
                 <span className="dash-spend-name">{row.name}</span>
                 <span className="dash-spend-track" aria-hidden="true">
                   <span className="dash-spend-fill" style={{ width: `${row.share}%` }} />

@@ -1,5 +1,7 @@
 # Clearance durable admission fencing (inactive)
 
+> Historical integration note. For current route availability, access and recovery, use the [operator release](clearance-operator-release.md) and [desk guide](desk-guide.md#signing-and-printing).
+
 The new migration and server adapters are an **unapplied, inactive substrate**, not a live clearance service. The production route still renders setup only. No migration, claim issuance, credentials, permission grants or deployment has been performed.
 
 ## Why admission is separate

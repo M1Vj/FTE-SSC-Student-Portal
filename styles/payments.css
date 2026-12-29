@@ -375,8 +375,18 @@
   line-height: 1 !important;
   margin-inline-start: 4px;
 }
-.pay-transfer {
+.pay-receiver {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
   margin-top: 12px;
+}
+.pay-receiver > p {
+  margin: 0;
+}
+.pay-transfer {
+  width: 100%;
+  min-width: 0;
   white-space: normal;
 }
 .pay-transfer p {
@@ -435,13 +445,6 @@
 .pay-qr-disclosure {
   margin-top: 8px;
 }
-.pay-qr-disclosure summary {
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
-  color: var(--ds-action-link-ink);
-  font-weight: 600;
-}
 .pay-qr {
   display: grid;
   gap: 8px;
@@ -455,11 +458,6 @@
   background: #fff;
   padding: 8px;
   border-radius: var(--ds-radius-control);
-}
-.pay-qr a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
 }
 .pay-steps {
   display: grid;

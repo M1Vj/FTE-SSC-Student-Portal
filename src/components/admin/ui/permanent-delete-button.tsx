@@ -4,6 +4,7 @@ import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } 
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { DeletionApprovalTarget } from "@/domain/deletion-approvals";
+import { restoreNotice } from "../trash/trash-helpers";
 import { useAdminIdentity } from "./admin-identity";
 import { Button } from "./buttons";
 import { Dialog, useDialogSubview } from "./dialogs";
@@ -298,13 +299,14 @@ export function PermanentDeleteButton({
   const inFlight = useRef(false);
   const draft = useRef<{ key: string; value: DeleteDraft } | null>(null);
   const requesting = isSuperAdmin === false && !!accountId && target.kind !== "term";
-  async function undoDelete(trashId: string, name: string) {
+  async function undoDelete(trashId: string) {
     try {
       const { restoreTrashAction } = await import("@/server/admin/actions/trash");
       const result = await restoreTrashAction(trashId);
-      notify(result.ok ? `${name} restored.` : result.error.message, {
-        tone: result.ok ? "success" : "danger",
-      });
+      if (result.ok) {
+        const notice = restoreNotice(target.label, result.data);
+        notify(notice.message, { tone: notice.warn ? "warning" : "success" });
+      } else notify(result.error.message, { tone: "danger" });
     } catch {
       notify("The restore could not be verified. Open Trash to check.", { tone: "danger" });
     }
@@ -362,7 +364,7 @@ export function PermanentDeleteButton({
                 ? {
                     action: {
                       label: "Undo",
-                      onAction: () => void undoDelete(trashId, name),
+                      onAction: () => void undoDelete(trashId),
                     },
                   }
                 : {}),

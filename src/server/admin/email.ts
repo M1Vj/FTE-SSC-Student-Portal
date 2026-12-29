@@ -28,6 +28,7 @@ type SandboxEmailState = {
 };
 
 export type OutboxMessage = {
+  replyKey?: string;
   to: string;
   subject: string;
   text: string;
@@ -100,6 +101,7 @@ async function restGet(path: string): Promise<unknown> {
       headers: { apikey: base.key, Authorization: `Bearer ${base.key}` },
       cache: "no-store",
       redirect: "error",
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return null;
     return (await response.json()) as unknown;
@@ -217,15 +219,23 @@ function parseMutationSettingsRow(row: unknown): EmailSettingsValue | null {
   return parseSettingsRow(record);
 }
 
-export async function getEmailSettings(): Promise<
-  EmailSettingsValue & EmailKeyStatus & { keyConfigured: boolean; keyLast4: string }
-> {
+export async function getEmailSettings(options?: {
+  requireReplyFlag?: boolean;
+}): Promise<EmailSettingsValue & EmailKeyStatus & { keyConfigured: boolean; keyLast4: string }> {
   const sandbox = getWriteCapability().mode === "sandbox";
   let settings: EmailSettingsValue;
   if (sandbox) {
     settings = { ...sandboxState().settings };
   } else {
     const rows = await restGet("admin_settings?council_id=eq.fte-ssc&select=*&limit=1");
+    if (
+      options?.requireReplyFlag &&
+      (!Array.isArray(rows) ||
+        rows.length !== 1 ||
+        typeof rows[0]?.allow_email_replies !== "boolean")
+    ) {
+      throw new Error("Reply settings are unavailable.");
+    }
     settings = parseSettingsRow(Array.isArray(rows) ? rows[0] : null);
   }
   const status = await getEmailKeyStatus();
@@ -277,6 +287,7 @@ async function storedKeyLast4(): Promise<string> {
         headers: { apikey: base.key, Authorization: `Bearer ${base.key}` },
         cache: "no-store",
         redirect: "error",
+        signal: AbortSignal.timeout(5000),
       },
     );
     if (!response.ok) return "";
@@ -322,6 +333,7 @@ async function readStoredEmailKey(derived: Buffer): Promise<string | null> {
         headers: { apikey: base.key, Authorization: `Bearer ${base.key}` },
         cache: "no-store",
         redirect: "error",
+        signal: AbortSignal.timeout(5000),
       },
     );
     if (!response.ok) return null;
@@ -444,7 +456,28 @@ export type SendEmailInput = {
   subject: string;
   text: string;
   html?: string;
+  replyKey?: string;
 };
+
+// Only positive evidence confirms an attempt. No History row may mean that
+// the provider accepted the email but the subsequent audit insert failed.
+export async function readReplyAttempt(id: string, attempt: string) {
+  if (getWriteCapability().mode === "sandbox") {
+    return {
+      confirmed: outbox.some((item) => item.replyKey === `reply/${id}/${attempt}`),
+      testMode: true,
+    };
+  }
+  const rows = await restGet(
+    `admin_audit_log?entity_type=eq.message&entity_id=eq.${encodeURIComponent(id)}` +
+      `&action=eq.message.reply&after->>replyAttempt=eq.${encodeURIComponent(attempt)}` +
+      "&select=entity_id,attempt:after->>replyAttempt&limit=1",
+  );
+  if (!Array.isArray(rows) || rows.length > 1) return null;
+  if (rows.length === 0) return { confirmed: false, testMode: false };
+  if (rows[0]?.entity_id !== id || rows[0]?.attempt !== attempt) return null;
+  return { confirmed: true, testMode: false };
+}
 
 /**
  * Sends one email through Resend, or records it in the sandbox outbox.
@@ -482,7 +515,13 @@ export async function sendEmail(
   if (/\p{Cc}/u.test(input.to) || !isValidAdminEmail(to)) {
     return fail("invalid_input", "Email recipient is invalid.");
   }
-  const settings = await getEmailSettings();
+  const settings = await getEmailSettings({ requireReplyFlag: Boolean(input.replyKey) }).catch(
+    () => null,
+  );
+  if (!settings) return fail("invalid_input", "Email settings are unavailable. Try again later.");
+  if (input.replyKey && !settings.allowEmailReplies) {
+    return fail("forbidden", "Email replies are turned off in Settings.");
+  }
   const sandbox = getWriteCapability().mode === "sandbox";
   const configuredFrom = settings.emailFrom.trim();
   if (
@@ -493,7 +532,11 @@ export async function sendEmail(
   }
   const from = configuredFrom || EMAIL_FROM_FALLBACK;
   if (sandbox) {
+    if (input.replyKey && outbox.some((item) => item.replyKey === input.replyKey)) {
+      return ok("sandbox", { testMode: true });
+    }
     outbox.push({
+      ...(input.replyKey ? { replyKey: input.replyKey } : {}),
       to,
       subject,
       text,
@@ -513,9 +556,11 @@ export async function sendEmail(
     try {
       response = await fetch("https://api.resend.com/emails", {
         method: "POST",
+        redirect: "error",
         headers: {
           Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
+          ...(input.replyKey ? { "Idempotency-Key": input.replyKey } : {}),
         },
         body: JSON.stringify({
           from,

@@ -79,8 +79,14 @@ export function Review({
     () =>
       issues(
         included.map((row) =>
-          row.correction.trim()
-            ? { ...row, duplicateSource: false, studentId: row.correction.trim() }
+          row.correction.trim() &&
+          row.correction.trim().toUpperCase() !== row.studentId.trim().toUpperCase()
+            ? {
+                ...row,
+                duplicateSource: false,
+                ambiguousReference: false,
+                studentId: row.correction.trim(),
+              }
             : row,
         ),
         saved,
@@ -150,12 +156,13 @@ export function Review({
         true,
       )) as RosterView;
       const staged = { ...result, handle };
-      save.setRoster(staged);
+      const exact = result.handle === handle && matchesReview(staged, rows);
+      if (!exact) save.disownDraft();
+      save.setRoster(exact ? staged : { handle, status: "unconfirmed" });
       save.setStagedSearch("");
       save.setStagedPage(1);
       close();
-      if (result.handle === handle && matchesReview(staged, rows))
-        await save.confirmRosterImport(staged);
+      if (exact) await save.confirmRosterImport(staged);
       else
         save.setMessage(
           "Check the original operation before confirming. The server returned a different result.",

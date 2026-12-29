@@ -140,12 +140,16 @@ describe("ATT upgrade required-student policy", () => {
   });
   it("Given pending excuses, devices or unfinished sessions, fines stay PROVISIONAL", () => {
     const event = upgradeEvent();
+    const afterDeadline = Date.parse(excuseDeadline(event)) + 1;
     for (const status of ["Submitted", "Appealed"] as const)
-      expect(finesReport(event, [], [{ status }] as EventExcuse[]).status).toBe("PROVISIONAL");
-    expect(finesReport(event, [], [], 1).status).toBe("PROVISIONAL");
-    const closed = finesReport(event, [], [], 0, Date.parse("2026-10-23T00:00:00Z"));
+      expect(finesReport(event, [], [{ status }] as EventExcuse[], 0, afterDeadline).status).toBe(
+        "PROVISIONAL",
+      );
+    expect(finesReport(event, [], [], 1, afterDeadline).status).toBe("PROVISIONAL");
+    const closed = finesReport(event, [], [], 0, afterDeadline);
     expect(closed.status).toBe("FINAL");
-    expect(closed.generatedAt).toBe("2026-10-23T00:00:00.000Z");
+    expect(closed.generatedAt).toBe("2026-10-29T01:00:00.001Z");
+    event.excuseDeadline = "2026-10-22T00:00:00Z";
     expect(finesReport(event, [], [], 0, Date.parse("2026-10-22T00:30:00Z")).status).toBe(
       "PROVISIONAL",
     );

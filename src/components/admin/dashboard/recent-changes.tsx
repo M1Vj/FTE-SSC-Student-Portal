@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog } from "@/components/admin/ui/dialogs";
 import { ScrollTable } from "@/components/admin/ui/scroll-table";
 import { Surface } from "@/components/admin/ui/surface";
 import type { RecentRow } from "./dashboard-data";
 import { ScrollRegion } from "./scroll-region";
+
+const scope =
+  "Up to 50 actions you can view across terms, drawn from the latest 200. Repeated actions are grouped.";
 
 function groupedActionsLabel(meta: string): string | undefined {
   // The leading comma is load-bearing: this sentence renders directly after
@@ -35,6 +38,7 @@ export function RecentChanges({
   all: readonly RecentRow[];
 }) {
   const [open, setOpen] = useState(false);
+  const viewAllRef = useRef<HTMLButtonElement>(null);
   return (
     <Surface
       header={{
@@ -42,7 +46,13 @@ export function RecentChanges({
         help: "dashboard.activity",
         end:
           all.length > 0 ? (
-            <button type="button" className="dash-head-link" onClick={() => setOpen(true)}>
+            <button
+              ref={viewAllRef}
+              type="button"
+              className="dash-head-link"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
               View all
             </button>
           ) : undefined,
@@ -50,6 +60,7 @@ export function RecentChanges({
       tourTarget="dashboard-activity"
       label="Recent activity"
     >
+      <p className="dash-activity-meta">{scope}</p>
       {rows.length === 0 ? (
         <p className="dash-quiet" role="status">
           No recent activity to show you.
@@ -72,10 +83,12 @@ export function RecentChanges({
       <Dialog
         open={open}
         onOpenChange={setOpen}
+        returnFocus={() => viewAllRef.current}
         title="Recent activity"
         help="dashboard.activity-all"
         size="md"
       >
+        <p className="dash-activity-meta">{scope}</p>
         <ScrollRegion label="Recent activity list" scrollParent="dialog">
           <ScrollTable<RecentRow>
             caption="Recent activity"

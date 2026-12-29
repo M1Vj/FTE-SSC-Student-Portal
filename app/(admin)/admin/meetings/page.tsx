@@ -13,10 +13,12 @@ async function MeetingsLoader() {
 
   let meetings: readonly AdminMeeting[] = [];
   let officers: readonly AdminAttendanceOption[] = [];
+  let currentTermId = "";
   try {
-    [meetings, officers] = await Promise.all([
+    [meetings, officers, currentTermId] = await Promise.all([
       reader.listMeetings(),
       reader.listAttendanceOptions(),
+      reader.getCurrentTerm().then((term) => term.id),
     ]);
   } catch {
     const { MeetingsLoadError } = await import("@/components/admin/meetings/meetings-load-error");
@@ -36,6 +38,7 @@ async function MeetingsLoader() {
       meetings={structuredClone(meetings)}
       officers={structuredClone(officers)}
       today={today}
+      expectedTermId={currentTermId}
       allowCorrections={allowCorrections}
     />
   );

@@ -192,6 +192,7 @@ export function ImportFile({
   const content = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const loaded = useRef(false);
+  const readVersion = useRef(0);
 
   const { book, mapping, pasted = false } = source ?? {};
   const fromFile = !!book && !pasted;
@@ -237,16 +238,18 @@ export function ImportFile({
   async function readFile(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
+    const version = ++readVersion.current;
     setError("");
     setParsingFile(true);
     try {
-      const parsed = await parseRosterFileBytes(
-        new Uint8Array(await file.arrayBuffer()),
-        file.name,
-      );
+      const bytes = await file.arrayBuffer();
+      if (version !== readVersion.current) return;
+      const parsed = await parseRosterFileBytes(new Uint8Array(bytes), file.name);
+      if (version !== readVersion.current) return;
       start({ book: parsed, mapping: parsed.suggestedMapping, pasted: false });
       setPending(true);
     } catch (problem) {
+      if (version !== readVersion.current) return;
       setError(
         problem instanceof RosterFileParseError
           ? problem.message
@@ -254,11 +257,12 @@ export function ImportFile({
       );
       focusChooser();
     } finally {
-      setParsingFile(false);
+      if (version === readVersion.current) setParsingFile(false);
       input.value = "";
     }
   }
   function adjust(patch: Partial<RosterColumnMapping>) {
+    setReplaceUnsaved(false);
     if (source) setSource({ ...source, mapping: { ...source.mapping, ...patch } });
   }
 
@@ -349,6 +353,8 @@ export function ImportFile({
   const canLoad = changes > 0 && !comparison?.full && !overlapping && !oversized;
 
   function close(added = false) {
+    readVersion.current++;
+    setParsingFile(false);
     loaded.current = added;
     setReplaceUnsaved(false);
     // A longer list stays ready so its next batch can follow this one.
@@ -475,6 +481,7 @@ export function ImportFile({
               .map((field) => labels[field])
               .join(", ")}. New student IDs look like ${STUDENT_ID_EXAMPLE}.`}
             rows={5}
+            disabled={parsingFile}
             spellCheck={false}
             value={text}
             error={pasting ? error : undefined}
@@ -518,7 +525,10 @@ export function ImportFile({
             label="Batch"
             hint={`Load up to ${MAX_ROSTER_BATCH_ROWS.toLocaleString()} students at a time.`}
             value={batchIndex}
-            onChange={(event) => setFileBatch(Number(event.currentTarget.value))}
+            onChange={(event) => {
+              setReplaceUnsaved(false);
+              setFileBatch(Number(event.currentTarget.value));
+            }}
           >
             {Array.from({ length: batchCount }, (_, index) => (
               <option key={index} value={index}>

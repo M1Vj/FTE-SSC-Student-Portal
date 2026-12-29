@@ -1029,6 +1029,18 @@
 .pay-class-table tbody th {
   font-weight: 600;
 }
+@media (max-width: 640px) {
+  .admin-shell .pay-class-table table {
+    min-width: 0;
+  }
+  .admin-shell .pay-class-table tbody th {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .admin-shell .pay-class-table tr.is-ticked {
+    background: var(--adm-info-bg);
+  }
+}
 .pay-class-table tr.is-ticked {
   background: var(--adm-info-bg);
 }

@@ -132,10 +132,13 @@ export function PageTitleProvider({ children }: { children: ReactNode }) {
 export function usePageTitle(title: { title: string; parent?: PageParent }) {
   const { setTitle } = useContext(PageTitleContext);
   const pageTitle = title.title;
-  const parent = title.parent;
+  // Inline breadcrumbs are new objects on each context update. Only publish
+  // changes to the actual route labels and destination.
+  const label = title.parent?.label;
+  const href = title.parent?.href;
   useEffect(() => {
-    setTitle(pageTitle, parent ?? null);
-  }, [pageTitle, parent, setTitle]);
+    setTitle(pageTitle, label !== undefined && href !== undefined ? { label, href } : null);
+  }, [pageTitle, label, href, setTitle]);
 }
 
 export function PageTitle({ title, parent }: { title: string; parent?: PageParent }) {

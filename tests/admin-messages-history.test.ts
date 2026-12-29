@@ -397,7 +397,7 @@ describe("message history lifecycle", () => {
     expect(JSON.stringify(element)).toContain("Second note");
     findText(element.props.stack.current.footer, "Save")!.props.onClick!();
     await vi.waitFor(() =>
-      expect(JSON.stringify(renderEditor(undefined, closed))).toContain("Unavailable"),
+      expect(JSON.stringify(renderEditor(undefined, closed))).toContain('"Unavailable"'),
     );
     expect(closed).not.toHaveBeenCalled();
     element = renderEditor(undefined, closed);

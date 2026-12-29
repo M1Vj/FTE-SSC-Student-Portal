@@ -35,10 +35,12 @@ function OfficersExplorerInner({
   officers,
   meetings,
   canViewMeetings,
+  expectedTermId,
 }: {
   officers: readonly AdminOfficer[];
   meetings: readonly AdminMeeting[];
   canViewMeetings: boolean;
+  expectedTermId: string;
 }) {
   usePageTitle({ title: "Officers" });
   const router = useRouter();
@@ -213,7 +215,13 @@ function OfficersExplorerInner({
             <OfficerOrderDialog officers={officers} />
           </span>
         }
-        primary={<OfficerEditorDialog committees={committees} positions={positions} />}
+        primary={
+          <OfficerEditorDialog
+            committees={committees}
+            positions={positions}
+            expectedTermId={expectedTermId}
+          />
+        }
         activeFilters={activeFilters}
         onClearAll={activeFilters.length ? clearFilters : undefined}
       />
@@ -294,6 +302,7 @@ export function OfficersExplorer(props: {
   officers: readonly AdminOfficer[];
   meetings: readonly AdminMeeting[];
   canViewMeetings: boolean;
+  expectedTermId: string;
 }) {
   return (
     <Suspense fallback={<OfficersLoading />}>

@@ -114,6 +114,7 @@ export default async function EventArticlePage({ params }: EventPageProps) {
         .then((links) => discoverAttendanceHref(links, event.id))
         .catch(() => null)
     : null;
+  const recordsOnly = attendanceHref?.endsWith("?mode=registration");
   const images = eventImages(event);
   const cover = eventCover(images);
   return (
@@ -176,9 +177,13 @@ export default async function EventArticlePage({ params }: EventPageProps) {
       {attendanceHref ? (
         <div className="event-attendance-action">
           <IntentLink href={attendanceHref} className="ds-button ds-button--primary">
-            Attendance and excuses
+            {recordsOnly ? "Check attendance or excuse status" : "Attendance and excuses"}
           </IntentLink>
-          <p>Bring your school ID.</p>
+          <p>
+            {recordsOnly
+              ? "Use the browser where you saved your pass, or have your excuse code and student ID ready."
+              : "Bring your school ID."}
+          </p>
         </div>
       ) : null}
       <div className="event-article-body">

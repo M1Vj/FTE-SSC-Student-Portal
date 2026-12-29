@@ -18,6 +18,14 @@ import { MeetingAttendancePanel } from "./meeting-attendance-panel";
 import { meetingMetaLine } from "./meeting-helpers";
 import { DocumentList } from "@/components/admin/shared/document-list";
 
+function useSectionState() {
+  const [state, setState] = useState<"clean" | "dirty" | "saving">("clean");
+  const report = useCallback((dirty: boolean, pending = false) => {
+    setState(pending ? "saving" : dirty ? "dirty" : "clean");
+  }, []);
+  return [state, report] as const;
+}
+
 export function MeetingDetailDialog({
   meeting,
   officers,
@@ -33,7 +41,6 @@ export function MeetingDetailDialog({
   const [activeTab, setActiveTab] = useState("details");
   const [documentsOpened, setDocumentsOpened] = useState(false);
   const [view, setView] = useState<"detail" | "history" | "discard">("detail");
-  const [discardTitle, setDiscardTitle] = useState("Discard meeting draft?");
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const detailScroll = useRef(0);
@@ -53,28 +60,22 @@ export function MeetingDetailDialog({
     const target =
       view === "detail" && returnFocus.current?.isConnected
         ? returnFocus.current
-        : dialog?.querySelector<HTMLElement>("h2");
+        : dialog?.querySelector<HTMLElement>(view === "discard" ? "[data-dialog-cancel]" : "h2");
     target?.focus({ preventScroll: true });
   }, [view]);
-  const attendanceDirty = useRef(false);
-  const detailsDirty = useRef(false);
-  const agendaDirty = useRef(false);
-  const trackDetailsDirty = useCallback((dirty: boolean) => {
-    detailsDirty.current = dirty;
-  }, []);
-  const trackAgendaDirty = useCallback((dirty: boolean) => {
-    agendaDirty.current = dirty;
-  }, []);
-  const trackAttendanceDirty = useCallback((dirty: boolean) => {
-    attendanceDirty.current = dirty;
-  }, []);
+  const [details, trackDetailsDirty] = useSectionState();
+  const [agenda, trackAgendaDirty] = useSectionState();
+  const [attendance, trackAttendanceDirty] = useSectionState();
+  const saving = [details, agenda, attendance].includes("saving");
+  const drafts = [
+    details === "dirty" && "Details",
+    agenda === "dirty" && "Agenda",
+    attendance === "dirty" && "Attendance",
+  ].filter(Boolean);
   function requestClose() {
-    if (attendanceDirty.current || detailsDirty.current || agendaDirty.current) {
-      setDiscardTitle(
-        attendanceDirty.current ? "Discard attendance draft?" : "Discard meeting draft?",
-      );
-      changeView("discard");
-    } else onClose();
+    if (saving) return;
+    if (drafts.length) changeView("discard");
+    else onClose();
   }
   // F3: a save lifts the version into dialog state so Details → Agenda →
   // Attendance never 409s against your own edit in one dialog session. The
@@ -128,8 +129,16 @@ export function MeetingDetailDialog({
   const detailBody = (
     <div className="meetings-detail">
       <p className="meetings-visually-hidden">{meetingMetaLine(liveMeeting)}</p>
+      {saving || drafts.length ? (
+        <p className="meet-locked-note" role="status">
+          {saving
+            ? "Saving changes. Wait for the result before closing or deleting this meeting."
+            : `Save or discard changes in ${drafts.join(" and ")} before deleting this meeting.`}
+        </p>
+      ) : null}
       <Tabs
         label="Meeting sections"
+        disabled={saving}
         activeId={activeTab}
         onChange={(tab) => {
           setActiveTab(tab);
@@ -231,6 +240,7 @@ export function MeetingDetailDialog({
             onOpenHistory={openHistory}
           />
           <PermanentDeleteButton
+            disabled={saving || drafts.length > 0}
             target={{
               kind: "meeting",
               id: liveMeeting.id,
@@ -257,15 +267,20 @@ export function MeetingDetailDialog({
     },
     discard: {
       id: "discard",
-      title: discardTitle,
+      title: attendance === "dirty" ? "Discard attendance draft?" : "Discard meeting draft?",
       showBack: false,
-      body: <p>Your unsaved meeting changes will be lost if you close this meeting.</p>,
+      body: <p>Closing this meeting will discard your changes in {drafts.join(" and ")}.</p>,
       footer: (
         <div className="meetings-review-actions">
-          <Button type="button" variant="secondary" onClick={() => changeView("detail")}>
+          <Button
+            type="button"
+            variant="secondary"
+            data-dialog-cancel
+            onClick={() => changeView("detail")}
+          >
             Keep editing
           </Button>
-          <Button type="button" variant="danger" onClick={onClose}>
+          <Button type="button" variant="danger" disabled={saving} onClick={onClose}>
             Discard draft
           </Button>
         </div>
@@ -296,6 +311,7 @@ export function MeetingDetailDialog({
         }
       }}
       stack={liveStack}
+      initialFocus={view === "discard" ? "cancel" : "title"}
       size="lg"
     />
   );

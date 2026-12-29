@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { demand, PaymentError, type Payable } from "@/domain/payments";
 import {
   parseRoster,
@@ -131,13 +131,42 @@ export async function collectionReport(id: string) {
   };
 }
 const AFTER_CLOSE_ACTIONS = new Set(["remittance", "correct_remittance"]);
+function closeReview(input: Record<string, unknown>) {
+  const { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents } = input;
+  demand(
+    typeof expectedPayableVersion === "number" &&
+      Number.isSafeInteger(expectedPayableVersion) &&
+      expectedPayableVersion >= 1 &&
+      typeof expectedVerifiedCents === "number" &&
+      Number.isSafeInteger(expectedVerifiedCents) &&
+      expectedVerifiedCents >= 0 &&
+      typeof expectedRemittedCents === "number" &&
+      Number.isSafeInteger(expectedRemittedCents) &&
+      expectedRemittedCents >= 0,
+    "Reload this page to review the current totals before closing out.",
+  );
+  return { expectedPayableVersion, expectedVerifiedCents, expectedRemittedCents };
+}
+export function remittanceScope(actor: string, payableId: string) {
+  demand(!!actor?.trim(), "Sign in to review this collection.");
+  return createHash("sha256")
+    .update(JSON.stringify(["fte-remittance-v1", actor, payableId]))
+    .digest("hex");
+}
+
 export async function changeCollection(
   id: string,
-  action: string,
+  requestedAction: string,
   input: Record<string, unknown>,
   actor: string,
   settingsRoster?: RosterStudent[],
 ) {
+  const checked = requestedAction === "remittance_checked";
+  const action = checked
+    ? "remittance"
+    : requestedAction === "close_checked"
+      ? "close"
+      : requestedAction;
   const expectedVersion = input.version;
   demand(
     Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 1,
@@ -145,14 +174,24 @@ export async function changeCollection(
   );
   let value: unknown;
   if (action === "roster") value = settingsRoster ?? rosterOrThrow(parseRoster(input.roster));
-  else if (action === "remittance")
-    value = {
-      ...parseRemittance(input.remittance),
-      id: randomUUID(),
-      actor,
-      recordedAt: new Date().toISOString(),
-    };
-  else if (action === "correct_remittance") {
+  else if (action === "remittance") {
+    const parsed = parseRemittance(input.remittance);
+    const key = checked ? input.remittanceKey : randomUUID();
+    demand(
+      typeof key === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key) &&
+        (!checked || input.remittanceScope === remittanceScope(actor, id)),
+      "Reload this collection before recording a remittance.",
+    );
+    if (checked) {
+      // Bind the absence check to the same version the RPC compares under lock.
+      // Concurrent requests cannot both append, even if both reads saw no key.
+      const records = await collectionRecords(id);
+      if (records.version !== expectedVersion || records.remittances.some((row) => row.id === key))
+        throw new PaymentError("Check the original remittance before recording another.", 409);
+    }
+    value = { ...parsed, id: key, actor, recordedAt: new Date().toISOString() };
+  } else if (action === "correct_remittance") {
     const parsed = parseRemittanceCorrection(input.correction);
     value = {
       ...parsed,
@@ -174,8 +213,24 @@ export async function changeCollection(
   if (paymentBackend().mode !== "sandbox") {
     // Clear copy for the common case; the RPC repeats this gate under the payable lock.
     if (action === "close") {
+      const review = closeReview(input);
       const pending = (await paymentSummaries(id))[0]?.pendingCount ?? 0;
       demand(pending === 0, pendingCloseMessage(pending));
+      return paymentRemote<{ payable: Payable; records: CollectionRecords }>(
+        "rpc/council_payment_close_checked",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            p_id: id,
+            p_version: expectedVersion,
+            p_reason: value,
+            p_actor: actor,
+            p_expected_payable_version: review.expectedPayableVersion,
+            p_expected_verified_cents: review.expectedVerifiedCents,
+            p_expected_remitted_cents: review.expectedRemittedCents,
+          }),
+        },
+      );
     }
     return paymentRemote<{ payable: Payable; records: CollectionRecords }>(
       "rpc/council_payment_collection_change",
@@ -215,6 +270,17 @@ export async function changeCollection(
     Object.assign(event, { reason: correction.reason, correctsId: correction.correctsId });
   }
   if (action === "close") {
+    // Only direct sandbox fixture calls retain the legacy signature. HTTP
+    // rejects "close" and the remote path above always requires a review.
+    const review =
+      requestedAction === "close" &&
+      !(
+        "expectedVerifiedCents" in input ||
+        "expectedRemittedCents" in input ||
+        "expectedPayableVersion" in input
+      )
+        ? null
+        : closeReview(input);
     const submissions = paymentSandbox().submissions.filter((s) => s.payableId === id);
     const totals = collectionTotals(
       submissions,
@@ -222,6 +288,13 @@ export async function changeCollection(
       records.remittanceCorrections,
     );
     demand(totals.pendingCount === 0, pendingCloseMessage(totals.pendingCount));
+    if (
+      review &&
+      (p.version !== review.expectedPayableVersion ||
+        totals.verifiedCents !== review.expectedVerifiedCents ||
+        totals.remittedCents !== review.expectedRemittedCents)
+    )
+      throw new PaymentError("The collection changed. Review the totals before closing out.", 409);
     const at = new Date().toISOString();
     p.closedOutAt = at;
     p.closedOutBy = actor;

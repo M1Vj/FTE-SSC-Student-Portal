@@ -79,6 +79,29 @@
   color: var(--cd-link);
   line-height: 1.4;
 }
+.clearance-desk__recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+.clearance-desk__recovery button,
+.clearance-desk__detail button,
+.clearance-desk__detail select {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.clearance-desk section[aria-label="Resolve pending save"] {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.clearance-desk__student h3 {
+  scroll-margin-top: 6rem;
+}
 .clearance-desk__layout {
   display: grid;
   grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);

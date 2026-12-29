@@ -8,6 +8,7 @@ async function openRecorder(page: Page) {
   expect(await helper.adminLogin(page, "http://localhost:3002")).toBe(true);
   await page.goto("/admin/meetings?when=upcoming&q=does-not-match&type=Special");
   await expect(page.locator(".meetings-view[data-ready='true']")).toBeVisible();
+  expect(await page.pageErrors()).toEqual([]);
   const direct = page.getByRole("button", { name: "Record past meeting", exact: true });
   await expect(direct).toBeVisible();
   await expect(page.getByRole("button", { name: "More actions", exact: true })).toHaveCount(0);
@@ -52,7 +53,12 @@ test("past-meeting drafts survive cancel and refused saves without changing the 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   const discard = page.getByRole("dialog", { name: "Discard meeting draft?", exact: true });
   await expect(discard).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(discard.getByRole("button", { name: "Keep editing", exact: true })).toBeFocused();
   await discard.getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(
+    dialog.getByRole("heading", { name: "Record past meeting", exact: true }),
+  ).toBeFocused();
   await expect(dialog.locator("#meeting-title")).toHaveValue("ab");
   await expect(dialog.locator("#meeting-date")).toHaveValue(today);
 
@@ -66,6 +72,7 @@ test("past-meeting drafts survive cancel and refused saves without changing the 
   await refused;
   await expect(dialog.locator(".admin-kit-error-summary")).toBeVisible();
   await expect(dialog.locator("#meeting-title")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.locator("#meeting-title")).toBeFocused();
   await expect(dialog.locator("#meeting-title")).toHaveValue("ab");
   await expect(dialog.locator("#meeting-date")).toHaveValue(today);
   await expect(dialog.locator("#meeting-startTime")).toHaveValue("");
@@ -74,6 +81,9 @@ test("past-meeting drafts survive cancel and refused saves without changing the 
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Discard draft", exact: true }).click();
   await expect(discard).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Record past meeting", exact: true }),
+  ).toBeFocused();
 });
 
 test("same-day recording keeps Today status and normal scheduling keeps its time defaults", async ({

@@ -1,6 +1,6 @@
 # Roster confirmation and recovery
 
-The Settings workspace uses `use-roster-save.ts`, `recovery.ts` and `confirmation.tsx` with the release-gated roster POST endpoint. The server coordinates operations in `roster-setup.ts`. The older `createRosterConfirmation` example has its own twenty-handle process-local limit. The Settings endpoint discovers work from the database.
+The [Student roster workspace](desk-guide.md#student-roster) uses `use-roster-save.ts`, `recovery.ts` and `confirmation.tsx` with the release-gated roster POST endpoint. The server coordinates operations in `roster-setup.ts`. The older `createRosterConfirmation` example has its own twenty-handle process-local limit. The Settings endpoint discovers work from the database.
 
 ## Save and inspect
 
@@ -10,12 +10,12 @@ The Settings workspace uses `use-roster-save.ts`, `recovery.ts` and `confirmatio
 
 | Server result             | Officer action                                                                                                        |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Review                    | Inspect the staged rows, check the exact IDs and choose **Confirm roster import**, or **Go back to editing**.         |
+| Review                    | Inspect the staged rows, check the exact IDs and choose **Save these changes**, or **Go back to editing** if offered. |
 | Pending or unconfirmed    | Keep writes locked and check the original operation again. A claimed request with an unknown receipt remains pending. |
 | Expired or unknown handle | Dismiss only after the server reports that outcome. Continue to the next outstanding handle.                          |
 | Applied                   | Keep the receipt, reload the directory and retain unrelated draft changes.                                            |
 
-On the proposed profile schema, **Go back to editing** expires an unapplied review only after matching its digest under the journal lock. A claim that already won stays pending or returns a receipt. On the previous schema dismissal applies only to this tab. Another tab can still explicitly confirm the old review before expiry. On reload only staged rows can be reconstructed. Unsaved local edits need the Stay/Leave guard.
+With the term-profile migration, **Go back to editing** expires an unapplied review only after matching its digest under the journal lock. A claim that already won stays pending or returns a receipt. On the previous schema dismissal applies only to this tab. Another tab can still explicitly confirm the old review before expiry. On reload only staged rows can be reconstructed. Unsaved local edits need the Stay/Leave guard.
 
 ## Discovery and storage
 

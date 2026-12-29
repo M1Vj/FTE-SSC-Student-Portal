@@ -1,19 +1,28 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import { content as projectEditorHelp } from "../src/components/admin/help/content/project-editor";
 import { conciseHelp } from "../src/components/admin/help/help-tip";
-import { projectCardMetaPublic } from "../src/components/public/reference-projects-carousel";
+import {
+  projectCardMetaPublic,
+  ReferenceProjectsCarousel,
+} from "../src/components/public/reference-projects-carousel";
+import { publicProjectCard } from "../src/domain/amount-masking";
 import {
   resolveProjectCardMetaPublic,
   validateProjectVisibilityInput,
   validatePublicBoardDataset,
 } from "../src/domain/public-board";
 import {
+  CURRENT_PUBLICATION,
   DURABLE_PROJECT_IDENTITIES,
   fixturePublicBoardRepository,
   PUBLIC_BOARD_FIXTURE,
 } from "../src/domain/public-board-fixture";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: vi.fn() }) }));
 
 describe("project card metadata visibility", () => {
   it.each([
@@ -26,6 +35,36 @@ describe("project card metadata visibility", () => {
     expect(resolveProjectCardMetaPublic(raw)).toBe(expected);
   });
 
+  it.each([
+    [true, true, true],
+    [true, false, true],
+    [false, true, true],
+    [false, false, false],
+  ])(
+    "keeps a published card expandable with page=%s and card details=%s",
+    (detailsPublic, cardMetaPublic, showMeta) => {
+      const project = publicProjectCard({
+        ...CURRENT_PUBLICATION.projects[0]!,
+        detailsPublic,
+        cardMetaPublic,
+      });
+      expect(projectCardMetaPublic(project)).toBe(showMeta);
+      const html = renderToStaticMarkup(
+        createElement(ReferenceProjectsCarousel, {
+          term: { ...PUBLIC_BOARD_FIXTURE.terms[0]!, isCurrent: true },
+          publication: { projects: [project] },
+        }),
+      );
+      const target = html.match(/class="project-card-disclosure"[^>]*aria-controls="([^"]+)"/)?.[1];
+      expect(target).toMatch(showMeta ? /-details$/ : /-summary$/);
+      expect(html).toContain(`id="${target}"`);
+      expect(html.includes('class="project-card-title-link"')).toBe(detailsPublic);
+      for (const label of ["Amount", "Timeline", "Committee"]) {
+        expect(html.includes(`<span class="detail-label">${label}</span>`)).toBe(showMeta);
+      }
+    },
+  );
+
   it("explains that the saved card choice takes effect only when the public page is off", () => {
     const editor = readFileSync(
       join(__dirname, "../src/components/admin/projects/editor/visibility-sections.tsx"),
@@ -33,10 +72,9 @@ describe("project card metadata visibility", () => {
     );
     const help = projectEditorHelp["project-editor.card-details"];
 
-    expect(projectCardMetaPublic({ detailsPublic: true, cardMetaPublic: false })).toBe(true);
-    expect(projectCardMetaPublic({ detailsPublic: false, cardMetaPublic: false })).toBe(false);
     expect(editor).toContain("This setting applies when the public page is off.");
-    expect(editor).toContain("the card stays visible and can still expand");
+    expect(editor).toContain("hide the separate project page while keeping the published card");
+    expect(editor).toContain("While it is on, visitors can still open the card details.");
     expect(conciseHelp["project-editor.public-page"]).toContain("the separate project page");
     expect(projectEditorHelp["project-editor.visibility"]?.publicSees).toMatch(/can still open/);
     expect(help?.publicSees).toMatch(/public page is on.*open the card details/);

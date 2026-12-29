@@ -215,7 +215,12 @@
 }
 
 .public-feedback-dialog .feedback-form > [role="status"]:not(:empty) {
-  padding: 0 var(--feedback-inset) 16px;
+  padding: 12px var(--feedback-inset);
+}
+
+.public-feedback-dialog #feedbackStatus:focus {
+  outline: 3px solid var(--ds-focus-color);
+  outline-offset: -4px;
 }
 
 :root .public-feedback-dialog .feedback-head {
@@ -316,6 +321,20 @@
   background: var(--ds-surface-base);
 }
 
+.public-feedback-dialog #feedbackRetry {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--ds-ink-strong);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.public-feedback-dialog #feedbackRetry a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 :root .public-feedback-dialog :is(.feedback-submit, .public-feedback-cancel) {
   font-size: 14px;
   font-weight: 600;
@@ -338,7 +357,7 @@
   }
 }
 
-@media (max-height: 360px) {
+@media (max-height: 520px) {
   :root .public-feedback-dialog .feedback-form {
     grid-template-rows: auto auto auto auto;
     overflow-y: auto;

@@ -50,13 +50,26 @@ describe("public submission proof evidence retention", () => {
   });
   it("refuses a closed collection before writing any proof", async () => {
     store.getPayable.mockResolvedValue({ ...p, status: "closed" });
-    expect((await POST(request())).status).toBe(400);
+    const response = await POST(request());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "payment_details_unavailable" });
     expect(store.saveProof).not.toHaveBeenCalled();
   });
   it("refuses an outdated shown notice before storing a proof", async () => {
     store.getPayable.mockResolvedValue({ ...p, version: 2 });
     const response = await POST(request());
     expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "payment_details_unavailable" });
+    expect(store.saveProof).not.toHaveBeenCalled();
+  });
+  it("tells an open page to withdraw a removed collection without disclosing its state", async () => {
+    store.getPayable.mockResolvedValue(null);
+    const response = await POST(request());
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: "Payable not found.",
+      code: "payment_details_unavailable",
+    });
     expect(store.saveProof).not.toHaveBeenCalled();
   });
   it("keeps the proof on success", async () => {

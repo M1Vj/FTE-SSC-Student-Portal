@@ -163,10 +163,6 @@
   opacity: 0.36;
 }
 
-.public-experience #funds .metric-trigger:hover {
-  transform: translateY(-2px);
-}
-
 .public-experience #funds .metric-trigger:focus-visible {
   outline: 2px solid rgba(28, 100, 232, 0.55);
   outline-offset: 3px;

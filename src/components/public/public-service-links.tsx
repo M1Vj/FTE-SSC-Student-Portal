@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { createContext } from "react";
+import type { AcademicTerm } from "@/domain/public-board";
 import { usePublicCopy } from "./public-copy";
+
+export const PublicServiceTerms = createContext<readonly AcademicTerm[]>([]);
 
 /** Shared by desktop, mobile and the server-rendered navigation fallback. */
 export function PublicServiceLinks({
@@ -14,15 +18,17 @@ export function PublicServiceLinks({
 }) {
   const settings = usePublicCopy();
   const pathname = usePathname();
+  const payment = /^\/pay(?:\/|$)/.test(pathname);
+  const attendance = /^\/(?:attend|attendance)(?:\/|$)/.test(pathname);
   return (
     <>
       {settings.showPayments ? (
         <Link
           href="/pay"
           data-public-service="payment"
-          className={pathname.startsWith("/pay") ? "is-active" : undefined}
-          aria-current={pathname.startsWith("/pay") ? "page" : undefined}
-          onClick={onNavigate}
+          className={payment ? "is-active" : undefined}
+          aria-current={pathname === "/pay" ? "page" : payment ? "location" : undefined}
+          onNavigate={onNavigate}
         >
           Payment
         </Link>
@@ -31,9 +37,9 @@ export function PublicServiceLinks({
         <Link
           href={attendanceHref}
           data-public-service="attendance"
-          className={pathname.startsWith("/attend") ? "is-active" : undefined}
-          aria-current={pathname.startsWith("/attend") ? "page" : undefined}
-          onClick={onNavigate}
+          className={attendance ? "is-active" : undefined}
+          aria-current={pathname === "/attendance" ? "page" : attendance ? "location" : undefined}
+          onNavigate={onNavigate}
         >
           Attendance
         </Link>

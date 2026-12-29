@@ -1426,7 +1426,7 @@ describe.skipIf(!jsdomModule)(
         // Second lookup gets 403 with unknown sensitive payload -> immediate redaction + generic status.
         await clickButton("Search registrations");
         await flushUi();
-        expect(button("Start camera").disabled).toBe(true);
+        expect(container.textContent).not.toContain("Start camera");
         expect(container.querySelector<HTMLInputElement>("#ea-student-search")?.disabled).toBe(
           true,
         );
@@ -1443,6 +1443,13 @@ describe.skipIf(!jsdomModule)(
         expect(container.innerHTML).not.toContain("rev-lookup");
         expect(container.innerHTML).not.toContain("reg-1");
         expect(container.innerHTML).not.toContain("Outside session window");
+        await act(async () => {
+          container
+            .querySelector<HTMLInputElement>('input[name="scanner-mode"][value="door"]')!
+            .click();
+        });
+        await flushUi();
+        expect(button("Start camera").disabled).toBe(true);
         expect(db.counts()).toEqual([1, 1, 0]);
 
         await act(async () => root!.unmount());

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { previewRosterImport } from "@/domain/student-roster-import";
 import { checkRosterProfiles, type RosterProfile } from "@/domain/student-roster-profile";
 import { StudentRosterSection } from "../student-roster-section";
+import { Note } from "./parts";
 import type { RosterBootstrapResult, RosterView } from "./request";
 import { OperatorRequestError, type createOperatorClient } from "../../clearance/operator-client";
 
@@ -198,8 +199,12 @@ export function RosterHarness({ count, readOnly }: { count: number; readOnly: bo
   const [client] = useState(() => createDemo(count));
   return (
     <>
+      <Note>
+        <strong>Practice roster.</strong> Use sample details only. Changes reset when you reload or
+        leave this page. Practice entries never reach the signing desk. Clearance setup requires a
+        connected portal.
+      </Note>
       <StudentRosterSection client={client} readOnly={readOnly} />
-      <p>Sample data · Changes reset on reload.</p>
     </>
   );
 }

@@ -42,6 +42,7 @@ export function EventHero({
   const dragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const [pointerPaused, setPointerPaused] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
+  const [rotationStopped, setRotationStopped] = useState(false);
   const paused = pointerPaused || focusPaused;
   const [edge, setEdge] = useState<"left" | "right" | null>(null);
   const [slide, setSlide] = useState({
@@ -56,7 +57,6 @@ export function EventHero({
   const [pageHidden, setPageHidden] = useState(false);
   const [inView, setInView] = useState(false);
   const [transition, setTransition] = useState<EventHeroTransition | null>(null);
-  const settled = transition === null;
   const active = events.length ? slide.index % events.length : 0;
   const event = events[active];
   const activeEventHref = event
@@ -64,7 +64,7 @@ export function EventHero({
     : null;
   const rotating = canRotateEventHero({
     count: events.length,
-    paused,
+    paused: paused || rotationStopped,
     reducedMotion,
     pageHidden,
     inView,
@@ -117,6 +117,7 @@ export function EventHero({
 
   function select(direction: number) {
     if (events.length < 2) return;
+    setRotationStopped(true);
     const nextDirection = direction < 0 ? "backward" : "forward";
     if (reducedMotion) {
       setTransition(null);
@@ -204,6 +205,7 @@ export function EventHero({
         stage.style.setProperty("--card-drag-x", "0px");
         return;
       }
+      if (reducedMotion) return;
       const limited = Math.max(-92, Math.min(92, dx));
       stage.style.setProperty("--drag-x", `${(limited * 0.34).toFixed(1)}px`);
       stage.style.setProperty("--card-drag-x", `${(limited * 0.12).toFixed(1)}px`);
@@ -248,10 +250,23 @@ export function EventHero({
       data-direction={slide.direction}
       data-transition-direction={transition?.direction}
       data-transition-phase={transition?.phase}
-      tabIndex={0}
-      aria-roledescription="carousel"
-      aria-label="Featured events"
+      tabIndex={events.length > 1 ? 0 : undefined}
+      role={events.length > 1 ? "region" : undefined}
+      aria-roledescription={events.length > 1 ? "carousel" : undefined}
+      aria-label={events.length > 1 ? "Featured events" : undefined}
+      aria-keyshortcuts={events.length > 1 ? "ArrowLeft ArrowRight" : undefined}
       onKeyDown={(event) => {
+        if (
+          events.length < 2 ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          (event.target !== event.currentTarget &&
+            !stageRef.current?.contains(event.target as Node))
+        )
+          return;
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
           event.preventDefault();
           select(event.key === "ArrowRight" ? 1 : -1);
@@ -305,6 +320,7 @@ export function EventHero({
               }}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
             >
               <div className="edge-progress event-hero-progress" aria-hidden="true">
                 <span
@@ -336,6 +352,25 @@ export function EventHero({
                 );
               })}
               <div className="event-hero-wash" aria-hidden="true" />
+              {events.length > 1 ? (
+                <button
+                  type="button"
+                  className="event-hero-position"
+                  aria-label={`${rotationStopped ? "Resume" : "Pause"} featured events, ${active + 1} of ${events.length}`}
+                  onClick={() => setRotationStopped((stopped) => !stopped)}
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="16"
+                    height="16"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d={rotationStopped ? "M4 2v12l10-6z" : "M3 2h4v12H3zm6 0h4v12H9z"} />
+                  </svg>
+                  {active + 1} / {events.length}
+                </button>
+              ) : null}
               <Link
                 className="all-events event-hero-all-events"
                 id="allEventsButton"
@@ -373,12 +408,6 @@ export function EventHero({
                       </svg>
                     </span>
                   </button>
-                  <span
-                    className="event-hero-position sr-only"
-                    aria-live={settled ? "polite" : "off"}
-                  >
-                    {active + 1} / {events.length}
-                  </span>
                   <button
                     className="edge-nav next event-hero-next"
                     id="nextEvent"
@@ -403,7 +432,6 @@ export function EventHero({
               <article
                 className="event-card event-hero-footer"
                 id="eventCard"
-                aria-live={settled ? "polite" : "off"}
                 onMouseEnter={() => stageRef.current?.classList.add("card-focus")}
                 onMouseLeave={() => stageRef.current?.classList.remove("card-focus")}
               >
@@ -445,18 +473,21 @@ export function EventHero({
                 <p className="event-brief event-hero-summary" id="eventBrief">
                   {event.summary}
                 </p>
-                {slide.manual ? (
-                  <p role="status" className="sr-only">
-                    {`Showing event ${active + 1} of ${events.length}: ${event.title}`}
-                  </p>
-                ) : null}
+                <p role="status" className="sr-only" aria-atomic="true">
+                  {slide.manual
+                    ? `Showing event ${active + 1} of ${events.length}: ${event.title}`
+                    : ""}
+                </p>
               </article>
             </div>
           </div>
         ) : (
-          <a className="event-hero-empty-link" href="#projects">
-            Explore projects <span aria-hidden="true">↓</span>
-          </a>
+          <Link
+            className="event-hero-empty-link"
+            href={`/events?term=${encodeURIComponent(termSlug)}`}
+          >
+            All events
+          </Link>
         )}
       </div>
       {footer}

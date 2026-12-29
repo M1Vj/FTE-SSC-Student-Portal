@@ -24,6 +24,7 @@ const recordMocks = vi.hoisted(() => ({
   status: vi.fn(),
   update: vi.fn(),
   correct: vi.fn(),
+  history: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock("@/server/admin/actions/records", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/server/admin/actions/corrections", () => ({
   correctEntityAction: recordMocks.correct,
 }));
 vi.mock("@/server/admin/actions/history", () => ({
-  loadEntityHistoryPageAction: vi.fn(),
+  loadEntityHistoryPageAction: recordMocks.history,
 }));
 vi.mock("@/components/admin/settings/lists-context", () => ({
   useOptionSettings: () => undefined,
@@ -48,7 +49,7 @@ vi.mock("@/components/admin/ui/reason-dialog", () => ({
 }));
 vi.mock("@/components/admin/ui/guarded-link", () => ({ GuardedLink: () => null }));
 vi.mock("@/components/admin/shared/format-date", () => ({
-  formatAdminDate: (value: string) => value,
+  formatAdminDate: (value: string | Date) => String(value),
 }));
 vi.mock("@/domain/site-settings", () => ({
   optionList: () => [
@@ -61,6 +62,7 @@ vi.mock("@/domain/site-settings", () => ({
 }));
 vi.mock("@/components/admin/ui", async () => {
   const dialogs = await import("@/components/admin/ui/dialogs");
+  const { HistoryButton, HistoryView } = await import("@/components/admin/ui/history");
   const { Button } = await import("@/components/admin/ui/buttons");
   const unused = () => null;
   return {
@@ -165,8 +167,8 @@ vi.mock("@/components/admin/ui", async () => {
           )
         : null,
     FileField: unused,
-    HistoryButton: unused,
-    HistoryView: unused,
+    HistoryButton,
+    HistoryView,
     StatusChip: ({ children }: ComponentProps<"span">) => createElement("span", null, children),
     useToast: () => recordMocks.toast,
     useUnsavedChangesGuard: () => undefined,
@@ -567,7 +569,7 @@ describe.skipIf(!jsdomModule)(
       open?: boolean;
       onOpenChange?: (open: boolean) => void;
       onChanged?: () => void | Promise<void>;
-      allowCorrections?: boolean;
+      allowCorrections?: boolean | null;
     }) {
       root ??= createRoot(container);
       await act(async () => {
@@ -577,7 +579,7 @@ describe.skipIf(!jsdomModule)(
             open: props.open ?? true,
             onOpenChange: props.onOpenChange ?? vi.fn(),
             onChanged: props.onChanged ?? vi.fn(),
-            allowCorrections: props.allowCorrections ?? false,
+            allowCorrections: props.allowCorrections,
           }),
         );
       });
@@ -605,6 +607,104 @@ describe.skipIf(!jsdomModule)(
       element.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
       element.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     }
+
+    it("keeps events and display names when the next page fails and retries the same cursor", async () => {
+      const record = makeRecord({ id: "REC-history", title: "Minutes" });
+      const event = {
+        id: "first",
+        label: "Created",
+        actor: "private-id",
+        actorDisplayName: "Secretary",
+        at: "2026-10-01T00:00:00Z",
+      };
+      recordMocks.history
+        .mockResolvedValueOnce({
+          ok: true,
+          data: { events: [event], hasOlder: true, cursor: "next" },
+        })
+        .mockResolvedValueOnce({ ok: false, error: { message: "unavailable" } })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            events: [event, { ...event, id: "older", label: "Drafted", actorDisplayName: "Chair" }],
+            hasOlder: false,
+            cursor: null,
+          },
+        });
+      await renderDialog({ record });
+      await act(async () => findButton("History")!.click());
+      expect(document.body.textContent).toContain("Created by Secretary");
+      expect(recordMocks.history).toHaveBeenCalledTimes(1);
+      await act(async () => findButton("Older events")!.click());
+      expect(document.body.textContent).toContain("Created by Secretary");
+      expect(document.body.textContent).toContain("Older history is unavailable");
+      await act(async () => findButton("Retry older events")!.click());
+      expect(document.body.textContent).toContain("Drafted by Chair");
+      expect(document.body.textContent).not.toContain("private-id");
+      expect(document.querySelectorAll(".adm-history-list__event")).toHaveLength(2);
+      expect(findButton("Older events")).toBeUndefined();
+      expect(recordMocks.history.mock.calls).toEqual(
+        [undefined, "next", "next"].map((cursor) => ["record", record.id, 10, cursor]),
+      );
+    });
+
+    it("retries an initial history failure and can page beyond an empty window", async () => {
+      const record = makeRecord({ id: "REC-empty", title: "Minutes" });
+      recordMocks.history
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce({ ok: true, data: { events: [], hasOlder: true, cursor: "resume" } })
+        .mockResolvedValueOnce({
+          ok: true,
+          data: {
+            events: [{ id: "old", label: "Created", actor: "Officer", at: "2026-10-01T00:00:00Z" }],
+            hasOlder: false,
+            cursor: null,
+          },
+        });
+      await renderDialog({ record });
+      await act(async () => findButton("History")!.click());
+      expect(document.body.textContent).toContain("History is unavailable");
+      await act(async () => findButton("Retry")!.click());
+      await act(async () => findButton("Older events")!.click());
+      expect(document.body.textContent).toContain("Created by Officer");
+      expect(recordMocks.history.mock.calls.map((args) => args[3])).toEqual([
+        undefined,
+        undefined,
+        "resume",
+      ]);
+    });
+
+    it("distinguishes unavailable settings from disabled corrections and preserves a reviewed draft", async () => {
+      const record = makeRecord({ id: "REC-settings", title: "Minutes", status: "Published" });
+      const onChanged = vi.fn();
+      await renderDialog({ record, allowCorrections: false });
+      expect(findButton("Retry correction settings")).toBeUndefined();
+      await renderDialog({ record, allowCorrections: null, onChanged });
+      expect(findButton("Correct…")).toBeUndefined();
+      await act(async () => findButton("Retry correction settings")!.click());
+      expect(onChanged).toHaveBeenCalledOnce();
+      await renderDialog({ record, allowCorrections: true });
+      await act(async () => findButton("Correct…")!.click());
+      await act(async () =>
+        setValue(document.querySelector<HTMLInputElement>("#record-correct-title")!, "New title"),
+      );
+      await act(async () => findButton("Review correction")!.click());
+      const reason = "Correct the title in the minutes.";
+      await act(async () =>
+        setValue(document.querySelector<HTMLTextAreaElement>("#record-correct-reason")!, reason),
+      );
+      await renderDialog({ record, allowCorrections: null, onChanged });
+      expect(findButton("Save correction")?.disabled).toBe(true);
+      await act(async () => findButton("Retry correction settings")!.click());
+      expect(onChanged).toHaveBeenCalledTimes(2);
+      expect(recordMocks.correct).not.toHaveBeenCalled();
+      await renderDialog({ record, allowCorrections: true });
+      expect(findButton("Save correction")?.disabled).toBe(false);
+      expect(document.querySelector<HTMLTextAreaElement>("#record-correct-reason")!.value).toBe(
+        reason,
+      );
+      expect(document.body.textContent).toContain("New title");
+    });
 
     function hasLoadedToast(): boolean {
       return recordMocks.toast.mock.calls.some(([msg]) =>

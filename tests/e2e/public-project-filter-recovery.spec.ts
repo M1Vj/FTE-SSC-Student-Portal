@@ -3,6 +3,36 @@ import { expect, test } from "@playwright/test";
 const term = "ay-2026-2027-first-semester";
 const unmatched = "e2e-no-matching-project-446ba9";
 
+for (const width of [320, 1280]) {
+  test(`browser Back restores a filtered project list at ${width}px without sharing the query`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`/projects?term=${term}`);
+    const originalUrl = page.url();
+    const search = page.getByRole("searchbox", { name: "Search all projects" });
+    const completed = page.getByRole("button", { name: /^Completed projects/ });
+    await completed.click();
+    await search.fill("Basa");
+    const cards = page.locator(".all-projects-card");
+    await expect(cards).toHaveCount(1);
+    await cards.getByRole("link", { name: /Read the project story/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/project-basa\\?term=${term}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/Basa/i);
+    await page.goBack();
+    await expect(page).toHaveURL(originalUrl);
+    await expect(search).toHaveValue("Basa");
+    await expect(completed).toHaveAttribute("aria-pressed", "true");
+    await expect(cards).toHaveCount(1);
+    await search.fill(unmatched);
+    await page.getByRole("button", { name: "Reset filters", exact: true }).click();
+    await expect(search).toHaveValue("");
+    await page.reload();
+    await expect(search).toHaveValue("");
+    await expect(completed).toHaveAttribute("aria-pressed", "false");
+  });
+}
+
 const surfaces = [
   {
     name: "Projects index",

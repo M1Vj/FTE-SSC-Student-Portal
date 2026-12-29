@@ -26,9 +26,17 @@ export async function documentDownloadAction(parent: DocumentParent, id: string)
     const checked = parseDocumentParent(parent?.section, parent?.id);
     const guard = await guardDocuments(checked.section);
     if (!guard.ok) return guard;
-    const document = await findDocument(await documentScope(checked), id);
+    const scope = await documentScope(checked);
+    const document = await findDocument(scope, id);
     if (document.removing) return fail("not_found", "Document was not found.");
-    return ok(guard.mode, await signUploadedDocument(document));
+    const url = await signUploadedDocument(document, async () => {
+      if (!(await getAdminAccess()).sections.includes(checked.section)) return;
+      const current = await documentScope(checked);
+      if (current.id !== scope.id || current.termId !== scope.termId) return;
+      const file = await findDocument(current, id);
+      if (!file.removing) return file;
+    });
+    return ok(guard.mode, url);
   } catch (error) {
     return documentFailure(error);
   }

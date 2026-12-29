@@ -25,7 +25,6 @@ function reasonLengthError(reason: string): string {
 }
 
 function useStatusMachine(
-  officer: AdminOfficer,
   undoingRef: { current: boolean },
   focusScopeId: string,
   onOk: (updated: AdminOfficer, undone: boolean) => void,
@@ -38,7 +37,18 @@ function useStatusMachine(
     previous: AdminResult<AdminOfficer> | null,
     data: FormData,
   ): Promise<AdminResult<AdminOfficer>> {
-    const result = await setOfficerActiveAction(previous, data);
+    let result: AdminResult<AdminOfficer>;
+    try {
+      result = await setOfficerActiveAction(previous, data);
+    } catch {
+      result = {
+        ok: false,
+        error: {
+          code: "upstream_error",
+          message: "The status change could not be confirmed. Check the roster before retrying.",
+        },
+      };
+    }
     if (result.ok) {
       toast(result.mode === "sandbox" ? "Saved in test mode" : "Saved", {
         tone: "success",
@@ -54,8 +64,10 @@ function useStatusMachine(
       onReasonError(result.error.fieldErrors.reason);
       requestAnimationFrame(() => document.getElementById(`${focusScopeId}-reason`)?.focus());
     }
-    if (Object.keys(result.error.fieldErrors ?? {}).length === 0) {
-      requestAnimationFrame(() => document.getElementById(`${focusScopeId}-errors`)?.focus());
+    if (!result.error.fieldErrors?.reason) {
+      requestAnimationFrame(() =>
+        document.getElementById(`${focusScopeId}-error-summary`)?.focus(),
+      );
     }
     return result;
   }
@@ -76,9 +88,11 @@ function useStatusMachine(
 function StatusErrors({
   state,
   anchorId,
+  hasReasonField = false,
 }: {
   state: AdminResult<AdminOfficer> | null;
   anchorId: string;
+  hasReasonField?: boolean;
 }) {
   if (state?.ok !== false) return null;
   // The summary link and the field message must not share one id: a duplicate id
@@ -89,14 +103,28 @@ function StatusErrors({
     <div id={summaryId} tabIndex={-1}>
       {fieldErrors.length > 0 ? (
         <ErrorSummary
-          errors={fieldErrors.map(([field, message], index) => ({
-            id: `${anchorId}-error-${index}`,
-            label: field,
-            message,
-          }))}
+          errors={fieldErrors.map(([field, message], index) =>
+            field === "reason" && hasReasonField
+              ? { fieldId: `${anchorId}-reason`, label: "Reason", message }
+              : { id: `${anchorId}-error-${index}`, label: field, message },
+          )}
         />
       ) : (
-        <ErrorSummary errors={[{ id: `${anchorId}-error-0`, message: state.error.message }]} />
+        <p className="admin-kit-field__error" role="alert">
+          {state.error.message}
+        </p>
+      )}
+      {fieldErrors.map(([field, message], index) =>
+        field === "reason" && hasReasonField ? null : (
+          <span
+            key={field}
+            id={`${anchorId}-error-${index}`}
+            tabIndex={-1}
+            className="admin-kit-sr-only"
+          >
+            {message}
+          </span>
+        ),
       )}
     </div>
   );
@@ -111,11 +139,13 @@ export function OfficerStatusButtons({
   lastChange,
   onStatusChange,
   onMarkFormer,
+  onPendingChange,
 }: {
   officer: AdminOfficer;
   lastChange: OfficerStatusChange | null;
   onStatusChange: (change: OfficerStatusChange | null, updated?: AdminOfficer) => void;
   onMarkFormer: () => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const undoingRef = useRef(false);
   const formId = `officer-status-${officer.id}-quick`;
@@ -126,7 +156,6 @@ export function OfficerStatusButtons({
   const targetActive = undoAvailable ? !lastChange.active : !officer.active;
 
   const { state, formAction, pending, submitQueuedRef } = useStatusMachine(
-    officer,
     undoingRef,
     formId,
     (updated, undone) => {
@@ -136,6 +165,10 @@ export function OfficerStatusButtons({
       );
     },
   );
+
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [onPendingChange, pending]);
 
   function preventDuplicateSubmit(event: FormEvent<HTMLFormElement>) {
     if (pending || submitQueuedRef.current) {
@@ -155,6 +188,7 @@ export function OfficerStatusButtons({
           <StatusErrors state={state} anchorId={formId} />
           <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
             <input type="hidden" name="id" value={officer.id} />
+            <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
             <input type="hidden" name="active" value={String(targetActive)} />
             <input type="hidden" name="reason" value="" />
             <Button
@@ -194,6 +228,7 @@ export function OfficerStatusButtons({
         <StatusErrors state={state} anchorId={formId} />
         <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
           <input type="hidden" name="id" value={officer.id} />
+          <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
           <input type="hidden" name="active" value="true" />
           <input type="hidden" name="reason" value="" />
           <Button type="submit" variant="secondary" loading={pending} data-status-action="restore">
@@ -207,7 +242,13 @@ export function OfficerStatusButtons({
   return (
     <>
       <StatusErrors state={state} anchorId={formId} />
-      <Button type="button" variant="secondary" onClick={onMarkFormer} disabled={pending}>
+      <Button
+        type="button"
+        variant="secondary"
+        data-status-action="mark-former"
+        onClick={onMarkFormer}
+        disabled={pending}
+      >
         Mark as former officer
       </Button>
     </>
@@ -238,13 +279,13 @@ export function OfficerStatusReasonForm({
   const reasonId = `${formId}-reason`;
   const [localError, setLocalError] = useState<string | undefined>();
   const { state, formAction, pending, submitQueuedRef } = useStatusMachine(
-    officer,
     undoingRef,
     formId,
     (updated) => {
       setLocalError(undefined);
       onSubmitted(updated);
     },
+    setLocalError,
   );
   useEffect(() => {
     onPendingChange?.(pending);
@@ -273,11 +314,13 @@ export function OfficerStatusReasonForm({
   return (
     <>
       <p className="admin-officers-status-lede">
-        They’ll be hidden from new attendance lists. Their history stays.
+        {officer.name} will be marked as a former officer. They’ll be hidden from new attendance
+        lists. Their history stays. You can restore this profile as active later.
       </p>
-      <StatusErrors state={state} anchorId={formId} />
+      <StatusErrors state={state} anchorId={formId} hasReasonField />
       <form id={formId} action={formAction} onSubmit={preventDuplicateSubmit} noValidate>
         <input type="hidden" name="id" value={officer.id} />
+        <input type="hidden" name="expectedUpdatedAt" value={officer.updatedAt ?? ""} />
         <input type="hidden" name="active" value="false" />
         <input type="hidden" name="reason" value={reason} />
         <TextareaField

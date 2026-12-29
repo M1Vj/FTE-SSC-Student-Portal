@@ -19,7 +19,7 @@ export default async function OfficerReceiptPage({ params }: { params: Promise<{
   return (
     <div className="pay-admin-stack pay-receipt-page">
       <OfficerReceiptTitle />
-      <OfficerReceipt submissionId={id} />
+      <OfficerReceipt submissionId={s.id} expectedReference={s.reference} />
       <div className="pay-receipt-gate">
         <ReceiptEmailCard
           submission={{

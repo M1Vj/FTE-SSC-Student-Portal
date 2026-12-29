@@ -125,7 +125,7 @@ export function MeetingAttendancePanel({
   correctionAllowed?: boolean;
   /** Server-returned meeting after any successful save (dialog lifts the version). */
   onSaved: (updated: AdminMeeting) => void;
-  onDirtyChange?: (dirty: boolean) => void;
+  onDirtyChange?: (dirty: boolean, pending: boolean) => void;
 }) {
   const router = useRouter();
   // Post-await updates join the server-action transition, which also waits on
@@ -156,12 +156,14 @@ export function MeetingAttendancePanel({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Staged draft: only officers the user changed. Never sent until review save.
   const [draft, setDraft] = useState<ReadonlyMap<string, AdminAttendanceStatus>>(new Map());
-  const dirty = draft.size > 0 || officerPending || bulkPending;
-  useUnsavedChangesGuard(dirty);
+  const [hasReason, setHasReason] = useState(false);
+  const dirty = draft.size > 0 || hasReason;
+  const saving = officerPending || bulkPending;
+  useUnsavedChangesGuard(dirty || saving);
   useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
+    onDirtyChange?.(dirty, saving);
+    return () => onDirtyChange?.(false, false);
+  }, [dirty, saving, onDirtyChange]);
   // Immediate-mode optimistic overlay for ordinary entries.
   const [requested, setRequested] = useState<ReadonlyMap<string, AdminAttendanceStatus>>(new Map());
   const lastFailure = useRef<AdminError | null>(null);
@@ -349,6 +351,10 @@ export function MeetingAttendancePanel({
   // first officer's current option; a full exit returns focus to the trigger
   // that opened the session, so keyboard users never lose their place.
   const correctTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const keepEditingRef = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (confirmDiscard) keepEditingRef.current?.focus();
+  }, [confirmDiscard]);
 
   function focusFirstOption() {
     const first = officers[0];
@@ -369,6 +375,7 @@ export function MeetingAttendancePanel({
   }
 
   function exitCorrecting() {
+    setHasReason(false);
     setDraft(new Map());
     setReviewing(false);
     setConfirmDiscard(false);
@@ -377,7 +384,8 @@ export function MeetingAttendancePanel({
   }
 
   function cancelCorrecting() {
-    if (draft.size > 0 && !confirmDiscard) {
+    if (saving) return;
+    if (dirty) {
       setConfirmDiscard(true);
       return;
     }
@@ -405,7 +413,7 @@ export function MeetingAttendancePanel({
   // ONE reasoned save: the staged draft plus the reason and the rendered
   // version go to the server in a single call (visual #1, F1, F2).
   async function saveCorrection(reason: string) {
-    if (bulkPending) return;
+    if (bulkPending || confirmDiscard || !reviewing) return false;
     startBusy(setBulkBusy);
     setFailure(null);
     // M1: send status VALUES from the staged draft, never display labels.
@@ -437,7 +445,8 @@ export function MeetingAttendancePanel({
         setFailure(timeoutFailure());
         setBulkBusy(false);
       }
-      throw thrown;
+      if (thrown instanceof CorrectionRefused) throw thrown;
+      throw new Error("Check the meeting before retrying. Your correction may have been saved.");
     }
   }
 
@@ -576,154 +585,171 @@ export function MeetingAttendancePanel({
   const hasLockedAttendance =
     past && !correcting && officers.some((officer) => recorded.has(officer.id));
 
-  // AUD-F1: the discard confirm belongs to the session, not to one stage —
-  // render it in BOTH the editing and the review branch so Cancel is never
-  // a dead control.
+  // Only the explicit discard action can clear a staged correction.
   const discardConfirm =
     confirmDiscard && (correcting || reviewing) ? (
       <div className="meetings-form-error" role="status">
         Discard this correction draft?{" "}
-        <Button type="button" variant="danger-ghost" onClick={exitCorrecting}>
-          Discard draft
-        </Button>{" "}
-        <Button type="button" variant="secondary" onClick={() => setConfirmDiscard(false)}>
+        <Button
+          ref={keepEditingRef}
+          type="button"
+          variant="secondary"
+          onClick={() => setConfirmDiscard(false)}
+        >
           Keep editing
+        </Button>{" "}
+        <Button type="button" variant="danger-ghost" disabled={saving} onClick={exitCorrecting}>
+          Discard draft
         </Button>
       </div>
     ) : null;
 
-  if (reviewing) {
-    return (
-      <section aria-label="Review attendance correction" className="meetings-attendance-panel">
-        <CorrectionBanner onCancel={cancelCorrecting} />
-        {discardConfirm}
-        {/* The review content is short: no inner scroll container, because a
-            fixed-height scroller squashed the kit Save button to a hairline. */}
-        <ReviewCorrection
-          changes={changes.map((change) => ({
-            label: change.officerName,
-            from: change.from,
-            to: change.to,
-          }))}
-          reasonLabel="Reason for this correction"
-          onSave={saveCorrection}
-          pending={bulkPending}
-        />
-        <div className="meetings-review-actions">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={bulkPending}
-            onClick={() => {
-              // I5: leaving review clears the shown failure; the draft itself
-              // is untouched, so nothing the user staged is lost.
-              setFailure(null);
-              setReviewing(false);
-            }}
-          >
-            Back to editing
-          </Button>
-        </div>
-        {failureItems.length > 0 ? (
-          <div id="meeting-attendance-error" tabIndex={-1}>
-            <ErrorSummary errors={failureItems} />
-          </div>
-        ) : null}
-        {failure?.code === "conflict" && !bulkPending ? (
-          <p className="meetings-form-error" role="alert">
-            This meeting changed while you were correcting. Close and reopen it to reload, then
-            correct again.
-          </p>
-        ) : null}
-        {partiallyApplied && failure?.code !== "conflict" && !bulkPending ? (
-          <p className="meetings-form-error" role="status">
-            Some changes were saved and some were not. Close and reopen the meeting to reload, then
-            correct the rest.
-          </p>
-        ) : null}
-      </section>
-    );
-  }
-
-  return (
-    <section aria-label="Attendance" className="meetings-attendance-panel">
-      {correcting ? <CorrectionBanner onCancel={cancelCorrecting} /> : null}
-      {discardConfirm}
-      <div className="meetings-attendance-toolbar">
-        <p
-          id="meeting-attendance-summary"
-          tabIndex={-1}
-          className="meetings-attendance-summary"
-          aria-live="polite"
+  // The kit owns the reason field. Keep it mounted across Back and Review,
+  // then unmount it on successful save or explicit discard.
+  const review = correcting ? (
+    <div
+      className="meetings-attendance-review"
+      hidden={!reviewing}
+      inert={confirmDiscard || bulkPending}
+      onChangeCapture={(event) => {
+        if (event.target instanceof HTMLTextAreaElement) setHasReason(!!event.target.value.trim());
+      }}
+    >
+      {/* A nested scroller would squeeze the Save button on narrow screens. */}
+      <ReviewCorrection
+        changes={changes.map((change) => ({
+          label: change.officerName,
+          from: change.from,
+          to: change.to,
+        }))}
+        reasonLabel="Reason for this correction"
+        onSave={saveCorrection}
+        pending={bulkPending}
+      />
+      <div className="meetings-review-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={bulkPending}
+          onClick={() => {
+            // I5: leaving review clears the shown failure; the draft itself
+            // is untouched, so nothing the user staged is lost.
+            setFailure(null);
+            setReviewing(false);
+          }}
         >
-          <StatusChip>{summaryText}</StatusChip>
-        </p>
-        {unrecordedIds.length > 0 ? (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={officerPending || bulkPending}
-            onClick={markEveryonePresent}
-          >
-            {correcting ? "Stage everyone as present" : "Mark everyone present"}
-          </Button>
-        ) : null}
+          Back to editing
+        </Button>
       </div>
-      {hasLockedAttendance ? (
-        <div className="meetings-attendance-lock">
-          <p>
-            {correctionAllowed
-              ? "Recorded attendance is locked. Correcting stages attendance as a draft; details and the agenda stay locked. Nothing is saved until you review and save with a reason."
-              : "Recorded attendance is locked. Turn on corrections in Settings to change it."}
-          </p>
-          {correctionAllowed ? (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={startCorrecting}
-              ref={correctTriggerRef}
-              disabled={officerPending || bulkPending}
-            >
-              Correct attendance…
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {failureItems.length > 0 && !correcting ? (
+      {reviewing && failureItems.length > 0 ? (
         <div id="meeting-attendance-error" tabIndex={-1}>
           <ErrorSummary errors={failureItems} />
         </div>
       ) : null}
-      {partiallyApplied && !correcting ? (
-        <p className="meetings-form-error" role="status">
-          Some changes were saved. Close and reopen the meeting to reload before retrying.
+      {failure?.code === "conflict" && !bulkPending ? (
+        <p className="meetings-form-error" role="alert">
+          This meeting changed while you were correcting. Close and reopen it to reload, then
+          correct again.
         </p>
       ) : null}
+      {partiallyApplied && failure?.code !== "conflict" && !bulkPending ? (
+        <p className="meetings-form-error" role="status">
+          Some changes were saved and some were not. Close and reopen the meeting to reload, then
+          correct the rest.
+        </p>
+      ) : null}
+    </div>
+  ) : null;
+
+  return (
+    <section
+      aria-label={reviewing ? "Review attendance correction" : "Attendance"}
+      className="meetings-attendance-panel"
+    >
       {correcting ? (
-        // The staged stage keeps its primary action ABOVE the roster: the roster
-        // scrolls in its own 360px box, so a button below it would sit outside
-        // the dialog on a phone.
-        <div className="meetings-review-actions">
-          <span className="meetings-attendance-summary" aria-live="polite">
-            {changes.length === 0
-              ? "No changes staged yet."
-              : `${changes.length} change${changes.length === 1 ? "" : "s"} staged.`}
-          </span>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={changes.length === 0 || officerPending || bulkPending}
-            onClick={() => {
-              setReviewing(true);
-            }}
-          >
-            Review correction
-          </Button>
+        <CorrectionBanner onCancel={saving || confirmDiscard ? undefined : cancelCorrecting} />
+      ) : null}
+      {discardConfirm}
+      {review}
+      {!reviewing ? (
+        <div inert={confirmDiscard} className="meetings-attendance-roster">
+          <div className="meetings-attendance-toolbar">
+            <p
+              id="meeting-attendance-summary"
+              tabIndex={-1}
+              className="meetings-attendance-summary"
+              aria-live="polite"
+            >
+              <StatusChip>{summaryText}</StatusChip>
+            </p>
+            {unrecordedIds.length > 0 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={officerPending || bulkPending}
+                onClick={markEveryonePresent}
+              >
+                {correcting ? "Stage everyone as present" : "Mark everyone present"}
+              </Button>
+            ) : null}
+          </div>
+          {hasLockedAttendance ? (
+            <div className="meetings-attendance-lock">
+              <p>
+                {correctionAllowed
+                  ? "Recorded attendance is locked. Correcting stages attendance as a draft; details and the agenda stay locked. Nothing is saved until you review and save with a reason."
+                  : "Recorded attendance is locked. Turn on corrections in Settings to change it."}
+              </p>
+              {correctionAllowed ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={startCorrecting}
+                  ref={correctTriggerRef}
+                  disabled={officerPending || bulkPending}
+                >
+                  Correct attendance…
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {failureItems.length > 0 && !correcting ? (
+            <div id="meeting-attendance-error" tabIndex={-1}>
+              <ErrorSummary errors={failureItems} />
+            </div>
+          ) : null}
+          {partiallyApplied && !correcting ? (
+            <p className="meetings-form-error" role="status">
+              Some changes were saved. Close and reopen the meeting to reload before retrying.
+            </p>
+          ) : null}
+          {correcting ? (
+            // The staged stage keeps its primary action ABOVE the roster: the roster
+            // scrolls in its own 360px box, so a button below it would sit outside
+            // the dialog on a phone.
+            <div className="meetings-review-actions">
+              <span className="meetings-attendance-summary" aria-live="polite">
+                {changes.length === 0
+                  ? "No changes staged yet."
+                  : `${changes.length} change${changes.length === 1 ? "" : "s"} staged.`}
+              </span>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={changes.length === 0 || officerPending || bulkPending}
+                onClick={() => {
+                  setReviewing(true);
+                }}
+              >
+                Review correction
+              </Button>
+            </div>
+          ) : null}
+          <div className="meet-attendance-scroll">
+            <ul className="meetings-attendance-list">{officers.map(renderOfficerRow)}</ul>
+          </div>
         </div>
       ) : null}
-      <div className="meet-attendance-scroll">
-        <ul className="meetings-attendance-list">{officers.map(renderOfficerRow)}</ul>
-      </div>
     </section>
   );
 }

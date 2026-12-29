@@ -14,6 +14,7 @@ import {
   readOfflineScope,
   readSnapshot,
   reserveOfflineScope,
+  reserveOfflinePreparation,
   saveSnapshot,
   signOutGenerationKey,
   signOutOffline,
@@ -23,6 +24,7 @@ import {
 
 type FakeDbOptions = {
   legacyV1?: boolean;
+  abortPut?: (store: string, key: string) => boolean;
 };
 
 function createFakeIndexedDB(options: FakeDbOptions = {}) {
@@ -218,6 +220,7 @@ function createFakeIndexedDB(options: FakeDbOptions = {}) {
                 put(value: unknown, k: string) {
                   const req: { onsuccess?: () => void } = {};
                   schedule(() => {
+                    if (options.abortPut?.(storeName, k)) return tx.abort();
                     getMap().set(k, value);
                     req.onsuccess?.();
                   });
@@ -1988,4 +1991,208 @@ it("preserves legacy 2-arg saveSnapshot and enqueueAttempt compatibility for exi
     enqueueAttempt(makeAttempt("legacy-2arg-att", { preparedAt: older2Arg.preparedAt }), guard),
   ).resolves.toBe("saved");
   expect(db.counts()).toEqual([1, 1, 2]);
+});
+
+describe.each([false, true])("prepare vs attendance changes (legacy v1 = %s)", (legacyV1) => {
+  const actor = "actor-1";
+  const code = "EV1";
+  const guard = () => true;
+  const preparedAt = "2026-12-12T08:00:00.000Z";
+  const later = "2026-12-12T08:01:00.000Z";
+  const key = "session-1:S-2";
+  const target = { eventId: "event-EV1", sessionId: "session-1", studentId: "S-2" };
+
+  async function start(recorded = false) {
+    const db = createFakeIndexedDB({ legacyV1 });
+    installDegradedEnvironment(db.indexedDB);
+    const id = await reserveOfflineScope(actor, code, guard);
+    const recordedKeys = recorded ? [key] : [];
+    await saveSnapshot(makeSnapshot(id, { preparedAt, recordedKeys }), guard, id);
+    const response = makeSnapshot(id, { preparedAt: later, recordedKeys });
+    vi.resetModules();
+    const peer = await import("@/components/admin/event-attendance/offline-store");
+    return { db, id, peer, response };
+  }
+
+  it.each(["accepted", "already recorded"] as const)(
+    "keeps a peer's %s sync when prepare finishes late",
+    async (status) => {
+      const { db, id, peer, response } = await start();
+      await enqueueAttempt(makeAttempt("pending", { preparedAt }), guard, id);
+      const preparation = await reserveOfflinePreparation(actor, code, guard);
+      const gate = db.gateNextOpen();
+      const delayed = saveSnapshot(response, guard, preparation);
+      await gate.reached;
+      await peer.acknowledge(actor, code, [{ attemptId: "pending", status }], guard);
+      gate.release();
+      await expect(delayed).rejects.toBeInstanceOf(StaleOfflineScopeError);
+      expect(await enqueueAttempt(makeAttempt("retry", { preparedAt }), guard, id)).toBe(
+        "recorded",
+      );
+      expect((await readOfflineScope(actor, code)).attempts).toEqual([]);
+    },
+  );
+
+  it.each(["recorded", "undone"] as const)(
+    "rejects a delayed response after a peer confirmed %s and accepts a subsequent refresh",
+    async (state) => {
+      const { id, peer, response } = await start(state === "undone");
+      const preparation = await reserveOfflinePreparation(actor, code, guard);
+      await peer.confirmAttendance(actor, code, target, state, guard);
+      await expect(saveSnapshot(response, guard, preparation)).rejects.toBeInstanceOf(
+        StaleOfflineScopeError,
+      );
+      const replay = makeAttempt("retry", { preparedAt });
+      expect(await readOfflineScope(actor, code, guard, replay)).toMatchObject({
+        snapshot: { preparedAt },
+        pendingReleases: [],
+        replayRecorded: state === "recorded",
+      });
+      expect(await enqueueAttempt(replay, guard, id)).toBe(
+        state === "recorded" ? "recorded" : "saved",
+      );
+      if (state === "undone")
+        await peer.acknowledge(actor, code, [{ attemptId: "retry", status: "accepted" }], guard);
+
+      // A new request can legitimately reverse the local state again.
+      const fresh = await reserveOfflinePreparation(actor, code, guard);
+      await saveSnapshot(response, guard, fresh);
+      expect(
+        await enqueueAttempt(makeAttempt("after-refresh", { preparedAt: later }), guard, id),
+      ).toBe(state === "recorded" ? "saved" : "recorded");
+    },
+  );
+
+  it("fences even the first prepare and does not retain the confirmation target", async () => {
+    const db = createFakeIndexedDB({ legacyV1 });
+    installDegradedEnvironment(db.indexedDB);
+    const preparation = await reserveOfflinePreparation(actor, code, guard);
+    vi.resetModules();
+    const peer = await import("@/components/admin/event-attendance/offline-store");
+    await peer.confirmAttendance(actor, code, target, "recorded", guard);
+    await expect(
+      saveSnapshot(makeSnapshot(preparation.deviceId), guard, preparation),
+    ).rejects.toBeInstanceOf(StaleOfflineScopeError);
+    expect(db.storeEntries("snapshots")).toEqual([]);
+    expect(
+      JSON.stringify([...db.storeEntries("markers"), ...db.storeEntries("meta")]),
+    ).not.toContain(target.studentId);
+  });
+
+  it("uses the current roster when the prepare commits before confirmation and still rejects an older snapshot", async () => {
+    const { id, peer, response } = await start();
+    const preparation = await reserveOfflinePreparation(actor, code, guard);
+    const newer = { ...response, preparedAt: "2026-12-12T08:02:00.000Z" };
+    await saveSnapshot(newer, guard, preparation);
+    await expect(saveSnapshot(response, guard, preparation)).rejects.toBeInstanceOf(
+      StaleOfflineScopeError,
+    );
+    await peer.confirmAttendance(actor, code, target, "recorded", guard);
+    expect(
+      await enqueueAttempt(makeAttempt("retry", { preparedAt: newer.preparedAt }), guard, id),
+    ).toBe("recorded");
+    await peer.confirmAttendance(actor, code, target, "undone", guard);
+    expect(
+      await enqueueAttempt(makeAttempt("again", { preparedAt: newer.preparedAt }), guard, id),
+    ).toBe("saved");
+  });
+
+  it("keeps queued and review evidence through prepare and online confirmations, then protects resolution", async () => {
+    const { id, peer, response } = await start();
+    const preparation = await reserveOfflinePreparation(actor, code, guard);
+    await enqueueAttempt(makeAttempt("pending", { preparedAt }), guard, id);
+    const ack = { attemptId: "pending", status: "needs review" } as const;
+    await peer.acknowledge(actor, code, [ack], guard);
+    await saveSnapshot({ ...response, recordedKeys: [key] }, guard, preparation);
+    for (const state of ["recorded", "undone"] as const) {
+      await peer.confirmAttendance(actor, code, target, state, guard);
+      expect(await enqueueAttempt(makeAttempt("retry", { preparedAt: later }), guard, id)).toBe(
+        "queued",
+      );
+      expect((await readOfflineScope(actor, code)).attempts).toMatchObject([{ ack }]);
+    }
+    const delayed = await reserveOfflinePreparation(actor, code, guard);
+    await peer.resolveAttempt(actor, code, ack.attemptId, guard);
+    await expect(
+      saveSnapshot(
+        { ...response, preparedAt: "2026-12-12T08:02:00.000Z", recordedKeys: [key] },
+        guard,
+        delayed,
+      ),
+    ).rejects.toBeInstanceOf(StaleOfflineScopeError);
+    expect(
+      await enqueueAttempt(makeAttempt("after-review", { preparedAt: later }), guard, id),
+    ).toBe("saved");
+  });
+
+  it("does not recreate cleared data or let a retired device change the replacement", async () => {
+    const { id, peer } = await start();
+    await clearOffline(actor, code);
+    await peer.confirmAttendance(actor, code, { ...target, deviceId: id }, "recorded", guard);
+    expect((await readOfflineScope(actor, code)).activeDeviceId).toBeNull();
+    const fresh = await reserveOfflinePreparation(actor, code, guard);
+    await peer.confirmAttendance(actor, code, { ...target, deviceId: id }, "recorded", guard);
+    await saveSnapshot(
+      makeSnapshot(fresh.deviceId, { recordedKeys: [], preparedAt }),
+      guard,
+      fresh,
+    );
+    await expect(
+      peer.confirmAttendance(actor, code, target, "recorded", () => false),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(await enqueueAttempt(makeAttempt("next", { preparedAt }), guard, fresh.deviceId)).toBe(
+      "saved",
+    );
+  });
+
+  it("keeps an expired roster redacted and rejects a confirmation stalled past sign-out", async () => {
+    const { db, id, peer } = await start();
+    await saveSnapshot(
+      makeSnapshot(id, { preparedAt: later, expiresInMs: -1, recordedKeys: [] }),
+      guard,
+      id,
+    );
+    expect(await readSnapshot(actor, code)).toBeUndefined();
+    await peer.confirmAttendance(actor, code, target, "recorded", guard);
+    expect(await readOfflineScope(actor, code, guard, makeAttempt("expired"))).toMatchObject({
+      hasTombstone: true,
+      replayRecorded: false,
+      snapshot: undefined,
+    });
+    const session = peer.createScannerSession();
+    expect(await session.initialize()).toBe(true);
+    const gate = db.gateNextOpen();
+    const stalled = peer.confirmAttendance(actor, code, target, "recorded", session.writeGuard());
+    await gate.reached;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true })),
+    );
+    await signOutOffline();
+    gate.release();
+    await expect(stalled).rejects.toMatchObject({ name: "AbortError" });
+    expect([...db.storeEntries("meta"), ...db.storeEntries("markers")].map(([k]) => k)).toEqual([
+      signOutGenerationKey,
+    ]);
+  });
+
+  it("reports failed persistence and rolls back both the marker and version", async () => {
+    const db = createFakeIndexedDB({
+      legacyV1,
+      abortPut: (store, k) => store === "markers" && k.endsWith(":reg-2"),
+    });
+    installDegradedEnvironment(db.indexedDB);
+    const preparation = await reserveOfflinePreparation(actor, code, guard);
+    const snapshot = makeSnapshot(preparation.deviceId, { preparedAt, recordedKeys: [] });
+    await saveSnapshot(snapshot, guard, preparation);
+    vi.resetModules();
+    const peer = await import("@/components/admin/event-attendance/offline-store");
+    await expect(
+      peer.confirmAttendance(actor, code, target, "recorded", guard),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(await reserveOfflinePreparation(actor, code, guard)).toEqual(preparation);
+    expect((await readOfflineScope(actor, code, guard, makeAttempt("check"))).replayRecorded).toBe(
+      false,
+    );
+  });
 });

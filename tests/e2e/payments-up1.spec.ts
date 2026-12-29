@@ -25,6 +25,21 @@ async function post(page: Page, path: string, body: unknown) {
   expect(r.ok(), await r.text()).toBe(true);
   return r.json();
 }
+async function reviewedClose(page: Page, payableId: string) {
+  const response = await page.request.get(`/api/admin/payments/upgrade?payableId=${payableId}`);
+  expect(response.ok()).toBe(true);
+  const snapshot = await response.json();
+  expect(snapshot.payable.id).toBe(payableId);
+  return {
+    action: "close_checked",
+    payableId,
+    version: snapshot.version,
+    expectedPayableVersion: snapshot.payable.version,
+    expectedVerifiedCents: snapshot.verifiedCents,
+    expectedRemittedCents: snapshot.remittedCents,
+    reason: "Collection completed",
+  };
+}
 async function collection(page: Page, email = false, termId?: string) {
   const base = (await (await page.request.get("/api/admin/payments")).json()).payables.find(
     (p: { slug: string }) => p.slug === "org-shirt",
@@ -245,6 +260,11 @@ test.describe("PAY UP1 API-level Gherkin", () => {
   test("Scenario: a refund on a closed-out collection needs a correction reason of 10 characters", async ({
     page,
   }, info) => {
+    const updateErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Maximum update depth exceeded"))
+        updateErrors.push(message.text());
+    });
     await adminLogin(page);
     const p = await collection(page);
     const s = (
@@ -259,14 +279,7 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     await expect(page.getByLabel("Why are you changing a closed collection?")).toHaveCount(0);
     await expect(page.locator(".adm-correction-banner")).toHaveCount(0);
     await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-    await post(page, "/api/admin/payments/upgrade", {
-      action: "close",
-      payableId: p.id,
-      version: (
-        await (await page.request.get(`/api/admin/payments/upgrade?payableId=${p.id}`)).json()
-      ).version,
-      reason: "Collection completed",
-    });
+    await post(page, "/api/admin/payments/upgrade", await reviewedClose(page, p.id));
     await page.reload();
     await page.getByRole("button", { name: `Review ${s.reference}`, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Review payment", exact: true });
@@ -321,6 +334,17 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     });
     expect(writes).toBe(1);
     await expect(dialog.getByText("Refunded", { exact: true }).first()).toBeVisible();
+    // Wait for the server-refreshed list as well as the local dialog update.
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole("region", { name: "Submissions", exact: true });
+    await expect(list.getByRole("button", { name: `Review ${s.reference}` })).toBeVisible();
+    await expect(
+      list.getByText("Refunded", { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.locator("#admin-page-title")).toContainText(p.title);
+    expect(writes).toBe(1);
+    expect(updateErrors).toEqual([]);
   });
   test("Scenario: section roster CSV matches 3 paid, 1 pending, 2 absent; close-out requires audited corrections", async ({
     page,
@@ -373,12 +397,11 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     await expect(page.getByText("Payments are separate from Finances.")).toBeVisible();
     await expect(page.locator('.pay-admin-stack a[href^="/admin/finances"]')).toHaveCount(0);
     if (info.project.name === "chromium") await shots(page, "section-report");
-    const refused = await send(page, "/api/admin/payments/upgrade", {
-      action: "close",
-      payableId: p.id,
-      version: (await (await page.request.get(endpoint)).json()).version,
-      reason: "Collection completed",
-    });
+    const refused = await send(
+      page,
+      "/api/admin/payments/upgrade",
+      await reviewedClose(page, p.id),
+    );
     expect(refused.status()).toBe(400);
     expect((await refused.json()).error).toBe(
       "Verify or reject the 1 pending submission before closing out.",
@@ -405,14 +428,10 @@ test.describe("PAY UP1 API-level Gherkin", () => {
         notes: "Synthetic close-out count",
       },
     });
-    p = (
-      await post(page, "/api/admin/payments/upgrade", {
-        action: "close",
-        payableId: p.id,
-        version: transfer.records.version,
-        reason: "Collection completed",
-      })
-    ).payable;
+    const close = await reviewedClose(page, p.id);
+    expect(close.version).toBe(transfer.records.version);
+    expect(close.expectedRemittedCents).toBe(30000);
+    p = (await post(page, "/api/admin/payments/upgrade", close)).payable;
     expect(p.closedOutAt).toBeTruthy();
     const blocked = await send(page, "/api/admin/payments", {
       action: "cash",
@@ -582,7 +601,7 @@ test.describe("PAY UP1 API-level Gherkin", () => {
     const testToOtherRecipient = () =>
       page.request.post("/api/admin/settings/smtp", {
         headers: { Origin: origin },
-        data: { action: "test", to: "victim@example.invalid" },
+        data: { action: "test", version: saved.version, to: "victim@example.invalid" },
       });
     let blockedTest = await testToOtherRecipient();
     if (
@@ -593,7 +612,10 @@ test.describe("PAY UP1 API-level Gherkin", () => {
       // earlier suites. Respect its no-write rejection, then establish a fresh
       // successful test send before asserting the dedicated one-minute guard.
       await page.waitForTimeout(60_000);
-      const freshTest = await post(page, "/api/admin/settings/smtp", { action: "test" });
+      const freshTest = await post(page, "/api/admin/settings/smtp", {
+        action: "test",
+        version: saved.version,
+      });
       expect(freshTest).toMatchObject({
         status: "sent",
         recipient: process.env.LOCAL_AUTH_TEST_EMAIL,
@@ -728,17 +750,21 @@ test.describe("PAY UP1 API-level Gherkin", () => {
           data.emailSetup = state === "sending" ? "ready" : state;
           data.delivery =
             state === "sending"
-              ? { status: "sending", reason: "", at: new Date().toISOString() }
+              ? { status: "sending", reason: "", at: new Date().toISOString(), attempt: "sample" }
               : null;
           await route.fulfill({ response, json: data });
         });
         await page.reload();
         const card = page.locator(".admin-kit-card", { hasText: "Receipt email" });
         await expect(card).toContainText(state === "sending" ? "Sending…" : "Email is off");
-        if (state === "sending") await expect(card).toContainText("Delivery is not confirmed yet.");
-        await expect(card.getByRole("button")).toHaveCount(0);
-        if (state !== "sending")
+        if (state === "sending") {
+          await expect(card).toContainText("Delivery is not confirmed yet.");
+          await expect(card.getByRole("button")).toHaveCount(1);
+          await expect(card.getByRole("button", { name: "Check email status" })).toBeEnabled();
+        } else {
+          await expect(card.getByRole("button")).toHaveCount(0);
           await expect(card.getByRole("link", { name: "Open email settings" })).toBeVisible();
+        }
         if (info.project.name === "chromium") await moneyShots(page, `receipt-email-${state}`);
         await page.unroute(endpoint);
       }

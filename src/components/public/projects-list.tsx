@@ -40,7 +40,7 @@ export function ProjectsList() {
           {projects.map((project) =>
             project.published ? (
               <article className="surface" key={project.id}>
-                <ProjectEvidenceSlot slug={project.slug} title={project.name} />
+                <ProjectEvidenceSlot title={project.name} />
                 <div className="project-row">
                   <div>
                     <StatusText status={project.status} />

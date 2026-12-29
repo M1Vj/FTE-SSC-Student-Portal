@@ -643,6 +643,56 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     vi.unstubAllGlobals();
   });
 
+  it("keeps desktop and mobile links scoped to the selected types during a settings outage", async () => {
+    const records = ["A,B", "C", "A%2CB,C"].map((type, index) => ({
+      ...RECORDS[index],
+      type,
+      title: type,
+    }));
+    const refresh = vi.spyOn(nav.router, "refresh");
+    try {
+      await act(async () => {
+        root.render(
+          createElement(
+            UnsavedChangesProvider,
+            null,
+            createElement(RecordsExplorer, {
+              records,
+              today: "2026-03-01",
+              allowCorrections: null,
+            }),
+          ),
+        );
+      });
+      await toggleFilter("A,B");
+      await toggleFilter("C");
+      expect(visibleRowTitles().sort()).toEqual(["A,B", "C"]);
+      expect(filterInput("A%2CB,C")?.checked).toBe(false);
+      for (const links of [rowLinks(), mobileRowLinks()]) {
+        expect(links).toHaveLength(2);
+        for (const link of links)
+          expect(new URL(link.href).searchParams.get("type")).toBe("A%2CB,C");
+      }
+      await act(async () => button("Retry correction settings")!.click());
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(visibleRowTitles().sort()).toEqual(["A,B", "C"]);
+    } finally {
+      refresh.mockRestore();
+    }
+  });
+
+  it("discloses unavailable types and keeps their union from broadening to all records", async () => {
+    await traverse("type=Gone%252Ctype%2CMinutes&typeEncoding=list");
+    expect(visibleRowTitles()).toHaveLength(12);
+    expect(container.textContent).toContain("Unavailable record types");
+    expect(container.textContent).toContain("Gone,type");
+    await traverse("type=Gone%252Ctype%2COld&typeEncoding=list");
+    expect(visibleRowTitles()).toHaveLength(0);
+    await clickButton("Clear filters");
+    expect(container.textContent).not.toContain("Unavailable record types");
+    expect(visibleRowTitles()).toHaveLength(25);
+  });
+
   it("keeps type A when checking type B before a deferred first replace commits", async () => {
     nav.defer = true;
 
@@ -656,13 +706,15 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     await toggleFilter("Minutes");
     expect(nav.replaced).toEqual([
       "/admin/records?type=Memo",
-      "/admin/records?type=Memo%2CMinutes",
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list",
     ]);
     expect(filterInput("Memo")?.checked).toBe(true);
     expect(filterInput("Minutes")?.checked).toBe(true);
     expect(visibleRowTitles()).toHaveLength(25);
-    expect(nextLink()?.getAttribute("href")).toBe("/admin/records?type=Memo%2CMinutes&page=2");
-    expect(rowLinks()[0]?.getAttribute("href")).toContain("type=Memo%2CMinutes");
+    expect(nextLink()?.getAttribute("href")).toBe(
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list&page=2",
+    );
+    expect(rowLinks()[0]?.getAttribute("href")).toContain("type=Memo%2CMinutes&typeEncoding=list");
 
     await acknowledgeNext();
     expect(filterInput("Memo")?.checked).toBe(true);
@@ -683,7 +735,7 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
 
     expect(nav.replaced).toEqual([
       "/admin/records?type=Memo",
-      "/admin/records?type=Memo%2CMinutes",
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list",
       "/admin/records?type=Minutes",
     ]);
     expect(filterInput("Memo")?.checked).toBe(false);
@@ -764,15 +816,21 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     await toggleFilter("Minutes");
     expect(filterInput("Memo")?.checked).toBe(true);
     expect(filterInput("Minutes")?.checked).toBe(true);
-    expect(nextLink()?.getAttribute("href")).toBe("/admin/records?type=Memo%2CMinutes&page=2");
+    expect(nextLink()?.getAttribute("href")).toBe(
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list&page=2",
+    );
 
     await typeSearch("Alpha");
     await advance(300);
-    expect(nav.replaced.at(-1)).toBe("/admin/records?type=Memo%2CMinutes&q=Alpha");
-    expect(nextLink()?.getAttribute("href")).toBe(
-      "/admin/records?type=Memo%2CMinutes&q=Alpha&page=2",
+    expect(nav.replaced.at(-1)).toBe(
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list&q=Alpha",
     );
-    expect(rowLinks()[0]?.getAttribute("href")).toContain("type=Memo%2CMinutes&q=Alpha&id=");
+    expect(nextLink()?.getAttribute("href")).toBe(
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list&q=Alpha&page=2",
+    );
+    expect(rowLinks()[0]?.getAttribute("href")).toContain(
+      "type=Memo%2CMinutes&typeEncoding=list&q=Alpha&id=",
+    );
 
     await toggleFilter("Memo");
     expect(nav.replaced.at(-1)).toBe("/admin/records?type=Minutes&q=Alpha");
@@ -826,7 +884,7 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     expect(params.get("sort")).toBe("title");
     expect(params.get("q")).toBe("Alpha");
     expect(rowLinks()[0]?.getAttribute("href")).toContain("foreign=keep");
-    expect(rowLinks()[0]?.getAttribute("href")).toContain("type=Memo%2CMinutes");
+    expect(rowLinks()[0]?.getAttribute("href")).toContain("type=Memo%2CMinutes&typeEncoding=list");
     expect(rowLinks()[0]?.getAttribute("href")).toContain("status=Draft");
     expect(rowLinks()[0]?.getAttribute("href")).toContain("sort=title");
     expect(rowLinks()[0]?.getAttribute("href")).toContain("q=Alpha");
@@ -855,7 +913,7 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
     await typeSearch("Alpha");
     await advance(300);
     expect(nextLink()?.getAttribute("href")).toBe(
-      "/admin/records?type=Memo%2CMinutes&q=Alpha&page=2",
+      "/admin/records?type=Memo%2CMinutes&typeEncoding=list&q=Alpha&page=2",
     );
 
     // Back lands on the same committed URL ("") while replaces are still unacked.
@@ -881,9 +939,9 @@ describe.skipIf(!jsdomModule)("Records mounted FilterMenu and PaginationBar", ()
 
     nav.replaced = [];
     await toggleFilter("Minutes");
-    expect(nav.replaced).toEqual(["/admin/records?type=Memo%2CMinutes&q=Alpha"]);
+    expect(nav.replaced).toEqual(["/admin/records?type=Memo%2CMinutes&q=Alpha&typeEncoding=list"]);
     expect(nextLink()?.getAttribute("href")).toBe(
-      "/admin/records?type=Memo%2CMinutes&q=Alpha&page=2",
+      "/admin/records?type=Memo%2CMinutes&q=Alpha&typeEncoding=list&page=2",
     );
   });
 

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { feedbackOutcome } from "@/components/public/feedback-submission";
 
 const mocks = vi.hoisted(() => ({
   callbacks: [] as (() => unknown)[],
@@ -48,7 +49,9 @@ it("returns 201 before settings/send and keeps the registered callback pending u
   mocks.settings.mockReturnValue(settings.promise);
   mocks.send.mockReturnValue(send.promise);
   const { POST } = await import("../app/api/feedback/route");
-  expect((await POST(request())).status).toBe(201);
+  const receipt = await POST(request());
+  expect(receipt.status).toBe(201);
+  expect(await feedbackOutcome(receipt)).toBe("sent");
   expect(mocks.callbacks).toHaveLength(1);
   expect(mocks.settings).not.toHaveBeenCalled();
   let settled = false;

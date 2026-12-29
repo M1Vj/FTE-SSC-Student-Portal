@@ -23,7 +23,7 @@ import {
   type CreateTermInput,
   type TermPatch,
 } from "@/domain/terms";
-import type { AdminMode, AdminResult } from "./result";
+import { fail, type AdminMode, type AdminResult } from "./result";
 import type {
   CreateExpenseInput,
   CreateMeetingInput,
@@ -46,7 +46,38 @@ export type MutationCtx = {
   requestId: string;
   reason?: string;
   expectedUpdatedAt?: string;
+  /** Required by the expense and record create actions, absent on internal writes. */
+  expectedTermId?: string;
+  /** Stable create attempt key used to recover a committed insert. */
+  creationKey?: string;
 };
+
+/** Only the guarded record action derives these identifiers. */
+export type RecordCreationCtx = MutationCtx & { creationId: string; expectedTermId: string };
+
+export type ExpenseCreationCtx = MutationCtx & { expectedTermId: string };
+
+export function expenseCreationConflict() {
+  return fail(
+    "conflict",
+    "This attempt could not be matched to the original expense. Review Finances before logging it again.",
+  );
+}
+
+export function recordCreationConflict() {
+  return fail(
+    "conflict",
+    "This save does not match the original draft. Review Records before starting another draft.",
+  );
+}
+
+export function creationTermConflict(ctx: MutationCtx, currentTermId: string) {
+  if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== currentTermId)
+    return fail(
+      "conflict",
+      "The academic term changed. Nothing was saved. Copy your draft, then reload and review the new term.",
+    );
+}
 
 /** Public feedback payload stored by submitFeedback (DAL3b). */
 export type FeedbackInput = {
@@ -217,6 +248,8 @@ export interface AdminStore {
   getOptionListUsage(): Promise<OptionListUsage>;
   saveSiteSettings(input: SiteSettings, ctx: MutationCtx): Promise<AdminResult<SiteSettings>>;
   listExpenses(includeVoided?: boolean, termId?: string): Promise<readonly AdminExpense[]>;
+  checkExpenseCreation(ctx: ExpenseCreationCtx): Promise<AdminResult<{ receipt: string } | null>>;
+  getExpenseByReceipt(termId: string, receipt: string): Promise<AdminExpense | null>;
   getFundsSummary(termId?: string): Promise<AdminFundsSummary>;
   getPublicFunds(termId: string): Promise<PublicFundsEditor>;
   setPublicFunds(input: PublicFundsEdit, ctx: MutationCtx): Promise<AdminResult<PublicFundsEditor>>;
@@ -232,8 +265,15 @@ export interface AdminStore {
     reason: string,
     ctx: MutationCtx,
   ): Promise<AdminResult<AdminExpense>>;
-  listRecords(): Promise<readonly AdminRecord[]>;
-  createRecord(input: CreateRecordInput, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
+  listRecords(termId?: string): Promise<readonly AdminRecord[]>;
+  checkRecordCreation(
+    input: CreateRecordInput,
+    ctx: RecordCreationCtx,
+  ): Promise<AdminResult<AdminRecord | null>>;
+  createRecord(
+    input: CreateRecordInput,
+    ctx: MutationCtx | RecordCreationCtx,
+  ): Promise<AdminResult<AdminRecord>>;
   updateRecord(id: string, patch: RecordPatch, ctx: MutationCtx): Promise<AdminResult<AdminRecord>>;
   setRecordStatus(
     id: string,
@@ -290,7 +330,7 @@ export interface AdminStore {
   publishTerm(id: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
   archiveTerm(id: string, reason: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
   restoreTerm(id: string, ctx: MutationCtx): Promise<AdminResult<AdminTerm>>;
-  getAdminSettings(): Promise<AdminSettingsValue>;
+  getAdminSettings(options?: { requireCorrectionsFlag?: boolean }): Promise<AdminSettingsValue>;
   saveAdminSettings(
     patch: AdminSettingsPatch,
     ctx: MutationCtx,

@@ -59,7 +59,17 @@ import type {
   AdminRecordStatus,
 } from "@/domain/admin-data";
 import { fail, failAfterMutation, ok, type AdminResult } from "./result";
-import { meetingStatus, type AdminStore, type AuditEntry, type MutationCtx } from "./store";
+import {
+  creationTermConflict,
+  expenseCreationConflict,
+  type ExpenseCreationCtx,
+  recordCreationConflict,
+  type RecordCreationCtx,
+  meetingStatus,
+  type AdminStore,
+  type AuditEntry,
+  type MutationCtx,
+} from "./store";
 import type {
   AdminSettingsPatch,
   AdminSettingsValue,
@@ -361,6 +371,23 @@ function parseExpenseRow(value: unknown): AdminExpense | null {
     // Lane DAL2 item E1: carry the CAS stamp so editors can send it back.
     ...(typeof value.updated_at === "string" ? { updatedAt: value.updated_at } : {}),
   };
+}
+
+function recordInsert(id: string, termId: string, input: CreateRecordInput) {
+  return {
+    id,
+    council_id: "fte-ssc",
+    term_id: termId,
+    title: input.title,
+    type: input.type,
+    doc_date: input.docDate,
+    status: "Draft",
+    file_path: input.filePath ?? null,
+  };
+}
+
+function matchesRecordInsert(row: UnknownRecord, expected: ReturnType<typeof recordInsert>) {
+  return Object.entries(expected).every(([column, value]) => row[column] === value);
 }
 
 function parseRecordRow(value: unknown): AdminRecord | null {
@@ -691,7 +718,10 @@ export class SupabaseAdminStore implements AdminStore {
     return termId;
   }
 
-  private async request(request: RestRequest): Promise<RestResult> {
+  private async request(
+    request: RestRequest & { reviewedTermId?: string },
+    signal?: AbortSignal,
+  ): Promise<RestResult> {
     const body = request.method === "GET" ? undefined : request.body;
     // M3: conditional writes carry the updated_at predicate so concurrent
     // writers conflict instead of overwriting each other.
@@ -710,6 +740,9 @@ export class SupabaseAdminStore implements AdminStore {
         ? {
             "x-admin-actor": sanitizeActor(request.ctx.actor),
             "x-request-id": request.ctx.requestId,
+            ...(request.reviewedTermId !== undefined
+              ? { "x-admin-current-term": request.reviewedTermId }
+              : {}),
             ...(request.path.startsWith("rpc/admin_hard_delete")
               ? { "x-admin-storage-origin": new URL(this.baseUrl).origin }
               : {}),
@@ -722,6 +755,7 @@ export class SupabaseAdminStore implements AdminStore {
     try {
       const response = await fetch(`${this.baseUrl}/rest/v1/${path}`, {
         method: request.method,
+        ...(signal ? { signal } : {}),
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         cache: "no-store",
@@ -809,7 +843,6 @@ export class SupabaseAdminStore implements AdminStore {
     current: MessageStatus,
     ctx: MutationCtx,
   ) {
-    if (!versionProvided(ctx)) return missingVersion();
     // The stamp is interpolated into a PostgREST equality predicate below,
     // and encodeURIComponent is not PostgREST quoting, so only a strict ISO
     // stamp is accepted: anything else fails here instead of reaching the
@@ -1090,6 +1123,57 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Project input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (creationTermConflict(ctx, termId))
+      return fail(
+        "conflict",
+        "The academic term changed. Check Projects before starting another draft.",
+      );
+    const prefix = /^project:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    const reconcile = async () => {
+      if (!prefix) return null;
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.projects&action=eq.projects.insert&request_id=like.${encodeURIComponent(prefix)}*&select=request_id,entity_id,after&limit=2`,
+        method: "GET",
+      });
+      const unknown = fail(
+        "upstream_error",
+        "We couldn’t verify this request. Retry here with the same details.",
+      );
+      if (!audit.ok || !Array.isArray(audit.data)) return unknown;
+      if (audit.data.length === 0) return null;
+      const entry = oneRow(audit.data);
+      const original = entry?.after;
+      const conflict = fail(
+        "conflict",
+        "This request already created a project. Check Projects before starting another draft.",
+      );
+      if (
+        !entry ||
+        entry.request_id !== ctx.requestId ||
+        !isRecord(original) ||
+        original.term_id !== termId ||
+        original.id !== entry.entity_id ||
+        typeof original.created_at !== "string" ||
+        typeof original.id !== "string" ||
+        !parseId(original.id, 128).ok
+      )
+        return conflict;
+      const saved = await this.request({
+        path: `projects?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(original.id)}&select=*&limit=1`,
+        method: "GET",
+      });
+      if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+      const row = oneRow(saved.data);
+      if (
+        !row ||
+        row.id !== original.id ||
+        row.term_id !== termId ||
+        row.created_at !== original.created_at
+      )
+        return conflict;
+      const project = parseAdminProject(row);
+      return project ? ok(this.mode, project) : unknown;
+    };
     const year = manilaTodayISO().slice(0, 4);
     const [projectIds, termProjects] = await Promise.all([
       this.request({
@@ -1115,6 +1199,10 @@ export class SupabaseAdminStore implements AdminStore {
     ) {
       return fail("upstream_error", "Project slugs could not be checked before saving.");
     }
+    // Read the receipt after allocation reads. Overlapping retries that saw the
+    // same free ID or slug are also fenced by the existing unique constraints.
+    const replay = await reconcile();
+    if (replay) return replay;
     const ids = projectIds.data.filter(isRecord);
     const slugs = termProjects.data.filter(isRecord);
     const baseSlug =
@@ -1156,16 +1244,19 @@ export class SupabaseAdminStore implements AdminStore {
       },
       prefer: "return=representation",
       ctx,
+      reviewedTermId: ctx.expectedTermId,
     });
-    if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "That project ID or slug is already in use.")
-        : fail("upstream_error", "Project could not be saved. Contact the administrator.");
-    const row = oneRow(result.data);
-    const project = row ? parseAdminProject(row) : null;
-    return project
-      ? ok(this.mode, project)
-      : fail("upstream_error", "The saved project could not be verified.");
+    const row = result.ok ? oneRow(result.data) : null;
+    const project =
+      row && (!prefix || (row.id === id && row.term_id === termId && row.slug === slug))
+        ? parseAdminProject(row)
+        : null;
+    if (project) return ok(this.mode, project);
+    const recovered = await reconcile();
+    if (recovered) return recovered;
+    return result.status === 409
+      ? fail("conflict", "That project ID or slug is already in use.")
+      : fail("upstream_error", "We couldn’t confirm the save. Retry here with the same details.");
   }
 
   async updateProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
@@ -1175,7 +1266,6 @@ export class SupabaseAdminStore implements AdminStore {
   private async writeProject(id: string, patch: ProjectPatch, ctx: MutationCtx) {
     // M3 fix round 2: direct edits carry the version they loaded; a missing
     // version fails instead of silently overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const checkedId = parseId(id, 128);
     if (!checkedId.ok)
       return fail("invalid_input", "Project ID is invalid.", checkedId.fieldErrors);
@@ -1343,6 +1433,64 @@ export class SupabaseAdminStore implements AdminStore {
     return ok(this.mode, updated);
   }
 
+  async checkExpenseCreation(ctx: ExpenseCreationCtx) {
+    const audit = await this.request({
+      path: `admin_audit_log?entity_type=eq.expenses&action=eq.expenses.insert&request_id=eq.${encodeURIComponent(ctx.requestId)}&select=actor,request_id,entity_id,after&limit=2`,
+      method: "GET",
+    });
+    const unknown = fail(
+      "upstream_error",
+      "The receipt could not be checked. Try the check again.",
+    );
+    if (!audit.ok || !Array.isArray(audit.data)) return unknown;
+    if (!audit.data.length) return ok(this.mode, null);
+    const entry = oneRow(audit.data);
+    const original = entry?.after;
+    if (
+      !entry ||
+      entry.actor !== sanitizeActor(ctx.actor) ||
+      entry.request_id !== ctx.requestId ||
+      !isRecord(original) ||
+      original.term_id !== ctx.expectedTermId ||
+      original.council_id !== "fte-ssc" ||
+      typeof original.receipt !== "string" ||
+      !/^OR-\d{4}-\d{3}$/.test(original.receipt) ||
+      original.receipt !== entry.entity_id ||
+      typeof original.created_at !== "string" ||
+      !original.created_at ||
+      original.status !== "Approved" ||
+      !parseExpenseRow(original)
+    )
+      return expenseCreationConflict();
+    const saved = await this.request({
+      path: `expenses?term_id=eq.${encodeURIComponent(ctx.expectedTermId)}&receipt=eq.${original.receipt}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+    const row = oneRow(saved.data);
+    if (
+      !row ||
+      row.term_id !== ctx.expectedTermId ||
+      row.council_id !== "fte-ssc" ||
+      row.created_at !== original.created_at ||
+      !isDeepStrictEqual(parseExpenseRow(row), parseExpenseRow(original))
+    )
+      return expenseCreationConflict();
+    return ok(this.mode, { receipt: original.receipt });
+  }
+
+  async getExpenseByReceipt(termId: string, receipt: string) {
+    const result = await this.request({
+      path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(receipt)}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (result.ok && Array.isArray(result.data) && result.data.length === 0) return null;
+    const row = result.ok ? oneRow(result.data) : null;
+    const expense = row?.term_id === termId ? parseExpenseRow(row) : null;
+    if (!expense || expense.receipt !== receipt) throw new Error("Receipt could not be checked.");
+    return expense;
+  }
+
   async listExpenses(includeVoided = true, termId?: string): Promise<readonly AdminExpense[]> {
     termId ??= await this.requiredCurrentTermId();
     return this.listExpensesForTerm(termId, includeVoided);
@@ -1473,6 +1621,18 @@ export class SupabaseAdminStore implements AdminStore {
         );
   }
 
+  private creationFailure(result: RestResult, duplicate: string, unavailable: string) {
+    if (result.status === 409 && isRecord(result.data)) {
+      if (result.data.code === "PT409" && result.data.message === "creation_term_changed")
+        return fail(
+          "conflict",
+          "The academic term changed. Nothing was saved. Copy your draft, then reload and review the new term.",
+        );
+      if (result.data.code === "23505") return fail("conflict", duplicate);
+    }
+    return fail("upstream_error", unavailable);
+  }
+
   async createExpense(input: CreateExpenseInput, ctx: MutationCtx) {
     const checked = parseCreateExpense(
       input,
@@ -1481,9 +1641,12 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Expense input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    const conflict = creationTermConflict(ctx, termId);
+    if (conflict) return conflict;
     const result = await this.request({
       path: "expenses?select=*",
       method: "POST",
+      reviewedTermId: termId,
       body: {
         receipt: checked.value.receipt,
         council_id: "fte-ssc",
@@ -1500,12 +1663,14 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "That receipt number is already in use.")
-        : fail("upstream_error", "Expense could not be saved. Contact the administrator.");
+      return this.creationFailure(
+        result,
+        "That receipt number is already in use.",
+        "Expense could not be saved. Contact the administrator.",
+      );
     const row = oneRow(result.data);
-    const expense = row ? parseExpenseRow(row) : null;
-    return expense
+    const expense = row?.term_id === termId ? parseExpenseRow(row) : null;
+    return expense && expense.receipt === checked.value.receipt
       ? ok(this.mode, expense)
       : fail("upstream_error", "The saved expense could not be verified.");
   }
@@ -1546,7 +1711,6 @@ export class SupabaseAdminStore implements AdminStore {
       return fail("conflict", "Only draft receipt numbers can be changed.");
     // Lane DAL2 item E1: edits carry the rendered version so a stale edit
     // conflicts instead of overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const body = {
       ...(rename ? { receipt: checked.value.receipt } : {}),
       ...(checked.value.description !== undefined
@@ -1597,18 +1761,29 @@ export class SupabaseAdminStore implements AdminStore {
       });
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    const termConflict = () =>
+      fail("conflict", "The academic term changed. Reload and review before publishing.");
+    if (ctx.expectedTermId !== undefined && ctx.expectedTermId !== termId) return termConflict();
     // Lane DAL2 item E1: publishing carries the rendered version so a stale
     // publish conflicts instead of overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const result = await this.request({
       path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(checkedReceipt.value)}&status=eq.Approved&select=*`,
       method: "PATCH",
+      reviewedTermId: termId,
       body: { status: "Published", posted_on: manilaTodayISO() },
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
+    if (!result.ok) {
+      if (
+        result.status === 409 &&
+        isRecord(result.data) &&
+        result.data.code === "PT409" &&
+        result.data.message === "creation_term_changed"
+      )
+        return termConflict();
       return fail("upstream_error", "Expense could not be published. Contact the administrator.");
+    }
     const row = oneRow(result.data);
     if (!row) {
       if (isVersionConflict(result.data, ctx)) {
@@ -1622,7 +1797,9 @@ export class SupabaseAdminStore implements AdminStore {
           );
     }
     const expense = parseExpenseRow(row);
-    return expense
+    return expense?.receipt === checkedReceipt.value &&
+      expense.status === "Published" &&
+      (ctx.expectedTermId === undefined || row.term_id === termId)
       ? ok(this.mode, expense)
       : fail("upstream_error", "The published expense could not be verified.");
   }
@@ -1651,7 +1828,6 @@ export class SupabaseAdminStore implements AdminStore {
       return fail("conflict", "This expense has already been voided.");
     // Lane DAL2 item E1: voiding carries the rendered version so a stale
     // void conflicts instead of overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const auditedCtx = { ...ctx, reason: checked.value.reason };
     const result = await this.request({
       path: `expenses?term_id=eq.${encodeURIComponent(termId)}&receipt=eq.${encodeURIComponent(checked.value.receipt)}&status=in.(Approved,Published)&select=*`,
@@ -1684,8 +1860,8 @@ export class SupabaseAdminStore implements AdminStore {
       : fail("upstream_error", "The voided expense could not be verified.");
   }
 
-  async listRecords(): Promise<readonly AdminRecord[]> {
-    const termId = await this.requiredCurrentTermId();
+  async listRecords(termId?: string): Promise<readonly AdminRecord[]> {
+    termId ??= await this.requiredCurrentTermId();
     const result = await this.request({
       path: `official_records?term_id=eq.${encodeURIComponent(termId)}&select=*&order=doc_date.desc,id.asc`,
       method: "GET",
@@ -1698,7 +1874,73 @@ export class SupabaseAdminStore implements AdminStore {
     return records.filter((record): record is AdminRecord => record !== null);
   }
 
-  async createRecord(input: CreateRecordInput, ctx: MutationCtx) {
+  private async recordAttempt(input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const id = encodeURIComponent(ctx.creationId);
+    const readAudit = async () => {
+      const result = await this.request({
+        path: `admin_audit_log?entity_type=eq.official_records&action=eq.official_records.insert&entity_id=eq.${id}&select=actor,request_id,entity_id,after&limit=2`,
+        method: "GET",
+      });
+      return result.ok && Array.isArray(result.data) ? result.data : null;
+    };
+    const unknown = fail(
+      "upstream_error",
+      "The save could not be checked. Check again before retrying.",
+    );
+    let audit = await readAudit();
+    if (!audit) return unknown;
+    const saved = await this.request({
+      path: `official_records?term_id=eq.${encodeURIComponent(ctx.expectedTermId)}&id=eq.${id}&select=*&limit=2`,
+      method: "GET",
+    });
+    if (!saved.ok || !Array.isArray(saved.data)) return unknown;
+    if (!audit.length && !saved.data.length) {
+      // A hard delete removes the original audit row as well as the draft.
+      const deleted = await this.request({
+        path: `admin_tombstones?entity_kind=eq.record&entity_id=eq.${id}&select=entity_id&limit=1`,
+        method: "GET",
+      });
+      if (!deleted.ok || !Array.isArray(deleted.data)) return unknown;
+      return deleted.data.length ? recordCreationConflict() : null;
+    }
+    // Another request may have committed between the two reads.
+    if (!audit.length) {
+      audit = await readAudit();
+      if (!audit) return unknown;
+    }
+    const entry = oneRow(audit);
+    const original = entry?.after;
+    const row = oneRow(saved.data);
+    const expected = recordInsert(ctx.creationId, ctx.expectedTermId, input);
+    if (
+      !entry ||
+      entry.entity_id !== ctx.creationId ||
+      entry.actor !== sanitizeActor(ctx.actor) ||
+      entry.request_id !== ctx.requestId ||
+      !isRecord(original) ||
+      !matchesRecordInsert(original, expected) ||
+      typeof original.created_at !== "string" ||
+      !original.created_at ||
+      !row ||
+      row.created_at !== original.created_at ||
+      !matchesRecordInsert(row, expected)
+    )
+      return recordCreationConflict();
+    const record = parseRecordRow(row);
+    return record ? ok(this.mode, record) : unknown;
+  }
+
+  async checkRecordCreation(input: CreateRecordInput, ctx: RecordCreationCtx) {
+    const match = await this.recordAttempt(input, ctx);
+    if (match) return match;
+    const termId = await this.currentTermId();
+    if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (termId !== ctx.expectedTermId)
+      return fail("conflict", "The academic term changed. Check Records in the original term.");
+    return ok(this.mode, null);
+  }
+
+  async createRecord(input: CreateRecordInput, ctx: MutationCtx | RecordCreationCtx) {
     const checked = parseCreateRecord(
       input,
       await this.optionValuesFor("documentTypes", undefined),
@@ -1706,30 +1948,37 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Record input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    const year = manilaTodayISO().slice(0, 4);
-    const id = `REC-${year}-${randomUUID().slice(0, 8)}`;
+    const conflict = creationTermConflict(ctx, termId);
+    if (conflict) return conflict;
+    const attempt = "creationId" in ctx ? ctx : null;
+    if (attempt) {
+      const prior = await this.recordAttempt(checked.value, attempt);
+      if (prior) return prior;
+    }
+    const id =
+      attempt?.creationId ?? `REC-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const body = recordInsert(id, termId, checked.value);
     const result = await this.request({
       path: "official_records?select=*",
       method: "POST",
-      body: {
-        id,
-        council_id: "fte-ssc",
-        term_id: termId,
-        title: checked.value.title,
-        type: checked.value.type,
-        doc_date: checked.value.docDate,
-        status: "Draft",
-        file_path: checked.value.filePath ?? null,
-      },
+      reviewedTermId: termId,
+      body,
       prefer: "return=representation",
       ctx,
     });
-    if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "The record could not be created because its ID is already in use.")
-        : fail("upstream_error", "Record could not be saved. Contact the administrator.");
+    if (!result.ok) {
+      // A competing insert can commit after both reads. Never upsert or
+      // allocate another ID on a unique violation.
+      if (attempt && result.status === 409 && isRecord(result.data) && result.data.code === "23505")
+        return (await this.recordAttempt(checked.value, attempt)) ?? recordCreationConflict();
+      return this.creationFailure(
+        result,
+        "The record could not be created because its ID is already in use.",
+        "Record could not be saved. Contact the administrator.",
+      );
+    }
     const row = oneRow(result.data);
-    const record = row ? parseRecordRow(row) : null;
+    const record = row && matchesRecordInsert(row, body) ? parseRecordRow(row) : null;
     return record
       ? ok(this.mode, record)
       : fail("upstream_error", "The saved record could not be verified.");
@@ -1782,7 +2031,6 @@ export class SupabaseAdminStore implements AdminStore {
     }
     // Lane DAL2 item R3: edits carry the rendered version so a stale edit
     // conflicts instead of overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const body = {
       ...(checked.value.title !== undefined ? { title: checked.value.title } : {}),
       ...(checked.value.type !== undefined ? { type: checked.value.type } : {}),
@@ -1856,7 +2104,6 @@ export class SupabaseAdminStore implements AdminStore {
     }
     // Lane DAL2 items R2/R3: status changes carry the rendered version so a
     // stale unpublish or publish conflicts instead of overwriting.
-    if (!versionProvided(ctx)) return missingVersion();
     const auditedCtx =
       typeof ctx.reason === "string" && ctx.reason.trim()
         ? { ...ctx, reason: ctx.reason.trim() }
@@ -1981,7 +2228,27 @@ export class SupabaseAdminStore implements AdminStore {
     if (!checked.ok) return fail("invalid_input", "Meeting input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
-    const id = `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    if (creationTermConflict(ctx, termId)) return creationTermConflict(ctx, termId)!;
+    const id = ctx.creationKey
+      ? `MEET-${ctx.creationKey}`
+      : `MEET-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const prefix = /^meeting:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    if (prefix) {
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.meetings&action=eq.meetings.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
+        method: "GET",
+      });
+      const entry = oneRow(audit.data);
+      if (audit.ok && entry && typeof entry.entity_id === "string") {
+        const saved = await this.request({
+          path: `meetings?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
+          method: "GET",
+        });
+        const row = oneRow(saved.data);
+        const replay = row ? parseMeetingRow(row) : null;
+        if (replay) return this.refreshedMeetingResult(replay.id);
+      }
+    }
     const result = await this.request({
       path: "meetings?select=*",
       method: "POST",
@@ -1999,6 +2266,7 @@ export class SupabaseAdminStore implements AdminStore {
       },
       prefer: "return=representation",
       ctx,
+      reviewedTermId: ctx.expectedTermId,
     });
     if (!result.ok)
       return result.status === 409
@@ -2016,7 +2284,6 @@ export class SupabaseAdminStore implements AdminStore {
 
   async updateMeeting(id: string, patch: MeetingPatch, ctx: MutationCtx) {
     // M3 fix round 2: direct meeting edits carry the version they loaded.
-    if (!versionProvided(ctx)) return missingVersion();
     const checkedId = parseId(id, 128);
     if (!checkedId.ok)
       return fail("invalid_input", "Meeting ID is invalid.", checkedId.fieldErrors);
@@ -2388,11 +2655,12 @@ export class SupabaseAdminStore implements AdminStore {
         );
   }
 
-  async createOfficer(input: CreateOfficerInput, ctx: MutationCtx) {
+  async createOfficer(input: CreateOfficerInput, ctx: MutationCtx & { officerCreateKey?: string }) {
     const checked = parseCreateOfficer(input);
     if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
+    if (creationTermConflict(ctx, termId)) return creationTermConflict(ctx, termId)!;
     const ranking = await this.request({
       path: `officers?term_id=eq.${encodeURIComponent(termId)}&select=sort_order&order=sort_order.desc&limit=1`,
       method: "GET",
@@ -2402,7 +2670,28 @@ export class SupabaseAdminStore implements AdminStore {
     const highest = oneRow(ranking.data)?.sort_order;
     if (ranking.data.length > 0 && (typeof highest !== "number" || !Number.isInteger(highest)))
       return fail("upstream_error", "Officer order could not be read.");
-    const id = `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    // The primary key covers (term_id, id). Replaying a lost response must
+    // address the same row, even if the rank or calendar year has changed.
+    const id = ctx.officerCreateKey
+      ? `OFF-${ctx.officerCreateKey}`
+      : `OFF-${manilaTodayISO().slice(0, 4)}-${randomUUID().slice(0, 8)}`;
+    const prefix = /^officer:[0-9a-f-]{36}:/.exec(ctx.requestId)?.[0];
+    if (prefix) {
+      const audit = await this.request({
+        path: `admin_audit_log?entity_type=eq.officers&action=eq.officers.insert&request_id=like.${encodeURIComponent(prefix)}*&select=entity_id&limit=1`,
+        method: "GET",
+      });
+      const entry = oneRow(audit.data);
+      if (audit.ok && entry && typeof entry.entity_id === "string") {
+        const saved = await this.request({
+          path: `officers?term_id=eq.${encodeURIComponent(termId)}&id=eq.${encodeURIComponent(entry.entity_id)}&select=*`,
+          method: "GET",
+        });
+        const row = oneRow(saved.data);
+        const replay = row ? parseOfficerRow(row) : null;
+        if (replay) return ok(this.mode, replay);
+      }
+    }
     const result = await this.request({
       path: "officers?select=*",
       method: "POST",
@@ -2420,16 +2709,26 @@ export class SupabaseAdminStore implements AdminStore {
       },
       prefer: "return=representation",
       ctx,
+      reviewedTermId: ctx.expectedTermId,
     });
-    if (!result.ok)
-      return result.status === 409
-        ? fail("conflict", "The officer could not be created because its ID is already in use.")
-        : fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    if (!result.ok) {
+      if (result.status === 409)
+        return fail(
+          "conflict",
+          "This officer may already exist. Check the directory before adding again.",
+        );
+      if (result.status === 0 || result.status >= 500)
+        return failAfterMutation(
+          "upstream_error",
+          "The new officer could not be confirmed. Check the directory before adding again.",
+        );
+      return fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    }
     const row = oneRow(result.data);
     const officer = row ? parseOfficerRow(row) : null;
-    return officer
+    return officer && (!ctx.officerCreateKey || officer.id === id)
       ? ok(this.mode, officer)
-      : fail("upstream_error", "The saved officer could not be verified.");
+      : failAfterMutation("upstream_error", "The saved officer could not be verified.");
   }
 
   async updateOfficer(id: string, patch: OfficerPatch, ctx: MutationCtx) {
@@ -2438,6 +2737,12 @@ export class SupabaseAdminStore implements AdminStore {
       return fail("invalid_input", "Officer ID is invalid.", checkedId.fieldErrors);
     const checked = parseOfficerPatch(patch);
     if (!checked.ok) return fail("invalid_input", "Officer input is invalid.", checked.fieldErrors);
+    // Internal single-field commands still support unversioned updates.
+    if (
+      (Object.keys(checked.value).length > 1 || ctx.expectedUpdatedAt !== undefined) &&
+      (!isProjectVisibilityVersion(ctx.expectedUpdatedAt) || ctx.expectedUpdatedAt.includes("#"))
+    )
+      return missingVersion();
     const termId = await this.currentTermId();
     if (!termId) return fail("upstream_error", "The current academic term could not be read.");
     const body = {
@@ -2457,11 +2762,30 @@ export class SupabaseAdminStore implements AdminStore {
       ctx,
     });
     if (!result.ok)
-      return fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+      return result.status === 0 || result.status >= 500
+        ? failAfterMutation(
+            "upstream_error",
+            "The save could not be confirmed. Check the officer directory.",
+          )
+        : fail("upstream_error", "Officer could not be saved. Contact the administrator.");
+    if (isVersionConflict(result.data, ctx))
+      return fail(
+        "conflict",
+        "This officer changed. Copy your draft and review the latest details.",
+      );
     const row = oneRow(result.data);
+    if (
+      versionProvided(ctx) &&
+      (!row || row.id !== checkedId.value || !isEntityVersionStamp(row.updated_at))
+    )
+      return failAfterMutation(
+        "upstream_error",
+        "The save could not be confirmed. Check the officer directory.",
+      );
     if (!row) return fail("not_found", "Officer was not found.");
     const officer = parseOfficerRow(row);
-    if (!officer) return fail("upstream_error", "The saved officer could not be verified.");
+    if (!officer)
+      return failAfterMutation("upstream_error", "The saved officer could not be verified.");
     if (checked.value.email !== undefined) {
       const linked = await this.request({
         path: `admin_accounts?officer_id=eq.${encodeURIComponent(checkedId.value)}&select=email&limit=1`,
@@ -2524,12 +2848,15 @@ export class SupabaseAdminStore implements AdminStore {
     const checkedNote = parseMessageNote(note);
     if (!checkedNote.ok)
       return fail("invalid_input", "Message note is invalid.", checkedNote.fieldErrors);
-    const result = await this.request({
-      path: "rpc/admin_add_message_note",
-      method: "POST",
-      body: { p_message_id: checkedId.value, p_note: checkedNote.value },
-      ctx,
-    });
+    const result = await this.request(
+      {
+        path: "rpc/admin_add_message_note",
+        method: "POST",
+        body: { p_message_id: checkedId.value, p_note: checkedNote.value },
+        ctx,
+      },
+      AbortSignal.timeout(10000),
+    );
     if (!result.ok) {
       if (
         isRecord(result.data) &&
@@ -2569,7 +2896,11 @@ export class SupabaseAdminStore implements AdminStore {
           );
     }
     const message = parseAdminMessage(row);
-    if (!message)
+    if (
+      !message ||
+      message.id !== checkedId.value ||
+      message.internalNotes.at(-1) !== checkedNote.value
+    )
       return failAfterMutation("upstream_error", "The saved message could not be verified.");
     return ok(this.mode, message);
   }
@@ -3050,12 +3381,23 @@ export class SupabaseAdminStore implements AdminStore {
     return this.manageTerm("restore", id, {}, ctx);
   }
 
-  async getAdminSettings(): Promise<AdminSettingsValue> {
-    const result = await this.request({
-      path: "admin_settings?council_id=eq.fte-ssc&select=*&limit=1",
-      method: "GET",
-    });
+  async getAdminSettings(options?: {
+    requireCorrectionsFlag?: boolean;
+  }): Promise<AdminSettingsValue> {
+    const result = await this.request(
+      {
+        path: "admin_settings?council_id=eq.fte-ssc&select=*&limit=1",
+        method: "GET",
+      },
+      options?.requireCorrectionsFlag ? AbortSignal.timeout(5000) : undefined,
+    );
     const row = oneRow(result.data);
+    if (
+      options?.requireCorrectionsFlag &&
+      (!result.ok || typeof row?.allow_corrections !== "boolean")
+    ) {
+      throw new Error("Correction settings are unavailable.");
+    }
     if (!result.ok || !row) return { allowCorrections: false };
     return { allowCorrections: row.allow_corrections === true };
   }
@@ -3114,7 +3456,6 @@ export class SupabaseAdminStore implements AdminStore {
   ) {
     // M3: the version is REQUIRED. A missing version fails invalid_input so
     // a writer can never silently bypass the conflict check.
-    if (!versionProvided(ctx)) return missingVersion();
     return this.correctEntityInner(kind, id, patch, ctx);
   }
 
@@ -3497,7 +3838,6 @@ export class SupabaseAdminStore implements AdminStore {
 
   async deleteEntity(kind: DeletableKind, id: string, ctx: MutationCtx) {
     // M3: the version is REQUIRED, same as corrections.
-    if (!versionProvided(ctx)) return missingVersion();
     return this.deleteEntityInner(kind, id, ctx);
   }
 

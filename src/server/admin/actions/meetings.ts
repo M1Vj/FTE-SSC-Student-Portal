@@ -8,6 +8,8 @@ import { getAdminStore } from "@/server/admin/get-store";
 import { guardMutation } from "@/server/admin/guard";
 import { fail, failAfterMutation, ok, type AdminResult } from "@/server/admin/result";
 import { meetingStatus, type MutationCtx } from "@/server/admin/store";
+import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   normalizeExpectedUpdatedAt,
   parseAttendanceStatus,
@@ -52,16 +54,44 @@ export async function createMeetingAction(
   _previous: AdminResult<AdminMeeting> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminMeeting>> {
-  const fields = parseFormData(formData, ["title", "date", "timeLabel", "location", "meetingType"]);
+  const fields = parseFormData(formData, [
+    "title",
+    "date",
+    "timeLabel",
+    "location",
+    "meetingType",
+    "expectedTermId",
+    "creationKey",
+  ]);
   if (!fields.ok) return fail("invalid_input", "Meeting input is invalid.", fields.fieldErrors);
+  const { expectedTermId, creationKey: key = randomUUID(), ...meeting } = fields.value;
+  const term = expectedTermId ? parseId(expectedTermId, 128) : null;
+  if (
+    (expectedTermId !== undefined &&
+      expectedTermId !== "" &&
+      (!term?.ok || term.value !== expectedTermId)) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
+  )
+    return fail(
+      "invalid_input",
+      "Reload Meetings and review the academic term before creating a meeting.",
+    );
   const checked = parseCreateMeeting(
-    fields.value,
-    typeof fields.value.meetingType === "string" ? [fields.value.meetingType] : [],
+    meeting,
+    typeof meeting.meetingType === "string" ? [meeting.meetingType] : [],
   );
   if (!checked.ok) return fail("invalid_input", "Meeting input is invalid.", checked.fieldErrors);
   const guarded = await guardMutation("admin-meetings");
   if (!guarded.ok) return guarded;
-  const result = await getAdminStore().createMeeting(checked.value, guarded.data);
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([guarded.data.actor, term?.ok ? term.value : "", checked.value]))
+    .digest("hex");
+  const result = await getAdminStore().createMeeting(checked.value, {
+    ...guarded.data,
+    ...(term?.ok ? { expectedTermId: term.value } : {}),
+    creationKey: key,
+    requestId: `meeting:${key}:${fingerprint}`,
+  });
   if (result.ok || result.error.mutationApplied) revalidateMeetings();
   return result;
 }

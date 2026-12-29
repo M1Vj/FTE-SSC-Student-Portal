@@ -85,6 +85,8 @@ export function MessagesView({
   messages,
   allowCorrections = false,
   allowEmailReplies = false,
+  correctionsUnavailable = false,
+  repliesUnavailable = false,
   isSuperAdmin = false,
   senderEmails = {},
   // DAL4 stamps message DTOs with updatedAt; the page maps those stamps here
@@ -96,6 +98,8 @@ export function MessagesView({
   messages: readonly AdminMessage[];
   allowCorrections?: boolean;
   allowEmailReplies?: boolean;
+  correctionsUnavailable?: boolean;
+  repliesUnavailable?: boolean;
   isSuperAdmin?: boolean;
   senderEmails?: Readonly<Record<string, string | null>>;
   versions?: Readonly<Record<string, string>>;
@@ -502,6 +506,8 @@ export function MessagesView({
         onChanged={refreshMessages}
         allowCorrections={allowCorrections}
         allowEmailReplies={allowEmailReplies}
+        correctionsUnavailable={correctionsUnavailable}
+        repliesUnavailable={repliesUnavailable}
         isSuperAdmin={isSuperAdmin}
         senderEmail={selected ? (senderEmails[selected.id] ?? null) : null}
         canCorrectStatus={

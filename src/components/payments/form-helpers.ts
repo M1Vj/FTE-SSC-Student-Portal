@@ -1,11 +1,19 @@
 "use client";
 
-import { parsePaymentReference, type Payable } from "@/domain/payments";
+import {
+  CLIENT_KEY,
+  PAYMENT_LABELS,
+  parsePaymentReference,
+  type Payable,
+  type PaymentMethod,
+} from "@/domain/payments";
 
 export const PAYMENT_CONNECTION_ERROR =
   "We couldn't reach the server. Check your connection and try again.";
 export const PAYMENT_UPLOAD_TIMEOUT =
   "Upload is taking too long. Check your connection and try again; your details are kept.";
+export const PAYMENT_RETRY_GUIDANCE =
+  "Don't pay again. Check for your original PAY code first. If you retry, use the same payment details and proof.";
 
 export type PaymentCartItem = {
   variantId: string;
@@ -16,19 +24,48 @@ export type PaymentCartItem = {
 
 export type PaymentDraft = {
   v: 1;
+  payableId: string;
+  payableVersion?: number;
   clientKey?: string;
+  receiverStale?: boolean;
   options?: string[];
   quantity?: number;
   cart?: PaymentCartItem[];
   contribution?: string;
   paymentPlan?: "full" | "half";
   methodId?: string;
+  receiverKey?: string;
+  orderKey?: string;
   fields: Record<string, string>;
-  paid?: string;
-  paidKey?: string;
+  totalCents?: number;
+  fullTotalCents?: number;
 };
 
 export const MAX_CART_LINES = 20;
+
+// A method ID alone cannot identify the account shown before an app switch.
+export function receiverKey(method?: PaymentMethod) {
+  if (!method) return "";
+  return JSON.stringify([
+    method.id,
+    method.kind,
+    method.label,
+    method.accountName,
+    method.accountNumber,
+    method.qrUrl,
+    method.instructions,
+  ]);
+}
+
+export function restoredMethodId(payable: Payable, draft: PaymentDraft): string {
+  if (draft.payableId !== payable.id || draft.payableVersion !== payable.version) return "";
+  const method = payable.methods.find((m) => m.kind !== "cash" && m.id === draft.methodId);
+  return method && receiverKey(method) === draft.receiverKey ? method.id : "";
+}
+
+export function orderLimit(payable: Payable) {
+  return Math.min(payable.maxQuantity, payable.perPayerLimit);
+}
 
 export function cartItemLabel(options: string[]): string {
   return options.join(" · ");
@@ -62,7 +99,7 @@ export function maxAddableForVariant(
   if (!variant) return 0;
   const remaining = stock?.[variant.id] ?? variant.stock;
   const currentInCart = cart.find((item) => item.variantId === variantId)?.quantity ?? 0;
-  const remainingOrderCapacity = Math.max(0, payable.maxQuantity - cartTotalQuantity(cart));
+  const remainingOrderCapacity = Math.max(0, orderLimit(payable) - cartTotalQuantity(cart));
   const remainingVariantCapacity =
     remaining === null ? remainingOrderCapacity : Math.max(0, remaining - currentInCart);
   return Math.min(remainingOrderCapacity, remainingVariantCapacity);
@@ -97,11 +134,11 @@ export function addCartItem(
     const remaining = stock?.[variant.id] ?? variant.stock;
     const currentInCart = existingIndex === -1 ? 0 : cart[existingIndex]!.quantity;
     const totalCartQty = cartTotalQuantity(cart);
-    if (totalCartQty >= payable.maxQuantity) {
+    if (totalCartQty >= orderLimit(payable)) {
       return {
         ok: false,
         cart,
-        reason: `Max ${payable.maxQuantity} items per order reached.`,
+        reason: `Max ${orderLimit(payable)} items per order reached.`,
       };
     }
     if (remaining !== null && remaining - currentInCart <= 0) {
@@ -116,9 +153,9 @@ export function addCartItem(
       ok: false,
       cart,
       reason:
-        remaining !== null && remaining - currentInCart < payable.maxQuantity - totalCartQty
+        remaining !== null && remaining - currentInCart < orderLimit(payable) - totalCartQty
           ? `Only ${maxAddable} more left for this option.`
-          : `You can add up to ${maxAddable} more (max ${payable.maxQuantity} items per order).`,
+          : `You can add up to ${maxAddable} more (max ${orderLimit(payable)} items per order).`,
     };
   }
   const label = cartItemLabel(variant.options);
@@ -214,8 +251,8 @@ export function validateCart(
     }
     totalQty += item.quantity;
   }
-  if (totalQty > payable.maxQuantity) {
-    return `You can order up to ${payable.maxQuantity} items at a time. Remove or reduce items before paying.`;
+  if (totalQty > orderLimit(payable)) {
+    return `You can order up to ${orderLimit(payable)} items at a time. Remove or reduce items before paying.`;
   }
   return "";
 }
@@ -256,30 +293,148 @@ export function draftKey(slug: string) {
   return `fte-pay-draft:${slug}`;
 }
 
-export function readDraft(slug: string): PaymentDraft | null {
+function readSlot(key: string): PaymentDraft | null {
+  // Let storage access errors reach the caller. A failed read is not an empty slot.
+  const raw = sessionStorage.getItem(key);
+  if (!raw) return null;
   try {
-    const raw = sessionStorage.getItem(draftKey(slug));
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as PaymentDraft;
-    return parsed && parsed.v === 1 && typeof parsed.fields === "object" ? parsed : null;
+    if (
+      parsed?.v !== 1 ||
+      typeof parsed.payableId !== "string" ||
+      !parsed.payableId.trim() ||
+      !parsed.fields ||
+      typeof parsed.fields !== "object" ||
+      Array.isArray(parsed.fields) ||
+      Object.values(parsed.fields).some((value) => typeof value !== "string") ||
+      (parsed.options != null &&
+        (!Array.isArray(parsed.options) ||
+          parsed.options.some((value) => typeof value !== "string"))) ||
+      (parsed.quantity != null && typeof parsed.quantity !== "number") ||
+      (parsed.contribution != null && typeof parsed.contribution !== "string") ||
+      (parsed.clientKey != null &&
+        (typeof parsed.clientKey !== "string" || !CLIENT_KEY.test(parsed.clientKey)))
+    )
+      return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
-export function writeDraft(slug: string, draft: PaymentDraft) {
+// Keep the usual slug key for existing tabs. A reassigned slug must not evict
+// the previous collection's pending lookup or expose its student details.
+function draftSlot(slug: string, payableId: string) {
+  const key = draftKey(slug);
+  // The route slug is the stable public draft namespace. Keep one slot so
+  // explicit Start over and existing callers can clear it deterministically.
+  void payableId;
+  return key;
+}
+
+// If storage becomes read-only after upload, keep a rejected lookup in this
+// document only. Never restore it without a matching record in the tab.
+const deferredWithdrawals = new Map<string, PaymentDraft>();
+
+export function readDraft(slug: string, payableId?: string): PaymentDraft | null {
   try {
-    sessionStorage.setItem(draftKey(slug), JSON.stringify(draft));
+    const key = payableId ? draftSlot(slug, payableId) : draftKey(slug);
+    const draft = readSlot(key);
+    if (payableId && draft?.payableId !== payableId) return null;
+    const rejected = deferredWithdrawals.get(key);
+    if (rejected && sameAttempt(draft, rejected)) {
+      writeSlot(key, rejected);
+      return rejected;
+    }
+    deferredWithdrawals.delete(key);
+    return draft;
   } catch {
-    /* Private mode or full storage: the form still works without a draft. */
+    return null;
   }
 }
 
-export function clearDraft(slug: string) {
+export function sameAttempt(current: PaymentDraft | null, expected: PaymentDraft) {
+  return (
+    !!expected.clientKey &&
+    current?.payableId === expected.payableId &&
+    current.clientKey === expected.clientKey &&
+    current.fields["identity-studentId"] === expected.fields["identity-studentId"] &&
+    current.fields.transactionReference === expected.fields.transactionReference
+  );
+}
+
+function ownsDraft(current: PaymentDraft | null, expected: PaymentDraft | null) {
+  // Before submission there is no unique key. Only replace the exact version
+  // this form last read or saved, even if another editor uses the same slug.
+  return expected?.clientKey
+    ? sameAttempt(current, expected)
+    : JSON.stringify(current) === JSON.stringify(expected);
+}
+
+// Without a receiver or order this can only perform the details-only lookup.
+// Retain the amount checks, but omit names, extra answers and account details.
+function lookupDraft(draft: PaymentDraft): PaymentDraft {
+  const { payableId, payableVersion, clientKey, totalCents, fullTotalCents, paymentPlan, fields } =
+    draft;
+  return {
+    v: 1,
+    payableId,
+    payableVersion,
+    clientKey,
+    totalCents,
+    fullTotalCents,
+    paymentPlan,
+    // A later 409 can replace false with true even at the storage limit.
+    receiverStale: draft.receiverStale ?? false,
+    fields: {
+      "identity-studentId": fields["identity-studentId"],
+      transactionReference: fields.transactionReference,
+    },
+  };
+}
+
+function writeSlot(key: string, draft: PaymentDraft) {
   try {
-    sessionStorage.removeItem(draftKey(slug));
+    sessionStorage.setItem(key, JSON.stringify(draft));
+    deferredWithdrawals.delete(key);
+    return true;
   } catch {
-    /* ignore */
+    if (draft.receiverStale) deferredWithdrawals.set(key, draft);
+    return false;
+  }
+}
+
+export function writeDraft(slug: string, draft: PaymentDraft, expected?: PaymentDraft | null) {
+  try {
+    const key = draftSlot(slug, draft.payableId);
+    const current = readSlot(key);
+    if (expected === undefined) {
+      if (current && (current.clientKey || current.payableId !== draft.payableId)) return false;
+    } else if (!ownsDraft(current, expected)) return false;
+
+    // Quota can run out between typing and submission. A rejected receiver
+    // only needs a lookup on return, even if the full draft would still fit.
+    if (!draft.receiverStale && writeSlot(key, draft)) return true;
+    if (draft.clientKey && writeSlot(key, lookupDraft(draft))) return true;
+
+    // Neither a pre-upload snapshot nor a definitively rejected key should
+    // outlive a failed transition to the other state. Recheck ownership.
+    if (expected && !!expected.clientKey !== !!draft.clientKey) clearDraft(slug, expected);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function clearDraft(slug: string, expected: PaymentDraft) {
+  try {
+    const key = draftSlot(slug, expected.payableId);
+    if (ownsDraft(readSlot(key), expected)) {
+      sessionStorage.removeItem(key);
+      deferredWithdrawals.delete(key);
+    }
+  } catch {
+    /* Storage may be unavailable even after a successful upload. */
   }
 }
 
@@ -339,6 +494,7 @@ export function postWithProgress(
         payload: (request.response as Record<string, unknown> | null) ?? {},
       });
     request.onerror = () => reject(new UploadNetworkError("network"));
+    request.onabort = () => reject(new UploadNetworkError("abort"));
     request.ontimeout = () => reject(new UploadNetworkError("timeout"));
     request.send(body);
   });
@@ -359,7 +515,7 @@ export function isPublicConfirmation(value: unknown): value is {
   payableTitle: string;
   paymentStatus: string;
   totalCents: number;
-  verifyWithinDays: number | null;
+  verifyWithinDays?: number | null;
   [key: string]: unknown;
 } {
   if (!value || typeof value !== "object") return false;
@@ -368,8 +524,20 @@ export function isPublicConfirmation(value: unknown): value is {
     typeof v.reference === "string" &&
     parsePaymentReference(v.reference) === v.reference &&
     typeof v.payableTitle === "string" &&
+    v.payableTitle.trim().length > 0 &&
     typeof v.paymentStatus === "string" &&
+    Object.values(PAYMENT_LABELS).includes(v.paymentStatus) &&
     typeof v.totalCents === "number" &&
-    Number.isFinite(v.totalCents)
+    Number.isSafeInteger(v.totalCents) &&
+    v.totalCents > 0 &&
+    (v.paymentPlan == null || v.paymentPlan === "half" || v.paymentPlan === "full") &&
+    (v.fulfilmentStatus == null || typeof v.fulfilmentStatus === "string") &&
+    (v.createdAt == null || typeof v.createdAt === "string") &&
+    (v.name == null || typeof v.name === "string") &&
+    (v.studentId == null || typeof v.studentId === "string") &&
+    (v.councilContact == null || typeof v.councilContact === "string") &&
+    (v.verifyWithinDays == null || Number.isSafeInteger(v.verifyWithinDays)) &&
+    (v.receiptEmail == null || typeof v.receiptEmail === "string") &&
+    (v.fullTotalCents == null || Number.isSafeInteger(v.fullTotalCents))
   );
 }

@@ -64,6 +64,7 @@ export function merge(changes: Row[], updates: Row[]) {
               sameStudent: false,
               reason: "",
               duplicateSource: prior.studentId === row.studentId && row.duplicateSource,
+              ambiguousReference: prior.studentId === row.studentId && row.ambiguousReference,
             }
           : row,
       );
@@ -122,18 +123,20 @@ export function reconcile(
   replaceUnsaved = true,
 ) {
   const matches = new Map<string, Row[]>();
-  // An older ID saved as bare digits is the same student as its tidied form.
-  const tidied = new Map<string, string>();
+  // Multiple saved spellings can share a school ID. Only an exact key can break that tie.
+  const tidied = new Map<string, string | null>();
   for (const row of directory) {
     const key = idKey(row.studentId);
     if (!key) continue;
     matches.set(key, [...(matches.get(key) ?? []), row]);
     const tidy = readStudentId(key);
-    if (tidy && !tidied.has(tidy)) tidied.set(tidy, key);
+    if (tidy) tidied.set(tidy, tidied.has(tidy) && tidied.get(tidy) !== key ? null : key);
   }
   const match = (text = "") => {
-    const key = idKey(settleId(text, matches));
-    return matches.has(key) ? key : (tidied.get(key) ?? key);
+    const key = idKey(text);
+    if (matches.has(key)) return key;
+    const tidy = readStudentId(text);
+    return tidy ? (tidied.get(tidy) ?? tidy) : key;
   };
   const counts = new Map<string, number>();
   for (const item of wholeList) {
@@ -159,7 +162,10 @@ export function reconcile(
   for (const item of incoming) {
     const key = match(item.studentId);
     const candidates = matches.get(key);
-    const duplicate = (counts.get(key) ?? 0) > 1 || (candidates?.length ?? 0) > 1;
+    const ambiguous =
+      (candidates?.length ?? 0) > 1 ||
+      (!matches.has(idKey(item.studentId)) && tidied.get(key) === null);
+    const duplicate = (counts.get(key) ?? 0) > 1 || ambiguous;
     const target = duplicate ? undefined : candidates?.[0];
     const next = target
       ? { ...target }
@@ -176,6 +182,7 @@ export function reconcile(
     }
     if (conflict) conflicts++;
     if (duplicate) {
+      next.ambiguousReference = ambiguous;
       // In-batch duplicates resolve as soon as one is corrected or excluded.
       // A duplicate in a later batch is invisible to the normal draft check.
       next.duplicateSource = (counts.get(key) ?? 0) > (batchCounts.get(key) ?? 0);
@@ -198,7 +205,12 @@ export function reconcile(
     }
     if (target) updated++;
     else if (!duplicate) added++;
-    const update = { ...next, evidence: item.evidence || next.evidence };
+    const update = {
+      ...next,
+      evidence: replaceUnsaved
+        ? item.evidence || next.evidence
+        : next.evidence || item.evidence || "",
+    };
     updates.push(update);
     outcomes.push({ row: update, state: target ? "Edited" : "Added" });
   }
@@ -241,13 +253,10 @@ export function matchBlock(
   block: ReturnType<typeof parseBlock>,
   extended: boolean,
 ) {
-  return reconcile(
-    directory,
-    block.data.map((cells) =>
-      Object.fromEntries(block.columns.map((field, index) => [field, cells[index] ?? ""])),
-    ),
-    extended,
+  const incoming = block.data.map((cells) =>
+    Object.fromEntries(block.columns.map((field, index) => [field, cells[index] ?? ""])),
   );
+  return reconcile(directory, incoming, extended, incoming, false);
 }
 
 export type StableSelection = { ids: string[]; anchor: number; end: number; reverse: boolean };
@@ -297,6 +306,9 @@ export function transform(
       skipped: 0,
       notice:
         result.summary +
+        (result.conflicts
+          ? " Kept your unsaved details. Use Import list to compare and replace them."
+          : "") +
         (result.unavailable.length
           ? " Cannot be changed yet: " + result.unavailable.join(", ")
           : ""),

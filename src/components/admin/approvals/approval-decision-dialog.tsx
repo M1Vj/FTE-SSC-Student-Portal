@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import type { DeletionApproval, DeletionApprovalTarget } from "@/domain/deletion-approvals";
 import { Button, Dialog, TextField } from "../ui";
-import { ApprovalTargetIdentity, type ApprovalDecision } from "./approval-card";
+import { ApprovalTargetIdentity, ApprovalTermNotice, type ApprovalDecision } from "./approval-card";
 import styles from "./approvals.module.css";
 
 function deletionDescription(kind: DeletionApprovalTarget["kind"]) {
@@ -13,6 +13,8 @@ function deletionDescription(kind: DeletionApprovalTarget["kind"]) {
       return `This removes the uploaded file and its entry in the portal. ${trash}`;
     case "meeting":
       return `This removes the meeting, recorded officer attendance, and attached documents. ${trash}`;
+    case "officer":
+      return `This removes the officer profile, recorded meeting attendance and any unshared portrait. The login stays active. For council turnover, decline and mark the officer as former to keep their history. ${trash}`;
     case "project":
       return `This removes the project and its unshared uploaded files. Linked expenses stay in the ledger. ${trash}`;
     default:
@@ -29,6 +31,7 @@ export function ApprovalDecisionDialog({
   decision,
   open,
   pending,
+  error,
   onClose,
   onConfirm,
   returnFocus,
@@ -37,6 +40,7 @@ export function ApprovalDecisionDialog({
   decision: ApprovalDecision;
   open: boolean;
   pending: boolean;
+  error?: string | null;
   onClose: () => void;
   onConfirm: (confirmation: string, note?: string) => void;
   returnFocus: () => HTMLElement | null;
@@ -97,6 +101,7 @@ export function ApprovalDecisionDialog({
           </div>
         </dl>
         <ApprovalTargetIdentity request={request} />
+        <ApprovalTermNotice request={request} />
         {approving ? (
           <TextField
             label="Type the exact title to confirm"
@@ -112,7 +117,7 @@ export function ApprovalDecisionDialog({
         ) : (
           <TextField
             label="Decline note"
-            hint="Explain why you declined this request."
+            hint="Explain your decision in one line, up to 500 characters."
             maxLength={500}
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -120,6 +125,11 @@ export function ApprovalDecisionDialog({
             required
           />
         )}
+        {error ? (
+          <p className={styles.feedback} data-tone="error" role="alert">
+            {error}
+          </p>
+        ) : null}
       </form>
     </Dialog>
   );

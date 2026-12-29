@@ -19,6 +19,7 @@ const account: OfficerAccountPublic = {
   active: true,
   state: "invited",
   inviteExpiresAt: "2026-11-19T00:00:00Z",
+  version: 3,
   sessionEpoch: 1,
   setupPending: true,
   lastSignInAt: null,
@@ -151,6 +152,8 @@ describe.skipIf(!jsdomModule)("mounted account setup", () => {
     await submit(container.querySelector("form")!);
     expect(actions.invite).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem("fte-account-write-unconfirmed")).toBe("1");
+    expect(container.textContent).toContain("creating another invitation won’t replace its link");
+    expect(container.textContent).not.toContain("Repeating it rotates");
     await act(async () => root!.unmount());
     root = createRoot(container);
     await act(async () =>

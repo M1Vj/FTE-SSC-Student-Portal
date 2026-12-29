@@ -878,9 +878,6 @@
     gap: var(--ds-space-2);
     flex-wrap: nowrap;
   }
-  .admin-shell .admin-topbar-location {
-    display: none;
-  }
   .admin-shell .admin-topbar-actions {
     gap: var(--ds-space-2);
   }

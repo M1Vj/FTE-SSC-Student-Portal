@@ -1,4 +1,5 @@
 import { DOCUMENT_ID } from "@/domain/document-uploads";
+import { documentDownloadFailure, DocumentError } from "@/server/admin/document-storage";
 import { publicUploadedDocuments, signUploadedDocument } from "@/server/admin/document-uploads";
 
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -12,15 +13,18 @@ export async function GET(
     (section !== "projects" && section !== "finances" && section !== "meetings") ||
     !DOCUMENT_ID.test(id)
   )
-    return new Response(null, { status: 404, headers });
+    return documentDownloadFailure(404);
   try {
-    const [document] = await publicUploadedDocuments(section, { id });
-    if (!document) return new Response(null, { status: 404, headers });
+    const readEligible = async () => (await publicUploadedDocuments(section, { id }))[0];
+    const document = await readEligible();
+    if (!document) return documentDownloadFailure(404);
     return new Response(null, {
       status: 307,
-      headers: { ...headers, Location: await signUploadedDocument(document) },
+      headers: { ...headers, Location: await signUploadedDocument(document, readEligible) },
     });
-  } catch {
-    return new Response(null, { status: 503, headers });
+  } catch (error) {
+    if (error instanceof DocumentError && error.code === "not_found")
+      return documentDownloadFailure(404);
+    return documentDownloadFailure(503);
   }
 }

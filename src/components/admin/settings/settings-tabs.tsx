@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Tabs } from "@/components/admin/ui";
+import { content, settingsHelpId } from "../help/content/settings";
 import {
   availableSettingsTabs,
   isSiteSettingsTab,
@@ -16,6 +17,7 @@ export function SettingsTabs({
   onChange,
   capabilities,
   dirty,
+  panelDirty,
   panels,
   action,
   disabled,
@@ -25,6 +27,7 @@ export function SettingsTabs({
   onChange: (id: SettingsTab) => void;
   capabilities: SettingsCapabilities;
   dirty: Record<SiteSettingsTab, boolean>;
+  panelDirty?: boolean;
   panels: Record<SettingsTab, ReactNode>;
   action: ReactNode;
   disabled: boolean;
@@ -32,17 +35,21 @@ export function SettingsTabs({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const items = availableSettingsTabs(capabilities);
+  const helpId = settingsHelpId(activeTab);
+  const help = content[helpId];
   // The shared kit accepts text labels; augment its buttons without changing
   // the kit API or replacing its keyboard and mounted-panel behavior.
   useLayoutEffect(() => {
     ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach((button, index) => {
       const item = items[index];
       if (!item) return;
-      const unsaved = isSiteSettingsTab(item.id) && dirty[item.id];
+      const unsaved = isSiteSettingsTab(item.id)
+        ? dirty[item.id]
+        : item.id === activeTab && !!panelDirty;
       button.setAttribute("aria-label", `${item.label}${unsaved ? ", unsaved changes" : ""}`);
       button.dataset.unsaved = String(unsaved);
     });
-  }, [items, dirty]);
+  }, [items, dirty, panelDirty, activeTab]);
 
   useLayoutEffect(() => {
     const button = ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
@@ -76,7 +83,19 @@ export function SettingsTabs({
           ...item,
           label: item.short,
           ariaLabel: item.label,
-          content: <div className="admin-settings-content">{panels[item.id]}</div>,
+          content: (
+            <div className="admin-settings-content">
+              {item.id === activeTab && help ? (
+                <details data-tour="settings-help" data-help-id={helpId}>
+                  <summary className="admin-settings-section-link">About {help.title}</summary>
+                  <p className="admin-settings-hint">
+                    {help.what} {help.publicSees}
+                  </p>
+                </details>
+              ) : null}
+              {panels[item.id]}
+            </div>
+          ),
         }))}
       />
     </div>

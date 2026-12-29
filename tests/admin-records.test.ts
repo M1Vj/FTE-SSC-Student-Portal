@@ -452,7 +452,7 @@ describe("record URL state", () => {
       }),
     ).toBe("/admin/records?q=minutes&type=Minutes&status=Draft&sort=oldest&page=2&id=REC+2026");
     expect(buildRecordsHref({ types: ["Minutes", "Report"] })).toBe(
-      "/admin/records?type=Minutes%2CReport",
+      "/admin/records?type=Minutes%2CReport&typeEncoding=list",
     );
   });
 

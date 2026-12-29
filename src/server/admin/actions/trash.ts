@@ -7,7 +7,13 @@ import { getDataMode } from "@/server/admin/data-mode";
 import { guardMutation } from "@/server/admin/guard";
 import { requireSuperAdmin } from "@/server/admin/permissions";
 import { revalidateAfterTrashRestore, revalidateTrashList } from "@/server/admin/revalidate";
-import { fail, ok, type AdminResult } from "@/server/admin/result";
+import {
+  fail,
+  failAfterMutation,
+  ok,
+  type AdminError,
+  type AdminResult,
+} from "@/server/admin/result";
 import {
   emptySandboxTrash,
   listSandboxTrash,
@@ -160,18 +166,35 @@ export async function emptyTrashAction(
   if (!guard.ok) return guard;
   if (getDataMode() !== guard.mode) return fail("upstream_error", "Trash is unavailable.");
   try {
-    if (guard.mode === "sandbox") return emptySandboxTrash(confirmationId, guard.data.actor);
+    if (guard.mode === "sandbox") {
+      const result = emptySandboxTrash(confirmationId, guard.data.actor);
+      return result.ok ? result : emptyFailure(result.error);
+    }
     const result = await emptyLiveTrash(confirmationId, guard.data.actor);
     if (result.incomplete)
-      return fail(
+      return failAfterMutation(
         "upstream_error",
-        "Some files could not be removed. Try again to finish emptying Trash.",
+        "The batch was deleted, but some files still need cleanup. Retry this batch.",
       );
     return ok("live", { purgedIds: result.purgedIds, keptPaths: result.keptPaths });
   } catch (error) {
-    if (error instanceof TrashRpcError) return fail(error.code, error.message);
-    return fail("upstream_error", "Trash could not be cleared. Reload and try again.");
+    return emptyFailure(error instanceof TrashRpcError ? error : null);
   } finally {
     revalidateTrashList();
   }
+}
+
+function emptyFailure(error: AdminError | null) {
+  // The RPC also uses PT409 for active storage leases on a committed receipt.
+  // Only these transient conflicts can resume without a new review.
+  if (
+    error?.code === "conflict" &&
+    /^(Files are|A shared file is) still being processed\./.test(error.message)
+  )
+    return fail("upstream_error", error.message);
+  if (error && error.code !== "upstream_error") return fail(error.code, error.message);
+  return fail(
+    "upstream_error",
+    "The result could not be confirmed. Retry this batch to check it and finish cleanup.",
+  );
 }

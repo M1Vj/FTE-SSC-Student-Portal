@@ -34,6 +34,10 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
   pnpm build
 ```
 
+Use `pnpm test:ci` for a complete result. It loads the pinned SQL and JSDOM tools and
+fails on skipped tests. A quick `pnpm test` run can skip mounted checks such as
+semester navigation, interrupted saves and keyboard recovery. Report it as a partial run.
+
 For browser regressions, run `pnpm test:e2e` (requires local Google Chrome when `CI` is unset, or managed Chromium via `pnpm exec playwright install chromium` with `CI=1`).
 
 ## Pull request guidelines

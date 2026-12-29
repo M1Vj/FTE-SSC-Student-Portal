@@ -4,7 +4,7 @@ import { requireAdminSection } from "@/server/admin/permissions";
 import { adminReader } from "@/server/admin/reader";
 import { getAdminStore } from "@/server/admin/get-store";
 import { EventEditorClient } from "@/components/admin/events/event-editor-client";
-import { EventsLoadError } from "@/components/admin/events/events-load-error";
+import { EventsLoadError, NoEventTerms } from "@/components/admin/events/events-load-error";
 
 export default async function NewEventPage() {
   const access = await requireAdminSection("events");
@@ -15,12 +15,20 @@ export default async function NewEventPage() {
     getAdminStore().getAdminSettings(),
   ]).catch(() => null);
   if (!loaded) return <EventsLoadError />;
+  const [terms, current, settings] = loaded;
+  if (terms.length === 0) return <NoEventTerms />;
+  // The store lists oldest first. A failed current-term read must not silently
+  // attach a new event to an arbitrary term that cannot be changed later.
+  const selected =
+    terms.find((term) => term.id === current?.id) ??
+    terms.find((term) => term.isCurrent && term.isPublished) ??
+    (terms.length === 1 && terms[0]?.publicationStatus !== "archived" ? terms[0] : undefined);
   return (
     <EventEditorClient
       event={null}
-      terms={loaded[0]}
-      currentTermId={loaded[1]?.id ?? loaded[0][0]?.id ?? ""}
-      allowCorrections={loaded[2].allowCorrections}
+      terms={terms}
+      currentTermId={selected?.id ?? ""}
+      allowCorrections={settings.allowCorrections}
     />
   );
 }

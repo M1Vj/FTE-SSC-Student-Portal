@@ -86,6 +86,12 @@ function textOf(node: unknown): string {
   return "";
 }
 
+// The public form keys its stateful child by collection to isolate drafts on navigation.
+function paymentTree(payable: Payable) {
+  const entry = PaymentForm({ payable });
+  return entry.type(entry.props);
+}
+
 const baseContribution = (): Payable => paymentFixtures()[1];
 const baseShirt = (): Payable => paymentFixtures()[0];
 const submissionInput = (overrides: Record<string, unknown> = {}) => ({
@@ -249,7 +255,7 @@ describe("Q16 PaymentForm alignment, no manual amount input, and half/full selec
   it("renders read-only contribution & amount-to-pay for online students with zero manual amount inputs", () => {
     const p = { ...baseContribution(), allowHalfPayment: false };
     h.index = 0;
-    const tree = PaymentForm({ payable: p });
+    const tree = paymentTree(p);
 
     const editablePaidInputs = collect(
       tree,
@@ -295,7 +301,7 @@ describe("Q16 PaymentForm alignment, no manual amount input, and half/full selec
     const p = { ...baseShirt(), allowHalfPayment: true };
     const renderForm = () => {
       h.index = 0;
-      return PaymentForm({ payable: p });
+      return paymentTree(p);
     };
 
     const initial = renderForm();
@@ -344,7 +350,7 @@ describe("Q16 PaymentForm alignment, no manual amount input, and half/full selec
     const singleContribution = baseContribution();
     expect(singleContribution.maxQuantity).toBe(1);
     h.index = 0;
-    const singleTree = PaymentForm({ payable: singleContribution });
+    const singleTree = paymentTree(singleContribution);
     expect(
       collect(singleTree, (el) => el.type === "input" && el.props.id === "pay-quantity"),
     ).toHaveLength(0);
@@ -352,7 +358,7 @@ describe("Q16 PaymentForm alignment, no manual amount input, and half/full selec
     const multiShirt = baseShirt();
     expect(multiShirt.maxQuantity).toBeGreaterThan(1);
     h.index = 0;
-    const multiTree = PaymentForm({ payable: multiShirt });
+    const multiTree = paymentTree(multiShirt);
     expect(
       collect(multiTree, (el) => el.type === "input" && el.props.id === "pay-quantity"),
     ).toHaveLength(1);

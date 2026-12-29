@@ -367,6 +367,10 @@ export function Grid({
           const text = event.clipboardData.getData("text/plain");
           if (editor && !/[\t\n\r]/.test(text)) return;
           event.preventDefault();
+          if (editor && editor.value !== editor.row[editor.field]) {
+            notify("Finish editing this cell with Enter before pasting a list.");
+            return;
+          }
           change("paste", text);
         }}
         onPointerUp={() => {

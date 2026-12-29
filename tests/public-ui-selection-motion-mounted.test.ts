@@ -126,6 +126,8 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
   const stage = () => container.querySelector<HTMLElement>("#eventStage")!;
   const title = () => container.querySelector("#eventTitle")!.textContent;
   const next = () => container.querySelector<HTMLButtonElement>('[aria-label="Next event"]')!;
+  const resume = () =>
+    container.querySelector<HTMLButtonElement>('button[aria-label^="Resume featured events"]')!;
   const rotating = (value: boolean) => expect(hero().dataset.rotating).toBe(String(value));
   async function renderHero(events = CURRENT_EVENTS) {
     await act(async () => root.render(createElement(EventHero, { events, termSlug: "term" })));
@@ -144,7 +146,7 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
     );
   }
 
-  it("pauses on the outer keyboard surface and resumes after focus leaves", async () => {
+  it("pauses on the outer keyboard surface and holds a manual choice until Resume", async () => {
     await renderHero();
     rotating(true);
     await focus(hero());
@@ -152,6 +154,10 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
     const initial = title();
     await tick(15_000);
     expect(title()).toBe(initial);
+    await focus(outside);
+    rotating(true);
+    await focus(hero());
+    rotating(false);
     await act(async () =>
       hero().dispatchEvent(
         new KeyboardEvent("keydown", {
@@ -163,8 +169,12 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
     expect(title()).not.toBe(initial);
     rotating(false);
     await focus(outside);
-    rotating(true);
+    rotating(false);
     const manual = title();
+    await tick();
+    expect(title()).toBe(manual);
+    await act(async () => resume().click());
+    rotating(true);
     await tick();
     expect(title()).not.toBe(manual);
   });
@@ -211,6 +221,9 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
     await tick();
     expect(title()).toBe(manual);
     expect(container.querySelector("[data-slideshow-toggle], .event-hero-toggle")).toBeNull();
+    await focus(resume());
+    await act(async () => resume().click());
+    rotating(false);
     await focus(outside);
     rotating(true);
   });
@@ -225,6 +238,8 @@ describe.skipIf(!jsdomModule)("mounted public selection and motion regressions",
     expect(title()).toBe(initial);
     await act(async () => next().click());
     expect(title()).not.toBe(initial);
+    await act(async () => resume().click());
+    rotating(false);
     reducedMotion = false;
     await act(async () => motionChange?.());
     rotating(true);

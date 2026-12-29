@@ -1,5 +1,7 @@
 # Clearance workspace integration
 
+> Historical integration note. For current route availability, access and recovery, use the [operator release](clearance-operator-release.md) and [desk guide](desk-guide.md#signing-and-printing).
+
 The dedicated route currently exposes only a super-admin setup state. It does not grant signing authority, show student data or mount demonstration records. The reusable ClearanceWorkspace component is ready for integration testing, not release acceptance.
 
 ## Officer flow

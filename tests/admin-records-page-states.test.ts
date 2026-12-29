@@ -6,14 +6,16 @@ import type { AdminAccess } from "@/server/admin/permissions";
 import type { LegacyDocumentEntry } from "@/domain/legacy-documents";
 
 const reader = vi.hoisted(() => ({
+  getCurrentTerm: vi.fn(),
   listRecords: vi.fn(),
   getAdminSettings: vi.fn(),
   listLegacyDocumentCatalog: vi.fn(),
 }));
 vi.mock("@/server/admin/permissions", () => ({ requireAdminSection: vi.fn() }));
 vi.mock("@/server/admin/reader", () => ({
-  adminReader: { for: () => reader, getAdminSettings: reader.getAdminSettings },
+  adminReader: { for: () => reader },
 }));
+vi.mock("@/server/admin/get-store", () => ({ getAdminStore: () => reader }));
 vi.mock("@/components/admin/records/records-helpers", () => ({ manilaToday: () => "2026-10-03" }));
 vi.mock("@/components/admin/records/records-explorer", () => ({
   RecordsExplorer: ({ reports }: { reports: ReactNode }) =>
@@ -48,6 +50,11 @@ beforeEach(() => {
     sections: ["records", "finances"],
   } as AdminAccess);
   reader.listRecords.mockResolvedValue([]);
+  reader.getCurrentTerm.mockResolvedValue({
+    id: "TERM-2026-2027-FIRST",
+    semester: "First Semester",
+    academicYear: "2026-2027",
+  });
   reader.getAdminSettings.mockResolvedValue({ allowCorrections: false });
   reader.listLegacyDocumentCatalog.mockResolvedValue({
     termId: "TERM-2026-2027-FIRST",
@@ -80,11 +87,23 @@ it.each([
     const { default: page } = await import("../app/(admin)/admin/records/page");
     const wrapper = page() as React.ReactElement<{ children: React.ReactElement }>;
     const loader = wrapper.props.children.type as () => Promise<React.ReactElement>;
-    const markup = renderToStaticMarkup(await loader());
+    const loaded = await loader();
+    const markup = renderToStaticMarkup(loaded);
     const href = 'href="/admin/finances#legacy-finance-documents"';
 
+    const termId = "TERM-2026-2027-FIRST";
+    expect(reader.getCurrentTerm).toHaveBeenCalledOnce();
+    expect(reader.listRecords).toHaveBeenCalledExactlyOnceWith(termId);
+    expect(loaded.props).toMatchObject({
+      term: { id: termId, label: "First Semester · AY 2026-2027" },
+    });
     expect(reader.listLegacyDocumentCatalog.mock.calls).toEqual(
-      allowed ? [["records"], ["finances"]] : [["records"]],
+      allowed
+        ? [
+            ["records", termId],
+            ["finances", termId],
+          ]
+        : [["records", termId]],
     );
     if (allowed && hasDocuments) {
       expect(markup).toContain(href);
@@ -92,6 +111,21 @@ it.each([
     } else {
       expect(markup).not.toContain(href);
     }
+  },
+);
+
+it.each([true, false, null])(
+  "keeps correction setting %s distinct on a usable register",
+  async (setting) => {
+    if (setting === null) reader.getAdminSettings.mockRejectedValueOnce(new Error("unavailable"));
+    else reader.getAdminSettings.mockResolvedValueOnce({ allowCorrections: setting });
+    const { default: page } = await import("../app/(admin)/admin/records/page");
+    const wrapper = page() as React.ReactElement<{ children: React.ReactElement }>;
+    const loader = wrapper.props.children.type as () => Promise<React.ReactElement>;
+    expect((await loader()).props).toMatchObject({ records: [], allowCorrections: setting });
+    expect(reader.getAdminSettings).toHaveBeenCalledExactlyOnceWith({
+      requireCorrectionsFlag: true,
+    });
   },
 );
 
@@ -108,4 +142,5 @@ it("mounts one records page wrapper when loading fails", async () => {
     process.env.REC_PAGE_PREIMAGE ?? "../app/(admin)/admin/records/page"
   );
   expect(await pageWrappers(page())).toBe(1);
+  expect(reader.getAdminSettings).not.toHaveBeenCalled();
 });

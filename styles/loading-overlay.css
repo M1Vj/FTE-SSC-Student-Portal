@@ -46,6 +46,7 @@ body[data-route-loader-open="true"] .public-loader--inline {
 .public-loader-mark {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: clamp(112px, 11vw, 152px);
   justify-items: center;
   isolation: isolate;
@@ -88,11 +89,52 @@ body[data-route-loader-open="true"] .public-loader--inline {
 
 .public-loader-caption {
   margin-top: 15px;
+  width: min(20rem, 90vw);
+  text-align: center;
+  overflow-wrap: anywhere;
   color: var(--ds-ink-muted);
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
   letter-spacing: var(--ds-type-label-tracking);
+}
+
+.public-loader-recovery {
+  width: min(24rem, 90vw);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: 1rem;
+  background: var(--ds-surface-base);
+  color: var(--ds-ink-strong);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.public-loader-recovery::backdrop {
+  background: var(--ds-surface-page);
+}
+
+.public-loader-recovery p {
+  margin: 0 0 1rem;
+}
+
+.public-loader-recovery button {
+  min-height: 44px;
+  margin: 4px;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.public-loader-recovery button:focus-visible {
+  outline: 2px solid var(--ds-focus-color);
+  outline-offset: 2px;
 }
 
 [data-theme="dark"] .public-loader {

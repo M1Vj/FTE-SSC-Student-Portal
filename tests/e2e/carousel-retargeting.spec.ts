@@ -143,7 +143,7 @@ test("Given a drag, the track follows 1:1, cancels safely, and suppresses the re
   page,
 }) => {
   await ready(page, 390);
-  const result = await page.locator("#projectRail").evaluate((rail) => {
+  const result = await page.locator("#projectRail").evaluate(async (rail) => {
     const track = rail.firstElementChild!;
     const x = () => new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
     const start = x();
@@ -160,13 +160,15 @@ test("Given a drag, the track follows 1:1, cancels safely, and suppresses the re
       );
     pointer("pointerdown", 280, 100);
     pointer("pointermove", 230, 100);
+    await new Promise(requestAnimationFrame);
     const first = x();
     pointer("pointermove", 180, 100);
+    await new Promise(requestAnimationFrame);
     const second = x();
     pointer("pointercancel", 180, 100);
     const releaseClickAllowed = rail
       .querySelector("article[data-active='true'] a")!
-      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
     return { start, first, second, releaseClickAllowed };
   });
   expect(result.first - result.start).toBeCloseTo(-50, 1);
@@ -247,15 +249,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             button.click();
           });
           requestAnimationFrame(() => {
-            const animation = track.getAnimations().find((a) => a.constructor === Animation)!;
+            const animation = track.getAnimations().find((a) => a.constructor === Animation);
             const cards = [...rail.querySelectorAll<HTMLElement>("article")].flatMap((card) =>
               card.getAnimations().filter((a) => a.constructor === Animation),
             );
             resolve({
               before,
               first: x(),
-              elapsed: animation.currentTime as number | null,
-              shared: cards.every((card) => card.startTime === animation.startTime),
+              elapsed: animation ? Number(animation.currentTime) : null,
+              shared: cards.every((card) => card.startTime === animation?.startTime),
               animatedCards: cards.length,
             });
           });
@@ -267,9 +269,14 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
     for (const result of results) {
       expect(result.first).toBeLessThan(result.before);
-      expect(result.elapsed).toBeGreaterThan(0);
-      expect(result.shared).toBe(true);
-      expect(result.animatedCards).toBeGreaterThan(0);
+      if (reducedMotion === "reduce") {
+        expect(result.elapsed).toBeNull();
+        expect(result.animatedCards).toBe(0);
+      } else {
+        expect(result.elapsed).toBeGreaterThan(0);
+        expect(result.shared).toBe(true);
+        expect(result.animatedCards).toBeGreaterThan(0);
+      }
     }
     await expect(page.locator("#projectRail")).toHaveAttribute("data-step", "2");
   });

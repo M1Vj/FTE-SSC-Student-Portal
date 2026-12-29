@@ -7,11 +7,13 @@ import { EditorSection } from "./section";
 
 export function VisibilitySection({
   draft,
+  published,
   errors,
   onChange,
   children,
 }: {
   draft: EditorDraft;
+  published: boolean;
   errors: Record<string, string>;
   onChange: (patch: Partial<EditorDraft>) => void;
   children?: ReactNode;
@@ -24,10 +26,15 @@ export function VisibilitySection({
       tourTarget="project-editor-visibility"
     >
       <div className="project-editor-switch-list">
+        {!published ? (
+          <p className="project-editor-empty">
+            This project is a draft. Saving these settings keeps it private.
+          </p>
+        ) : null}
         <SwitchField
           id="edit-details-public"
           label="Public page"
-          hint="When off, the card stays visible and can still expand, but visitors can’t open the separate project page."
+          hint="Turn off to hide the separate project page while keeping the published card."
           helpId="project-editor.public-page"
           checked={draft.detailsPublic}
           error={errors["edit-details-public"]}

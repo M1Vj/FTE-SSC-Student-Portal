@@ -430,13 +430,16 @@ test.describe("single shared admin login dialog", () => {
     expect(state.open).toBe(true);
     expect(state.username).toBe("officer");
     expect(state.passwordPreserved).toBe(true);
-    // The failed submit leaves the form usable: one dialog, still open, values
-    // intact and the submit control live again. Focus is recorded as evidence,
-    // not asserted: both sign-in forms set `disabled={pending}` on the submit
-    // button (a pattern their own contract tests require), and a focused
-    // element that becomes disabled drops focus to the body in Chromium. That
-    // is a real, separately reported accessibility item, not a property of the
-    // shared dialog this lane owns.
+    await expect(dialog.getByRole("status")).toContainText("Check your connection and try again.");
+    await expect
+      .poll(() => dialog.evaluate((element) => element.contains(document.activeElement)))
+      .toBe(true);
+    // A retry must be deliberate. A second dropped reply must be handled too.
+    await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect.poll(() => interceptedCount).toBe(2);
+    await expect(dialog.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+    await expect(dialog.getByRole("status")).toContainText("Check your connection and try again.");
+    expect(unexpectedMutations).toEqual([]);
     mkdirSync("tmp/admin-loop/shots-PUBM/owner-additions", { recursive: true });
     writeFileSync(
       `tmp/admin-loop/shots-PUBM/owner-additions/server-failure-${info.project.name}.json`,

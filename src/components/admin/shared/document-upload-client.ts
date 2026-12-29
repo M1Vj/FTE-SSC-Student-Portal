@@ -4,7 +4,7 @@ import {
   DOCUMENT_TYPE_ERROR,
   isDocumentMime,
   MAX_DOCUMENT_BYTES,
-  type DocumentParent,
+  type DocumentUploadParent,
   type UploadedDocument,
 } from "@/domain/document-uploads";
 import { MAX_COMPRESSED_IMAGE_BYTES, isCompressibleImageFile } from "@/lib/images/compress-image";
@@ -19,19 +19,33 @@ export class UploadFailure extends Error {
   }
 }
 
+function documentQuery(parent: DocumentUploadParent) {
+  const query = new URLSearchParams({ section: parent.section, parent: parent.id });
+  if (parent.section === "projects") {
+    if (!parent.termId || !parent.projectId)
+      throw new UploadFailure("Reload the editor to verify the project and term.");
+    query.set("projectId", parent.projectId);
+    query.set("termId", parent.termId);
+  }
+  return query;
+}
+
 export async function loadDocuments(
-  parent: DocumentParent,
+  parent: DocumentUploadParent,
   signal: AbortSignal,
 ): Promise<UploadedDocument[]> {
-  const query = new URLSearchParams({ section: parent.section, parent: parent.id });
+  const query = documentQuery(parent);
   const response = await fetch(`/api/admin/documents?${query}`, { signal, cache: "no-store" });
   const result = await response.json().catch(() => null);
   if (response.ok && result?.ok && Array.isArray(result.data)) return result.data;
-  throw new Error(result?.error?.message ?? "Documents could not be loaded. Try again.");
+  throw new UploadFailure(
+    result?.error?.message ?? "Documents could not be loaded. Try again.",
+    response.status !== 409,
+  );
 }
 
 export async function uploadDocument(
-  parent: DocumentParent,
+  parent: DocumentUploadParent,
   id: string,
   file: File,
   onProgress: (percent: number) => void,
@@ -66,7 +80,7 @@ export async function uploadDocument(
 }
 
 function sendPart(
-  parent: DocumentParent,
+  parent: DocumentUploadParent,
   source: File,
   id: string,
   offset: number,
@@ -74,14 +88,11 @@ function sendPart(
 ) {
   return new Promise<UploadedDocument | null>((resolve, reject) => {
     const request = new XMLHttpRequest();
-    const query = new URLSearchParams({
-      section: parent.section,
-      parent: parent.id,
-      name: source.name,
-      upload: id,
-      size: String(source.size),
-      index: String(offset / DOCUMENT_CHUNK_BYTES),
-    });
+    const query = documentQuery(parent);
+    query.set("name", source.name);
+    query.set("upload", id);
+    query.set("size", String(source.size));
+    query.set("index", String(offset / DOCUMENT_CHUNK_BYTES));
     request.open("POST", `/api/admin/documents?${query}`);
     request.setRequestHeader("Content-Type", source.type);
     request.responseType = "json";

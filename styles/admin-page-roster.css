@@ -97,6 +97,11 @@
 .admin-shell .rg-problem {
   color: var(--adm-danger);
 }
+.admin-shell .rg-comparison {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
 .admin-shell .rg-batch {
   color: var(--adm-ink-muted);
   font-size: 13px;

@@ -14,8 +14,8 @@ export function EventPhoto({
   priority?: boolean;
   sizes?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  return failed || !event.cover ? (
+  const [failedCover, setFailedCover] = useState<string>();
+  return failedCover === event.cover || !event.cover ? (
     <div
       className="event-photo-fallback"
       role="img"
@@ -30,7 +30,7 @@ export function EventPhoto({
       sizes={sizes}
       priority={priority}
       fetchPriority={priority ? "high" : undefined}
-      onError={() => setFailed(true)}
+      onError={() => setFailedCover(event.cover)}
     />
   );
 }
