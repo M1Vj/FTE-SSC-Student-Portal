@@ -91,11 +91,17 @@ export function OfficerEditorForm({
   const attempt = useCreationAttempt("officer", !officer);
   // resolve clears storage, but the hook keeps its snapshot until the next mount.
   const [resolvedKey, setResolvedKey] = useState<string | null>(null);
+  const [submittedAttempt, setSubmittedAttempt] = useState<{ termId: string; key: string } | null>(
+    null,
+  );
   const restored =
     !officer && attempt.restored && attempt.restored.key !== resolvedKey ? attempt.restored : null;
-  const reviewedTermId = restored?.termId || expectedTermId;
-  const earlierTerm = restored?.termId && expectedTermId && restored.termId !== expectedTermId;
+  const activeAttempt = restored ?? (!officer ? submittedAttempt : null);
+  const reviewedTermId = activeAttempt?.termId || expectedTermId;
+  const earlierTerm =
+    activeAttempt?.termId && expectedTermId && activeAttempt.termId !== expectedTermId;
   const creationBlocked = !attempt.ready || Boolean(earlierTerm);
+  const attemptBanner = restored ?? (earlierTerm ? activeAttempt : null);
   const action: OfficerAction = async (previous, data) => {
     try {
       if (officer) return await updateOfficerAction(previous, data);
@@ -209,6 +215,7 @@ export function OfficerEditorForm({
       attempt.resolve(keyToResolve);
       setResolvedKey(keyToResolve);
     }
+    setSubmittedAttempt(null);
     createKey.current = crypto.randomUUID();
     submitQueuedRef.current = false;
     setDismissedState(state);
@@ -223,8 +230,10 @@ export function OfficerEditorForm({
     }
     submitQueuedRef.current = true;
     if (!officer) {
-      createKey.current ??= restored?.key ?? crypto.randomUUID();
-      attempt.remember({ termId: reviewedTermId ?? "", key: createKey.current });
+      createKey.current ??= activeAttempt?.key ?? crypto.randomUUID();
+      const nextAttempt = { termId: reviewedTermId ?? "", key: createKey.current };
+      attempt.remember(nextAttempt);
+      setSubmittedAttempt(nextAttempt);
     }
     onPendingChange(true);
   }
@@ -239,18 +248,18 @@ export function OfficerEditorForm({
       aria-busy={pending || undefined}
     >
       {!officer ? <input type="hidden" name="expectedTermId" value={reviewedTermId ?? ""} /> : null}
-      {restored ? (
+      {attemptBanner ? (
         <div role="status">
           <p>
             {earlierTerm
-              ? `An unconfirmed officer draft belongs to an earlier term (${restored.termId}). Check that term’s directory first. This form won’t add the officer to the current term unless you start a new entry.`
+              ? `An unconfirmed officer draft belongs to an earlier term (${attemptBanner.termId}). Check that term’s directory first. This form won’t add the officer to the current term unless you start a new entry.`
               : "An earlier officer save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the directory and want to add a different officer, start a new entry."}
           </p>
           <Button
             type="button"
             variant="secondary"
             disabled={pending}
-            onClick={() => startFreshOfficer(restored.key)}
+            onClick={() => startFreshOfficer(attemptBanner.key)}
           >
             {earlierTerm ? "Start a new officer in the current term" : "Start a new officer"}
           </Button>

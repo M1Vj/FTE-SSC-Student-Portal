@@ -26,6 +26,7 @@ export function InstalledClearanceDesk({ setupAvailable = false }: { setupAvaila
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
+          referrerPolicy: "no-referrer",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "bootstrap" }),
           signal: controller.signal,

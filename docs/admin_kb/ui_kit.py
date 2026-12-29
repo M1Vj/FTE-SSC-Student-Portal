@@ -76,9 +76,9 @@ PAGE = Page(
         ),
         Region(
             id="K-R9", title="Clearance sandbox harness", source=KIT_PAGE,
-            does="Open /admin/ui-kit?clearanceHarness=setup|desk|print (with caseId=<uuid> for print) in the non-production E2E sandbox with Dashboard access. Production and non-sandbox dev return notFound().",
+            does="Open /admin/ui-kit?clearanceHarness=setup|desk|print (with caseId=<uuid> for print) in the non-production E2E sandbox with Dashboard access. Production and non-sandbox dev return notFound(). Only Playwright tests with route interception are isolated mocks; manual navigation sends requests to the configured /api/admin/clearance/* endpoints.",
             children=[
-                _el("K-803", Kind.FEATURE, "ClearanceHarness", "Mounts real ClearanceOperatorSetup, InstalledClearanceDesk, or InstalledClearancePrint against Playwright route-intercepted mock APIs only; never reaches live clearance databases.", "src/components/admin/clearance/harness.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/clearance-access-isolation.spec.ts"]),
+                _el("K-803", Kind.FEATURE, "ClearanceHarness", "Mounts real connected ClearanceOperatorSetup, InstalledClearanceDesk, or InstalledClearancePrint components. Browser tests intercept /api/admin/clearance/* for mock coverage; manual navigation without interception calls configured clearance endpoints (returning 503 when disconnected, or reaching CLEARANCE_OPERATOR_DATABASE_URL / CLEARANCE_OFFICER_DATABASE_URL if set).", "src/components/admin/clearance/harness.tsx", evidence=["tests/e2e/clearance-access-isolation.spec.ts"]),
             ],
         ),
         Element(id="KIT-STATUS-REGISTRY", kind=Kind.FEATURE, label="lookupStatus", does="Resolves a registered domain and state to its shared label and tone. Unknown states use the caller's fallback.", source="src/components/admin/ui/status-registry.ts"),

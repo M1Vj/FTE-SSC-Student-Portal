@@ -109,6 +109,7 @@ function PrivateClearancePrint({
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
+          referrerPolicy: "no-referrer",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ caseId, afterCaseId }),
           signal: controller.signal,

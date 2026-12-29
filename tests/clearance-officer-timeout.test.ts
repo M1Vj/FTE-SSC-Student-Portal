@@ -258,6 +258,7 @@ describe("officer JSON transport deadline", () => {
       expect(send.mock.calls[0][1]).toMatchObject({
         credentials: "same-origin",
         cache: "no-store",
+        referrerPolicy: "no-referrer",
         method: "POST",
       });
       expect(JSON.parse(send.mock.calls[0][1]!.body as string)).toMatchObject({

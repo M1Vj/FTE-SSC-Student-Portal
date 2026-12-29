@@ -191,6 +191,7 @@ test("Layer 2A: clearance setup harness walks steps 1-4, recovers lost approval,
   let committedInitCount = 0;
 
   await page.route("**/api/admin/clearance/setup", async (route) => {
+    expect(route.request().headers()["referer"]).toBeUndefined();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const action = String(body?.action ?? "");
     const respond = (payload: unknown, status = 200) =>
@@ -455,6 +456,7 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
   let committedSigns = 0;
 
   await page.route("**/api/admin/clearance/desk", async (route) => {
+    expect(route.request().headers()["referer"]).toBeUndefined();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const action = String(body?.action ?? "");
     const respond = (payload: unknown, status = 200) =>
@@ -685,6 +687,7 @@ test("Layer 2C: clearance print harness renders draft slip, refreshes via /api/a
 
   let calls = 0;
   await page.route("**/api/admin/clearance/print", async (route) => {
+    expect(route.request().headers()["referer"]).toBeUndefined();
     calls += 1;
     const sessionKey = calls >= 3 ? "d".repeat(64) : "c".repeat(64);
     const checkedAt = calls === 1 ? "2026-12-29T10:00:00.000Z" : "2026-12-29T10:05:00.000Z";

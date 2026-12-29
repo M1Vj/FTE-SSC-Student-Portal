@@ -360,6 +360,79 @@ describe.skipIf(!jsdom)("mounted officer recovery", () => {
     },
   );
 
+  it("pins the original term after an unconfirmed 503 if the active term rolls over while mounted", async () => {
+    vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+    const slot = "admin:officer-create:v2:test-owner";
+    const createOfficer = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "upstream_error", message: "The new officer could not be confirmed." },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        mode: "live",
+        data: { id: "OFF-ROLLOVER", ...draft, active: true },
+      });
+    mocks.store.mockReturnValue({ mode: "live", createOfficer });
+    const onClose = vi.fn();
+    const renderFor = (expectedTermId: string) =>
+      act(async () =>
+        root.render(
+          h(OfficerEditorForm, {
+            officer: null,
+            committees: [],
+            positions: [],
+            expectedTermId,
+            onClose,
+            onDirtyChange: vi.fn(),
+            onPendingChange: vi.fn(),
+          }),
+        ),
+      );
+
+    await renderFor("original");
+    const editor = document.querySelector("form")!;
+    for (const name of ["name", "position"] as const) {
+      const input = editor.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")!.set!.call(
+          input,
+          draft[name],
+        );
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+      });
+    }
+
+    await act(async () => editor.requestSubmit());
+    expect(createOfficer).toHaveBeenCalledTimes(1);
+    const firstKey = createOfficer.mock.calls[0]![1].officerCreateKey;
+    expect(JSON.parse(win.sessionStorage.getItem(slot)!)).toEqual({
+      termId: "original",
+      key: firstKey,
+    });
+
+    // Active term rolls over while the form stays open: retry into the new term must stay blocked.
+    await renderFor("current");
+    expect(new FormData(editor).get("expectedTermId")).toBe("original");
+    await act(async () => editor.requestSubmit());
+    expect(createOfficer).toHaveBeenCalledTimes(1);
+
+    const reset = editor.querySelector<HTMLButtonElement>('[role="status"] button')!;
+    expect(reset.textContent).toContain("Start a new officer in the current term");
+    await act(async () => reset.click());
+    expect(win.sessionStorage.getItem(slot)).toBeNull();
+    expect(document.activeElement?.id).toBe("officer-name");
+    expect(new FormData(editor).get("expectedTermId")).toBe("current");
+
+    await act(async () => editor.requestSubmit());
+    expect(createOfficer).toHaveBeenCalledTimes(2);
+    const second = createOfficer.mock.calls[1]![1];
+    expect(second.expectedTermId).toBe("current");
+    expect(second.officerCreateKey).not.toBe(firstKey);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("retains the typed draft and blocks Enter resubmission after a lost create response", async () => {
     const createOfficer = vi.fn().mockRejectedValue(new Error("Dropped response"));
     mocks.store.mockReturnValue({ mode: "live", createOfficer });

@@ -97,6 +97,7 @@ describe.skipIf(!jsdomModule)("installed clearance bootstrap deadline", () => {
         expect(init).toMatchObject({
           credentials: "same-origin",
           cache: "no-store",
+          referrerPolicy: "no-referrer",
           method: "POST",
         });
       }
