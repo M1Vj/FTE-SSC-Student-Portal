@@ -188,8 +188,8 @@ export function OfficerEditorForm({
   }, [committeeIsNew, onClose, onDirtyChange, onSaved, state, toast]);
 
   useEffect(() => {
-    if (!activeState || activeState.ok) return;
-    const firstField = Object.keys(activeState.error.fieldErrors ?? {})[0];
+    if (!state || state.ok) return;
+    const firstField = Object.keys(state.error.fieldErrors ?? {})[0];
     const id = firstField ? fieldId(firstField, committeeIsNew) : "officer-form-summary";
     if (id)
       focusFrameRef.current = requestAnimationFrame(() => {
@@ -201,7 +201,7 @@ export function OfficerEditorForm({
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
       focusFrameRef.current = null;
     };
-  }, [activeState, committeeIsNew]);
+  }, [committeeIsNew, state]);
 
   function startFreshOfficer(keyToResolve: string | null) {
     if (pending) return;

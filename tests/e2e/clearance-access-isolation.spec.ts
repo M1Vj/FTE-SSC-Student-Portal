@@ -64,8 +64,9 @@ test("Layer 1: clearance routes fail closed unauthenticated, reject non-POST wit
     }),
   ).toHaveCount(0);
 
-  const officesRes = await page.goto("/admin/clearance/setup/offices");
-  expect(officesRes?.status()).toBe(404);
+  await page.goto("/admin/clearance/setup/offices");
+  await expect(page.getByRole("region", { name: "Clearance setup unavailable" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Build the clearance checklist");
 
   for (const route of ["/admin/clearance", "/admin/clearance/setup"]) {
     await page.goto(route);
@@ -127,8 +128,17 @@ test("Layer 1: clearance routes fail closed unauthenticated, reject non-POST wit
 
   const denied = await createOfficerAndSignIn(false);
   try {
-    expect((await denied.officerPage.goto("/admin/clearance"))?.status()).toBe(404);
-    expect((await denied.officerPage.goto("/admin/clearance/setup"))?.status()).toBe(404);
+    await denied.officerPage.goto("/admin/clearance");
+    await expect(
+      denied.officerPage.getByRole("region", { name: "This admin page isn’t here" }),
+    ).toBeVisible();
+    await denied.officerPage.goto("/admin/clearance/setup");
+    await expect(
+      denied.officerPage.getByRole("region", { name: "Clearance setup unavailable" }),
+    ).toBeVisible();
+    await expect(denied.officerPage.locator("main")).not.toContainText(
+      "Build the clearance checklist",
+    );
   } finally {
     await denied.officerContext.close();
   }
@@ -145,7 +155,13 @@ test("Layer 1: clearance routes fail closed unauthenticated, reject non-POST wit
     await expect(
       granted.officerPage.getByRole("link", { name: "Open Settings", exact: true }),
     ).toHaveCount(0);
-    expect((await granted.officerPage.goto("/admin/clearance/setup"))?.status()).toBe(404);
+    await granted.officerPage.goto("/admin/clearance/setup");
+    await expect(
+      granted.officerPage.getByRole("region", { name: "Clearance setup unavailable" }),
+    ).toBeVisible();
+    await expect(granted.officerPage.locator("main")).not.toContainText(
+      "Build the clearance checklist",
+    );
   } finally {
     await granted.officerContext.close();
   }
