@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   release: vi.fn(),
   operator: vi.fn(),
   deskAccess: vi.fn(),
+  setupAccess: vi.fn(),
   rosterAccess: vi.fn(),
 }));
 vi.mock("../src/server/admin/permissions", () => ({ getAdminAccess: m.access }));
@@ -18,6 +19,7 @@ vi.mock("../src/server/clearance/installed-runtime", () => ({
   clearanceSetupScope: m.setupScope,
   clearanceReleaseAvailable: m.release,
   hasClearanceOfficerAccess: m.deskAccess,
+  hasClearanceSetupAccess: m.setupAccess,
 }));
 vi.mock("../src/server/clearance/operator-session", () => ({
   readClearanceOperatorSession: m.operator,
@@ -83,6 +85,7 @@ beforeEach(() => {
   m.release.mockReturnValue(false);
   m.operator.mockReset().mockResolvedValue(primarySession);
   m.deskAccess.mockReset().mockResolvedValue(false);
+  m.setupAccess.mockReset().mockResolvedValue(false);
   m.rosterAccess.mockReset().mockResolvedValue(true);
 });
 it("explains the hosted account requirement on direct visits by env-only admins", async () => {
@@ -149,13 +152,24 @@ it("renders a usable primary menu and setup link before officer release", async 
   expect(officerMenu).not.toContain('href="/admin/clearance"');
 });
 
-it("opens the desk for an officer with the Clearance section", async () => {
+it("opens the desk for an officer with the Clearance section and gates the setup link on operator authorization", async () => {
   m.access.mockResolvedValue({ isSuperAdmin: false, sections: ["dashboard", "clearance"] });
   m.release.mockReturnValue(true);
   m.deskAccess.mockResolvedValue(true);
+  m.setupAccess.mockResolvedValueOnce(false);
   m.rosterAccess.mockResolvedValue(false);
-  expect(renderToStaticMarkup(await ClearancePage())).toContain("Checking clearance access");
+  const nonOperatorDesk = await ClearancePage();
+  expect(nonOperatorDesk.props).toEqual({ setupAvailable: false });
+  expect(renderToStaticMarkup(nonOperatorDesk)).toContain("Checking clearance access");
   expect(m.rosterAccess).not.toHaveBeenCalled();
+
+  m.setupAccess.mockResolvedValueOnce(true);
+  const operatorDesk = await ClearancePage();
+  expect(operatorDesk.props).toEqual({ setupAvailable: true });
+
+  m.setupAccess.mockRejectedValueOnce(new Error("unavailable"));
+  const failedCheckDesk = await ClearancePage();
+  expect(failedCheckDesk.props).toEqual({ setupAvailable: false });
 });
 
 it("offers the desk link and opens the requested desk for a super administrator with officer access", async () => {
@@ -482,4 +496,110 @@ describe.skipIf(!jsdomModule)("mounted ClearanceOperatorSetup deskAvailable beha
       }
     },
   );
+
+  it("disables the step-3 live confirmation checkbox once the approved revision is already active", async () => {
+    const { JSDOM } = await import(/* @vite-ignore */ jsdomModule!);
+    const instance = new JSDOM("<!doctype html><html><body></body></html>", {
+      url: "https://synthetic.example.test",
+    });
+    dom = instance;
+    vi.stubGlobal("window", instance.window);
+    vi.stubGlobal("self", instance.window);
+    vi.stubGlobal("document", instance.window.document);
+    vi.stubGlobal("navigator", instance.window.navigator);
+    vi.stubGlobal("sessionStorage", instance.window.sessionStorage);
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+    const sessionKey = "c".repeat(64);
+    const liveDigest = "d".repeat(64);
+    const send = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            sessionKey,
+            result: {
+              termId: "term",
+              templateId: "template",
+              termLabel: "Synthetic term",
+              rosterSummary: { revision: 1, verifiedStudentCount: 5 },
+              sourceCatalog: { payments: [], attendance: [] },
+              configuration: {
+                versions: [
+                  {
+                    revision: 1,
+                    digest: liveDigest,
+                    draft: {
+                      template: {
+                        id: "template",
+                        revision: 1,
+                        termId: "term",
+                        requirements: [
+                          {
+                            id: "req-1",
+                            label: "General Fee",
+                            kind: "manual",
+                            sourceId: "manual-1",
+                          },
+                        ],
+                        signoffRoles: ["FTE SSC"],
+                        sourcePlan: {
+                          templateId: "template",
+                          templateRevision: 1,
+                          termId: "term",
+                          status: "draft",
+                          authorityReference: "",
+                          approvedBy: "",
+                          reviewedStudentIds: [],
+                          bindings: [],
+                        },
+                      },
+                      planning: {
+                        termLabel: "Synthetic term",
+                        applicableGroupLabels: ["All verified students imported for this term"],
+                        manualVerificationProposals: [
+                          { requirementId: "req-1", enabled: true, guidance: "Check receipt" },
+                        ],
+                      },
+                      publishable: false,
+                    },
+                  },
+                ],
+                approvals: [{ revision: 1, digest: liveDigest }],
+                active: { revision: 1, digest: liveDigest },
+                audit: [],
+              },
+            },
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", send);
+
+    const { createRoot } = await import("react-dom/client");
+    const container: HTMLDivElement = instance.window.document.createElement("div");
+    instance.window.document.body.append(container);
+    root = createRoot(container);
+
+    await act(async () =>
+      root!.render(
+        h(
+          PageTitleProvider,
+          null,
+          h(ClearanceOperatorSetup, {
+            deskAvailable: true,
+            deskHref: "/admin/clearance?view=desk",
+          }),
+        ),
+      ),
+    );
+
+    const liveCheckbox = [...container.querySelectorAll("label")]
+      .find((el) => el.textContent?.includes("Use approved version 1 for this term"))
+      ?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    const liveButton = [...container.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Make checklist live",
+    );
+    expect(liveCheckbox?.disabled).toBe(true);
+    expect(liveButton?.disabled).toBe(true);
+  });
 });

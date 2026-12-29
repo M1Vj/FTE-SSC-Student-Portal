@@ -5,6 +5,7 @@ import { createOfficerAction, updateOfficerAction } from "@/server/admin/actions
 import { SandboxAdminStore } from "@/server/admin/sandbox-store";
 import { SupabaseAdminStore } from "@/server/admin/supabase-store";
 import { OfficerEditorForm } from "@/components/admin/officers/officer-editor-form";
+import * as identity from "@/components/admin/ui/admin-identity";
 import { OfficerDirectory } from "@/components/public/officer-directory";
 import { CURRENT_PUBLICATION, PUBLIC_TERMS } from "@/domain/public-board-fixture";
 
@@ -145,7 +146,7 @@ it("uses one officer ID for a replay after the insert response was lost", async 
     if (init.method === "GET") return Response.json([]);
     ids.push(JSON.parse(String(init.body)).id);
     if (ids.length === 1) throw new Error("Response lost");
-    return Response.json({}, { status: 409 });
+    return Response.json({ code: "23505" }, { status: 409 });
   });
   const data = form({ ...draft, createKey: crypto.randomUUID() });
   expect(await createOfficerAction(null, data)).toMatchObject({
@@ -211,8 +212,68 @@ describe.skipIf(!jsdom)("mounted officer recovery", () => {
   });
   afterEach(async () => {
     await act(async () => root.unmount());
+    vi.restoreAllMocks();
     win.close();
   });
+
+  it.each(["original", "current"])(
+    "keeps the officer key with its %s term until explicit reset",
+    async (term) => {
+      vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+      const slot = "admin:officer-create:v2:test-owner";
+      const marker = { termId: "original", key: crypto.randomUUID() };
+      win.sessionStorage.setItem(slot, JSON.stringify(marker));
+      const createOfficer = vi
+        .fn()
+        .mockResolvedValue({ ok: false, error: { code: "invalid_input", message: "Check name" } });
+      mocks.store.mockReturnValue({ mode: "live", createOfficer });
+      await act(async () =>
+        root.render(
+          h(OfficerEditorForm, {
+            officer: null,
+            committees: [],
+            positions: [],
+            expectedTermId: term,
+            onClose: vi.fn(),
+            onDirtyChange: vi.fn(),
+            onPendingChange: vi.fn(),
+          }),
+        ),
+      );
+      const editor = document.querySelector("form")!;
+      for (const name of ["name", "position"] as const) {
+        const input = editor.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")!.set!.call(
+            input,
+            draft[name],
+          );
+          input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        });
+      }
+      expect(new FormData(editor).get("expectedTermId")).toBe("original");
+      if (term === "current") {
+        await act(async () => editor.requestSubmit());
+        expect(createOfficer).not.toHaveBeenCalled();
+        expect(win.sessionStorage.getItem(slot)).toBe(JSON.stringify(marker));
+        const reset = editor.querySelector<HTMLButtonElement>('[role="status"] button')!;
+        expect(reset.textContent).toContain("Start a new officer in the current term");
+        await act(async () => reset.click());
+        expect(win.sessionStorage.getItem(slot)).toBeNull();
+      }
+      expect(new FormData(editor).get("expectedTermId")).toBe(term);
+      await act(async () => editor.requestSubmit());
+      expect(createOfficer).toHaveBeenCalledTimes(1);
+      const sent = createOfficer.mock.calls[0]![1];
+      expect(sent.expectedTermId).toBe(term);
+      if (term === "current") expect(sent.officerCreateKey).not.toBe(marker.key);
+      else expect(sent.officerCreateKey).toBe(marker.key);
+      expect(JSON.parse(win.sessionStorage.getItem(slot)!)).toEqual({
+        termId: term,
+        key: sent.officerCreateKey,
+      });
+    },
+  );
 
   it("retains the typed draft and blocks Enter resubmission after a lost create response", async () => {
     const createOfficer = vi.fn().mockRejectedValue(new Error("Dropped response"));

@@ -73,13 +73,32 @@ describe("photo storage lifecycle", () => {
     await saveOfficerPhoto(store, "A", jpeg, ctx);
     const path = (await store.listOfficers()).find((row) => row.id === "A")!.portraitPath!;
     const params = Promise.resolve({ officerId: "A", filename: path.split("/")[2]! });
-    vi.stubEnv("NODE_ENV", "production");
-    expect((await GET(new Request("http://localhost/photo"), { params })).status).toBe(404);
-    vi.stubEnv("NODE_ENV", "development");
-    const response = await GET(new Request("http://localhost/photo"), { params });
-    expect(response.status).toBe(200);
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg);
-    vi.unstubAllEnvs();
-    await saveOfficerPhoto(store, "A", null, ctx);
+    try {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("FTE_DATA_MODE", "sandbox");
+      const prodResponse = await GET(new Request("http://localhost/photo"), { params });
+      expect(prodResponse.status).toBe(404);
+      expect(await prodResponse.text()).toBe("");
+
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("FTE_DATA_MODE", "");
+      const implicitDevResponse = await GET(new Request("http://localhost/photo"), { params });
+      expect(implicitDevResponse.status).toBe(404);
+      expect(await implicitDevResponse.text()).toBe("");
+
+      vi.stubEnv("FTE_DATA_MODE", "sandbox");
+      vi.stubEnv("SUPABASE_URL", "https://fixture.invalid");
+      const partialSupabaseResponse = await GET(new Request("http://localhost/photo"), { params });
+      expect(partialSupabaseResponse.status).toBe(404);
+      expect(await partialSupabaseResponse.text()).toBe("");
+
+      vi.stubEnv("SUPABASE_URL", "");
+      const response = await GET(new Request("http://localhost/photo"), { params });
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg);
+    } finally {
+      vi.unstubAllEnvs();
+      await saveOfficerPhoto(store, "A", null, ctx);
+    }
   });
 });

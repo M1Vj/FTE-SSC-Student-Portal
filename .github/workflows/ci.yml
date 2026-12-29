@@ -67,6 +67,7 @@ jobs:
           key: next-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: next-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm build
+      - run: node scripts/verify-production-sandbox-isolation.mjs
 
   e2e:
     runs-on: ubuntu-latest

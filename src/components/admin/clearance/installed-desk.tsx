@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "../ui/buttons";
 import { HttpOfficerClearanceApplication } from "./http-officer-application";
 import type { OfficerBootstrap } from "../../../server/clearance/officer-http-host";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Pass setupAvailable only when the signed-in account holds operator setup authorization. */
 export function InstalledClearanceDesk({ setupAvailable = false }: { setupAvailable?: boolean }) {
   const [bootstrap, setBootstrap] = useState<OfficerBootstrap | null>(null);
   const [error, setError] = useState(false);

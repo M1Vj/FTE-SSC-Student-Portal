@@ -2,6 +2,7 @@ import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { meetingsPageHref, parseMeetingWhen } from "@/components/admin/meetings/meeting-helpers";
+import * as identity from "@/components/admin/ui/admin-identity";
 
 const create = vi.hoisted(() => vi.fn());
 vi.mock("@/server/admin/actions/meetings", () => ({ createMeetingAction: create }));
@@ -67,6 +68,8 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
   });
   afterEach(async () => {
     await act(async () => root.unmount());
+    vi.restoreAllMocks();
+    dom.window.sessionStorage.clear();
     document.body.replaceChildren();
   });
   afterAll(() => {
@@ -82,7 +85,7 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
     });
   }
 
-  async function draft(mode: "past" | "schedule") {
+  async function draft(mode: "past" | "schedule", expectedTermId?: string) {
     const { MeetingScheduleDialog } =
       await import("@/components/admin/meetings/meeting-schedule-dialog");
     await act(async () =>
@@ -91,6 +94,7 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
           open: true,
           today,
           mode,
+          expectedTermId,
           initialDate: mode === "past" ? "2026-12-20" : today,
           onOpenChange: vi.fn(),
           onCreated,
@@ -100,6 +104,43 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
     await enterTitle("Council");
     return document.querySelector<HTMLFormElement>("#meeting-form")!;
   }
+
+  it.each(["original", "current"])(
+    "keeps the meeting key with its %s term until explicit reset",
+    async (term) => {
+      vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+      const slot = "admin:meeting-create:v2:test-owner";
+      const marker = { termId: "original", key: crypto.randomUUID() };
+      const storage = dom.window.sessionStorage;
+      storage.setItem(slot, JSON.stringify(marker));
+      create.mockResolvedValue({
+        ok: false,
+        error: { code: "invalid_input", message: "Check title" },
+      });
+      const form = await draft("schedule", term);
+      expect(new FormData(form).get("expectedTermId")).toBe("original");
+      expect(new FormData(form).get("creationKey")).toBe(marker.key);
+      if (term === "current") {
+        await act(async () => form.requestSubmit());
+        expect(create).not.toHaveBeenCalled();
+        expect(storage.getItem(slot)).toBe(JSON.stringify(marker));
+        const reset = form.querySelector<HTMLButtonElement>('[role="status"] button')!;
+        expect(reset.textContent).toContain("Start a new meeting in the current term");
+        await act(async () => reset.click());
+        expect(storage.getItem(slot)).toBeNull();
+        expect(new FormData(form).get("creationKey")).not.toBe(marker.key);
+      }
+      await act(async () => form.requestSubmit());
+      expect(create).toHaveBeenCalledTimes(1);
+      const sent = create.mock.calls[0]![1] as FormData;
+      expect(sent.get("expectedTermId")).toBe(term);
+      expect(sent.get("title")).toBe("Council");
+      expect(JSON.parse(storage.getItem(slot)!)).toEqual({
+        termId: term,
+        key: sent.get("creationKey"),
+      });
+    },
+  );
 
   it.each(["applied", "upstream", "lost", "malformed"] as const)(
     "stops queued resubmission and offers review on %s",

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../app/api/admin/documents/route";
 import { documentDownloadAction } from "@/server/admin/actions/documents";
-import { saveDocument } from "@/server/admin/document-uploads";
+import { saveDocument, setDocumentVisibility } from "@/server/admin/document-uploads";
 import { sandboxDocumentRows } from "@/server/admin/sandbox-documents";
 import { SandboxAdminStore, sandboxHasDocumentParent } from "@/server/admin/sandbox-store";
 import * as storage from "@/server/admin/document-storage";
@@ -82,6 +82,110 @@ it("pins the expense PATCH and only classifies the term guard's 409 as rollover"
       },
     ]),
   );
+});
+
+it("pins only record publication and distinguishes a rollover from other conflicts", async () => {
+  const db = new SupabaseAdminStore("https://terms.invalid", "synthetic");
+  const record = {
+    id: "record",
+    title: "Report",
+    type: "Minutes",
+    doc_date: "2026-09-01",
+    updated_at: ctx.expectedUpdatedAt,
+  };
+  const patches: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/academic_terms")) return Response.json([term]);
+    if (!url.pathname.endsWith("/official_records")) throw Error();
+    if (init.method === "GET")
+      return Response.json([{ ...record, status: patches.length < 2 ? "Draft" : "Published" }]);
+    patches.push([
+      init.method,
+      new Headers(init.headers).get("x-admin-current-term"),
+      JSON.parse(String(init.body)),
+    ]);
+    if (patches.length <= 2)
+      return Response.json(patches.length === 1 ? changed : { ...changed, message: "other" }, {
+        status: 409,
+      });
+    return Response.json([{ ...record, status: "Draft" }]);
+  });
+  expect(await db.setRecordStatus(record.id, "Published", ctx)).toMatchObject({
+    ok: false,
+    error: { code: "conflict", message: expect.stringMatching(/term.*reload/i) },
+  });
+  expect(await db.setRecordStatus(record.id, "Published", ctx)).toMatchObject({
+    ok: false,
+    error: { code: "upstream_error" },
+  });
+  expect(
+    await db.setRecordStatus(record.id, "Draft", { ...ctx, reason: "Correct the minutes" }),
+  ).toMatchObject({
+    ok: true,
+    data: { status: "Draft" },
+  });
+  expect(patches).toEqual([
+    ["PATCH", term.id, { status: "Published" }],
+    ["PATCH", term.id, { status: "Published" }],
+    ["PATCH", null, { status: "Draft" }],
+  ]);
+});
+
+it.each(sections)("pins %s publication and leaves unpublishing available", async (section) => {
+  const finance = section === "finances";
+  const scope = { section, termId: term.id, id: finance ? term.id : "parent", locked: false };
+  const doc = {
+    id,
+    name: "Minutes.pdf",
+    type: "application/pdf",
+    bytes: 8,
+    isPublic: false,
+    wasPublic: false,
+    removing: false,
+  } as const;
+  const patches: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    patches.push([
+      init.method,
+      url.pathname,
+      url.searchParams.get("term_id"),
+      new Headers(init.headers).get("x-admin-current-term"),
+      JSON.parse(String(init.body)),
+    ]);
+    if (patches.length === 1) return Response.json(changed, { status: 409 });
+    return Response.json([
+      finance ? file : { id, name: doc.name, mime: doc.type, bytes: doc.bytes, is_public: false },
+    ]);
+  });
+  await expect(setDocumentVisibility(scope, doc, true, true, undefined, ctx)).rejects.toMatchObject(
+    {
+      code: "conflict",
+      message: "The academic term changed. Nothing was saved. Reload and review the new term.",
+    },
+  );
+  await expect(
+    setDocumentVisibility(
+      scope,
+      { ...doc, isPublic: true, wasPublic: true },
+      false,
+      true,
+      "Correct the minutes",
+      ctx,
+    ),
+  ).resolves.toMatchObject({ isPublic: false });
+  const path = finance ? "/rest/v1/finance_documents" : "/rest/v1/council_document_attachments";
+  expect(patches).toEqual([
+    [
+      "PATCH",
+      path,
+      "eq.reviewed",
+      term.id,
+      finance ? { status: "Published" } : { is_public: true },
+    ],
+    ["PATCH", path, "eq.reviewed", null, finance ? { status: "Draft" } : { is_public: false }],
+  ]);
 });
 
 function upload(section: (typeof sections)[number]) {
@@ -287,6 +391,7 @@ it.each(["unchanged", "removing", "rollover", "revoked", "wrong term", "ambiguou
 
 const directory = new URL("../supabase/migrations/", import.meta.url);
 const migration = "20261224030000_guard_term_commits.sql";
+const publishMigration = "20261230010000_guard_record_doc_publishes.sql";
 const pglite = process.env.CLEARANCE_PGLITE_MODULE;
 it.skipIf(!pglite)(
   "serializes publication and all upload inserts with term management and preserves historical work",
@@ -318,12 +423,20 @@ it.skipIf(!pglite)(
         values ('meeting','fte-ssc','reviewed',current_date-3,'Minutes');
       insert into public.expenses(receipt,council_id,term_id,amount_cents,status)
         values ('OR-2026-101','fte-ssc','reviewed',1000,'Approved');
+      insert into public.official_records(id,council_id,term_id,title,status)
+        values ('minutes','fte-ssc','reviewed','Minutes','Draft'),
+               ('minutes-review','fte-ssc','reviewed','Minutes review','Needs review');
+      insert into public.finance_documents(id,council_id,term_id,title,format,status,upload_bytes)
+        values ('${id}','fte-ssc','reviewed','Budget.pdf','application/pdf','Draft',8);
+      insert into public.council_document_attachments(id,term_id,project_id,name,mime,bytes)
+        values ('22222222-2222-4222-8222-222222222222','reviewed','project','Plan.pdf','application/pdf',8);
     `);
       const sql = readFileSync(new URL(migration, directory), "utf8");
       const lock = sql.indexOf("pg_advisory_xact_lock(hashtextextended('fte-ssc:terms', 0))");
       expect(lock).toBeGreaterThan(-1);
       expect(sql.indexOf("clock_timestamp() at time zone 'Asia/Manila'")).toBeGreaterThan(lock);
       await db.exec(sql);
+      await db.exec(readFileSync(new URL(publishMigration, directory), "utf8"));
       await db.exec("set role service_role");
       const review = (term?: string) =>
         db.query("select set_config('request.headers',$1,false)", [
@@ -336,6 +449,10 @@ it.skipIf(!pglite)(
       // Exercise each write as the existing API role, without temporary DML grants.
       const writes = [
         "update public.expenses set status='Published' where status='Approved'",
+        "update public.official_records set status='Published' where id='minutes'",
+        "update public.official_records set status='Published' where id='minutes-review'",
+        `update public.finance_documents set status='Published' where id='${id}'`,
+        "update public.council_document_attachments set is_public=true where name='Plan.pdf'",
         `insert into public.finance_documents(id,council_id,term_id,title,format,status,upload_bytes)
         values(gen_random_uuid()::text,'fte-ssc','reviewed','Report.pdf','application/pdf','Draft',8)`,
         ...["project", "meeting"].map(
@@ -381,6 +498,15 @@ it.skipIf(!pglite)(
       );
       await review();
       for (const write of writes) expect((await db.query(write)).affectedRows).toBe(1);
+      // Even with a stale header, withdrawals and archiving must remain available.
+      await review("reviewed");
+      for (const correction of [
+        "update public.official_records set status='Draft' where id='minutes' and status='Published'",
+        "update public.official_records set status='Archived' where id='minutes' and status='Draft'",
+        `update public.finance_documents set status='Draft' where id='${id}' and status='Published'`,
+        "update public.council_document_attachments set is_public=false where name='Plan.pdf' and is_public",
+      ])
+        expect((await db.query(correction)).affectedRows).toBe(1);
       expect(
         (
           await db.query(`select rolname from pg_roles where rolname in

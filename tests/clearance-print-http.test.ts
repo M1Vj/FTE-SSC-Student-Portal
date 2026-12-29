@@ -17,7 +17,15 @@ vi.mock("next/navigation", () => ({
     throw Error("not-found");
   },
 }));
-import { POST } from "../app/api/admin/clearance/print/route";
+import {
+  DELETE,
+  GET,
+  HEAD,
+  OPTIONS,
+  PATCH,
+  POST,
+  PUT,
+} from "../app/api/admin/clearance/print/route";
 import Page from "../app/(clearance-print)/admin/clearance/print/[caseId]/page";
 import PrintNotFound from "../app/(clearance-print)/admin/clearance/print/[caseId]/not-found";
 const caseId = "00000000-0000-4000-8000-000000000001";
@@ -97,9 +105,28 @@ it("rejects GET, wrong media type and oversized input without a print read", asy
   ).toBe(400);
   expect(f.open).not.toHaveBeenCalled();
 });
-it("mounted route fails closed when disabled or runtime is unavailable", async () => {
+it("mounted route fails closed when disabled or runtime is unavailable and rejects non-POST methods with 405 privacy headers", async () => {
+  for (const [method, handler] of [
+    ["GET", GET],
+    ["HEAD", HEAD],
+    ["PUT", PUT],
+    ["PATCH", PATCH],
+    ["DELETE", DELETE],
+    ["OPTIONS", OPTIONS],
+  ] as const) {
+    const response = await handler();
+    expect(response.status, method).toBe(405);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await response.json()).toEqual({ error: "Method not allowed." });
+  }
   h.runtime.mockReturnValue(null);
-  expect((await POST(request())).status).toBe(503);
+  const disabled = await POST(request());
+  expect(disabled.status).toBe(503);
+  expect(disabled.headers.get("cache-control")).toBe("private, no-store");
+  expect(disabled.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(disabled.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   h.runtime.mockImplementation(() => {
     throw Error("PRIVATE connection string");
   });

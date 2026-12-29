@@ -628,7 +628,13 @@ function ClearanceOperatorSetupInner({
                 <label className="admin-ui-field clearance-setup-check">
                   <input
                     type="checkbox"
-                    disabled={busy || uncertain || !storageReady || dirty}
+                    disabled={
+                      busy ||
+                      uncertain ||
+                      !storageReady ||
+                      dirty ||
+                      boot.configuration.active?.digest === approved.digest
+                    }
                     checked={selectPolicy}
                     onChange={(e) => setSelectPolicy(e.target.checked)}
                   />

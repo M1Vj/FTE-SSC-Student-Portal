@@ -458,12 +458,23 @@ export async function setDocumentVisibility(
   const finance = scope.section === "finances";
   filterDocumentVisibility(filter, finance, doc);
   filter.set(finance ? "upload_removing" : "removing", "eq.false");
-  const updated = await documentRest(
-    `${table}?${filter}`,
-    "PATCH",
-    finance ? { status: isPublic ? "Published" : "Draft" } : { is_public: isPublic },
-    ctx,
-  );
+  let updated: Row[];
+  try {
+    updated = await documentRest(
+      `${table}?${filter}`,
+      "PATCH",
+      finance ? { status: isPublic ? "Published" : "Draft" } : { is_public: isPublic },
+      ctx,
+      isPublic ? scope.termId : undefined,
+    );
+  } catch (error) {
+    if (error instanceof RejectedUpload && error.code === "conflict")
+      throw new DocumentError(
+        "The academic term changed. Nothing was saved. Reload and review the new term.",
+        "conflict",
+      );
+    throw error;
+  }
   if (!updated[0]) throw new DocumentError("This document changed. Reload and retry.", "conflict");
   return parseRow(updated[0], scope.section);
 }

@@ -5,6 +5,7 @@ import {
   clearanceReleaseAvailable,
   clearanceSetupAvailable,
   hasClearanceOfficerAccess,
+  hasClearanceSetupAccess,
 } from "@/server/clearance/installed-runtime";
 import { ClearanceSetup } from "@/components/admin/clearance/clearance-setup";
 import { InstalledClearanceDesk } from "@/components/admin/clearance/installed-desk";
@@ -25,7 +26,8 @@ export default async function ClearancePage({
   const canSign = deskAvailable && (await hasClearanceOfficerAccess().catch(() => false));
   const view = (await searchParams)?.view;
   if (canSign && (view === "desk" || (!access.isSuperAdmin && view !== "setup"))) {
-    return <InstalledClearanceDesk setupAvailable={setupAvailable} />;
+    const canOpenSetup = setupAvailable && (await hasClearanceSetupAccess().catch(() => false));
+    return <InstalledClearanceDesk setupAvailable={canOpenSetup} />;
   }
   if (!access.isSuperAdmin && setupAvailable) redirect("/admin/clearance/setup");
   return (
