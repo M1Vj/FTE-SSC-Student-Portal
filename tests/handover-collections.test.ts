@@ -528,7 +528,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
         remittances: [existingRow],
       };
       let secondKey = "";
-      let latest = initial;
+      let latest: unknown = initial;
       const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
         if (init?.method !== "POST") return Response.json(latest);
         const body = JSON.parse(String(init.body));
@@ -540,7 +540,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
           actor: "officer",
         };
         // Return newest-first on GET refresh so the older identical-label row is last in DOM order.
-        latest = {
+        const updated = {
           ...initial,
           version: 4,
           audit: [{ action: "remittance" }],
@@ -548,10 +548,11 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
           remittedCents: 2400,
           varianceCents: 2600,
         };
+        latest = updated;
         return Response.json({
           payable: changed.payable,
           records: {
-            ...latest,
+            ...updated,
             remittances: [existingRow, created],
           },
         });
