@@ -1093,6 +1093,17 @@ export function ProjectEditorClient({
         publicHref={publicHref}
         history={<HistoryButton entityKind="project" entityId={project.id} load={loadHistory} />}
       >
+        {!published ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={publishDisabled}
+            aria-describedby={dirty ? "project-publish-prerequisite" : undefined}
+            onClick={() => setPublishVersion(effectiveVersion)}
+          >
+            Publish project
+          </Button>
+        ) : null}
         {allowCorrections && publicLocked && !correcting ? (
           <Button
             type="button"
@@ -1277,24 +1288,11 @@ export function ProjectEditorClient({
                           }}
                         />
                       ) : null}
-                      {!published && (
-                        <div>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            disabled={publishDisabled}
-                            aria-describedby={dirty ? "project-publish-prerequisite" : undefined}
-                            onClick={() => setPublishVersion(effectiveVersion)}
-                          >
-                            Publish project
-                          </Button>
-                          {dirty && (
-                            <p id="project-publish-prerequisite" className="project-editor-empty">
-                              Save or discard your changes before publishing.
-                            </p>
-                          )}
-                        </div>
-                      )}
+                      {!published && dirty ? (
+                        <p id="project-publish-prerequisite" className="project-editor-empty">
+                          Save or discard your changes before publishing.
+                        </p>
+                      ) : null}
                     </VisibilitySection>
                   </fieldset>
                   <fieldset
