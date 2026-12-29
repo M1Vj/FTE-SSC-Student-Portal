@@ -142,7 +142,8 @@ export async function createOfficerAction(
     officerCreateKey: createKey,
   };
   const result = await getAdminStore().createOfficer(checked.value, ctx);
-  if (result.ok || result.error.mutationApplied) revalidateOfficers();
+  if (result.ok || result.error.mutationApplied || result.error.code === "upstream_error")
+    revalidateOfficers();
   return portraitResult(result);
 }
 

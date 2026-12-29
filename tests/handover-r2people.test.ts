@@ -149,10 +149,12 @@ it("uses one officer ID for a replay after the insert response was lost", async 
     return Response.json({ code: "23505" }, { status: 409 });
   });
   const data = form({ ...draft, createKey: crypto.randomUUID() });
-  expect(await createOfficerAction(null, data)).toMatchObject({
+  const dropped = await createOfficerAction(null, data);
+  expect(dropped).toMatchObject({
     ok: false,
-    error: { code: "upstream_error", mutationApplied: true },
+    error: { code: "upstream_error" },
   });
+  if (!dropped.ok) expect(dropped.error.mutationApplied).toBeUndefined();
   expect(mocks.revalidate).toHaveBeenCalledTimes(1);
   expect(await createOfficerAction(null, data)).toMatchObject({
     ok: false,
@@ -345,6 +347,7 @@ describe.skipIf(!jsdom)("mounted officer recovery", () => {
       await act(async () => reset.click());
       expect(win.sessionStorage.getItem(slot)).toBeNull();
       expect(reviewChanges.at(-1)).toBe(false);
+      expect(document.activeElement?.id).toBe("officer-name");
       expect(editor.textContent).not.toContain("Another officer already used this request.");
       expect(new FormData(editor).get("expectedTermId")).toBe(targetTerm);
 

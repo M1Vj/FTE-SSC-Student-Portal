@@ -2155,23 +2155,34 @@ export class SupabaseAdminStore implements AdminStore {
   private async listTermMeetingAttendance(termId: string) {
     const attendance = new Map<string, Map<string, AdminAttendanceStatus>>();
     const unavailable = "Meeting attendance is unavailable. Contact the administrator.";
-    for (let offset = 0; offset < 50_000; offset += 1000) {
+    const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+    let cursor: { meetingId: string; officerId: string } | null = null;
+    for (let pageIndex = 0; pageIndex < 50; pageIndex += 1) {
+      const seek = cursor
+        ? `&or=(meeting_id.gt.${encodeURIComponent(quote(cursor.meetingId))},and(meeting_id.eq.${encodeURIComponent(quote(cursor.meetingId))},officer_id.gt.${encodeURIComponent(quote(cursor.officerId))}))`
+        : "";
       const page = await this.request({
-        path: `meeting_attendance?term_id=eq.${encodeURIComponent(termId)}&select=meeting_id,officer_id,status&order=meeting_id.asc,officer_id.asc&limit=1000&offset=${offset}`,
+        path: `meeting_attendance?term_id=eq.${encodeURIComponent(termId)}&select=meeting_id,officer_id,status&order=meeting_id.asc,officer_id.asc&limit=1000${seek}`,
         method: "GET",
       });
       if (!page.ok || !Array.isArray(page.data)) throw new Error(unavailable);
+      if (page.data.length === 0) return attendance;
+      let last: { meetingId: string; officerId: string } | null = null;
       for (const row of page.data) {
         const entry = parseAttendanceRow(row);
         if (!entry) throw new Error(unavailable);
         const statuses =
           attendance.get(entry.officerId) ?? new Map<string, AdminAttendanceStatus>();
+        // Repeating a primary-key pair across pages proves the cursor failed to advance.
+        if (statuses.has(entry.meetingId)) throw new Error(unavailable);
         statuses.set(entry.meetingId, entry.status);
         attendance.set(entry.officerId, statuses);
+        last = { meetingId: entry.meetingId, officerId: entry.officerId };
       }
-      if (page.data.length < 1000) return attendance;
+      if (!last) return attendance;
+      cursor = last;
     }
-    // A full final page cannot prove that the roster is complete.
+    // Exhausting the page bound before an empty page cannot prove completeness.
     throw new Error(unavailable);
   }
 
@@ -2772,7 +2783,7 @@ export class SupabaseAdminStore implements AdminStore {
     });
     if (!result.ok) {
       if (result.status === 0 || result.status >= 500)
-        return failAfterMutation(
+        return fail(
           "upstream_error",
           "The new officer could not be confirmed. Check the directory before adding again.",
         );

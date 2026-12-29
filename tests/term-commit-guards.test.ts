@@ -394,7 +394,7 @@ const migration = "20261224030000_guard_term_commits.sql";
 const publishMigration = "20261230010000_guard_record_doc_publishes.sql";
 const pglite = process.env.CLEARANCE_PGLITE_MODULE;
 it.skipIf(!pglite)(
-  "serializes publication and all upload inserts with term management and preserves historical work",
+  "applies the ordered migration chain and enforces advisory-lock participation and stale-term rejection in PGlite",
   async () => {
     const { PGlite } = await import(/* @vite-ignore */ pglite!);
     const db = new PGlite();
@@ -435,8 +435,24 @@ it.skipIf(!pglite)(
       const lock = sql.indexOf("pg_advisory_xact_lock(hashtextextended('fte-ssc:terms', 0))");
       expect(lock).toBeGreaterThan(-1);
       expect(sql.indexOf("clock_timestamp() at time zone 'Asia/Manila'")).toBeGreaterThan(lock);
-      await db.exec(sql);
-      await db.exec(readFileSync(new URL(publishMigration, directory), "utf8"));
+      const tailMigrations = readdirSync(directory)
+        .filter((n) => n.endsWith(".sql") && n >= migration && n <= publishMigration)
+        .sort();
+      expect(tailMigrations).toEqual([
+        "20261224030000_guard_term_commits.sql",
+        "20261224040000_guard_creation_roll.sql",
+        "20261230010000_guard_record_doc_publishes.sql",
+      ]);
+      for (const name of tailMigrations) {
+        await db.exec(readFileSync(new URL(name, directory), "utf8"));
+      }
+      const triggerCount = await db.query(`
+        select count(*)::int as total
+        from pg_trigger t
+        join pg_proc p on p.oid = t.tgfoid
+        where not t.tgisinternal and p.proname = 'guard_current_term_create'
+      `);
+      expect(triggerCount.rows[0].total).toBe(11);
       await db.exec("set role service_role");
       const review = (term?: string) =>
         db.query("select set_config('request.headers',$1,false)", [

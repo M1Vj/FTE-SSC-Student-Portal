@@ -63,7 +63,7 @@ PAGE = Page(
     file=KIT_PAGE,
     purpose="Preview shared controls in development with Dashboard access. Production returns Page not found.",
     notes=[
-        "The roster harness requires dashboard access and the non-production E2E sandbox. Production returns notFound().",
+        "The roster and clearance harnesses require Dashboard access and the non-production E2E sandbox. Production returns notFound().",
     ],
     children=[
         Region(
@@ -72,7 +72,13 @@ PAGE = Page(
             children=[
                 _el("K-801", Kind.FEATURE, "RosterHarness", "Runs the sample directory in memory. Reload resets changes. Use fictional details only. A practice save cannot confirm a live change.", "src/components/admin/settings/roster/harness.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/admin-settings-roster.spec.ts"]),
                 _el("K-802", Kind.FEATURE, "StudentRosterSection", "The transport=http option mounts the connected client for browser tests that intercept roster requests.", KIT_PAGE, evidence=["tests/e2e/admin-settings-roster.spec.ts"]),
-                _el("K-803", Kind.FEATURE, "ClearanceHarness", "Development-only E2E harness mounting ClearanceOperatorSetup, InstalledClearanceDesk, or InstalledClearancePrint for Playwright route-intercepted clearance journeys; production returns notFound().", "src/components/admin/clearance/harness.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/clearance-access-isolation.spec.ts"]),
+            ],
+        ),
+        Region(
+            id="K-R9", title="Clearance sandbox harness", source=KIT_PAGE,
+            does="Open /admin/ui-kit?clearanceHarness=setup|desk|print (with caseId=<uuid> for print) in the non-production E2E sandbox with Dashboard access. Production and non-sandbox dev return notFound().",
+            children=[
+                _el("K-803", Kind.FEATURE, "ClearanceHarness", "Mounts real ClearanceOperatorSetup, InstalledClearanceDesk, or InstalledClearancePrint against Playwright route-intercepted mock APIs only; never reaches live clearance databases.", "src/components/admin/clearance/harness.tsx", saves=Saves.ON_SCREEN_ONLY, evidence=["tests/e2e/clearance-access-isolation.spec.ts"]),
             ],
         ),
         Element(id="KIT-STATUS-REGISTRY", kind=Kind.FEATURE, label="lookupStatus", does="Resolves a registered domain and state to its shared label and tone. Unknown states use the caller's fallback.", source="src/components/admin/ui/status-registry.ts"),

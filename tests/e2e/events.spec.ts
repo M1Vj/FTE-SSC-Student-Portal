@@ -359,9 +359,17 @@ test("direct /publication/[term]/events/[slug] deep links enforce term boundarie
     `/publication/${historicalTerm}/events/practice-teaching-reflections?term=${term}`,
   );
   expect(conflicting?.status()).toBe(200);
-  await expect(
-    page.locator('[data-event-article="practice-teaching-reflections"]'),
-  ).toHaveAttribute("data-term", historicalTerm);
+  const conflictingArticle = page.locator('[data-event-article="practice-teaching-reflections"]');
+  await expect(conflictingArticle).toHaveAttribute("data-term", historicalTerm);
+  await expect(page.locator("header.public-site-header .term-selector-trigger")).toContainText(
+    /Second Semester/i,
+  );
+  const conflictingEventsLink = conflictingArticle
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Events", exact: true });
+  await expect(conflictingEventsLink).toHaveAttribute("href", `/events?term=${historicalTerm}`);
+  await conflictingEventsLink.click();
+  await expect(page).toHaveURL(new RegExp(`/events\\?term=${historicalTerm}$`));
 
   await page.goto(`/publication/${historicalTerm}/events/future-teachers-learning-day`);
   await expect(

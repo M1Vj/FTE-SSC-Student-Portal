@@ -564,6 +564,7 @@ async function installRosterHarness(page: Page) {
     }
 
     if (action === "confirm_roster") {
+      confirmCalls += 1;
       const handle = String(body.handle);
       const entry = handles.get(handle);
       if (
@@ -1190,15 +1191,26 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
     ].join("\n"),
   );
 
+  const parseCsvRows = (csv: string) =>
+    csv
+      .replace(/^\ufeff/, "")
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.split(",").map((cell) => cell.replace(/^"|"$/g, "")));
+
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [savedDownload] = await Promise.all([
     page.waitForEvent("download"),
     section.getByRole("button", { name: "Download saved CSV", exact: true }).click(),
   ]);
   expect(savedDownload.suggestedFilename()).toBe("student-roster-saved-active.csv");
-  const savedCsv = readFileSync((await savedDownload.path())!, "utf8");
-  expect(savedCsv).toContain("22-1-90001");
-  expect(savedCsv).not.toContain("26-1-95001");
+  const savedRows = parseCsvRows(readFileSync((await savedDownload.path())!, "utf8"));
+  expect(savedRows[0]?.slice(0, 2)).toEqual(["Student ID", "Name"]);
+  const savedIds = new Set(savedRows.slice(1).map((row) => row[0]));
+  expect(savedIds.has("22-1-90001")).toBe(true);
+  expect(savedIds.has("23-2-90002")).toBe(true);
+  expect(savedIds.has("26-1-95001")).toBe(false);
+  expect(savedIds.has("BAD-ID")).toBe(false);
 
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [draftDownload] = await Promise.all([
@@ -1206,9 +1218,12 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
     section.getByRole("button", { name: "Download draft CSV", exact: true }).click(),
   ]);
   expect(draftDownload.suggestedFilename()).toBe("student-roster-draft-active.csv");
-  const draftCsv = readFileSync((await draftDownload.path())!, "utf8");
-  expect(draftCsv).toContain("26-1-95001");
-  expect(draftCsv).toContain("Rosa Mendoza");
+  const draftRows = parseCsvRows(readFileSync((await draftDownload.path())!, "utf8"));
+  expect(draftRows[0]?.slice(0, 2)).toEqual(["Student ID", "Name"]);
+  const draftById = new Map(draftRows.slice(1).map((row) => [row[0], row[1]]));
+  expect(draftById.get("26-1-95001")).toBe("Rosa Mendoza");
+  expect(draftById.get("21-2-90777")).toBe("Corrected Prior Student");
+  expect(draftById.has("23-2-90002")).toBe(false);
 
   await section.getByRole("button", { name: "Review and save (4)", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review and save" });
@@ -1271,6 +1286,7 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   ];
   let failNextReload = false;
   let exposeOtherPending = false;
+  let confirmCalls = 0;
 
   type ExtendedStaged = {
     status: "review" | "applied";
@@ -1415,6 +1431,7 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
     }
 
     if (action === "confirm_roster") {
+      confirmCalls += 1;
       const handle = String(body.handle);
       const entry = stagedMap.get(handle);
       if (!entry || body.digest !== entry.digest) {
@@ -1510,7 +1527,11 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   await expect(
     section.getByRole("button", { name: "Download saved CSV", exact: true }),
   ).toBeDisabled();
+  await expect(
+    section.getByRole("button", { name: "Download draft CSV", exact: true }),
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
+  expect(confirmCalls).toBe(1);
 
   await section.getByRole("button", { name: "Retry refresh", exact: true }).click();
   await expect(section).toHaveAttribute("data-revision", "3");
@@ -1531,6 +1552,19 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   await section.getByRole("button", { name: "Refresh list", exact: true }).click();
   await expect(section.locator('[aria-label="Unfinished save"]')).toBeVisible();
 
+  const parseCsvIds = (csv: string) =>
+    new Map(
+      csv
+        .replace(/^\ufeff/, "")
+        .trim()
+        .split(/\r?\n/)
+        .slice(1)
+        .map((line) => {
+          const [id, name] = line.split(",").map((cell) => cell.replace(/^"|"$/g, ""));
+          return [id, name];
+        }),
+    );
+
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [unverifiedSnapshot] = await Promise.all([
     page.waitForEvent("download"),
@@ -1539,6 +1573,11 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
   expect(unverifiedSnapshot.suggestedFilename()).toBe(
     "student-roster-unverified-snapshot-active.csv",
   );
+  const unverifiedSnapshotById = parseCsvIds(
+    readFileSync((await unverifiedSnapshot.path())!, "utf8"),
+  );
+  expect(unverifiedSnapshotById.get("23-1-90001")).toBe("Mira Local");
+  expect(unverifiedSnapshotById.has("23-1-90099")).toBe(false);
 
   await section.getByRole("button", { name: "More actions", exact: true }).click();
   const [unverifiedDraft] = await Promise.all([
@@ -1546,11 +1585,21 @@ test("HTTP roster harness handles 409 revision compare, failed post-apply reload
     section.getByRole("button", { name: "Download unverified draft CSV", exact: true }).click(),
   ]);
   expect(unverifiedDraft.suggestedFilename()).toBe("student-roster-unverified-draft-active.csv");
+  const unverifiedDraftById = parseCsvIds(readFileSync((await unverifiedDraft.path())!, "utf8"));
+  expect(unverifiedDraftById.get("23-1-90001")).toBe("Mira Local");
+  expect(unverifiedDraftById.get("23-1-90099")).toBe("Local Draft Student");
 
   await section.getByRole("button", { name: "Check save result", exact: true }).click();
   await expect(section.locator('[aria-label="Unfinished save"]')).toContainText(
     "You have a separate draft in this tab. It will stay here while you check this save.",
   );
+  await expect(grid.locator('[data-row="saved-23-1-90001"] [data-column="name"]')).toHaveText(
+    "Mira Local",
+  );
+  await expect(grid.locator("[data-state=Added] [data-column=studentId]")).toContainText(
+    "23-1-90099",
+  );
+  expect(confirmCalls).toBe(1);
 });
 if (process.env.ROSTER_MEASURE === "1") {
   test("measures 5000 sample students", async ({ page }) => {

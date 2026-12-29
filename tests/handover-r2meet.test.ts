@@ -170,6 +170,7 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
     await act(async () => reset.click());
     expect(storage.getItem(slot)).toBeNull();
     expect(document.querySelector(".meetings-form-error")).toBeNull();
+    expect(document.activeElement?.id).toBe("meeting-title");
     expect(new FormData(form).get("creationKey")).not.toBe(marker.key);
 
     await act(async () => form.requestSubmit());
@@ -177,6 +178,44 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
     const second = create.mock.calls[1]![1] as FormData;
     expect(second.get("expectedTermId")).toBe("original");
     expect(second.get("creationKey")).not.toBe(marker.key);
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers an in-place reset on a fresh first-submit meeting conflict and restores focus", async () => {
+    vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+    const slot = "admin:meeting-create:v2:test-owner";
+    const storage = dom.window.sessionStorage;
+    expect(storage.getItem(slot)).toBeNull();
+    create
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "conflict", message: "The meeting ID is already in use." },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        mode: "live",
+        data: { id: "MEET-FRESH", date: today },
+      });
+
+    const form = await draft("schedule", "original");
+    const firstKey = String(new FormData(form).get("creationKey"));
+    await act(async () => form.requestSubmit());
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(storage.getItem(slot)!)).toEqual({ termId: "original", key: firstKey });
+
+    const reset = form.querySelector<HTMLButtonElement>('[role="status"] button')!;
+    expect(reset.textContent).toContain("Start a new meeting");
+    await act(async () => reset.click());
+    expect(storage.getItem(slot)).toBeNull();
+    expect(document.querySelector(".meetings-form-error")).toBeNull();
+    expect(document.activeElement?.id).toBe("meeting-title");
+    expect(document.querySelector<HTMLInputElement>("#meeting-title")!.value).toBe("Council");
+    expect(new FormData(form).get("creationKey")).not.toBe(firstKey);
+
+    await act(async () => form.requestSubmit());
+    expect(create).toHaveBeenCalledTimes(2);
+    const second = create.mock.calls[1]![1] as FormData;
+    expect(second.get("creationKey")).not.toBe(firstKey);
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
 

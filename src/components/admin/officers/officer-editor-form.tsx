@@ -213,6 +213,7 @@ export function OfficerEditorForm({
     submitQueuedRef.current = false;
     setDismissedState(state);
     setReviewed(state);
+    requestAnimationFrame(() => document.getElementById("officer-name")?.focus());
   }
 
   function preventDuplicateSubmit(event: FormEvent<HTMLFormElement>) {

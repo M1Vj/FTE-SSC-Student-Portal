@@ -186,15 +186,23 @@ export function MeetingScheduleDialog({
     firstError.current = null;
   }
 
+  const firstSubmitConflict =
+    !restored &&
+    activeState?.ok === false &&
+    activeState.error.code === "conflict" &&
+    !activeState.error.mutationApplied;
+
   function startFreshMeeting() {
-    if (!restored || pending) return;
-    attempt.resolve(restored.key);
-    setResolvedKey(restored.key);
+    if ((!restored && !firstSubmitConflict) || pending) return;
+    const keyToResolve = restored?.key ?? creationKey;
+    attempt.resolve(keyToResolve);
+    if (restored) setResolvedKey(restored.key);
     setInitialCreationKey(crypto.randomUUID());
     setDismissedState(state);
     setErrors({});
     setEditedAfterResult(true);
     firstError.current = null;
+    requestAnimationFrame(() => document.getElementById("meeting-title")?.focus());
   }
 
   function validate(event: FormEvent<HTMLFormElement>) {
@@ -346,12 +354,14 @@ export function MeetingScheduleDialog({
           aria-busy={pending}
           className="meetings-form meetings-schedule-form"
         >
-          {restored ? (
+          {restored || firstSubmitConflict ? (
             <div role="status">
               <p>
-                {earlierTerm
+                {earlierTerm && restored
                   ? `An unconfirmed meeting draft belongs to an earlier term (${restored.termId}). Check that term’s meetings first. This form won’t add the meeting to the current term unless you start a new entry.`
-                  : "An earlier meeting save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the list and want to enter a different meeting, start a new entry."}
+                  : restored
+                    ? "An earlier meeting save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the list and want to enter a different meeting, start a new entry."
+                    : "That request conflicted with an existing meeting key. Check the meetings list first; if you want to submit this draft as a new entry, start a new meeting."}
               </p>
               <Button
                 type="button"

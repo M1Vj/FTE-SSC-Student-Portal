@@ -182,36 +182,100 @@ it.each(["meeting", "officer", "project"] as const)(
       ok: false,
       error: { code: "upstream_error" },
     });
-    if (kind === "officer")
-      expect(await create(store, kind)).toMatchObject({
+    if (kind === "officer") {
+      const uncertain = await create(store, kind);
+      expect(uncertain).toMatchObject({
         ok: false,
-        error: { code: "upstream_error", mutationApplied: true },
+        error: { code: "upstream_error" },
       });
+      if (!uncertain.ok) expect(uncertain.error.mutationApplied).toBeUndefined();
+    }
     expect(writes).toEqual(Array(kind === "officer" ? 4 : 3).fill([kind + "s", term.id]));
   },
 );
 
+it("keeps unconfirmed officer inserts retryable and marks unreadable 2xx responses mutationApplied", async () => {
+  const officerCtx = context("officer");
+  let postCount = 0;
+  let committed = false;
+  const store = live((table, _params, init) => {
+    if (init.method === "GET") {
+      if (table === "admin_audit_log")
+        return Response.json(
+          committed
+            ? [
+                {
+                  request_id: officerCtx.requestId,
+                  entity_id: rows.officer.id,
+                  actor: officerCtx.actor,
+                  after: rows.officer,
+                },
+              ]
+            : [],
+        );
+      if (table === "officers") return Response.json(committed ? [rows.officer] : []);
+      return Response.json([]);
+    }
+    postCount += 1;
+    if (postCount === 1) return Response.json({}, { status: 503 });
+    if (postCount === 2) {
+      committed = true;
+      return Response.json({}, { status: 503 });
+    }
+    return Response.json(null, { status: 201 });
+  });
+
+  // 1) No-commit 503 remains unconfirmed (mutationApplied omitted) so retry reuses the key.
+  const first = await create(store, "officer");
+  expect(first).toMatchObject({ ok: false, error: { code: "upstream_error" } });
+  if (!first.ok) expect(first.error.mutationApplied).toBeUndefined();
+
+  // 2) Commit-with-lost-response 503 also stays unconfirmed; replay confirms via audit without a 3rd POST.
+  const second = await create(store, "officer");
+  expect(second).toMatchObject({ ok: false, error: { code: "upstream_error" } });
+  if (!second.ok) expect(second.error.mutationApplied).toBeUndefined();
+  const replayed = await create(store, "officer");
+  expect(replayed).toMatchObject({ ok: true, data: { id: rows.officer.id } });
+  expect(postCount).toBe(2);
+
+  // 3) Confirmed 2xx with unreadable body marks mutationApplied.
+  committed = false;
+  const unreadable = await create(store, "officer");
+  expect(unreadable).toMatchObject({
+    ok: false,
+    error: { code: "upstream_error", mutationApplied: true },
+  });
+  expect(postCount).toBe(3);
+});
+
 describe.each(["listMeetings", "listOfficers"] as const)("%s attendance", (method) => {
-  const first = Array.from({ length: 1000 }, (_, index) => ({
+  const first = Array.from({ length: 500 }, (_, index) => ({
     meeting_id: "A" + String(index).padStart(3, "0"),
     officer_id: rows.officer.id,
     status: "Present",
   }));
+  const second = Array.from({ length: 500 }, (_, index) => ({
+    meeting_id: "A" + String(index + 500).padStart(3, "0"),
+    officer_id: rows.officer.id,
+    status: "Present",
+  }));
   const last = { meeting_id: rows.meeting.id, officer_id: rows.officer.id, status: "Late" };
-  it.each(["complete", "failed", "non-array", "invalid row"])(
-    "reads ordered pages and rejects partial data on %s page two",
+  it.each(["complete", "failed", "non-array", "invalid row", "duplicate cursor"])(
+    "uses keyset pagination across hosted row caps and rejects %s",
     async (outcome) => {
-      const pages: unknown[] = [];
+      const pages: Array<Record<string, string>> = [];
       const store = live((table, params) => {
         if (table === "meetings") return Response.json([rows.meeting]);
         if (table === "officers") return Response.json([rows.officer]);
-        pages.push([table, Object.fromEntries(params)]);
+        pages.push(Object.fromEntries(params));
         if (pages.length === 1) return Response.json(first);
         if (outcome === "failed") return Response.json([], { status: 503 });
         if (outcome === "non-array") return Response.json({});
-        return Response.json(
-          outcome === "invalid row" ? [last, { ...last, status: "unknown" }] : [last],
-        );
+        if (outcome === "invalid row") return Response.json([last, { ...last, status: "unknown" }]);
+        if (outcome === "duplicate cursor") return Response.json([first.at(-1)!]);
+        if (pages.length === 2) return Response.json(second);
+        if (pages.length === 3) return Response.json([last]);
+        return Response.json([]);
       });
       const result = store[method]();
       if (outcome !== "complete") await expect(result).rejects.toThrow(/attendance is unavailable/);
@@ -223,18 +287,45 @@ describe.each(["listMeetings", "listOfficers"] as const)("%s attendance", (metho
         await expect(result).resolves.toMatchObject([
           { present: 1000, late: 1, total: 1001, attended: 1001 },
         ]);
-      expect(pages).toEqual(
-        ["0", "1000"].map((offset) => [
-          "meeting_attendance",
-          {
-            term_id: "eq." + term.id,
-            select: "meeting_id,officer_id,status",
-            order: "meeting_id.asc,officer_id.asc",
-            limit: "1000",
-            offset,
-          },
-        ]),
+      expect(pages[0]).toEqual({
+        term_id: "eq." + term.id,
+        select: "meeting_id,officer_id,status",
+        order: "meeting_id.asc,officer_id.asc",
+        limit: "1000",
+      });
+      expect(pages[1]?.or).toBe(
+        `(meeting_id.gt."A499",and(meeting_id.eq."A499",officer_id.gt."${rows.officer.id}"))`,
       );
+      if (outcome === "complete") {
+        expect(pages).toHaveLength(4);
+        expect(pages[3]?.or).toBe(
+          `(meeting_id.gt."${rows.meeting.id}",and(meeting_id.eq."${rows.meeting.id}",officer_id.gt."${rows.officer.id}"))`,
+        );
+      }
     },
   );
+
+  it("does not skip boundary rows when an earlier page-1 row is deleted mid-read", async () => {
+    const dataset = [...first, ...second, last];
+    let reads = 0;
+    const store = live((table, params) => {
+      if (table === "meetings") return Response.json([rows.meeting]);
+      if (table === "officers") return Response.json([rows.officer]);
+      reads += 1;
+      const or = params.get("or");
+      if (!or) return Response.json(dataset.slice(0, 500));
+      // Simulate deleting row 0 from page 1 before page 2 is fetched.
+      const remaining = dataset.slice(1);
+      const match = /meeting_id\.gt\."([^"]+)"/.exec(or);
+      const afterMeeting = match?.[1] ?? "";
+      return Response.json(remaining.filter((r) => r.meeting_id > afterMeeting).slice(0, 500));
+    });
+    const output = await store[method]();
+    expect(reads).toBe(4);
+    if (method === "listMeetings")
+      expect(output).toMatchObject([
+        { attendance: [{ officerId: rows.officer.id, status: "Late" }] },
+      ]);
+    else expect(output).toMatchObject([{ present: 1000, late: 1, total: 1001, attended: 1001 }]);
+  });
 });

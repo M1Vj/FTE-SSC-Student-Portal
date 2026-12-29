@@ -51,7 +51,7 @@ async function waitForHealth(baseUrl, child, getStderr) {
       const contentType = response.headers.get("content-type") ?? "";
       if (contentType.includes("application/json")) {
         const body = await response.json();
-        if (body?.service === "fte-ssc-board") return body;
+        if (body?.service === "fte-ssc-board") return { status: response.status, body };
       }
     } catch {
       /* Server is still starting. */
@@ -113,8 +113,22 @@ async function main() {
   });
 
   try {
-    const health = await waitForHealth(baseUrl, child, () => stderr);
+    const { status: healthStatus, body: health } = await waitForHealth(
+      baseUrl,
+      child,
+      () => stderr,
+    );
+    // In NODE_ENV=production with no Supabase config, even FTE_DATA_MODE=sandbox
+    // must fail closed to unavailable rather than advertising a healthy sandbox.
+    assert.equal(healthStatus, 503, `Expected 503 fail-closed health, got ${healthStatus}`);
     assert.equal(health.service, "fte-ssc-board");
+    assert.equal(health.ok, false);
+    assert.equal(health.publicDataMode, "unavailable");
+    assert.equal(health.adminMode, "unavailable");
+    assert.equal(health.supabaseConfigured, false);
+    assert.equal(health.e2eFixtureEligible, undefined);
+    assert.equal(health.e2eLoginLimit, undefined);
+    assert.equal(health.e2eClearanceIsolated, undefined);
 
     const mediaRes = await fetch(`${baseUrl}/api/sandbox/admin-media/events/${mediaName}`, {
       redirect: "manual",

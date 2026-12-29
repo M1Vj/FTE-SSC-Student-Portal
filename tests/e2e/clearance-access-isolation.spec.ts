@@ -444,6 +444,14 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
     };
   }
 
+  const signRequests: Array<{
+    caseId: string;
+    requestId: string;
+    expectedRevision: number;
+    evaluationToken: string;
+    role: string;
+  }> = [];
+  const cancelRequests: Array<{ caseId: string; requestId: string }> = [];
   let committedSigns = 0;
 
   await page.route("**/api/admin/clearance/desk", async (route) => {
@@ -495,8 +503,18 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
         role: string;
         requestId: string;
       };
+      signRequests.push({
+        caseId: req.caseId,
+        requestId: req.requestId,
+        expectedRevision: req.expectedRevision,
+        evaluationToken: req.evaluationToken,
+        role: req.role,
+      });
       const state = cases.get(req.caseId)!;
       if (state.id === CASE_1_ID) {
+        if (signRequests.filter((r) => r.caseId === CASE_1_ID).length > 1) {
+          throw new Error("Unexpected duplicate sign request for case 1");
+        }
         state.pendingRequestId = req.requestId;
         return respond({ error: "Simulated lost sign-off response." }, 503);
       }
@@ -578,6 +596,7 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
 
     if (action === "cancel_pending") {
       const req = body.request as { caseId: string; requestId: string };
+      cancelRequests.push({ caseId: req.caseId, requestId: req.requestId });
       const state = cases.get(req.caseId)!;
       state.pendingRequestId = null;
       return respond({
@@ -654,6 +673,8 @@ test("Layer 2B: clearance desk harness hides setup link for non-operator officer
     desk.getByLabel("I checked this student's identity and requirements."),
   ).toBeEnabled();
   expect(committedSigns).toBe(1);
+  expect(signRequests.map((r) => r.caseId)).toEqual([CASE_2_ID, CASE_1_ID]);
+  expect(cancelRequests).toEqual([{ caseId: CASE_1_ID, requestId: signRequests[1]!.requestId }]);
 });
 
 test("Layer 2C: clearance print harness renders draft slip, refreshes via /api/admin/clearance/print, and clears on session change", async ({

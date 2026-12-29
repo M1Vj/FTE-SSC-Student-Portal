@@ -159,6 +159,26 @@ describe("event route publication guard", () => {
     ).toBe(204);
   });
 
+  it("returns 503 with no-store and empty body when availability checks cannot reach published data", async () => {
+    resolve.mockResolvedValueOnce({ board: { state: "unavailable" } });
+    const unavailableBoard = await GET(
+      new NextRequest("http://localhost:3002/api/events/future-teachers-learning-day/availability"),
+      { params: Promise.resolve({ slug: "future-teachers-learning-day" }) },
+    );
+    expect(unavailableBoard.status).toBe(503);
+    expect(unavailableBoard.headers.get("cache-control")).toBe("no-store");
+    expect(await unavailableBoard.text()).toBe("");
+
+    publishedTerms.mockRejectedValueOnce(new Error("supabase outage"));
+    const outage = await GET(
+      new NextRequest("http://localhost:3002/api/events/future-teachers-learning-day/availability"),
+      { params: Promise.resolve({ slug: "future-teachers-learning-day" }) },
+    );
+    expect(outage.status).toBe(503);
+    expect(outage.headers.get("cache-control")).toBe("no-store");
+    expect(await outage.text()).toBe("");
+  });
+
   it("treats an unpublished sandbox fixture event as absent in sandboxHasEvent", async () => {
     const store = new SandboxAdminStore();
     const eventId = "EVT-2026-003";
