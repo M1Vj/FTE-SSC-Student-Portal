@@ -258,7 +258,10 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       .window;
     dom = win;
     vi.stubGlobal("window", win);
-    vi.stubGlobal("navigator", { locks: mockLocks.locks });
+    vi.stubGlobal("navigator", {
+      userAgent: win.navigator.userAgent,
+      locks: mockLocks.locks,
+    });
     for (const key of [
       "document",
       "Event",
@@ -765,7 +768,7 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   });
 
   it("blocks new remittance writes when Web Locks are unavailable while keeping read-only recovery enabled", async () => {
-    vi.stubGlobal("navigator", {});
+    vi.stubGlobal("navigator", { userAgent: dom.navigator.userAgent });
     const existingKey = crypto.randomUUID();
     let current: unknown = snapshot;
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
