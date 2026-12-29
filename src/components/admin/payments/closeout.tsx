@@ -285,7 +285,8 @@ export function Closeout({
     !!draft.notes.trim() ||
     draft.at !== initialAt;
   const uncertain =
-    recovery && !(recovery.reviewed === "unchanged" && recovery.version === data.version)
+    recovery &&
+    !(locksAvailable && recovery.reviewed === "unchanged" && recovery.version === data.version)
       ? recovery
       : null;
   async function retire(attempt: Attempt) {
@@ -367,7 +368,9 @@ export function Closeout({
         // The first request might still be in flight. Reuse its key and CAS version.
         setRecovery({ ...uncertain, reviewed: "unchanged" });
         setSaveError(
-          "The records are unchanged. Review the original handover before deciding whether to save again.",
+          locksAvailable
+            ? "The records are unchanged. Review the original handover before deciding whether to save again."
+            : "The records are unchanged. Check the original remittance again or reconcile with the treasurer before recording in a supported browser.",
         );
       } else {
         // Once the version advances an absent key can no longer commit at the old version.

@@ -787,6 +787,26 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
     await leave();
     const slot = `fte:remit:v1:${snapshot.remittanceScope}`;
     dom.localStorage.setItem(slot, JSON.stringify({ key: existingKey, version: 3 }));
+    current = snapshot;
+
+    await mountCloseout();
+    const check = button("Check original remittance");
+    expect(check).toBeDefined();
+    expect(check.disabled).toBe(false);
+    expect(check.getAttribute("aria-disabled")).not.toBe("true");
+    expect(button("Add remittance").disabled).toBe(true);
+
+    await click("Check original remittance");
+    expect(host.textContent).toContain(
+      "The records are unchanged. Check the original remittance again or reconcile with the treasurer before recording in a supported browser.",
+    );
+    const repeatCheck = button("Check original remittance");
+    expect(repeatCheck).toBeDefined();
+    expect(repeatCheck.disabled).toBe(false);
+    expect(repeatCheck.getAttribute("aria-disabled")).not.toBe("true");
+    expect(button("Add remittance").disabled).toBe(true);
+    expect(dom.localStorage.length).toBe(1);
+
     current = {
       ...snapshot,
       version: 4,
@@ -807,18 +827,12 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       varianceCents: -200,
     };
 
-    await mountCloseout();
-    const check = button("Check original remittance");
-    expect(check).toBeDefined();
-    expect(check.disabled).toBe(false);
-    expect(check.getAttribute("aria-disabled")).not.toBe("true");
-    expect(button("Add remittance").disabled).toBe(true);
-
     await click("Check original remittance");
     expect(host.textContent).toMatch(/matching remittance/i);
     expect(dom.localStorage.length).toBe(0);
     expect(button("Add remittance").disabled).toBe(true);
     expect(fetch.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual([
+      "GET",
       "GET",
       "GET",
       "GET",
