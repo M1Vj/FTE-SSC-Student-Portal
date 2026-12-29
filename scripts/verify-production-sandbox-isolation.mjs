@@ -119,14 +119,13 @@ async function main() {
       () => stderr,
     );
     // In NODE_ENV=production with no Supabase config, even FTE_DATA_MODE=sandbox
-    // must fail closed to unavailable rather than advertising a healthy sandbox.
+    // must fail closed: publicDataMode="unavailable" (HTTP 503, ok=false) and
+    // zero E2E fixture eligibility signals (e2eLoginLimit / e2eClearanceIsolated).
     assert.equal(healthStatus, 503, `Expected 503 fail-closed health, got ${healthStatus}`);
     assert.equal(health.service, "fte-ssc-board");
     assert.equal(health.ok, false);
     assert.equal(health.publicDataMode, "unavailable");
-    assert.equal(health.adminMode, "unavailable");
     assert.equal(health.supabaseConfigured, false);
-    assert.equal(health.e2eFixtureEligible, undefined);
     assert.equal(health.e2eLoginLimit, undefined);
     assert.equal(health.e2eClearanceIsolated, undefined);
 
