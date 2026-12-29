@@ -90,7 +90,9 @@ export function MeetingScheduleDialog({
   const optionSettings = useOptionSettings();
   const options = optionList(optionSettings, "meetingTypes");
   const [state, formAction, pending] = useActionState(submitMeeting, null);
-  const review = reviewOutcome(state);
+  const [dismissedState, setDismissedState] = useState<AdminResult<AdminMeeting> | null>(null);
+  const activeState = state === dismissedState ? null : state;
+  const review = reviewOutcome(activeState);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [values, setValues] = useState<ScheduleValues>({
     title: "",
@@ -119,7 +121,9 @@ export function MeetingScheduleDialog({
   }, [attempt, creationKey, state]);
   const notify = useToast();
   const serverErrors =
-    state?.ok === false && !editedAfterResult && !pending ? state.error.fieldErrors : undefined;
+    activeState?.ok === false && !editedAfterResult && !pending
+      ? activeState.error.fieldErrors
+      : undefined;
   const errorItems = useMemo(
     () => [
       ...Object.entries(errors)
@@ -136,13 +140,13 @@ export function MeetingScheduleDialog({
           label: FIELD_LABELS[field] ?? "Meeting",
           message,
         })),
-      ...(state?.ok === false &&
+      ...(activeState?.ok === false &&
       !editedAfterResult &&
       Object.values(serverErrors ?? {}).every((message) => !message)
-        ? [{ id: "meeting-title", message: state.error.message }]
+        ? [{ id: "meeting-title", message: activeState.error.message }]
         : []),
     ],
-    [editedAfterResult, errors, serverErrors, state],
+    [activeState, editedAfterResult, errors, serverErrors],
   );
 
   useEffect(() => {
@@ -178,6 +182,17 @@ export function MeetingScheduleDialog({
       delete next[field];
       return next;
     });
+    setEditedAfterResult(true);
+    firstError.current = null;
+  }
+
+  function startFreshMeeting() {
+    if (!restored || pending) return;
+    attempt.resolve(restored.key);
+    setResolvedKey(restored.key);
+    setInitialCreationKey(crypto.randomUUID());
+    setDismissedState(state);
+    setErrors({});
     setEditedAfterResult(true);
     firstError.current = null;
   }
@@ -331,24 +346,20 @@ export function MeetingScheduleDialog({
           aria-busy={pending}
           className="meetings-form meetings-schedule-form"
         >
-          {restored && earlierTerm ? (
+          {restored ? (
             <div role="status">
               <p>
-                An unconfirmed meeting draft belongs to an earlier term ({restored.termId}). Check
-                that term’s meetings first. This form won’t add the meeting to the current term
-                unless you start a new entry.
+                {earlierTerm
+                  ? `An unconfirmed meeting draft belongs to an earlier term (${restored.termId}). Check that term’s meetings first. This form won’t add the meeting to the current term unless you start a new entry.`
+                  : "An earlier meeting save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the list and want to enter a different meeting, start a new entry."}
               </p>
               <Button
                 type="button"
                 variant="secondary"
                 disabled={pending}
-                onClick={() => {
-                  attempt.resolve(restored.key);
-                  setResolvedKey(restored.key);
-                  setInitialCreationKey(crypto.randomUUID());
-                }}
+                onClick={startFreshMeeting}
               >
-                Start a new meeting in the current term
+                {earlierTerm ? "Start a new meeting in the current term" : "Start a new meeting"}
               </Button>
             </div>
           ) : null}
@@ -361,9 +372,9 @@ export function MeetingScheduleDialog({
             </p>
           ) : null}
           <ErrorSummary errors={errorItems} />
-          {state?.ok === false && !editedAfterResult && !pending && !serverErrors ? (
+          {activeState?.ok === false && !editedAfterResult && !pending && !serverErrors ? (
             <p className="meetings-form-error" role="alert">
-              {state.error.message}
+              {activeState.error.message}
             </p>
           ) : null}
           <TextField

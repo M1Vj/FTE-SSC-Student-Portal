@@ -142,6 +142,44 @@ describe.skipIf(!jsdomModule)("meeting creation recovery", () => {
     },
   );
 
+  it("lets a reviewed same-term conflict start a fresh meeting without remounting", async () => {
+    vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+    const slot = "admin:meeting-create:v2:test-owner";
+    const marker = { termId: "original", key: crypto.randomUUID() };
+    const storage = dom.window.sessionStorage;
+    storage.setItem(slot, JSON.stringify(marker));
+    create
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "conflict", message: "Another meeting already used this request." },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        mode: "live",
+        data: { id: "MEET-NEW", date: today },
+      });
+
+    const form = await draft("schedule", "original");
+    await act(async () => form.requestSubmit());
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("Another meeting already used this request.");
+    expect(storage.getItem(slot)).toBe(JSON.stringify(marker));
+
+    const reset = form.querySelector<HTMLButtonElement>('[role="status"] button')!;
+    expect(reset.textContent).toContain("Start a new meeting");
+    await act(async () => reset.click());
+    expect(storage.getItem(slot)).toBeNull();
+    expect(document.querySelector(".meetings-form-error")).toBeNull();
+    expect(new FormData(form).get("creationKey")).not.toBe(marker.key);
+
+    await act(async () => form.requestSubmit());
+    expect(create).toHaveBeenCalledTimes(2);
+    const second = create.mock.calls[1]![1] as FormData;
+    expect(second.get("expectedTermId")).toBe("original");
+    expect(second.get("creationKey")).not.toBe(marker.key);
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["applied", "upstream", "lost", "malformed"] as const)(
     "stops queued resubmission and offers review on %s",
     async (outcome) => {

@@ -134,14 +134,19 @@ export function OfficerEditorForm({
   const [officeHours, setOfficeHours] = useState(officer?.officeHours ?? "");
   const toast = useToast();
   const committeeIsNew = committeeChoice === "__new__";
+  const [dismissedState, setDismissedState] = useState<AdminResult<AdminOfficer> | null>(null);
   const [reviewed, setReviewed] = useState<AdminResult<AdminOfficer> | null>(null);
-  const needsReview =
-    state?.ok === false &&
-    state !== reviewed &&
-    (state.error.code === "conflict" ||
-      state.error.code === "upstream_error" ||
-      state.error.mutationApplied === true);
-  const fieldErrors = state?.ok === false ? (state.error.fieldErrors ?? {}) : {};
+  const activeState = state === dismissedState ? null : state;
+  const reviewError =
+    activeState?.ok === false &&
+    activeState !== reviewed &&
+    (activeState.error.code === "conflict" ||
+      activeState.error.code === "upstream_error" ||
+      activeState.error.mutationApplied === true)
+      ? activeState
+      : null;
+  const needsReview = reviewError !== null;
+  const fieldErrors = activeState?.ok === false ? (activeState.error.fieldErrors ?? {}) : {};
   const errors = Object.entries(fieldErrors).map(([field, message]) => {
     const id = fieldId(field, committeeIsNew);
     return id
@@ -183,8 +188,8 @@ export function OfficerEditorForm({
   }, [committeeIsNew, onClose, onDirtyChange, onSaved, state, toast]);
 
   useEffect(() => {
-    if (!state || state.ok) return;
-    const firstField = Object.keys(state.error.fieldErrors ?? {})[0];
+    if (!activeState || activeState.ok) return;
+    const firstField = Object.keys(activeState.error.fieldErrors ?? {})[0];
     const id = firstField ? fieldId(firstField, committeeIsNew) : "officer-form-summary";
     if (id)
       focusFrameRef.current = requestAnimationFrame(() => {
@@ -196,7 +201,19 @@ export function OfficerEditorForm({
       if (focusFrameRef.current !== null) cancelAnimationFrame(focusFrameRef.current);
       focusFrameRef.current = null;
     };
-  }, [committeeIsNew, state]);
+  }, [activeState, committeeIsNew]);
+
+  function startFreshOfficer(keyToResolve: string | null) {
+    if (pending) return;
+    if (keyToResolve) {
+      attempt.resolve(keyToResolve);
+      setResolvedKey(keyToResolve);
+    }
+    createKey.current = crypto.randomUUID();
+    submitQueuedRef.current = false;
+    setDismissedState(state);
+    setReviewed(state);
+  }
 
   function preventDuplicateSubmit(event: FormEvent<HTMLFormElement>) {
     if (creationBlocked || needsReview || pending || submitQueuedRef.current) {
@@ -221,24 +238,20 @@ export function OfficerEditorForm({
       aria-busy={pending || undefined}
     >
       {!officer ? <input type="hidden" name="expectedTermId" value={reviewedTermId ?? ""} /> : null}
-      {restored && earlierTerm ? (
+      {restored ? (
         <div role="status">
           <p>
-            An unconfirmed officer draft belongs to an earlier term ({restored.termId}). Check that
-            term’s directory first. This form won’t add the officer to the current term unless you
-            start a new entry.
+            {earlierTerm
+              ? `An unconfirmed officer draft belongs to an earlier term (${restored.termId}). Check that term’s directory first. This form won’t add the officer to the current term unless you start a new entry.`
+              : "An earlier officer save in this term wasn’t confirmed. Retrying the same draft reuses its safety key. If you already checked the directory and want to add a different officer, start a new entry."}
           </p>
           <Button
             type="button"
             variant="secondary"
             disabled={pending}
-            onClick={() => {
-              attempt.resolve(restored.key);
-              setResolvedKey(restored.key);
-              createKey.current = crypto.randomUUID();
-            }}
+            onClick={() => startFreshOfficer(restored.key)}
           >
-            Start a new officer in the current term
+            {earlierTerm ? "Start a new officer in the current term" : "Start a new officer"}
           </Button>
         </div>
       ) : null}
@@ -250,16 +263,16 @@ export function OfficerEditorForm({
       ) : null}
       <div id="officer-form-summary" tabIndex={-1}>
         <ErrorSummary
-          title={state?.ok === false ? state.error.message : undefined}
+          title={activeState?.ok === false ? activeState.error.message : undefined}
           errors={
             errors.length > 0
               ? errors
-              : state?.ok === false
-                ? [{ id: "officer-form-summary", message: state.error.message }]
+              : activeState?.ok === false
+                ? [{ id: "officer-form-summary", message: activeState.error.message }]
                 : []
           }
         />
-        {needsReview ? (
+        {reviewError ? (
           <div>
             Your draft is still here.{" "}
             <a
@@ -271,10 +284,27 @@ export function OfficerEditorForm({
             </a>{" "}
             before starting another {officer ? "edit" : "entry"}. Copy any changes you need before
             closing this form.
-            {!officer && state.error.code === "upstream_error" && !state.error.mutationApplied ? (
+            {!officer &&
+            reviewError.error.code === "upstream_error" &&
+            !reviewError.error.mutationApplied ? (
               <p>
-                <Button type="button" variant="secondary" onClick={() => setReviewed(state)}>
+                <Button type="button" variant="secondary" onClick={() => setReviewed(reviewError)}>
                   I checked. Allow retry
+                </Button>
+              </p>
+            ) : null}
+            {!officer &&
+            !restored &&
+            reviewError.error.code === "conflict" &&
+            !reviewError.error.mutationApplied ? (
+              <p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => startFreshOfficer(createKey.current)}
+                >
+                  Start a new officer
                 </Button>
               </p>
             ) : null}

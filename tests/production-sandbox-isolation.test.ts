@@ -75,8 +75,7 @@ describe("production sandbox isolation", () => {
       id: docId,
       name: "synthetic-isolation.pdf",
       type: "application/pdf" as const,
-      sizeBytes: SYNTHETIC_PDF.byteLength,
-      uploadedAt: "2026-12-29T00:00:00.000Z",
+      bytes: SYNTHETIC_PDF.byteLength,
     };
     const docFilename = documentObjectPath(docRecord);
     const mediaFile = join(tmpdir(), "fte-admin-public-media", scope, "events", mediaFilename);

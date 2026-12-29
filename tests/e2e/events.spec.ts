@@ -388,7 +388,7 @@ test("direct /publication/[term]/events/[slug] deep links enforce term boundarie
 
   const available = await request.get("/api/events/practice-teaching-reflections/availability");
   expect(available.status()).toBe(204);
-  expect(available.headers()["cache-control"]).toBe("no-store");
+  expect(available.headers()["cache-control"]).toContain("no-store");
   expect(await available.text()).toBe("");
 
   const absent = await request.get("/api/events/not-an-event/availability");

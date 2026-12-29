@@ -275,6 +275,88 @@ describe.skipIf(!jsdom)("mounted officer recovery", () => {
     },
   );
 
+  it.each(["same-term", "term-rollover"] as const)(
+    "clears a conflict review gate and rotates the key on explicit reset (%s)",
+    async (scenario) => {
+      vi.spyOn(identity, "opaqueAccountKey").mockResolvedValue("test-owner");
+      const slot = "admin:officer-create:v2:test-owner";
+      const marker = { termId: "original", key: crypto.randomUUID() };
+      win.sessionStorage.setItem(slot, JSON.stringify(marker));
+      const createOfficer = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          error: { code: "conflict", message: "Another officer already used this request." },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          mode: "live",
+          data: { id: "OFF-NEW", ...draft, active: true },
+        });
+      mocks.store.mockReturnValue({ mode: "live", createOfficer });
+      const reviewChanges: boolean[] = [];
+      const onClose = vi.fn();
+      const renderFor = (expectedTermId: string) =>
+        act(async () =>
+          root.render(
+            h(OfficerEditorForm, {
+              officer: null,
+              committees: [],
+              positions: [],
+              expectedTermId,
+              onClose,
+              onDirtyChange: vi.fn(),
+              onPendingChange: vi.fn(),
+              onReviewChange: (required) => reviewChanges.push(required),
+            }),
+          ),
+        );
+
+      await renderFor("original");
+      const editor = document.querySelector("form")!;
+      for (const name of ["name", "position"] as const) {
+        const input = editor.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")!.set!.call(
+            input,
+            draft[name],
+          );
+          input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        });
+      }
+
+      await act(async () => editor.requestSubmit());
+      expect(createOfficer).toHaveBeenCalledTimes(1);
+      expect(reviewChanges.at(-1)).toBe(true);
+      expect(editor.textContent).toContain("Another officer already used this request.");
+
+      const targetTerm = scenario === "term-rollover" ? "current" : "original";
+      if (scenario === "term-rollover") {
+        await renderFor("current");
+        expect(reviewChanges.at(-1)).toBe(true);
+      }
+
+      const reset = editor.querySelector<HTMLButtonElement>('[role="status"] button')!;
+      expect(reset.textContent).toContain(
+        scenario === "term-rollover"
+          ? "Start a new officer in the current term"
+          : "Start a new officer",
+      );
+      await act(async () => reset.click());
+      expect(win.sessionStorage.getItem(slot)).toBeNull();
+      expect(reviewChanges.at(-1)).toBe(false);
+      expect(editor.textContent).not.toContain("Another officer already used this request.");
+      expect(new FormData(editor).get("expectedTermId")).toBe(targetTerm);
+
+      await act(async () => editor.requestSubmit());
+      expect(createOfficer).toHaveBeenCalledTimes(2);
+      const second = createOfficer.mock.calls[1]![1];
+      expect(second.expectedTermId).toBe(targetTerm);
+      expect(second.officerCreateKey).not.toBe(marker.key);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("retains the typed draft and blocks Enter resubmission after a lost create response", async () => {
     const createOfficer = vi.fn().mockRejectedValue(new Error("Dropped response"));
     mocks.store.mockReturnValue({ mode: "live", createOfficer });

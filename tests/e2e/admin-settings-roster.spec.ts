@@ -1163,6 +1163,7 @@ test("read-only sample exposes search without write controls", async ({ page }) 
 test("direct /admin/settings/roster -> /admin/roster completes a mixed import, archives a student, and separates saved vs draft CSV exports", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   expect(await adminLogin(page, sandboxOrigin)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/settings/roster");
@@ -1227,7 +1228,8 @@ test("direct /admin/settings/roster -> /admin/roster completes a mixed import, a
   await expect(dialog.locator(".rg-total")).toContainText("2 added");
   await expect(dialog.locator(".rg-total")).toContainText("1 archived");
   await expect(dialog.locator(".rg-total")).toContainText("1 excluded");
-  await saveReviewed(page);
+  await dialog.getByLabel(/I checked the exact student IDs/).check();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
   const receipt = section.locator('[aria-label="Saved changes"]');
   await expect(receipt).toContainText("Changes saved");

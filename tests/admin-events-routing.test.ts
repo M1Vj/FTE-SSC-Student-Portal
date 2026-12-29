@@ -162,50 +162,28 @@ describe("event route publication guard", () => {
   it("treats an unpublished sandbox fixture event as absent in sandboxHasEvent", async () => {
     const store = new SandboxAdminStore();
     const eventId = "EVT-2026-003";
-    const beforeSettings = await store.getAdminSettings();
     const beforeEvent = await store.getAdminEvent(eventId);
     expect(beforeEvent?.published).toBe(true);
     expect(sandboxHasEvent(eventId)).toBe(true);
 
     let currentUpdatedAt = beforeEvent!.updatedAt;
     try {
-      if (!beforeSettings.allowCorrections) {
-        const enabled = await store.updateAdminSettings(
-          { allowCorrections: true },
-          { actor: "routing-test", requestId: "enable-corrections" },
-        );
-        expect(enabled.ok).toBe(true);
-      }
-      const unpublished = await store.updateEvent(
-        eventId,
-        { published: false },
-        {
-          actor: "routing-test",
-          requestId: "unpublish-fixture-event",
-          reason: "Verify unpublished fixture event is not admitted by sandboxHasEvent.",
-          expectedUpdatedAt: currentUpdatedAt,
-        },
-      );
+      const unpublished = await store.setEventPublished(eventId, false, {
+        actor: "routing-test",
+        requestId: "unpublish-fixture-event",
+        reason: "Verify unpublished fixture event is not admitted by sandboxHasEvent.",
+        expectedUpdatedAt: currentUpdatedAt,
+      });
       expect(unpublished.ok).toBe(true);
       if (unpublished.ok) currentUpdatedAt = unpublished.data.updatedAt;
       expect(sandboxHasEvent(eventId)).toBe(false);
     } finally {
-      await store.updateEvent(
-        eventId,
-        { published: true },
-        {
-          actor: "routing-test",
-          requestId: "republish-fixture-event",
-          reason: "Restore fixture event publication state.",
-          expectedUpdatedAt: currentUpdatedAt,
-        },
-      );
-      if (!beforeSettings.allowCorrections) {
-        await store.updateAdminSettings(
-          { allowCorrections: false },
-          { actor: "routing-test", requestId: "restore-corrections" },
-        );
-      }
+      await store.setEventPublished(eventId, true, {
+        actor: "routing-test",
+        requestId: "republish-fixture-event",
+        reason: "Restore fixture event publication state.",
+        expectedUpdatedAt: currentUpdatedAt,
+      });
     }
     expect(sandboxHasEvent(eventId)).toBe(true);
   });

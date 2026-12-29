@@ -136,7 +136,7 @@ test("Layer 1: clearance routes fail closed unauthenticated, reject non-POST wit
   const granted = await createOfficerAndSignIn(true);
   try {
     expect((await granted.officerPage.goto("/admin/clearance"))?.status()).toBe(200);
-    await expect(granted.officerPage.getByRole("status")).toContainText(
+    await expect(granted.officerPage.locator("main").getByRole("status")).toContainText(
       "Clearance setup is unavailable.",
     );
     await expect(
@@ -706,7 +706,7 @@ test("Layer 2C: clearance print harness renders draft slip, refreshes via /api/a
   await expect(page.locator('time[datetime="2026-12-29T10:05:00.000Z"]')).toBeVisible();
 
   await page.getByRole("button", { name: "Refresh preview", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Your session changed.");
+  await expect(page.locator("main").getByRole("alert")).toContainText("Your session changed.");
   await expect(slip).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh preview", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Refresh and print", exact: true })).toBeDisabled();
