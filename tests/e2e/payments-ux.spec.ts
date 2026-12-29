@@ -70,6 +70,7 @@ test("Scenario: given published payment methods, when students review a payable,
   await page.emulateMedia({ reducedMotion: "reduce" });
   await adminLogin(page);
   const qr = "/api/sandbox/admin-media/payments/00000000-0000-4000-8000-000000000000.png";
+  const bankQr = "/api/sandbox/admin-media/payments/00000000-0000-4000-8000-000000000001.png";
   const syntheticQr = qrcode(0, "M");
   syntheticQr.addData("FTE SSC synthetic payment QR");
   syntheticQr.make();
@@ -77,6 +78,15 @@ test("Scenario: given published payment methods, when students review a payable,
     route.fulfill({
       contentType: "image/svg+xml",
       body: syntheticQr.createSvgTag({ cellSize: 6, margin: 12 }),
+    }),
+  );
+  const syntheticBankQr = qrcode(0, "M");
+  syntheticBankQr.addData("FTE SSC synthetic bank QR");
+  syntheticBankQr.make();
+  await page.route(`**${bankQr}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: syntheticBankQr.createSvgTag({ cellSize: 6, margin: 12 }),
     }),
   );
   const payable = await newCollection(page, {
@@ -98,7 +108,7 @@ test("Scenario: given published payment methods, when students review a payable,
         accountName: "Synthetic Council Treasurer",
         accountNumber: "1234567890",
         instructions: "",
-        qrUrl: qr,
+        qrUrl: bankQr,
       },
       {
         id: "maya",
@@ -234,15 +244,24 @@ test("Scenario: given published payment methods, when students review a payable,
         "Account number",
         "Bank",
       ]);
+      await expect(payTo.locator(".pay-to-number")).toHaveText("12 3456 7890");
+      await expect(payTo.getByText("Synthetic Test Bank", { exact: true })).toBeVisible();
       const transfer = page.locator(".pay-transfer");
       await expect(transfer).not.toContainText("GCash");
+      await expect(transfer).not.toContainText("0900 000 0000");
       await expect(qrDisclosure.getByRole("button", { name: "Show QR code" })).toHaveAttribute(
         "aria-expanded",
         "false",
       );
       await expect(qrDisclosure.locator("img")).toHaveCount(0);
       await qrDisclosure.getByRole("button", { name: "Show QR code" }).click();
-      await expect(qrDisclosure.locator("img")).toBeVisible();
+      const bankQrImg = qrDisclosure.locator("img");
+      await expect(bankQrImg).toBeVisible();
+      await expect(bankQrImg).toHaveAttribute("src", bankQr);
+      await expect(bankQrImg).toHaveAttribute(
+        "alt",
+        "Payment QR code for Synthetic Council Treasurer",
+      );
       await expect(qrDisclosure.getByText("Scan with your bank app")).toBeVisible();
       const reference = page.getByLabel("Bank transaction / reference no.", { exact: true });
       await expect(reference).toBeVisible();
@@ -252,6 +271,14 @@ test("Scenario: given published payment methods, when students review a payable,
       }
       await payTo.scrollIntoViewIfNeeded();
       await screenshot("pay-bank-viewport", width, theme, false);
+      const bankNumberRow = payTo.locator(":scope > div").filter({ hasText: "Account number" });
+      await bankNumberRow
+        .getByRole("button", { name: "Copy number 1234567890", exact: true })
+        .click();
+      await expect(bankNumberRow.getByRole("status")).toHaveText("Copied ✓");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe("1234567890");
       await group.getByRole("radio", { name: "Maya", exact: true }).check();
       await expect(payTo).toHaveCount(0);
       await reveal.click();
@@ -260,8 +287,20 @@ test("Scenario: given published payment methods, when students review a payable,
         "Account name",
         "Maya number",
       ]);
+      await expect(payTo.locator(".pay-to-number")).toHaveText("0911 000 0000");
+      const mayaNumberRow = payTo.locator(":scope > div").filter({ hasText: "Maya number" });
+      await mayaNumberRow
+        .getByRole("button", { name: "Copy number 09110000000", exact: true })
+        .click();
+      await expect(mayaNumberRow.getByRole("status")).toHaveText("Copied ✓");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe("09110000000");
+      await expect(qrDisclosure).toHaveCount(0);
       await expect(page.getByLabel("Maya reference no.", { exact: true })).toBeVisible();
       await expect(transfer).not.toContainText("GCash");
+      await expect(transfer).not.toContainText("0900 000 0000");
+      await expect(transfer).not.toContainText("12 3456 7890");
       await page.goto("/pay/receipt/PAY-AAAAAA-BBBBBB-CCCCCC-DDDDDD");
       await themePage(theme);
       await expect(page.getByLabel("Student ID", { exact: true })).toHaveValue("");

@@ -123,6 +123,8 @@ it("Given a decision or reload, then refuse stale, wrong-record or wrong-state c
   ).resolves.toEqual({ submission });
 });
 
+const uiOptions = vi.hoisted(() => ({ realScrollTable: false }));
+
 vi.mock("@/components/admin/ui", async (original) => {
   const ui = await original<typeof import("@/components/admin/ui")>();
   type Content = { children: ReactNode; footer?: ReactNode; open?: boolean };
@@ -146,10 +148,15 @@ vi.mock("@/components/admin/ui", async (original) => {
         : null,
     Surface: ({ header, children }: { header: { end: ReactNode }; children: ReactNode }) =>
       createElement("section", null, header.end, children),
-    ScrollTable: ({ rows, onRowOpen }: { rows: unknown[]; onRowOpen: (row: unknown) => void }) =>
-      rows.length
-        ? createElement("button", { onClick: () => onRowOpen(rows[0]) }, "Open row")
-        : null,
+    ScrollTable: (props: { rows: unknown[]; onRowOpen?: (row: unknown) => void }) =>
+      uiOptions.realScrollTable
+        ? createElement(
+            ui.ScrollTable as unknown as (props: Record<string, unknown>) => ReactNode,
+            props,
+          )
+        : props.rows.length
+          ? createElement("button", { onClick: () => props.onRowOpen?.(props.rows[0]) }, "Open row")
+          : null,
     Dialog: ({ destructive, ...props }: Content & { destructive?: ReactNode }) =>
       props.open === false
         ? null
@@ -183,6 +190,7 @@ vi.mock("@/components/admin/ui", async (original) => {
 const jsdom = process.env.FTE_JSDOM_MODULE;
 describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
   let root: Root;
+  let createRoot: typeof import("react-dom/client").createRoot;
   let host: HTMLElement;
   let dom: Window;
   const snapshot = {
@@ -229,11 +237,12 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       vi.stubGlobal(key, win[key]);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
-    const { createRoot } = await import("react-dom/client");
+    ({ createRoot } = await import("react-dom/client"));
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
   });
   afterEach(async () => {
+    uiOptions.realScrollTable = false;
     await act(async () => root.unmount());
     vi.useRealTimers();
     dom.close();
@@ -482,6 +491,232 @@ describe.skipIf(!jsdom)("officer recovery in a synthetic DOM", () => {
       expect(host.textContent).toMatch(/storage/i);
     } finally {
       blocked.mockRestore();
+    }
+  });
+
+  it.each(["desktop", "mobile"] as const)(
+    "returns focus to the exact newly recorded row via data-row-key for identical-amount handovers in the same minute (%s)",
+    async (layout) => {
+      uiOptions.realScrollTable = true;
+      const originalOffsetParent = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetParent",
+      );
+      const visibleSelector = layout === "desktop" ? ".adm-scroll-table" : ".adm-scroll-list";
+      Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+        configurable: true,
+        get() {
+          return (this as HTMLElement).closest(visibleSelector) ? document.body : null;
+        },
+      });
+      const existingId = "11111111-1111-4111-8111-111111111111";
+      const existingRow = {
+        id: existingId,
+        from: "First giver",
+        to: "First recipient",
+        at: "2025-01-01T01:00:00+08:00",
+        recordedAt: "2025-01-01T01:00:00+08:00",
+        actor: "officer",
+        amountCents: 1200,
+        notes: "",
+      };
+      const initial = {
+        ...snapshot,
+        verifiedCents: 5000,
+        remittedCents: 1200,
+        varianceCents: 3800,
+        remittances: [existingRow],
+      };
+      let secondKey = "";
+      let latest = initial;
+      const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method !== "POST") return Response.json(latest);
+        const body = JSON.parse(String(init.body));
+        secondKey = body.remittanceKey;
+        const created = {
+          ...body.remittance,
+          id: secondKey,
+          recordedAt: "2025-01-01T01:00:30+08:00",
+          actor: "officer",
+        };
+        // Return newest-first on GET refresh so the older identical-label row is last in DOM order.
+        latest = {
+          ...initial,
+          version: 4,
+          audit: [{ action: "remittance" }],
+          remittances: [created, existingRow],
+          remittedCents: 2400,
+          varianceCents: 2600,
+        };
+        return Response.json({
+          payable: changed.payable,
+          records: {
+            ...latest,
+            remittances: [existingRow, created],
+          },
+        });
+      });
+      vi.stubGlobal("fetch", fetch);
+      const frames: (() => void)[] = [];
+      vi.stubGlobal("requestAnimationFrame", (fn: () => void) => {
+        frames.push(fn);
+        return frames.length;
+      });
+      try {
+        await mountCloseout();
+        await fillHandover();
+        await click("Save record");
+        await act(async () => {
+          for (const fn of frames.splice(0)) fn();
+        });
+        expect(secondKey).toBeTruthy();
+        expect(secondKey).not.toBe(existingId);
+        const visibleOpeners = [
+          ...host.querySelectorAll<HTMLElement>(`${visibleSelector} [data-row-key]`),
+        ];
+        expect(visibleOpeners).toHaveLength(2);
+        expect(new Set(visibleOpeners.map((el) => el.getAttribute("aria-label"))).size).toBe(1);
+        const targetOpener = visibleOpeners.find(
+          (el) => el.getAttribute("data-row-key") === secondKey,
+        );
+        expect(targetOpener).toBeDefined();
+        expect(document.activeElement).toBe(targetOpener);
+      } finally {
+        if (originalOffsetParent) {
+          Object.defineProperty(HTMLElement.prototype, "offsetParent", originalOffsetParent);
+        } else {
+          delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
+        }
+        uiOptions.realScrollTable = false;
+      }
+    },
+  );
+
+  it("serializes two concurrent tabs claiming an empty slot via navigator.locks and reconciles the winner after reload", async () => {
+    const queues = new Map<string, Promise<void>>();
+    const lockCalls: string[] = [];
+    const pendingLocks: Promise<unknown>[] = [];
+    const locks = {
+      request: <T>(name: string, callback: () => T | Promise<T>): Promise<T> => {
+        lockCalls.push(name);
+        const previous = queues.get(name) ?? Promise.resolve();
+        let release!: () => void;
+        const next = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        queues.set(name, next);
+        const result = previous.then(async () => {
+          try {
+            return await callback();
+          } finally {
+            release();
+          }
+        });
+        pendingLocks.push(result);
+        return result;
+      },
+    };
+    const previousNavigator = globalThis.navigator;
+    vi.stubGlobal("navigator", { locks });
+
+    const posts: { remittanceKey: string; remittance: Record<string, unknown> }[] = [];
+    let current: unknown = snapshot;
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json(current);
+      const body = JSON.parse(String(init.body));
+      posts.push(body);
+      current = {
+        ...snapshot,
+        version: 4,
+        audit: [{ action: "remittance" }],
+        remittances: [{ ...body.remittance, id: body.remittanceKey }],
+        remittedCents: 1200,
+        varianceCents: -200,
+      };
+      throw new TypeError("lost");
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    const host2 = document.body.appendChild(document.createElement("div"));
+    const root2 = createRoot(host2);
+    let root2Mounted = true;
+    const unmountTab2 = async () => {
+      if (!root2Mounted) return;
+      root2Mounted = false;
+      await act(async () => root2.unmount());
+    };
+    const buttonIn = (container: HTMLElement, text: string) =>
+      Array.from(container.querySelectorAll("button")).find(
+        (el) => el.textContent?.trim() === text,
+      )!;
+    const fillIn = async (container: HTMLElement, selector: string, value: string) => {
+      const input = container.querySelector<HTMLInputElement>(selector)!;
+      await act(async () => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => input.blur());
+    };
+    const fillHandoverIn = async (container: HTMLElement, giver: string) => {
+      await act(async () => buttonIn(container, "Add remittance").click());
+      await fillIn(container, '[data-remit-field="from"] input', giver);
+      await fillIn(container, '[data-remit-field="to"] input', "Synthetic recipient");
+      await fillIn(container, '[data-remit-field="at"] input', "2025-01-01T01:00");
+      await fillIn(container, '[data-remit-field="amountCents"] input', "12");
+    };
+    try {
+      await mountCloseout();
+      await act(async () =>
+        root2.render(
+          createElement(Closeout, {
+            payableId: "fee",
+            title: "Fees",
+            closedOut: false,
+            onClosed: vi.fn(),
+          }),
+        ),
+      );
+      await fillHandoverIn(host, "Tab one giver");
+      await fillHandoverIn(host2, "Tab two giver");
+
+      const save1 = buttonIn(host, "Save record");
+      const save2 = buttonIn(host2, "Save record");
+      await act(async () => {
+        save1.click();
+        save2.click();
+        await Promise.all(pendingLocks);
+      });
+
+      expect(lockCalls).toHaveLength(2);
+      expect(posts).toHaveLength(1);
+      const winningKey = posts[0]!.remittanceKey;
+      const slot = dom.localStorage.key(0)!;
+      expect(JSON.parse(dom.localStorage.getItem(slot)!)).toEqual({
+        key: winningKey,
+        version: 3,
+      });
+      await vi.waitFor(() =>
+        expect(host2.textContent).toContain(
+          "Another window changed this handover. Check the original remittance first.",
+        ),
+      );
+
+      await unmountTab2();
+      await leave();
+      await mountCloseout();
+      expect(button("Check original remittance")).toBeDefined();
+      await click("Check original remittance");
+      expect(host.textContent).toMatch(/matching remittance/i);
+      expect(dom.localStorage.length).toBe(0);
+      expect(posts).toHaveLength(1);
+    } finally {
+      vi.stubGlobal("navigator", previousNavigator);
+      await unmountTab2();
+      host2.remove();
     }
   });
 

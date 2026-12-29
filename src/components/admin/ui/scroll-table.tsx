@@ -157,6 +157,7 @@ export function ScrollTable<Row>({
                       rowHref ? (
                         <GuardedLink
                           data-row-opener
+                          data-row-key={rowKey(row)}
                           {...rowLinkProps(row, rowHref(row))}
                           aria-label={rowLabel(row)}
                         >
@@ -166,6 +167,7 @@ export function ScrollTable<Row>({
                         <button
                           type="button"
                           data-row-opener
+                          data-row-key={rowKey(row)}
                           className="adm-scroll-table__open"
                           aria-label={rowLabel(row)}
                           onClick={() => openRow?.(row)}
@@ -212,6 +214,7 @@ export function ScrollTable<Row>({
             return (
               <li key={rowKey(row)}>
                 <GuardedLink
+                  data-row-key={rowKey(row)}
                   {...rowLinkProps(row, href)}
                   aria-label={rowLabel(row)}
                   aria-describedby={`${descriptionId}-meta${trailing ? ` ${descriptionId}-status` : ""}`}
@@ -228,6 +231,7 @@ export function ScrollTable<Row>({
               <li key={rowKey(row)}>
                 <button
                   type="button"
+                  data-row-key={rowKey(row)}
                   className="adm-scroll-list__button"
                   aria-label={rowLabel(row)}
                   aria-describedby={`${descriptionId}-meta${trailing ? ` ${descriptionId}-status` : ""}`}

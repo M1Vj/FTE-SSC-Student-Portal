@@ -150,12 +150,13 @@ function PayTo({
     <div className="pay-instructions pay-transfer">
       <strong tabIndex={-1}>{review ? "Review transfer details" : "Send your payment"}</strong>
       <p>
-        Before you send money, confirm the recipient’s name, number and amount in your payment app.
-        If anything differs, stop and contact the council.
+        {review
+          ? "Compare these details with the transfer you already sent. Do not send money again. If anything differs, stop and contact the council."
+          : "Before you send money, confirm the recipient’s name, number and amount in your payment app. If anything differs, stop and contact the council."}
       </p>
       <dl className="pay-to">
         <div>
-          <dt>Amount to send</dt>
+          <dt>{review ? "Amount reviewed" : "Amount to send"}</dt>
           <dd>
             <strong className="pay-to-amount">{money(dueCents)}</strong>
             <CopyValue
@@ -190,7 +191,7 @@ function PayTo({
           </div>
         )}
       </dl>
-      {method.qrUrl && <PaymentQr {...check} method={method} app={name} />}
+      {!review && method.qrUrl && <PaymentQr {...check} method={method} app={name} />}
       {!check.checking && method.instructions && <p>{method.instructions}</p>}
     </div>
   );
@@ -238,6 +239,7 @@ function ReceiverPanel({ payable, method, dueCents, review }: TransferProps) {
     active.current?.abort();
     active.current = null;
     clearTimeout(timer.current);
+    timer.current = undefined;
     deadline.current = 0;
   }, []);
 
@@ -269,17 +271,7 @@ function ReceiverPanel({ payable, method, dueCents, review }: TransferProps) {
   async function check(control: HTMLElement, run?: () => void) {
     if (active.current || !control.isConnected) return;
     if (document.hidden || !navigator.onLine || !isOpen(payable)) return withdraw("unavailable");
-    const now = Date.now();
-    if (run && now >= deadline.current) return withdraw("expired");
-    // Rechecks never extend the original display window. Its timer must
-    // still abort a pending copy, QR reveal or download at the deadline.
-    if (!run) {
-      deadline.current = now + DISPLAY_SECONDS * 1000;
-      timer.current = setTimeout(
-        () => flushSync(() => withdraw("expired")),
-        DISPLAY_SECONDS * 1000,
-      );
-    }
+    if (run && Date.now() >= deadline.current) return withdraw("expired");
     setSelectionNotice(false);
     setState(run ? "confirming" : "checking");
     const request = new AbortController();
@@ -290,7 +282,7 @@ function ReceiverPanel({ payable, method, dueCents, review }: TransferProps) {
         request,
       );
       if (active.current !== request) return;
-      if (Date.now() >= deadline.current) return withdraw("expired");
+      if (run && Date.now() >= deadline.current) return withdraw("expired");
       if (
         value.id !== payable.id ||
         value.slug !== payable.slug ||
@@ -305,6 +297,16 @@ function ReceiverPanel({ payable, method, dueCents, review }: TransferProps) {
         control.matches(":disabled")
       )
         return withdraw("unavailable");
+      // Arm the display window only once the initial reveal validates cleanly.
+      // Rechecks never extend the original deadline or reset its timer.
+      if (!run) {
+        clearTimeout(timer.current);
+        deadline.current = Date.now() + DISPLAY_SECONDS * 1000;
+        timer.current = setTimeout(
+          () => flushSync(() => withdraw("expired")),
+          DISPLAY_SECONDS * 1000,
+        );
+      }
       transition("ready");
       run?.();
     } catch {

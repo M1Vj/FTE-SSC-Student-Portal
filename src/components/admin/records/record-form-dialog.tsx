@@ -101,8 +101,10 @@ function RecordForm({
   const [reviewed, setReviewed] = useState({ generation: contextGeneration, checked: false });
   const reviewedForContext = reviewed.generation === contextGeneration && reviewed.checked;
   const [dismissedResult, setDismissedResult] = useState<SaveResult | null>(null);
-  // Even a return to the same term is a new review. Invalidate pending replies
-  // on commit, including when an officer switch unmounts this form.
+  // Switching to another term and back increments reviewContext as a new review,
+  // while a same-term background prop refresh keeps the mounted review active.
+  // Unmounting (including on an officer switch) invalidates pending replies via
+  // lifecycle.current.active.
   const lifecycle = useRef({ active: true });
   useEffect(() => {
     const state = lifecycle.current;

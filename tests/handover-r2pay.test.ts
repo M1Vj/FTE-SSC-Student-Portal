@@ -1175,6 +1175,120 @@ describe.skipIf(!jsdomModule)("payment attempt boundaries", () => {
     await render(shirt);
     expect(host.querySelector("#pay-balance-note")).toBeNull();
   });
+
+  it("shows the half-payment balance warning before checking the receiving account as well as after reveal", async () => {
+    await render({ ...shirt, allowHalfPayment: true });
+    const before = host.querySelector("#pay-balance-note");
+    expect(before).toBeTruthy();
+    expect(before?.textContent).toMatch(/remaining balance.*another order/i);
+    expect(host.querySelector(".pay-transfer")).toBeNull();
+    const revealButton = host.querySelector(".pay-reveal");
+    expect(revealButton).toBeTruthy();
+    expect(before!.compareDocumentPosition(revealButton!) & 4).toBeTruthy();
+    await reveal();
+    const after = host.querySelector("#pay-balance-note");
+    expect(after).toBeTruthy();
+    expect(after!.compareDocumentPosition(host.querySelector(".pay-transfer")!) & 4).toBeTruthy();
+  });
+
+  it("shows review-only transfer wording and omits QR controls when reviewing an earlier attempt", async () => {
+    const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/review-qr.png" }] };
+    await render(p);
+    await fill();
+    await submit();
+    await reveal();
+    expect(host.textContent).toContain("Review transfer details");
+    expect(host.textContent).toContain(
+      "Compare these details with the transfer you already sent. Do not send money again. If anything differs, stop and contact the council.",
+    );
+    expect(host.textContent).not.toContain("Before you send money");
+    const labels = [...host.querySelectorAll(".pay-to dt")].map((el) => el.textContent);
+    expect(labels).toContain("Amount reviewed");
+    expect(labels).not.toContain("Amount to send");
+    expect(host.querySelector('[aria-label^="Copy amount"]')).toBeTruthy();
+    expect(host.querySelector('[aria-label^="Copy number"]')).toBeTruthy();
+    expect(host.querySelector(".pay-qr-disclosure")).toBeNull();
+    expect(host.querySelector(".pay-qr img")).toBeNull();
+  });
+
+  it("grants a full 15-second display window after a slow reveal without extending expiry on recheck", async () => {
+    const writeText = clipboard();
+    const p = { ...shirt, methods: [{ ...shirt.methods[0], qrUrl: "/slow-qr.png" }] };
+    await render(p);
+    const finish = delayRead();
+    await reveal();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(transfer()).toBeNull();
+    expect(request.mock.calls[0][1].signal.aborted).toBe(false);
+    await act(async () => finish(receiverReply(p)));
+    expect(transfer()).toBeTruthy();
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(transfer()).toBeTruthy();
+    const copy = host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(p.methods[0].accountNumber);
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      vi.advanceTimersByTime(4_000);
+    });
+    expect(transfer()).toBeTruthy();
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(transfer()).toBeNull();
+    expect(host.textContent).toMatch(/expired/i);
+  });
+
+  it("reveals method B digits, copied number and QR URL when switching from delayed method A", async () => {
+    const writeText = clipboard();
+    const methodA = {
+      ...shirt.methods[0],
+      id: "gcash",
+      kind: "gcash" as const,
+      label: "GCash",
+      accountName: "Council Account A",
+      accountNumber: "09171112222",
+      instructions: "Use account A",
+      qrUrl: "/qr-method-a.png",
+    };
+    const methodB = {
+      ...shirt.methods[0],
+      id: "maya",
+      kind: "maya" as const,
+      label: "Maya",
+      accountName: "Council Account B",
+      accountNumber: "09189998888",
+      instructions: "Use account B",
+      qrUrl: "/qr-method-b.png",
+    };
+    const p = { ...shirt, methods: [methodA, methodB] };
+    await render(p);
+    const finishA = delayRead();
+    await reveal();
+    await act(async () => host.querySelector<HTMLInputElement>('[value="maya"]')!.click());
+    request.mockImplementation(async () => receiverReply({ ...p, methods: [methodB] }));
+    await reveal();
+    expect(host.querySelector(".pay-to-number")?.textContent).toBe("0918 999 8888");
+    expect(host.textContent).toContain("Council Account B");
+    expect(host.textContent).not.toContain("0917 111 2222");
+    expect(host.textContent).not.toContain("Council Account A");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label^="Copy number"]')!.click(),
+    );
+    expect(writeText).toHaveBeenCalledWith("09189998888");
+    await showQr();
+    expect(host.querySelector(".pay-qr img")?.getAttribute("src")).toBe("/qr-method-b.png");
+    await act(async () => finishA(receiverReply({ ...p, methods: [methodA] })));
+    expect(host.querySelector(".pay-to-number")?.textContent).toBe("0918 999 8888");
+    expect(host.textContent).toContain("Council Account B");
+    expect(host.querySelector(".pay-qr img")?.getAttribute("src")).toBe("/qr-method-b.png");
+    expect(host.textContent).not.toContain("0917 111 2222");
+    expect(host.textContent).not.toContain("Council Account A");
+  });
   it("never applies an old transaction to a newly selected receiver after a revision", async () => {
     await render();
     await fill();

@@ -50,6 +50,17 @@ it("keeps hydrated phone navigation native until the menu is ready", () => {
   expect(css).toContain("display: none;");
 });
 
+it("keeps PublicNavigationFallback free of aria-busy", () => {
+  const shell = readFileSync("src/components/public/public-shell.tsx", "utf8");
+  const start = shell.indexOf("function PublicNavigationFallback(");
+  const end = shell.indexOf("function moveHeaderGlow(");
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  const fallback = shell.slice(start, end);
+  expect(fallback).toContain("public-navigation-fallback");
+  expect(fallback).not.toMatch(/aria-busy\s*=\s*["'{]?true/);
+});
+
 const jsdomModule = process.env.FTE_JSDOM_MODULE;
 describe.skipIf(!jsdomModule)("semester recovery in a mounted public shell", () => {
   let win: Window & typeof globalThis;

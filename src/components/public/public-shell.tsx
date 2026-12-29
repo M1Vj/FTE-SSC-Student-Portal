@@ -212,7 +212,7 @@ function PublicNavigationFallback({
   );
 
   return (
-    <header className="site-header public-site-header public-navigation-fallback" aria-busy="true">
+    <header className="site-header public-site-header public-navigation-fallback">
       <span className="public-header-surface" aria-hidden="true" />
       <div className="public-header-inner" data-has-services={hasServices ? "true" : undefined}>
         <a

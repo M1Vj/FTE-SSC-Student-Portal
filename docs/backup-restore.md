@@ -40,10 +40,15 @@ need an independent backup.
    new entries for those restore inserts. Leave triggers enabled for a partial
    import or repair when the restore itself should be recorded as new activity.
    For an exact full-state restore where restored audit rows already describe
-   the target state, use `session_replication_role = replica` during data
-   loading to avoid duplicate restore events. This is superuser-only and
-   suppresses other triggers, including foreign-key checks, so restore in a
-   controlled process and validate constraints and row counts afterward.
+   the target state, either use Supabase's managed backup/restore path or set
+   `session_replication_role = replica` during data loading with an
+   appropriately authorized restore role permitted to change that setting so
+   duplicate restore events are not recorded. Verify that the supported restore
+   role is available on the isolated target before starting; if it is
+   unavailable, stop rather than requesting broader access. Because `replica`
+   mode suppresses other triggers, including foreign-key checks, run the
+   restore in a controlled process and validate constraints and row counts
+   afterward.
 3. Recreate buckets and their access policies. Upload each object through the
    Storage API or S3-compatible endpoint, preserving the intended bucket/key
    and content type. Compare source and restored object counts, byte sizes and

@@ -28,7 +28,7 @@ Choose **Pay fees** or **Fee collections** (`/pay`) and choose an open collectio
 
 Enter your own details, the amount sent and transaction reference. Attach proof showing amount, reference, date and receiving account. Keep unrelated balances and other transactions out of view. Read and acknowledge the privacy notice, submit once and save the PAY code privately. A rejected field or file can be corrected before submission. If money already moved, keep using that transfer.
 
-If the receiving-account check expires or cannot be confirmed, **do not send money**. Check your connection and reload before paying so you can review the current receiving details. If you already paid, keep the original proof, use PAY-code status recovery, and contact the council. Do not pay the same transfer again.
+If the receiving-account check expires or cannot be confirmed, **stop and do not send money**. Check your connection and use **Check receiving account** in place first to recheck after an expiry or temporary failure. If the receiving account changed, reload the page to review fresh details before paying. If you already paid, keep the original proof, use PAY-code status recovery, and contact the council. Do not pay the same transfer again.
 
 ## At the event
 

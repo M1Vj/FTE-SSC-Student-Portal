@@ -1213,7 +1213,7 @@ test("SSR navigation fallback is branded, stable, and keeps canonical root secti
       await page.goto(url);
       const fallback = page.locator("header.public-navigation-fallback");
       await expect(fallback).toBeVisible();
-      await expect(fallback).toHaveAttribute("aria-busy", "true");
+      await expect(fallback).not.toHaveAttribute("aria-busy", "true");
       await expect(fallback.locator("svg[data-fte-mark='decorative']")).toBeVisible();
       await expect(
         fallback.getByRole("link", { name: "FTE SSC Student Portal home" }),

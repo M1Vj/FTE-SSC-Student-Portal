@@ -428,3 +428,57 @@ test("Given the shirt form, multi-item cart merges options, enforces limits, sub
   await expect(rows.nth(1)).toContainText("₱600.00");
   await expect(page.locator(".pay-receipt__items tfoot")).toContainText("₱1,050.00");
 });
+
+test("no-JS home and /board-team render council content, visible Contact footer and zero overflow across 5 viewports", async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 834, height: 1194 },
+    { width: 1024, height: 768 },
+    { width: 1440, height: 900 },
+  ] as const;
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  try {
+    for (const { width, height } of viewports) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/", { waitUntil: "load" });
+      await expect(page.locator("#hero h1")).toBeVisible();
+      await expect(page.locator("#officers [data-officer-card]").first()).toBeVisible();
+      await expect(
+        page.locator(".public-loader--portal:visible, .public-loader--inline:visible"),
+      ).toHaveCount(0);
+      const fallback = page.locator("header.public-navigation-fallback");
+      await expect(fallback).toBeVisible();
+      await expect(fallback).not.toHaveAttribute("aria-busy", "true");
+      const contact = page
+        .locator("footer.public-footer")
+        .getByRole("link", { name: "Contact", exact: true });
+      await contact.scrollIntoViewIfNeeded();
+      await expect(contact).toBeVisible();
+      const contactBox = await contact.boundingBox();
+      expect(contactBox?.width ?? 0).toBeGreaterThan(0);
+      expect(contactBox?.height ?? 0).toBeGreaterThan(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+
+      await page.goto("/board-team", { waitUntil: "load" });
+      await expect(page).toHaveURL(/\/#officers$/u);
+      await expect(page.locator("#officers")).toBeVisible();
+      await expect(page.locator("#officers [data-officer-card]").first()).toBeVisible();
+      await expect(
+        page.locator(".public-loader--portal:visible, .public-loader--inline:visible"),
+      ).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+  } finally {
+    await context.close();
+  }
+});

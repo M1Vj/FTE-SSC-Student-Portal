@@ -92,6 +92,20 @@ function sameAttempt(a: Attempt | null, b: Attempt | null) {
   return a?.key === b?.key && a?.version === b?.version;
 }
 
+type SlotClaim = { ok: true; attempt: Attempt } | { ok: false; conflict: Attempt | null };
+
+function withRemittanceSlotLock<T>(slot: string, run: () => T): Promise<T> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (locks && typeof locks.request === "function") {
+    return locks.request(slot, () => run());
+  }
+  try {
+    return Promise.resolve(run());
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+
 function correctionLabel(r: EffectiveRemittance) {
   const last = r.corrections.at(-1);
   return last ? (last.kind === "reversal" ? "Reversed" : "Corrected") : "";
@@ -117,18 +131,16 @@ function remittanceHistory(r: EffectiveRemittance) {
   ];
   return events.reverse();
 }
-function remittanceOpener(label: string) {
-  const openers = [
-    ...document.querySelectorAll<HTMLElement>(".pay-remit-records [aria-label]"),
-  ].filter((el) => el.getAttribute("aria-label") === label && el.offsetParent !== null);
+function remittanceOpener(rowId: string) {
+  const opener = [
+    ...document.querySelectorAll<HTMLElement>(".pay-remit-records [data-row-key]"),
+  ].find((el) => el.getAttribute("data-row-key") === rowId && el.offsetParent !== null);
   return (
-    document.getElementById("pay-remit-retry") ??
-    openers.at(-1) ??
-    document.getElementById("pay-remit-add")
+    document.getElementById("pay-remit-retry") ?? opener ?? document.getElementById("pay-remit-add")
   );
 }
-function focusRemittance(label: string) {
-  remittanceOpener(label)?.focus();
+function focusRemittance(rowId: string) {
+  remittanceOpener(rowId)?.focus();
 }
 
 export function Closeout({
@@ -159,7 +171,7 @@ export function Closeout({
   const [storageBlocked, setStorageBlocked] = useState(false);
   const storageReady = !!slot && !!data && !storageBlocked;
   const [matchNotice, setMatchNotice] = useState("");
-  const savedRowLabel = useRef<string | null>(null);
+  const savedRowId = useRef<string | null>(null);
   const [adding, setAdding] = useState(false),
     [draft, setDraft] = useState<Draft>({ from: "", to: "", amountCents: null, at: "", notes: "" }),
     [initialAt, setInitialAt] = useState(""),
@@ -265,19 +277,30 @@ export function Closeout({
     recovery && !(recovery.reviewed === "unchanged" && recovery.version === data.version)
       ? recovery
       : null;
-  function retire(attempt: Attempt) {
+  async function retire(attempt: Attempt) {
     if (!slot) return false;
+    const active = owner.current;
     try {
-      const stored = readAttempt(slot);
-      if (stored && !sameAttempt(stored, attempt)) {
-        setRecovery(stored);
+      const outcome = await withRemittanceSlotLock<
+        { retired: true } | { retired: false; stored: Attempt }
+      >(slot, () => {
+        const stored = readAttempt(slot);
+        if (stored && !sameAttempt(stored, attempt)) {
+          return { retired: false, stored };
+        }
+        if (stored) window.localStorage.removeItem(slot);
+        return { retired: true };
+      });
+      if (active !== owner.current) return false;
+      if (!outcome.retired) {
+        setRecovery(outcome.stored);
         setAdding(false);
         return false;
       }
-      if (stored) window.localStorage.removeItem(slot);
       setRecovery(null);
       return true;
     } catch {
+      if (active !== owner.current) return false;
       setStorageBlocked(true);
       setSaveError(storageWarning);
       return false;
@@ -312,7 +335,7 @@ export function Closeout({
             Date.parse(row.at) === Date.parse(draft.at + ":00+08:00") &&
             row.notes === draft.notes.trim()))
       ) {
-        if (!retire(uncertain)) return;
+        if (!(await retire(uncertain))) return;
         setAdding(false);
         setMatchNotice(
           "A matching remittance was found. Review the record and any corrections before recording another handover.",
@@ -345,13 +368,23 @@ export function Closeout({
       setBusy(false);
     }
   }
+  async function acknowledgeOther() {
+    if (!uncertain || interacting.current || busy || loading || error || !storageReady) return;
+    const active = owner.current;
+    interacting.current = true;
+    setBusy(true);
+    try {
+      if (!(await retire(uncertain)) || active !== owner.current) return;
+      setSaveError("Review the original handover before saving.");
+    } finally {
+      interacting.current = false;
+      setBusy(false);
+    }
+  }
   const acknowledge = uncertain?.reviewed === "other" && (
     <Button
       disabled={busy || loading || error || !storageReady}
-      onClick={() => {
-        if (!retire(uncertain)) return;
-        setSaveError("Review the original handover before saving.");
-      }}
+      onClick={() => void acknowledgeOther()}
     >
       I reviewed the other records
     </Button>
@@ -362,7 +395,7 @@ export function Closeout({
       return;
     }
     setMatchNotice("");
-    savedRowLabel.current = null;
+    savedRowId.current = null;
     const at = manilaNow();
     setInitialAt(at);
     setDraft({ from: "", to: "", amountCents: null, at, notes: "" });
@@ -403,69 +436,80 @@ export function Closeout({
       return;
     }
     const active = owner.current;
-    let attempt: Attempt;
-    try {
-      const stored = readAttempt(slot);
-      if (!sameAttempt(stored, recovery)) {
-        setRecovery(stored ?? recovery);
-        setSaveError("Another window changed this handover. Check the original remittance first.");
-        setAdding(false);
-        return;
-      }
-      attempt = stored ?? { key: crypto.randomUUID(), version: data.version };
-      if (!stored) window.localStorage.setItem(slot, JSON.stringify(attempt));
-      if (!sameAttempt(readAttempt(slot), attempt)) throw new Error(storageWarning);
-    } catch {
-      setSaveError(storageWarning);
-      return;
-    }
     interacting.current = true;
     setBusy(true);
     setSaveError("");
     try {
-      await collectionAction(payableId, attempt.version, "remittance", {
-        remittanceKey: attempt.key,
-        remittanceScope: scope,
-        remittance: {
-          from: draft.from.trim(),
-          to: draft.to.trim(),
-          amountCents: draft.amountCents,
-          at: `${draft.at}:00+08:00`,
-          notes: draft.notes.trim(),
-        },
-      });
-      if (active !== owner.current) return;
-      retire(attempt);
-      setAdding(false);
-      setDraft({ from: "", to: "", amountCents: null, at: "", notes: "" });
-      setInitialAt("");
-      const label = `Open remittance of ${money(draft.amountCents ?? 0)} on ${formatManila(`${draft.at}:00+08:00`)}`;
-      savedRowLabel.current = label;
-      const message = `Remittance of ${money(draft.amountCents ?? 0)} recorded.`;
-      const refreshed = await reload(data.version + 1);
-      if (active !== owner.current || (refreshed && refreshed.remittanceScope !== scope)) return;
-      setSavedNotice(refreshed ? "" : message);
-      announce(message);
-      // A failed refresh leaves Add disabled. Keep the read-only retry reachable.
-      requestAnimationFrame(() => {
-        if (
-          document.activeElement === document.body ||
-          document.activeElement === addButton.current
-        )
-          focusRemittance(label);
-      });
-    } catch (e) {
-      if (active !== owner.current) return;
-      if (e instanceof UnconfirmedPayment || recovery) {
-        setRecovery({
-          ...attempt,
-          ids: new Set(data.remittances.map((row) => row.id)),
+      let claim: SlotClaim;
+      try {
+        claim = await withRemittanceSlotLock<SlotClaim>(slot, () => {
+          const stored = readAttempt(slot);
+          if (!sameAttempt(stored, recovery)) {
+            return { ok: false, conflict: stored ?? recovery };
+          }
+          const claimed = stored ?? { key: crypto.randomUUID(), version: data.version };
+          if (!stored) window.localStorage.setItem(slot, JSON.stringify(claimed));
+          if (!sameAttempt(readAttempt(slot), claimed)) throw new Error(storageWarning);
+          return { ok: true, attempt: claimed };
         });
-        setSaveError(
-          "The save could not be confirmed. Don’t record it again. Check the original remittance first.",
-        );
-      } else if (retire(attempt))
-        setSaveError(e instanceof Error ? e.message : "Couldn't save the record.");
+      } catch {
+        if (active !== owner.current) return;
+        setSaveError(storageWarning);
+        return;
+      }
+      if (active !== owner.current) return;
+      if (!claim.ok) {
+        setRecovery(claim.conflict);
+        setSaveError("Another window changed this handover. Check the original remittance first.");
+        setAdding(false);
+        return;
+      }
+      const attempt = claim.attempt;
+      try {
+        await collectionAction(payableId, attempt.version, "remittance", {
+          remittanceKey: attempt.key,
+          remittanceScope: scope,
+          remittance: {
+            from: draft.from.trim(),
+            to: draft.to.trim(),
+            amountCents: draft.amountCents,
+            at: `${draft.at}:00+08:00`,
+            notes: draft.notes.trim(),
+          },
+        });
+        if (active !== owner.current) return;
+        await retire(attempt);
+        if (active !== owner.current) return;
+        setAdding(false);
+        setDraft({ from: "", to: "", amountCents: null, at: "", notes: "" });
+        setInitialAt("");
+        savedRowId.current = attempt.key;
+        const message = `Remittance of ${money(draft.amountCents ?? 0)} recorded.`;
+        const refreshed = await reload(data.version + 1);
+        if (active !== owner.current || (refreshed && refreshed.remittanceScope !== scope)) return;
+        setSavedNotice(refreshed ? "" : message);
+        announce(message);
+        // A failed refresh leaves Add disabled. Keep the read-only retry reachable.
+        requestAnimationFrame(() => {
+          if (
+            document.activeElement === document.body ||
+            document.activeElement === addButton.current
+          )
+            focusRemittance(attempt.key);
+        });
+      } catch (e) {
+        if (active !== owner.current) return;
+        if (e instanceof UnconfirmedPayment || recovery) {
+          setRecovery({
+            ...attempt,
+            ids: new Set(data.remittances.map((row) => row.id)),
+          });
+          setSaveError(
+            "The save could not be confirmed. Don’t record it again. Check the original remittance first.",
+          );
+        } else if (await retire(attempt))
+          setSaveError(e instanceof Error ? e.message : "Couldn't save the record.");
+      }
     } finally {
       interacting.current = false;
       setBusy(false);
@@ -633,12 +677,12 @@ export function Closeout({
           if (!busy) setAdding(next);
           // The native close event restores the old Add opener after the exit
           // animation. Restore the saved row after that event as well as reload.
-          if (!next && savedRowLabel.current)
+          if (!next && savedRowId.current)
             requestAnimationFrame(() => {
-              if (savedRowLabel.current) focusRemittance(savedRowLabel.current);
+              if (savedRowId.current) focusRemittance(savedRowId.current);
             });
         }}
-        returnFocus={() => (savedRowLabel.current ? remittanceOpener(savedRowLabel.current) : null)}
+        returnFocus={() => (savedRowId.current ? remittanceOpener(savedRowId.current) : null)}
         title="Add remittance record"
         size="md"
         footer={
