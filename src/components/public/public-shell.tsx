@@ -1278,7 +1278,7 @@ function FooterContent({
             className="public-footer-brand"
             href={`/${termQuery}`}
             prefetch={true}
-            aria-label={`FTE SSC ${settings.tagline} home`}
+            aria-label={`${settings.boardTitle} home`}
           >
             <span className="public-footer-mark">
               <FteSscMark decorative />
@@ -1504,7 +1504,7 @@ export function PublicShell({
             <PublicServiceTerms.Provider value={terms}>{children}</PublicServiceTerms.Provider>
           </main>
 
-          <Suspense fallback={<FooterContent {...footerProps} />}>
+          <Suspense fallback={null}>
             <PublicFooter {...footerProps} />
           </Suspense>
           <FeedbackDialog hideTrigger={taskPage || pathname === "/feedback"} />
