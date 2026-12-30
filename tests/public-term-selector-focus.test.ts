@@ -69,6 +69,37 @@ describe.skipIf(!jsdomModule)("semester selector keyboard focus", () => {
     });
   }
 
+  function accessibleText(node: globalThis.Node): string {
+    if (node.nodeType === 1 && (node as Element).getAttribute("aria-hidden") === "true") {
+      return "";
+    }
+    if (node.nodeType === 3) return node.nodeValue ?? "";
+    return Array.from(node.childNodes, accessibleText).join("");
+  }
+
+  it("hides the decorative term separator from the trigger accessible name", () => {
+    const onChange = vi.fn();
+    act(() =>
+      root.render(createElement(TermSelector, { terms: [term], value: term.slug, onChange })),
+    );
+
+    const separator = container.querySelector<HTMLElement>(".term-selector-inline-separator");
+    expect(separator?.getAttribute("aria-hidden")).toBe("true");
+
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    const labelledBy = trigger.getAttribute("aria-labelledby")!.split(/\s+/u);
+    const accessibleName = labelledBy
+      .map((id) => accessibleText(document.getElementById(id)!))
+      .join(" ")
+      .replace(/\s+/gu, " ")
+      .trim();
+
+    expect(accessibleName).toContain("Semester");
+    expect(accessibleName).toContain("First Semester");
+    expect(accessibleName).toContain("AY 2026–27");
+    expect(accessibleName).not.toContain("·");
+  });
+
   it.each([false, true])(
     "waits for the replacement header and respects focus moving elsewhere (%s)",
     (moveFocus) => {

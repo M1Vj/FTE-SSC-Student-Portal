@@ -36,7 +36,9 @@ function TermLabel({ term }: Readonly<{ term: AcademicTerm }>) {
   return (
     <>
       <span className="term-selector-name-token">{name}</span>
-      <span className="term-selector-inline-separator">{" · "}</span>
+      <span className="term-selector-inline-separator" aria-hidden="true">
+        {" · "}
+      </span>
       <span className="term-selector-year-token">{year}</span>
     </>
   );
