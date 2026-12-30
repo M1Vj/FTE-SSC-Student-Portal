@@ -3,6 +3,7 @@
 import { Suspense, useContext } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { usePublicCopy } from "@/components/public/public-copy";
 import { PublicServiceTerms } from "@/components/public/public-service-links";
 import { RouteLoadingFallback } from "@/components/public/route-pending-overlay";
 
@@ -39,6 +40,9 @@ function StaticContactHelp() {
 }
 
 export default function PublicLoading() {
+  const settings = usePublicCopy();
+  const showQuickLinks = settings.showPayments || settings.showAttendance;
+
   return (
     <>
       <RouteLoadingFallback />
@@ -47,17 +51,25 @@ export default function PublicLoading() {
           <section className="event-hero home-hero-solo">
             <div className="hero-inner">
               <div className="declaration event-hero-content">
-                <nav className="home-hero-actions" aria-label="Quick links">
-                  <Link className="home-hero-cta" href="/pay">
-                    Pay fees
-                  </Link>
-                  <Link className="home-hero-cta" href="/pay/status">
-                    Payment status
-                  </Link>
-                  <Link className="home-hero-cta" href="/attendance">
-                    Attendance
-                  </Link>
-                </nav>
+                {showQuickLinks ? (
+                  <nav className="home-hero-actions" aria-label="Quick links">
+                    {settings.showPayments ? (
+                      <>
+                        <Link className="home-hero-cta" href="/pay">
+                          Pay fees
+                        </Link>
+                        <Link className="home-hero-cta" href="/pay/status">
+                          Payment status
+                        </Link>
+                      </>
+                    ) : null}
+                    {settings.showAttendance ? (
+                      <Link className="home-hero-cta" href="/attendance">
+                        Attendance
+                      </Link>
+                    ) : null}
+                  </nav>
+                ) : null}
               </div>
             </div>
           </section>

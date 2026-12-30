@@ -402,11 +402,29 @@
 }
 
 .admin-shell .dash-spend-head .dash-balance__label .adm-help-tip {
-  height: 2.75rem;
-  min-height: 2.75rem;
-  min-width: 2.75rem;
-  width: 2.75rem;
-  margin: -0.875rem;
+  height: 1rem;
+  width: 1rem;
+  position: relative;
+}
+
+.admin-shell .dash-spend-head .dash-balance__label .adm-help-tip::before {
+  content: "";
+  position: absolute;
+  inset: -0.875rem;
+}
+
+@media (pointer: coarse), (max-width: 47.9375rem) {
+  .admin-shell .dash-spend-head .dash-balance__label .adm-help-tip {
+    height: 2.75rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    width: 2.75rem;
+    margin: -0.875rem;
+  }
+
+  .admin-shell .dash-spend-head .dash-balance__label .adm-help-tip::before {
+    inset: 0;
+  }
 }
 
 .admin-shell .dash-head-link {
