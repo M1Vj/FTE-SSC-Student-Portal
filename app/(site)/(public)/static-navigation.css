@@ -35,14 +35,16 @@
     .reference-shell
     .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
     .term-selector {
-    display: none;
+    display: flex;
+    visibility: hidden;
   }
 
   :root
     .reference-shell
     .public-site-header:not(.public-navigation-fallback):not([data-public-shell-ready="true"])
     :is(.public-menu-trigger, .public-menu-placeholder) {
-    display: none;
+    display: inline-flex;
+    visibility: hidden;
   }
 }
 

@@ -690,7 +690,8 @@ export function RecordsExplorer({
       </Surface>
       {reports}
       <RecordDetailDialog
-        key={selectedRecord ? `record-${selectedRecord.id}` : "record-none"}
+        key={selectedRecord ? `record-${term?.id}-${selectedRecord.id}` : "record-none"}
+        termId={term?.id}
         record={selectedRecord}
         open={selectedRecord !== null}
         onOpenChange={(next) => {

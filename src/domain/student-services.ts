@@ -19,6 +19,7 @@ export type StudentServicesState = {
   paymentOpen: boolean;
   /** Whether payment discovery completed. Optional for callers using the legacy state shape. */
   paymentAvailability?: "open" | "closed" | "unknown";
+  attendanceUnavailable?: boolean;
   attendanceHref: string | null;
 };
 type Visibility = Pick<SiteSettings, "showPayments" | "showAttendance">;
@@ -108,10 +109,10 @@ export async function loadStudentServices(
           () => ({ open: false, availability: "unknown" as const }),
         )
       : { open: false, availability: "closed" as const },
-    settings.showAttendance ? stores.attendance().catch(() => []) : [],
+    settings.showAttendance ? stores.attendance().catch(() => null) : [],
   ]);
   const published = new Set(publicEventIds);
-  const open = events.filter(
+  const open = (events ?? []).filter(
     (event) =>
       event.publicEventId && published.has(event.publicEventId) && openRegistration(event, now),
   );
@@ -120,6 +121,7 @@ export async function loadStudentServices(
     showAttendance: settings.showAttendance,
     paymentOpen: paymentResult.open,
     paymentAvailability: paymentResult.availability,
+    ...(events === null ? { attendanceUnavailable: true } : {}),
     attendanceHref:
       open.length === 1 ? `/attend/${open[0]!.code}` : open.length > 1 ? "/events" : null,
   };

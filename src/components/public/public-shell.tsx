@@ -224,8 +224,7 @@ function PublicNavigationFallback({
             <FteSscMark decorative />
           </span>
           <span className="public-brand-copy">
-            <strong>FTE-SSC</strong>
-            <span>Student Portal</span>
+            <strong>FTE SSC</strong> <span>Student Portal</span>
           </span>
         </a>
         <nav
@@ -1014,8 +1013,7 @@ function PublicNavigation({
             <FteSscMark title="FTE-SSC" />
           </span>
           <span className="public-brand-copy">
-            <strong>FTE-SSC</strong>
-            <span>Student Portal</span>
+            <strong>FTE SSC</strong> <span>Student Portal</span>
           </span>
         </Link>
 
@@ -1131,22 +1129,26 @@ function PublicNavigation({
     </header>
   );
 }
-function PublicFooter({
+type FooterProps = Pick<PublicShellProps, "terms" | "currentTerm" | "activity"> & {
+  showFeedback: boolean;
+};
+
+function PublicFooter(props: FooterProps) {
+  const searchParams = useSearchParams();
+  return <FooterContent {...props} requestedTerms={searchParams.getAll("term")} />;
+}
+
+function FooterContent({
   terms,
   currentTerm,
   activity,
   showFeedback,
-}: Pick<PublicShellProps, "terms" | "currentTerm" | "activity"> & { showFeedback: boolean }) {
+  requestedTerms = [],
+}: FooterProps & { requestedTerms?: string[] }) {
   const settings = usePublicCopy();
   const footerRef = useRef<HTMLElement>(null);
-  const searchParams = useSearchParams();
   const pathname = usePathname();
-  const { resolvedTerm } = resolveTermSelection(
-    searchParams.getAll("term"),
-    terms,
-    currentTerm,
-    pathname,
-  );
+  const { resolvedTerm } = resolveTermSelection(requestedTerms, terms, currentTerm, pathname);
 
   const termQuery = resolvedTerm ? `?term=${encodeURIComponent(resolvedTerm)}` : "";
   const page = pathname.replace(/^\/publication\/[^/]+(?=\/|$)/, "");
@@ -1282,8 +1284,7 @@ function PublicFooter({
               <FteSscMark decorative />
             </span>
             <span className="public-footer-brand-copy">
-              <strong>FTE-SSC</strong>
-              <small>{settings.tagline}</small>
+              <strong>FTE SSC</strong> <small>{settings.tagline}</small>
             </span>
           </Link>
         </div>
@@ -1432,6 +1433,7 @@ export function PublicShell({
   const publicRoute = publicRouteKind(pathname);
   const navDirection = useNavDirection(pathname);
   const taskPage = /^\/(?:pay|attend)\//.test(pathname);
+  const footerProps = { terms, currentTerm, activity, showFeedback: taskPage };
   const semesterNavigation = useRef<SemesterNavigation>(null);
   const [enteredPath, setEnteredPath] = useState<string | null>(null);
   const isPageEntering = enteredPath !== pathname;
@@ -1503,12 +1505,7 @@ export function PublicShell({
           </main>
 
           <Suspense fallback={null}>
-            <PublicFooter
-              terms={terms}
-              currentTerm={currentTerm}
-              activity={activity}
-              showFeedback={taskPage}
-            />
+            <PublicFooter {...footerProps} />
           </Suspense>
           <FeedbackDialog hideTrigger={taskPage || pathname === "/feedback"} />
           <AdminLoginDialogHost />

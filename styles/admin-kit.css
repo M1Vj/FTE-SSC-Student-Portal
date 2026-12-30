@@ -5347,3 +5347,12 @@
     display: none;
   }
 }
+
+.admin-shell .admin-skip-link,
+.admin-shell .admin-topbar .admin-term-chip,
+.admin-shell .admin-topbar .admin-theme-button {
+  min-height: 44px;
+}
+.admin-shell .admin-topbar .admin-theme-button {
+  min-width: 44px;
+}

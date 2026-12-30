@@ -305,6 +305,12 @@
     box-shadow 0.35s var(--ease-out-soft);
 }
 
+/* Reserve the same space for “Fee collections” and “Pay fees” during discovery. */
+.reference-shell .home-hero-cta[href="/pay"] {
+  min-inline-size: min(9em, 100%);
+  justify-content: center;
+}
+
 .reference-shell .home-hero-cta svg {
   width: 18px;
   height: 18px;

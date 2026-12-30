@@ -6,6 +6,11 @@ import IntentLink from "./intent-link";
 import { useSectionArrival } from "./section-arrival";
 
 function serviceDescription(state: StudentServicesState) {
+  if (state.showAttendance && state.attendanceUnavailable) {
+    return state.showPayments && paymentAvailability(state) === "unknown"
+      ? "Fee collections and attendance listings are temporarily unavailable."
+      : "Attendance listings are temporarily unavailable.";
+  }
   if (!state.showPayments) return "Get your event pass or submit an excuse.";
   if (paymentAvailability(state) === "unknown")
     return "The list of fee collections is temporarily unavailable.";
@@ -33,7 +38,7 @@ export function StudentServices({
         <header className="public-section-heading">
           <p className="public-section-eyebrow">For students</p>
           <h2 id="services-title">Student services</h2>
-          <p className="student-services-lede">
+          <p className="student-services-lede" role="status">
             {serviceDescription(state)} No account needed.
             {state.showPayments && " Check payment status with your PAY code and student ID."}
           </p>

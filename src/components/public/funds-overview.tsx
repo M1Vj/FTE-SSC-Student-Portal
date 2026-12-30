@@ -1262,7 +1262,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               aria-controls="metricPopover"
               onClick={(e) => toggleMetric(e.currentTarget, "starting")}
             >
-              <span>Starting Balance</span>
+              <span>Starting Balance</span>{" "}
               <strong>
                 <Money cents={sourcePoolCents} />
               </strong>
@@ -1278,7 +1278,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               aria-controls="metricPopover"
               onClick={(e) => toggleMetric(e.currentTarget, "expenditure")}
             >
-              <span>Expenditure</span>
+              <span>Expenditure</span>{" "}
               <strong>
                 <Money cents={funds.outflowCents} />
               </strong>
@@ -1294,7 +1294,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
               aria-controls="metricPopover"
               onClick={(e) => toggleMetric(e.currentTarget, "budget")}
             >
-              <span>Semestral Budget</span>
+              <span>Semestral Budget</span>{" "}
               <strong>
                 <Money cents={funds.committedCents} />
               </strong>
@@ -1739,7 +1739,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                                       {formatOverviewCategoryCaption(categoryLabel)}
                                     </span>
                                   </div>
-                                </div>
+                                </div>{" "}
                                 <div
                                   id={totalId}
                                   className="folder-amount funds-category-option-total"
@@ -1761,6 +1761,11 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                             aria-pressed={isAllSelected}
                             data-funds-category="all"
                             data-category="Total"
+                            aria-label={
+                              publishedExpensesCents?.masked
+                                ? `Total ${publishedExpensesCents.text}. ${publishedExpensesCents.accessible}`
+                                : undefined
+                            }
                             data-motion="selection"
                             onClick={() => selectExpenseCategory(ALL_FUNDS_CATEGORIES, true)}
                           >
@@ -1769,7 +1774,7 @@ export function FundsOverview({ publication, term, children }: FundsOverviewProp
                               <div className="folder-name">
                                 <span className="funds-category-name">Total</span>
                               </div>
-                            </div>
+                            </div>{" "}
                             <div className="folder-amount funds-category-option-total">
                               <strong>{formatMoney(publishedExpensesCents)}</strong>
                             </div>

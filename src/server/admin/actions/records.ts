@@ -113,15 +113,34 @@ export async function setRecordStatusAction(
   _previous: AdminResult<AdminRecord> | null,
   formData: FormData,
 ): Promise<AdminResult<AdminRecord>> {
-  const fields = parseFormData(formData, ["id", "status", "reason", "expectedUpdatedAt"]);
+  const fields = parseFormData(formData, [
+    "id",
+    "status",
+    "reason",
+    "expectedUpdatedAt",
+    "expectedTermId",
+  ]);
   if (!fields.ok)
     return fail("invalid_input", "Record status input is invalid.", fields.fieldErrors);
   const id = parseId(fields.value.id);
   if (!id.ok) return fail("invalid_input", "Record ID is invalid.", id.fieldErrors);
   const status = parseRecordStatus(fields.value.status);
   if (!status.ok) return fail("invalid_input", "Record status is invalid.", status.fieldErrors);
+  const term = fields.value.expectedTermId ? parseId(fields.value.expectedTermId, 128) : null;
+  if (fields.value.expectedTermId && (!term?.ok || term.value !== fields.value.expectedTermId))
+    return fail("invalid_input", "Reload Records and review the academic term.");
+  if (status.value === "Published" && !term?.ok)
+    return fail("invalid_input", "Reload Records and review the academic term.");
   const guarded = await guardMutation("admin-records");
   if (!guarded.ok) return guarded;
+  if (term?.ok) {
+    const current = await getAdminStore()
+      .getCurrentTerm()
+      .catch(() => null);
+    if (!current) return fail("upstream_error", "The current academic term could not be read.");
+    if (current.id !== term.value)
+      return fail("conflict", "The academic term changed. Reload and review before publishing.");
+  }
   // Lane DAL2 items R2/R3: unpublish/publish carry the rendered version
   // ("" counts as missing); the store enforces reason and staleness.
   const version = normalizeExpectedUpdatedAt(fields.value.expectedUpdatedAt);
@@ -131,6 +150,7 @@ export async function setRecordStatusAction(
       ? { reason: fields.value.reason }
       : {}),
     ...(version !== undefined ? { expectedUpdatedAt: version } : {}),
+    ...(term?.ok ? { expectedTermId: term.value } : {}),
   });
   if (result.ok) revalidateRecords();
   return result;

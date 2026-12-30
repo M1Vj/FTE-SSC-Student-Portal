@@ -9,10 +9,13 @@ import { FundsOverview } from "@/components/public/funds-overview";
 import { OfficerDirectory } from "@/components/public/officer-directory";
 import { ReferenceProjectsCarousel } from "@/components/public/reference-projects-carousel";
 import { projectCardsWithCovers } from "@/server/public/project-artwork";
-import { getPublicBoardWithSettings } from "@/domain/supabase-board-repository";
+import {
+  getPublicBoardWithSettings,
+  publicBoardRepository,
+} from "@/domain/supabase-board-repository";
 import { getRenderedSiteSettings } from "@/components/public/public-site-settings";
 import { hasCustomAnnouncement, homeSectionOrder } from "@/domain/home-sections";
-import type { SiteSectionKey } from "@/domain/site-settings";
+import type { SiteSectionKey, SiteSettings } from "@/domain/site-settings";
 import type { Metadata } from "next";
 import { publicRouteQuery, type PublicRouteProps } from "@/server/public/route-params";
 import { publicCanonical } from "@/domain/public-metadata";
@@ -38,7 +41,7 @@ function UploadsUnavailable({
   const finances = section === "finances";
   return (
     <div className="public-documents-status">
-      <p role="status">{finances ? "Finance" : "Meeting"} uploads are temporarily unavailable.</p>
+      <p role="status">{`${finances ? "Finance" : "Meeting"} uploads are temporarily unavailable.`}</p>
       <form method="get" action={finances ? "/#funds" : "/#documents"}>
         <input type="hidden" name="term" value={termSlug} />
         <button className="ds-button ds-button--quiet" type="submit">
@@ -64,9 +67,11 @@ function UploadsUnavailable({
 }
 
 const getHomePageData = cache(async (requestedTerm: string | undefined) => {
-  const [settings, { board }] = await Promise.all([
+  const [settings, board] = await Promise.all([
     getRenderedSiteSettings(),
-    getPublicBoardWithSettings(requestedTerm, "fte-ssc"),
+    typeof publicBoardRepository.getPublicEvents === "function"
+      ? publicBoardRepository.getPublicEvents(requestedTerm)
+      : getPublicBoardWithSettings(requestedTerm).then((result) => result.board),
   ]);
   return { settings, board };
 });
@@ -130,7 +135,6 @@ export default async function HomePage(props: PublicRouteProps) {
     );
   }
 
-  const publication = publicPublication(board.publication, settings.amountMasking);
   const alternateTerms = board.terms.filter(
     (term) => term.id !== board.term.id && term.publicationStatus === "published",
   );
@@ -138,17 +142,43 @@ export default async function HomePage(props: PublicRouteProps) {
   const documentScope = { termId: board.term.id };
   const events = (board.publication.events ?? []).filter((event) => event.published !== false);
   const publicEventIds = events.map((event) => event.id);
-  const [financeUploads, meetingUploads, services] = await Promise.all([
-    settings.sections.includes("funds")
-      ? publicUploadedDocuments("finances", documentScope).catch(() => null)
-      : [],
-    settings.sections.includes("documents")
-      ? publicUploadedDocuments("meetings", documentScope).catch(() => null)
-      : [],
-    settings.sections.includes("services")
-      ? studentServices(settings, publicEventIds)
-      : Promise.resolve(null),
-  ]);
+  // The event-only read determines the semester and hero. Pin all slower
+  // reads to that semester so a concurrent rollover cannot mix publications.
+  const publication = settings.sections.some(isPublicationSection)
+    ? typeof publicBoardRepository.getPublicBoard === "function"
+      ? publicBoardRepository.getPublicBoard(board.term.slug).then(
+          (result) =>
+            result.state === "ready" && result.term.id === board.term.id
+              ? publicPublication(result.publication, settings.amountMasking)
+              : null,
+          () => null,
+        )
+      : Promise.resolve(
+          publicPublication(
+            board.publication as Parameters<typeof publicPublication>[0],
+            settings.amountMasking,
+          ),
+        )
+    : Promise.resolve(null);
+  const financeUploads = settings.sections.includes("funds")
+    ? publicUploadedDocuments("finances", documentScope).catch(() => null)
+    : Promise.resolve([]);
+  const meetingUploads = settings.sections.includes("documents")
+    ? publicUploadedDocuments("meetings", documentScope).catch(() => null)
+    : Promise.resolve([]);
+  const services =
+    settings.sections.includes("services") && (settings.showPayments || settings.showAttendance)
+      ? studentServices(settings, publicEventIds).catch(() => ({
+          showPayments: settings.showPayments,
+          showAttendance: settings.showAttendance,
+          paymentOpen: false,
+          paymentAvailability: "unknown" as const,
+          attendanceUnavailable: true,
+          attendanceHref: null,
+        }))
+      : null;
+  const [publicationValue, financeUploadsValue, meetingUploadsValue, servicesValue] =
+    await Promise.all([publication, financeUploads, meetingUploads, services]);
 
   const invalidTerm =
     hasMultipleTerms || (requestedTerm !== undefined && !board.requestedTermFound);
@@ -165,7 +195,7 @@ export default async function HomePage(props: PublicRouteProps) {
             key="hero"
             historical={!board.term.isCurrent}
             publication={{ events }}
-            services={services}
+            services={servicesValue}
             term={board.term}
             headline={settings.heroHeadline}
             lede={settings.heroCopy}
@@ -184,115 +214,30 @@ export default async function HomePage(props: PublicRouteProps) {
           </section>
         ) : null;
       case "services":
-        return services ? (
+        if (!servicesValue) return null;
+        return (
           <StudentServices
             key="services"
-            state={services}
+            state={servicesValue}
             attendanceHref={publicCanonical("/attendance", board.term)}
           />
-        ) : null;
+        );
       case "projects":
-        return (
-          <ReferenceProjectsCarousel
-            key="projects"
-            publication={{
-              projects: projectCardsWithCovers(board.term.id, publication, publication.projects),
-            }}
-            term={board.term}
-          />
-        );
       case "funds":
+      case "documents":
+      case "officers": {
         return (
-          <FundsOverview
-            key="funds"
-            publication={{
-              id: publication.id,
-              termId: publication.termId,
-              funds: publication.funds,
-              expenses: publication.expenses,
-              finance: publication.finance,
-            }}
+          <PublicationSection
+            key={section}
+            section={section}
+            settings={settings}
             term={board.term}
-          >
-            {financeUploads === null ? (
-              <UploadsUnavailable section="finances" termSlug={board.term.slug} />
-            ) : (
-              <PublishedDocuments documents={financeUploads} section="finances" />
-            )}
-          </FundsOverview>
-        );
-      case "documents": {
-        const meetingStatus =
-          meetingUploads === null ? (
-            <UploadsUnavailable
-              section="meetings"
-              termSlug={board.term.slug}
-              alternateTerm={alternateDocumentsTerm}
-            />
-          ) : (
-            <PublishedDocuments documents={meetingUploads} section="meetings" />
-          );
-        // Without any library rows, the upload read is the only remaining source.
-        // Keep both section anchors without announcing a successful empty result.
-        if (
-          meetingUploads === null &&
-          !publication.records.length &&
-          !publication.reports.length &&
-          !publication.financeDocuments.length &&
-          !publication.expenses.length
-        ) {
-          return (
-            <section
-              key="documents"
-              id="documents"
-              className="public-section public-documents-section documents-section"
-              data-term={board.term.slug}
-              data-chapter-theme="light"
-              aria-labelledby="documents-title"
-            >
-              <div className="docs-section-head public-documents-heading">
-                <h2 id="documents-title">{settings.documentsTitle}</h2>
-              </div>
-              <div id="records">{meetingStatus}</div>
-            </section>
-          );
-        }
-        return (
-          <DocumentsLibrary
-            key="documents"
-            publication={{
-              id: publication.id,
-              expenses: publication.expenses,
-              records: publication.records,
-              reports: publication.reports,
-              financeDocuments: publication.financeDocuments,
-              projectDocumentLinks: publication.projectDocumentLinks,
-            }}
-            term={board.term}
-            alternateTerm={alternateDocumentsTerm}
-            hasMeetingUploads={meetingUploads !== null && meetingUploads.length > 0}
-          >
-            {meetingStatus}
-          </DocumentsLibrary>
+            alternateDocumentsTerm={alternateDocumentsTerm}
+            publication={publicationValue}
+            uploads={section === "funds" ? financeUploadsValue : meetingUploadsValue}
+          />
         );
       }
-      case "officers":
-        return (
-          <OfficerDirectory
-            key="officers"
-            publication={{
-              id: publication.id,
-              termId: publication.termId,
-              people: publication.people,
-              appointments: publication.appointments,
-              meetings: publication.meetings,
-              attendance: publication.attendance,
-              officerAttendance: publication.officerAttendance,
-              officerAttendanceDetailsAvailable: publication.officerAttendanceDetailsAvailable,
-            }}
-            term={board.term}
-          />
-        );
       default:
         return null;
     }
@@ -317,4 +262,150 @@ export default async function HomePage(props: PublicRouteProps) {
       <div className="public-sections">{order.slice(heroIndex + 1).map(renderSection)}</div>
     </div>
   );
+}
+
+type PublicationKey = "projects" | "funds" | "documents" | "officers";
+
+function isPublicationSection(section: SiteSectionKey): section is PublicationKey {
+  return (
+    section === "projects" ||
+    section === "funds" ||
+    section === "documents" ||
+    section === "officers"
+  );
+}
+
+function PublicationSection({
+  section,
+  settings,
+  term,
+  alternateDocumentsTerm,
+  publication,
+  uploads,
+}: {
+  section: PublicationKey;
+  settings: SiteSettings;
+  term: AcademicTerm;
+  alternateDocumentsTerm?: AcademicTerm;
+  publication: ReturnType<typeof publicPublication> | null;
+  uploads: Awaited<ReturnType<typeof publicUploadedDocuments>> | null;
+}) {
+  if (!publication) {
+    return (
+      <section id={section} className="public-section">
+        <h2>{settings[`${section}Title`]}</h2>
+        <p id={section === "documents" ? "records" : undefined} role="status">
+          These records are temporarily unavailable.
+        </p>
+        <a href={`/?term=${encodeURIComponent(term.slug)}#${section}`}>
+          Reload {settings[`${section}Title`]}
+        </a>
+      </section>
+    );
+  }
+  switch (section) {
+    case "projects":
+      return (
+        <ReferenceProjectsCarousel
+          key="projects"
+          publication={{
+            projects: projectCardsWithCovers(term.id, publication, publication.projects),
+          }}
+          term={term}
+        />
+      );
+    case "funds": {
+      return (
+        <FundsOverview
+          key="funds"
+          publication={{
+            id: publication.id,
+            termId: publication.termId,
+            funds: publication.funds,
+            expenses: publication.expenses,
+            finance: publication.finance,
+          }}
+          term={term}
+        >
+          {uploads === null ? (
+            <UploadsUnavailable section="finances" termSlug={term.slug} />
+          ) : (
+            <PublishedDocuments documents={uploads} section="finances" />
+          )}
+        </FundsOverview>
+      );
+    }
+    case "documents": {
+      const meetingStatus =
+        uploads === null ? (
+          <UploadsUnavailable
+            section="meetings"
+            termSlug={term.slug}
+            alternateTerm={alternateDocumentsTerm}
+          />
+        ) : (
+          <PublishedDocuments documents={uploads} section="meetings" />
+        );
+      // Without any library rows, the upload read is the only remaining source.
+      // Keep both section anchors without announcing a successful empty result.
+      if (
+        uploads === null &&
+        !publication.records.length &&
+        !publication.reports.length &&
+        !publication.financeDocuments.length &&
+        !publication.expenses.length
+      ) {
+        return (
+          <section
+            key="documents"
+            id="documents"
+            className="public-section public-documents-section documents-section"
+            data-term={term.slug}
+            data-chapter-theme="light"
+            aria-labelledby="documents-title"
+          >
+            <div className="docs-section-head public-documents-heading">
+              <h2 id="documents-title">{settings.documentsTitle}</h2>
+            </div>
+            <div id="records">{meetingStatus}</div>
+          </section>
+        );
+      }
+      return (
+        <DocumentsLibrary
+          key="documents"
+          publication={{
+            id: publication.id,
+            expenses: publication.expenses,
+            records: publication.records,
+            reports: publication.reports,
+            financeDocuments: publication.financeDocuments,
+            projectDocumentLinks: publication.projectDocumentLinks,
+          }}
+          term={term}
+          alternateTerm={alternateDocumentsTerm}
+          hasMeetingUploads={uploads !== null && uploads.length > 0}
+        >
+          {meetingStatus}
+        </DocumentsLibrary>
+      );
+    }
+    case "officers":
+      return (
+        <OfficerDirectory
+          key="officers"
+          publication={{
+            id: publication.id,
+            termId: publication.termId,
+            people: publication.people,
+            appointments: publication.appointments,
+            meetings: publication.meetings,
+            attendance: publication.attendance,
+            officerAttendance: publication.officerAttendance,
+            officerAttendanceDetailsAvailable: publication.officerAttendanceDetailsAvailable,
+          }}
+          term={term}
+        />
+      );
+  }
 }

@@ -11,8 +11,8 @@
   justify-content: center;
   gap: 6px;
   min-width: 132px;
-  height: 36px;
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid rgb(9 75 201 / 16%);
   border-radius: 10px;
@@ -41,14 +41,6 @@
   border-color: rgb(141 183 237 / 24%);
   background: #10243b;
   color: #b9d2f2;
-}
-
-@media (hover: none), (pointer: coarse), (max-width: 767px) {
-  .reference-shell.reference-shell #documents .public-document-action.public-document-action,
-  :root .public-document-action.public-document-action {
-    height: 44px;
-    min-height: 44px;
-  }
 }
 
 .public-document-action .public-document-action-arrow {
