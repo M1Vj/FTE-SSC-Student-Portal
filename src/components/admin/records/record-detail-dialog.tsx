@@ -89,12 +89,14 @@ const DETAIL_VIEW_STUB = {
 };
 
 export function RecordDetailDialog({
+  termId,
   record,
   open,
   onOpenChange,
   onChanged,
   allowCorrections = false,
 }: {
+  termId?: string;
   record: AdminRecord | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -348,6 +350,7 @@ export function RecordDetailDialog({
     const data = new FormData();
     data.set("id", record.id);
     data.set("status", transition.status);
+    if (transition.status === "Published" && termId) data.set("expectedTermId", termId);
     if (auditReason) data.set("reason", auditReason.trim());
     // Lesson 17: every compare-and-swap write carries the snapshotted version.
     data.set("expectedUpdatedAt", stamp);

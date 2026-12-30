@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useContext } from "react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { PublicServiceTerms } from "@/components/public/public-service-links";
 import { RouteLoadingFallback } from "@/components/public/route-pending-overlay";
@@ -41,6 +42,36 @@ export default function PublicLoading() {
   return (
     <>
       <RouteLoadingFallback />
+      <noscript>
+        <div className="public-board-story">
+          <section className="event-hero home-hero-solo">
+            <div className="hero-inner">
+              <div className="declaration event-hero-content">
+                <nav className="home-hero-actions" aria-label="Quick links">
+                  <Link className="home-hero-cta" href="/pay">
+                    Pay fees
+                  </Link>
+                  <Link className="home-hero-cta" href="/pay/status">
+                    Payment status
+                  </Link>
+                  <Link className="home-hero-cta" href="/attendance">
+                    Attendance
+                  </Link>
+                </nav>
+              </div>
+            </div>
+          </section>
+          <section id="funds">
+            <h2>Public Finance</h2>
+          </section>
+          <section id="documents">
+            <h2>Documents</h2>
+          </section>
+          <section id="records">
+            <h2>Records</h2>
+          </section>
+        </div>
+      </noscript>
       <Suspense fallback={null}>
         <StaticContactHelp />
       </Suspense>

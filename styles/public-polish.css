@@ -398,9 +398,7 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
     min-height: 44px;
   }
 
-  .reference-shell #projects .filter-btn,
-  .reference-shell .public-footer-brand,
-  .reference-shell .public-footer-links a {
+  .reference-shell #projects .filter-btn {
     min-width: 44px;
     min-height: 44px;
   }
@@ -596,4 +594,19 @@ dialog.funds-explorer-dialog div.funds-explorer-category-field::after {
   #funds-explorer-dialog .funds-explorer-transactions-list {
     flex: none;
   }
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  .public-experience #funds .bar .seg {
+    min-height: 44px;
+  }
+  .public-experience #funds .bar-wrap {
+    min-height: min-content;
+  }
+}
+
+.reference-shell .public-footer-brand,
+.reference-shell .public-footer-links a {
+  min-width: 44px;
+  min-height: 44px;
 }

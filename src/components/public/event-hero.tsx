@@ -356,7 +356,7 @@ export function EventHero({
                 <button
                   type="button"
                   className="event-hero-position"
-                  aria-label={`${rotationStopped ? "Resume" : "Pause"} featured events, ${active + 1} of ${events.length}`}
+                  aria-label={`${rotationStopped ? "Resume" : "Pause"} featured events, ${active + 1} / ${events.length}`}
                   onClick={() => setRotationStopped((stopped) => !stopped)}
                 >
                   <svg

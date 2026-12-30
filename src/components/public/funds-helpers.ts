@@ -231,7 +231,12 @@ export function buildMetricDetails(
  * announce unmasked amounts, masked descriptions, and unavailable values alike.
  */
 export function accessibleMetricButtonLabel(label: string, amount: PublicAmount | null): string {
-  const valueText = amount === null ? "Unavailable" : amount.accessible;
+  const valueText =
+    amount === null
+      ? "Unavailable"
+      : amount.masked
+        ? `${amount.text}. ${amount.accessible}`
+        : amount.accessible;
   return `${label}: ${valueText}. Show percentage of Starting Balance`;
 }
 
